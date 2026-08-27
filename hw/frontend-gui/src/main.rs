@@ -134,6 +134,10 @@ struct App {
     /// that something as physical as dragging over text can be tested at all.
     mouse_script: Vec<(i64, i64, String)>,
     mouse_step: usize,
+    /// Keys still to be typed, one a frame. A person presses one key at a
+    /// time, with the machine idling in between; handing the guest a whole
+    /// line at once tests a path nobody uses, and hides the ones they do.
+    typed_keys: std::collections::VecDeque<i64>,
     /// Whether a script is driving the mouse. When one is, the real one is
     /// ignored: a test that moves depending on where somebody left the pointer
     /// is not a test.
@@ -194,6 +198,19 @@ impl App {
             out.write_all(&[(value >> 16) as u8, (value >> 8) as u8, *value as u8])?;
         }
         Ok(())
+    }
+
+    fn play_keys(&mut self) {
+        let Some(key) = self.typed_keys.pop_front() else {
+            return;
+        };
+        if let Some(keyboard) = self.machine.device_as::<Keyboard>(7) {
+            if key < 0 {
+                keyboard.push_key(key);
+            } else if let Some(c) = u32::try_from(key).ok().and_then(char::from_u32) {
+                keyboard.push_char(c);
+            }
+        }
     }
 
     fn play_mouse(&mut self) {
@@ -341,6 +358,7 @@ impl ApplicationHandler for App {
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         self.play_mouse();
+        self.play_keys();
         self.frames += 1;
         let mut idle = false;
         if !self.stopped {
@@ -416,9 +434,8 @@ fn main() -> Result<(), String> {
     // terminal front end -- the difference being that here it goes to the
     // keyboard, because that is what a person at a window would use. It makes
     // a graphical session scriptable without inventing a way to script it.
-    if !std::io::stdin().is_terminal()
-        && let Some(keyboard) = machine.device_as::<Keyboard>(7)
-    {
+    let mut typed_keys: Vec<i64> = Vec::new();
+    if !std::io::stdin().is_terminal() {
         let mut typed = String::new();
         if std::io::Read::read_to_string(&mut std::io::stdin(), &mut typed).is_ok() {
             // What a terminal sends for the keys that have no character of
@@ -432,7 +449,7 @@ fn main() -> Result<(), String> {
                 if c != '\u{1b}' {
                     // A terminal sends a carriage return when somebody presses
                     // enter, and the guest's line discipline expects one.
-                    keyboard.push_char(if c == '\n' { '\r' } else { c });
+                    typed_keys.push(if c == '\n' { '\r' as i64 } else { c as i64 });
                     i += 1;
                     continue;
                 }
@@ -452,7 +469,7 @@ fn main() -> Result<(), String> {
                 } else {
                     (isa::key::ESCAPE, 1)
                 };
-                keyboard.push_key(code);
+                typed_keys.push(code);
                 i += used;
             }
         }
@@ -483,6 +500,7 @@ fn main() -> Result<(), String> {
         disk_out: options.disk_out,
         mouse_script: parse_mouse(options.mouse.as_deref())?,
         mouse_step: 0,
+        typed_keys: typed_keys.into_iter().collect(),
         mouse_scripted: options.mouse.is_some(),
         stopped: false,
     };

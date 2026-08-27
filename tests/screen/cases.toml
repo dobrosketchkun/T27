@@ -18,12 +18,16 @@ T27. `help` for what there is.
 / $
 """
 
+# Keys arrive one a frame, the way a hand delivers them -- so a case needs at
+# least as many frames as it types, and a few more for the machine to answer.
+# Handing the guest a whole line at once tests a path nobody uses.
+
 # The same shell, taking the same line, printing the same answer -- with the
 # characters drawn by the guest into a framebuffer instead of handed to a
 # terminal. Nothing in `echo` or in `sh` knows which happened.
 [[case]]
 name   = "typing"
-frames = 6
+frames = 40
 mouse  = ""      # scripted, which means the real mouse is ignored
 type   = "echo hello there\n"
 screen = """
@@ -76,7 +80,7 @@ T27. `help` for what there is.
 # understands on the other side. The program does not know which.
 [[case]]
 name   = "clearing"
-frames = 30
+frames = 70
 mouse  = ""
 type   = "echo one\necho two\nclear\necho after\n"
 screen = """
@@ -90,7 +94,7 @@ after
 # what a scrollback is for.
 [[case]]
 name   = "scrollback"
-frames = 30
+frames = 75
 mouse  = ""
 type   = "echo one\necho two\nclear\necho after\n\u001B[5~"
 screen = """

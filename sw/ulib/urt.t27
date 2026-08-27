@@ -255,12 +255,14 @@ func history_add(typed) {
     // Not the same as last time: a history full of one repeated command is one
     // you have to scroll past rather than one you can use.
     if history_total > 0 {
-        if same_line(history_slot(history_total - 1), typed) != 0 {
+        let last = history_slot(history_total - 1)
+        if same_line(last, typed) != 0 {
             history_at = history_total
             return
         }
     }
-    copy_line(history_slot(history_total), typed, HISTORY_WIDTH)
+    let slot = history_slot(history_total)
+    copy_line(slot, typed, HISTORY_WIDTH)
     history_total = history_total + 1
     history_at = history_total
 }
@@ -292,7 +294,8 @@ func history_back(buffer, limit, shown) -> word {
         copy_line(history_draft, buffer, 128)
     }
     history_at = history_at - 1
-    return replace_line(buffer, limit, shown, history_slot(history_at))
+    let want = history_slot(history_at)
+    return replace_line(buffer, limit, shown, want)
 }
 
 func history_forward(buffer, limit, shown) -> word {
@@ -303,7 +306,8 @@ func history_forward(buffer, limit, shown) -> word {
     if history_at == history_total {
         return replace_line(buffer, limit, shown, history_draft)
     }
-    return replace_line(buffer, limit, shown, history_slot(history_at))
+    let want = history_slot(history_at)
+    return replace_line(buffer, limit, shown, want)
 }
 
 // One key, applied to the line being edited. Returns how long the line is now,

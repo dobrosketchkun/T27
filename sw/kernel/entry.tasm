@@ -95,5 +95,7 @@ trap_entry:
 
 stash:  .word 0                       ; somewhere to stand for one instruction
 
-        .space 729
+; The kernel recurses too: up through `..` to build a path, and down through
+; the tree to check the disk.
+        .space 19683
 kstack_top:

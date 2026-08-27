@@ -4,7 +4,11 @@
 ; storage that has to exist before any code runs: the stack the entry sequence
 ; sets up, and the region the allocator hands out.
 
-        .space 243
+; Eighty-one words was the stack until a call four deep -- readline into
+; history into a slot into a modulo, with a syscall wrapper on top -- ran off
+; the bottom of it, corrupted what was underneath and returned into nowhere.
+; The failure looks like anything at all, and moves whenever the code does.
+        .space 6561
 stack_top:
 
 heap_start:

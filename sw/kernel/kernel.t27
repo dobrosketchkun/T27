@@ -373,6 +373,40 @@ func console_get() -> word {
     return 0
 }
 
+// The kernel's own number printing. sw/lib/rt.t27 has one, and it writes
+// straight to the serial device -- which is right for a standalone program and
+// wrong for a kernel that may be talking to a screen. Everything the kernel
+// says has to go through one console, or half of what it says disappears.
+var kernel_digits[20]
+
+func console_number(n) {
+    if n == 0 {
+        console_put(48)
+        return
+    }
+    var v = n
+    if v < 0 {
+        console_put(45)
+        v = -v
+    }
+    var i = 19
+    while v != 0 {
+        var d = v % 10
+        var q = v / 10
+        if d < 0 {
+            d = d + 10
+            q = q - 1
+        }
+        i = i - 1
+        kernel_digits[i] = d + 48
+        v = q
+    }
+    while i < 19 {
+        console_put(kernel_digits[i])
+        i = i + 1
+    }
+}
+
 func console_write(s) {
     var p = s
     while @p != 0 {
@@ -621,7 +655,7 @@ func kill(slot, why, where) {
     console_write(why)
     if where != 0 {
         console_write(" at ")
-        putnum(where)
+        console_number(where)
     }
     console_write("\n")
     finish(slot, -1)
@@ -1363,9 +1397,9 @@ func kernel_main() {
         let problems = check_disk(1)
         if problems > 0 {
             console_write("kernel: reclaimed ")
-            putnum(check_lost)
+            console_number(check_lost)
             console_write(" lost sectors, ")
-            putnum(check_shared)
+            console_number(check_shared)
             console_write(" shared\n")
         }
     }
