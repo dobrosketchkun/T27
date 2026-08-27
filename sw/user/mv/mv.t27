@@ -1,0 +1,23 @@
+// mv.t27 — rename or move a file.
+//
+// One call, because moving a file within a disk moves its name and not its
+// contents: the entry is written somewhere else and the sectors never stir.
+var source[243]
+var target[243]
+func main() {
+    if arg(1, source, 243) < 0 {
+        warn("mv: what, and where to?\n")
+        exit(1)
+    }
+    if arg(2, target, 243) < 0 {
+        warn("mv: where to?\n")
+        exit(1)
+    }
+    if rename(source, target) < 0 {
+        warn("mv: cannot move ")
+        warn(source)
+        warn("\n")
+        exit(1)
+    }
+    exit(0)
+}

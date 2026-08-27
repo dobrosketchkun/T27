@@ -1,24 +1,48 @@
-// ls.t27 — what is on the disk.
+// ls.t27 — what is in a directory.
 //
-// Asks the kernel rather than reading the directory itself: a user program
-// cannot touch the block device, which is the separation working.
+// A directory is a file, so this opens one and reads it. There is no call that
+// exists only for listing, which is what "a directory is a file" has to mean
+// if it means anything.
 
-var entry[32]
+var entry[81]
+var target[243]
+
+func show(path) {
+    let fd = open(path, OPEN_READ)
+    if fd < 0 {
+        warn("ls: ")
+        warn(path)
+        warn(": no such directory\n")
+        exit(1)
+    }
+    while read_entry(fd, entry) != 0 {
+        if is_self_or_parent(entry) == 0 {
+            if entry[24] == KIND_DIRECTORY {
+                puts("dir  ")
+            } else {
+                if is_runnable(entry) > 0 {
+                    puts("run  ")
+                } else {
+                    puts("     ")
+                }
+            }
+            putnum_padded(entry[27], 8)
+            puts(entry)
+            newline()
+        }
+    }
+    close(fd)
+}
 
 func main() {
-    var i = 0
-    while list(i, entry) != 0 {
-        // KIND is a trit, so what a thing is and whether it can be run are the
-        // same question asked once.
-        if entry[26] > 0 {
-            puts("run  ")
-        } else {
-            puts("     ")
-        }
-        putnum_padded(entry[25], 8)
-        puts(entry)
-        newline()
-        i = i + 1
+    if arg(1, target, 243) < 0 {
+        show(".")
+        exit(0)
+    }
+    var which = 1
+    while arg(which, target, 243) >= 0 {
+        show(target)
+        which = which + 1
     }
     exit(0)
 }

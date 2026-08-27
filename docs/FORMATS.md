@@ -41,7 +41,7 @@ Sector 0 is the .texe header; the payload starts at sector 1.
 | ROM base | `0` |
 | program base | `19683` |
 
-Rom at 0, guest programs from 3^9 upward, arguments on page 2.
+Rom at 0, guest programs from 3^9 upward, arguments on page 5.
 
 ## `.tobj`
 

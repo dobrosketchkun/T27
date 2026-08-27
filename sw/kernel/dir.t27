@@ -1,0 +1,435 @@
+// dir.t27 — directory entries, and the paths that reach them.
+//
+// A directory is a file whose contents are entries, the root included. That is
+// the whole of what makes subdirectories work: this code does not know which
+// directory it is looking at, only which sector one starts at.
+//
+// An entry is named by a *reference*: its sector times three plus which of the
+// three it is. One word, stable across the buffer being reloaded, and enough
+// to write the entry back afterwards.
+
+var dir_buffer[243]
+var dir_at = -1                        // which directory sector is in the buffer
+var dir_dirty = 0
+
+func dir_flush() {
+    if dir_dirty != 0 {
+        write_sector(dir_at, dir_buffer)
+        dir_dirty = 0
+    }
+}
+
+func ref_sector(ref) -> word {
+    return floor_div(ref, DIR_ENTRIES_PER_SECTOR)
+}
+
+func ref_index(ref) -> word {
+    return floor_rem(ref, DIR_ENTRIES_PER_SECTOR)
+}
+
+func dir_page(sector) {
+    if sector == dir_at {
+        return
+    }
+    dir_flush()
+    read_sector(sector, dir_buffer)
+    dir_at = sector
+}
+
+// A pointer to the entry, valid until the next call that moves the buffer.
+// Anything wanted from it is copied out before then, which is why nothing here
+// holds one across a lookup.
+func entry_at(ref) -> word {
+    dir_page(ref_sector(ref))
+    return dir_buffer + ref_index(ref) * DIR_ENTRY_WORDS * 3
+}
+
+func entry_touch(ref) {
+    dir_dirty = 1
+}
+
+// ── the clock ────────────────────────────────────────────────────────────
+
+func now_low() -> word {
+    return @RTC_SECONDS_LO             // reading this latches the high word
+}
+
+func now_high() -> word {
+    return @RTC_SECONDS_HI
+}
+
+func stamp(entry, offset) {
+    let low = now_low()
+    @(entry + offset) = low
+    @(entry + offset + 3) = now_high()
+}
+
+// ── names ────────────────────────────────────────────────────────────────
+
+func names_match(a, b) -> word {
+    var i = 0
+    while i < DIR_NAME_WORDS {
+        let x = @(a + i * 3)
+        let y = @(b + i * 3)
+        if x != y {
+            return 0
+        }
+        if x == 0 {
+            return 1
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func name_copy(into, from) {
+    var i = 0
+    while i < DIR_NAME_WORDS {
+        @(into + i * 3) = 0
+        i = i + 1
+    }
+    i = 0
+    while i < DIR_NAME_WORDS - 1 {
+        let c = @(from + i * 3)
+        if c == 0 {
+            return
+        }
+        @(into + i * 3) = c
+        i = i + 1
+    }
+}
+
+// ── walking one directory ────────────────────────────────────────────────
+
+// How many entries this directory has room for as it stands.
+func dir_capacity(start) -> word {
+    return chain_length(start) * DIR_ENTRIES_PER_SECTOR
+}
+
+// The reference of entry number `index` within a directory, or -1 past the end.
+func dir_ref(start, index) -> word {
+    var steps = floor_div(index, DIR_ENTRIES_PER_SECTOR)
+    var sector = start
+    while steps > 0 {
+        let next = table_get(sector)
+        if next < 0 {
+            return -1
+        }
+        sector = next
+        steps = steps - 1
+    }
+    return sector * DIR_ENTRIES_PER_SECTOR + floor_rem(index, DIR_ENTRIES_PER_SECTOR)
+}
+
+func dir_lookup(start, name) -> word {
+    let limit = dir_capacity(start)
+    var i = 0
+    while i < limit {
+        let ref = dir_ref(start, i)
+        if ref < 0 {
+            return -1
+        }
+        let entry = entry_at(ref)
+        if @(entry + DIR_OFF_KIND) != KIND_FREE {
+            if names_match(entry, name) != 0 {
+                return ref
+            }
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+// An unused entry, growing the directory by a sector if every one is taken.
+func dir_claim(start) -> word {
+    let limit = dir_capacity(start)
+    var i = 0
+    while i < limit {
+        let ref = dir_ref(start, i)
+        if ref < 0 {
+            return -1
+        }
+        if @(entry_at(ref) + DIR_OFF_KIND) == KIND_FREE {
+            return ref
+        }
+        i = i + 1
+    }
+    let fresh = alloc_zeroed()
+    if fresh < 0 {
+        return -1
+    }
+    table_set(chain_end(start), fresh)
+    return fresh * DIR_ENTRIES_PER_SECTOR
+}
+
+// Write a whole entry. Returns its reference, or -1.
+func dir_make(start, name, kind, first, length, runnable) -> word {
+    let ref = dir_claim(start)
+    if ref < 0 {
+        return -1
+    }
+    let entry = entry_at(ref)
+    var i = 0
+    while i < DIR_ENTRY_WORDS {
+        @(entry + i * 3) = 0
+        i = i + 1
+    }
+    name_copy(entry, name)
+    @(entry + DIR_OFF_KIND) = kind
+    var mode = pow3(PERM_READ) + pow3(PERM_WRITE)
+    if runnable != 0 {
+        mode = mode + pow3(PERM_EXECUTE)
+    } else {
+        mode = mode - pow3(PERM_EXECUTE)
+    }
+    @(entry + DIR_OFF_MODE) = mode
+    @(entry + DIR_OFF_START) = first
+    @(entry + DIR_OFF_LENGTH) = length
+    @(entry + DIR_OFF_LINKS) = 1
+    stamp(entry, DIR_OFF_CREATED)
+    stamp(entry, DIR_OFF_MODIFIED)
+    dir_dirty = 1
+    return ref
+}
+
+func dir_release(ref) {
+    let entry = entry_at(ref)
+    var i = 0
+    while i < DIR_ENTRY_WORDS {
+        @(entry + i * 3) = 0
+        i = i + 1
+    }
+    dir_dirty = 1
+}
+
+// ── paths ────────────────────────────────────────────────────────────────
+//
+// `.` and `..` are ordinary entries on the disk, so nothing here special-cases
+// them: looking one up is the same code as looking up any other name, and the
+// root's `..` points at the root, which is what makes walking up terminate.
+
+var walk_name[24]                      // the last component, after path_parent
+var walk_dir = 0                       // the directory holding it
+var comp_name[24]
+
+// Copy the next component of `p` into `into`. Returns where to carry on from,
+// or 0 when there are no more.
+func next_component(p, into) -> word {
+    var q = p
+    while @q == PATH_SEPARATOR {
+        q = q + 3
+    }
+    if @q == 0 {
+        return 0
+    }
+    var n = 0
+    while @q != 0 {
+        if @q == PATH_SEPARATOR {
+            break
+        }
+        if n < DIR_NAME_WORDS - 1 {
+            @(into + n * 3) = @q
+            n = n + 1
+        }
+        q = q + 3
+    }
+    @(into + n * 3) = 0
+    return q
+}
+
+// The sector a directory named by `path` starts at, or -1. "/" is the root and
+// an empty path is where you already are.
+func path_dir(from, path) -> word {
+    var dir = from
+    if @path == PATH_SEPARATOR {
+        dir = fs_root
+    }
+    var q = next_component(path, comp_name)
+    while q != 0 {
+        let ref = dir_lookup(dir, comp_name)
+        if ref < 0 {
+            return -1
+        }
+        let entry = entry_at(ref)
+        if @(entry + DIR_OFF_KIND) != KIND_DIRECTORY {
+            return -1
+        }
+        dir = @(entry + DIR_OFF_START)
+        q = next_component(q, comp_name)
+    }
+    return dir
+}
+
+// Resolve everything but the last component, leaving the directory in walk_dir
+// and the name in walk_name. Returns 0, or -1 if the path names no place -- or
+// names one with no last component, which "/" does.
+func path_parent(from, path) -> word {
+    var dir = from
+    if @path == PATH_SEPARATOR {
+        dir = fs_root
+    }
+    var q = next_component(path, walk_name)
+    if q == 0 {
+        return -1
+    }
+    while 1 == 1 {
+        var r = q
+        while @r == PATH_SEPARATOR {
+            r = r + 3
+        }
+        if @r == 0 {
+            break
+        }
+        let ref = dir_lookup(dir, walk_name)
+        if ref < 0 {
+            return -1
+        }
+        let entry = entry_at(ref)
+        if @(entry + DIR_OFF_KIND) != KIND_DIRECTORY {
+            return -1
+        }
+        dir = @(entry + DIR_OFF_START)
+        q = next_component(q, walk_name)
+        if q == 0 {
+            return -1
+        }
+    }
+    walk_dir = dir
+    return 0
+}
+
+// The entry a whole path names, or -1.
+func path_lookup(from, path) -> word {
+    if path_parent(from, path) < 0 {
+        return -1
+    }
+    return dir_lookup(walk_dir, walk_name)
+}
+
+func dir_parent(dir) -> word {
+    let ref = dir_lookup(dir, "..")
+    if ref < 0 {
+        return fs_root
+    }
+    return @(entry_at(ref) + DIR_OFF_START)
+}
+
+// The name a parent knows a directory by, for building a path upwards.
+func dir_name_of(parent, child, into) -> word {
+    let limit = dir_capacity(parent)
+    var i = 0
+    while i < limit {
+        let ref = dir_ref(parent, i)
+        if ref < 0 {
+            return -1
+        }
+        let entry = entry_at(ref)
+        if @(entry + DIR_OFF_KIND) == KIND_DIRECTORY {
+            if @(entry + DIR_OFF_START) == child {
+                if names_match(entry, ".") == 0 {
+                    if names_match(entry, "..") == 0 {
+                        name_copy(into, entry)
+                        return 0
+                    }
+                }
+            }
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+var cwd_buffer[243]
+var cwd_length = 0
+var cwd_name[24]
+
+func cwd_put(c) {
+    if cwd_length < 242 {
+        cwd_buffer[cwd_length] = c
+        cwd_length = cwd_length + 1
+    }
+}
+
+// Build the path to a directory by walking up through `..` and asking each
+// parent what it calls the child. The kernel never stores a path for a
+// process, only the sector it is in -- so a directory renamed underneath one
+// still reports correctly.
+func cwd_build(dir) {
+    if dir == fs_root {
+        return
+    }
+    let parent = dir_parent(dir)
+    cwd_build(parent)
+    if dir_name_of(parent, dir, cwd_name) < 0 {
+        return
+    }
+    cwd_put(PATH_SEPARATOR)
+    var i = 0
+    while i < DIR_NAME_WORDS {
+        let c = @(cwd_name + i * 3)
+        if c == 0 {
+            return
+        }
+        cwd_put(c)
+        i = i + 1
+    }
+}
+
+func cwd_path(dir) -> word {
+    cwd_length = 0
+    cwd_build(dir)
+    if cwd_length == 0 {
+        cwd_put(PATH_SEPARATOR)
+    }
+    cwd_buffer[cwd_length] = 0
+    return cwd_buffer
+}
+
+// ── the whole tree, for checking ─────────────────────────────────────────
+
+func mark_tree(start) -> word {
+    var shared = mark_chain(start, 0)
+    let limit = dir_capacity(start)
+    var i = 0
+    while i < limit {
+        let ref = dir_ref(start, i)
+        if ref < 0 {
+            return shared
+        }
+        let entry = entry_at(ref)
+        let kind = @(entry + DIR_OFF_KIND)
+        let first = @(entry + DIR_OFF_START)
+        if kind == KIND_FILE {
+            shared = shared + mark_chain(first, 0)
+        }
+        if kind == KIND_DIRECTORY {
+            if names_match(entry, ".") == 0 {
+                if names_match(entry, "..") == 0 {
+                    shared = shared + mark_tree(first)
+                }
+            }
+        }
+        i = i + 1
+    }
+    return shared
+}
+
+func check_disk(repair) -> word {
+    var i = 0
+    while i < fs_total {
+        mark[i] = 0
+        i = i + 1
+    }
+    let shared = mark_tree(fs_root)
+    var lost = check_free()
+    if repair != 0 {
+        lost = reclaim_lost()
+        table_flush()
+    }
+    check_shared = shared
+    check_lost = lost
+    return shared + lost
+}
+
+var check_shared = 0
+var check_lost = 0

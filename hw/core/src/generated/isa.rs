@@ -441,7 +441,7 @@ pub mod format {
 
     pub const ROM_BASE: i64 = 0;
     pub const PROGRAM_BASE: i64 = 19683;
-    pub const ARGS_BASE: i64 = 39366;
+    pub const ARGS_BASE: i64 = 98415;
 
     /// An image built against any other version is stale, not old.
     pub fn accepts(image_major: i64, image_minor: i64) -> bool {

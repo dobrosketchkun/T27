@@ -1,0 +1,15 @@
+// df.t27 — how much room is left.
+var counts[2]
+func main() {
+    disk_space(counts)
+    puts("sectors  ")
+    putnum_padded(counts[0], 10)
+    puts("total\n")
+    puts("         ")
+    putnum_padded(counts[1], 10)
+    puts("free\n")
+    puts("words    ")
+    putnum_padded(counts[1] * SECTOR_WORDS, 10)
+    puts("free\n")
+    exit(0)
+}

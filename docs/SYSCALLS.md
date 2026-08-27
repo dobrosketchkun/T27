@@ -8,18 +8,28 @@ Arguments in `a0..a5`, result in `a0`.
 | call | number | arguments | |
 |---|---|---|---|
 | `EXIT` | 0 | a0 = status | stop this process; it never returns |
-| `WRITE` | 1 | a0 = address, a1 = count | write words to the console; returns the number written |
+| `WRITE` | 1 | a0 = descriptor, a1 = buffer, a2 = words | write words; returns how many. Blocks only on a full pipe |
 | `YIELD` | 2 | none | give up the rest of this time slice |
 | `GETPID` | 3 | none | which process this is |
 | `SBRK` | 4 | a0 = trytes | grow the data area; returns the old break, or -1 if it cannot |
-| `READ` | 5 | none | one character from the console; blocks until there is one, or -1 once input has ended |
-| `SPAWN` | 6 | a0 = path, a1 = command line, a2 = a file for its output, or 0 | start a program; returns its pid, or -1 |
+| `READ` | 5 | a0 = descriptor, a1 = buffer, a2 = words | read up to that many words; returns how many, and 0 at the end |
+| `SPAWN` | 6 | a0 = path, a1 = command line, a2/a3/a4 = the child's 0, 1 and 2 | start a program; -1 for a descriptor means give it this one. Returns its pid, or -1 |
 | `WAIT` | 7 | a0 = pid | block until that process ends; returns its exit status |
 | `KILL` | 8 | a0 = pid | end that process; returns 0, or -1 if there is no such process |
-| `LIST` | 9 | a0 = index, a1 = a buffer of 27 words | the index-th file on the disk, as a directory entry; returns 1, or 0 past the end |
 | `PROC` | 10 | a0 = pid, a1 = a buffer of at least 14 words | what that process is: state, status, then its name; returns 1, or 0 if the slot is free |
-| `OPEN` | 100 | a0 = name, a1 = mode (+1 read, -1 write) | open a file; write creates it and discards what was there. Returns a descriptor, or -1 |
-| `CLOSE` | 101 | a0 = descriptor | finish with a file, writing out anything still buffered |
-| `READ_FILE` | 102 | a0 = descriptor, a1 = buffer, a2 = words | read up to that many words; returns how many, 0 at the end |
-| `WRITE_FILE` | 103 | a0 = descriptor, a1 = buffer, a2 = words | write that many words; returns how many were written |
-| `DELETE` | 104 | a0 = name | remove a file; returns 0, or -1 if there is no such file or it is a program |
+| `OPEN` | 100 | a0 = path, a1 = mode | open a file, creating it for write or append. Returns a descriptor, or -1 |
+| `CLOSE` | 101 | a0 = descriptor | finish with it, writing out anything still buffered |
+| `SEEK` | 102 | a0 = descriptor, a1 = words, a2 = from | move the position; returns where it now is, or -1. Reading a pipe cannot seek |
+| `TRUNCATE` | 103 | a0 = descriptor, a1 = words | make the file exactly that long, giving back any sectors past it |
+| `DELETE` | 104 | a0 = path | remove a file; returns 0, or -1 |
+| `RENAME` | 105 | a0 = path, a1 = new path | move or rename; returns 0, or -1. Refuses to overwrite a directory |
+| `MKDIR` | 106 | a0 = path | make a directory; returns 0, or -1 |
+| `RMDIR` | 107 | a0 = path | remove an empty directory; returns 0, or -1 |
+| `STAT` | 108 | a0 = path, a1 = a buffer of 81 words | the directory entry for a path; returns 1, or 0 if there is no such thing |
+| `CHDIR` | 109 | a0 = path | change this process's directory; returns 0, or -1 |
+| `GETCWD` | 110 | a0 = buffer, a1 = words | where this process is, as an absolute path; returns its length, or -1 if it will not fit |
+| `PIPE` | 111 | a0 = a buffer of two words | a pipe; writes the reading descriptor then the writing one. Returns 0, or -1 |
+| `DUP` | 112 | a0 = descriptor | a second descriptor for the same stream; returns it, or -1 |
+| `SPACE` | 113 | a0 = a buffer of two words | sectors in total, then sectors free. Returns 0 |
+| `SYNC` | 114 | none | put everything buffered on the disk and mark it clean. Returns 0 |
+| `CHECK` | 115 | a0 = a buffer of four words, a1 = +1 to repair, 0 to only look | check the sector table against the directory tree: lost sectors, shared sectors, bad chains, entries repaired |

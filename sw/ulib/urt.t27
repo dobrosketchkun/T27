@@ -9,18 +9,41 @@ extern var heap_start
 extern var heap_end
 
 var heap_next = 0
-var digits[16]
+var digits[17]
 var one[2]
+
+// Everything a program prints goes to descriptor 1, which may be the console,
+// a file, or a pipe into another program. Nothing here knows which, and that
+// is the point: a program is redirected by whoever started it.
+func write(fd, from, count) -> word {
+    return syscall(SYS_WRITE, fd, from, count)
+}
+
+func read(fd, into, count) -> word {
+    return syscall(SYS_READ, fd, into, count)
+}
+
+func length_of(s) -> word {
+    var n = 0
+    while @(s + n * 3) != 0 {
+        n = n + 1
+    }
+    return n
+}
 
 func putc(c) {
     one[0] = c
-    one[1] = 0
-    syscall(SYS_WRITE, one, 1)
+    write(FD_STDOUT, one, 1)
 }
 
-// SYS_WRITE stops at a zero word, so the count is only an upper bound.
 func puts(s) {
-    syscall(SYS_WRITE, s, 4096)
+    write(FD_STDOUT, s, length_of(s))
+}
+
+// The same, but to descriptor 2 -- so a message about something going wrong
+// does not end up in the file the output was redirected into.
+func warn(s) {
+    write(FD_STDERR, s, length_of(s))
 }
 
 func newline() {
@@ -57,8 +80,7 @@ func putnum(n) {
         digits[i] = d + 48
         v = q
     }
-    digits[16] = 0
-    syscall(SYS_WRITE, digits + i * 3, 16 - i)
+    write(FD_STDOUT, digits + i * 3, 16 - i)
 }
 
 func exit(status) {
@@ -148,7 +170,7 @@ func emit_number(n) {
 
 func flush() {
     emit(0)
-    syscall(SYS_WRITE, line, line_length)
+    write(FD_STDOUT, line, line_length)
     line_length = 0
 }
 
@@ -157,7 +179,10 @@ func flush() {
 // One character, or -1 once input has ended. A read blocks until one of the
 // two is true, so this never spins and never lies.
 func getchar() -> word {
-    return syscall(SYS_READ)
+    if read(FD_STDIN, one, 1) <= 0 {
+        return -1
+    }
+    return one[0]
 }
 
 // Read a line, echoing it as it is typed.
@@ -375,13 +400,15 @@ func arg_tail(index) -> word {
     return tail_of(ARGS_BASE, index)
 }
 
+
 // ── other processes ──────────────────────────────────────────────────────
 
-// `into` names a file for the child's output, or 0 to leave it on the console.
-// A caller that does not redirect still has to say so, because a register left
-// holding whatever was in it is not the same as a zero.
-func spawn(path, command, into) -> word {
-    return syscall(SYS_SPAWN, path, command, into)
+// `in`, `out` and `err` are descriptors of this process to give the child, or
+// -1 to hand it the one being used here. A program that redirects nothing
+// passes -1 three times and its child is indistinguishable from one started by
+// something that has never heard of redirection.
+func spawn(path, command, in, out, err) -> word {
+    return syscall(SYS_SPAWN, path, command, in, out, err)
 }
 
 func wait(pid) -> word {
@@ -392,44 +419,194 @@ func kill(pid) -> word {
     return syscall(SYS_KILL, pid)
 }
 
-// The index-th program on the disk, or 0 past the end.
-func list(index, into) -> word {
-    return syscall(SYS_LIST, index, into)
+// The pid-th process, into a buffer of at least 14 words: state, then status,
+// then the name. Returns 1, or 0 if that slot holds nothing.
+func proc(pid, into) -> word {
+    return syscall(SYS_PROC, pid, into)
 }
 
-// ── files ─────────────────────────────────────────────────────────────────────────
+// ── files ────────────────────────────────────────────────────────────────
 //
-// Words, not bytes: a character is a word everywhere else in this system and
-// there is no reason for a file to be the one place it is not.
+// Words, not bytes: a character is a word everywhere else in this system and a
+// file is not the place to make it something else.
 
-const READ  = 1
-const WRITE = -1
-
-func open(name, mode) -> word {
-    return syscall(SYS_OPEN, name, mode)
+func open(path, mode) -> word {
+    return syscall(SYS_OPEN, path, mode)
 }
 
 func close(fd) -> word {
     return syscall(SYS_CLOSE, fd)
 }
 
-// Up to `count` words. Returns how many, and 0 at the end of the file.
-func read_file(fd, into, count) -> word {
-    return syscall(SYS_READ_FILE, fd, into, count)
+func seek(fd, offset, from) -> word {
+    return syscall(SYS_SEEK, fd, offset, from)
 }
 
-func write_file(fd, from, count) -> word {
-    return syscall(SYS_WRITE_FILE, fd, from, count)
+func truncate(fd, length) -> word {
+    return syscall(SYS_TRUNCATE, fd, length)
 }
 
-func delete(name) -> word {
-    return syscall(SYS_DELETE, name)
+func delete(path) -> word {
+    return syscall(SYS_DELETE, path)
 }
 
-// ── the process table ────────────────────────────────────────────────────────
+func rename(path, into) -> word {
+    return syscall(SYS_RENAME, path, into)
+}
 
-// The pid-th process, into a buffer of at least 14 words: state, then status,
-// then the name. Returns 1, or 0 if that slot holds nothing.
-func proc(pid, into) -> word {
-    return syscall(SYS_PROC, pid, into)
+func mkdir(path) -> word {
+    return syscall(SYS_MKDIR, path)
+}
+
+func rmdir(path) -> word {
+    return syscall(SYS_RMDIR, path)
+}
+
+// A whole directory entry, 81 words, laid out as spec/filesystem.toml says.
+func stat(path, into) -> word {
+    return syscall(SYS_STAT, path, into)
+}
+
+func chdir(path) -> word {
+    return syscall(SYS_CHDIR, path)
+}
+
+func getcwd(into, limit) -> word {
+    return syscall(SYS_GETCWD, into, limit)
+}
+
+// Two descriptors into a buffer: the reading end, then the writing one.
+func pipe(ends) -> word {
+    return syscall(SYS_PIPE, ends)
+}
+
+func dup(fd) -> word {
+    return syscall(SYS_DUP, fd)
+}
+
+// disk_space, not space: `space()` already prints one, and a name that means
+// two things is worse than a longer name.
+func disk_space(into) -> word {
+    return syscall(SYS_SPACE, into)
+}
+
+func sync() -> word {
+    return syscall(SYS_SYNC)
+}
+
+func check_disk(into, repair) -> word {
+    return syscall(SYS_CHECK, into, repair)
+}
+
+// ── reading a directory ──────────────────────────────────────────────────
+//
+// A directory is a file whose contents are entries, so it is opened and read
+// like any other. Free slots come back too -- they are holes where something
+// was deleted -- and this skips them, which is the only thing a caller would
+// ever want.
+
+var entry_buffer[81]
+
+func read_entry(fd, into) -> word {
+    while 1 == 1 {
+        if read(fd, into, DIR_ENTRY_WORDS) < DIR_ENTRY_WORDS {
+            return 0
+        }
+        if @(into + DIR_OFF_KIND) != KIND_FREE {
+            return 1
+        }
+    }
+    return 0
+}
+
+// Is this entry one of the two every directory has?
+func is_self_or_parent(entry) -> word {
+    if @entry != 46 {
+        return 0                       // does not begin with '.'
+    }
+    if @(entry + 3) == 0 {
+        return 1
+    }
+    if @(entry + 3) == 46 {
+        if @(entry + 6) == 0 {
+            return 1
+        }
+    }
+    return 0
+}
+
+func is_runnable(entry) -> word {
+    let mode = @(entry + DIR_OFF_MODE)
+    return (mode >> PERM_EXECUTE) % 3
+}
+
+// ── dates ────────────────────────────────────────────────────────────────
+//
+// The RTC gives seconds since 1970 and nothing else. Turning that into a date
+// is arithmetic, and arithmetic is the guest's job -- asking the emulator what
+// day it is would be borrowing a calendar the system does not have.
+
+func divide(a, b) -> word {
+    var r = a % b
+    if r < 0 {
+        r = r + b
+    }
+    return (a - r) / b
+}
+
+func modulo(a, b) -> word {
+    var r = a % b
+    if r < 0 {
+        r = r + b
+    }
+    return r
+}
+
+func put_two(n) {
+    if n < 10 {
+        putc(48)
+    }
+    putnum(n)
+}
+
+// The usual civil-from-days algorithm, shifted so a year starts in March: the leap day
+// then falls at the end, and the month lengths repeat in a pattern that one
+// division can undo.
+func put_when(low, high) {
+    if high != 0 {
+        putnum(high)
+        putc(58)
+        putnum(low)
+        return
+    }
+    let days = divide(low, 86400)
+    let rest = modulo(low, 86400)
+
+    let z = days + 719468
+    let era = divide(z, 146097)
+    let doe = z - era * 146097
+    let yoe = divide(doe - divide(doe, 1460) + divide(doe, 36524) - divide(doe, 146096), 365)
+    var y = yoe + era * 400
+    let doy = doe - (365 * yoe + divide(yoe, 4) - divide(yoe, 100))
+    let mp = divide(5 * doy + 2, 153)
+    let d = doy - divide(153 * mp + 2, 5) + 1
+    var m = mp + 3
+    if mp >= 10 {
+        m = mp - 9
+    }
+    if m <= 2 {
+        y = y + 1
+    }
+
+    putnum(y)
+    putc(45)
+    put_two(m)
+    putc(45)
+    put_two(d)
+    putc(32)
+    put_two(divide(rest, 3600))
+    putc(58)
+    put_two(modulo(divide(rest, 60), 60))
+    putc(58)
+    put_two(modulo(rest, 60))
 }

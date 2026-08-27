@@ -1,0 +1,286 @@
+// stream.t27 — descriptors, and the three things they can name.
+//
+// A console, a file and one end of a pipe are the same thing to whoever holds
+// the descriptor. That is the point of this file: E6 had a call for writing to
+// the console and another for writing to a file, so every program had to know
+// which it had, and a pipe could not be described at all.
+//
+// A stream is the open thing; a descriptor is a process's name for one. Two
+// descriptors can name the same stream -- inheriting across spawn is exactly
+// that -- so a stream goes away when the last of them does.
+
+const NSTREAM = 27
+
+const STREAM_FREE    = 0
+const STREAM_TAKEN   = -1
+const STREAM_CONSOLE = 1
+const STREAM_FILE    = 2
+const STREAM_PIPE    = 3
+
+var stream_kind[NSTREAM]
+var stream_refs[NSTREAM]
+var stream_mode[NSTREAM]               // OPEN_READ, OPEN_WRITE or OPEN_APPEND
+var stream_entry[NSTREAM]              // which directory entry, for a file
+var stream_start[NSTREAM]
+var stream_here[NSTREAM]               // the sector in the buffer
+var stream_index[NSTREAM]              // which sector of the file that is, -1 none
+var stream_pos[NSTREAM]                // in words
+var stream_length[NSTREAM]
+var stream_dirty[NSTREAM]
+var stream_peer[NSTREAM]               // the other end, for a pipe
+var stream_count[NSTREAM]              // words waiting, for a pipe
+var stream_head[NSTREAM]
+var stream_data[NSTREAM * 243]
+
+var console_stream = 0
+
+func stream_buffer(s) -> word {
+    return stream_data + s * SECTOR_WORDS * 3
+}
+
+func stream_alloc() -> word {
+    var s = 0
+    while s < NSTREAM {
+        if stream_kind[s] == STREAM_FREE {
+            stream_kind[s] = STREAM_TAKEN
+            stream_refs[s] = 0
+            stream_mode[s] = 0
+            stream_entry[s] = -1
+            stream_start[s] = 0
+            stream_here[s] = 0
+            stream_index[s] = -1
+            stream_pos[s] = 0
+            stream_length[s] = 0
+            stream_dirty[s] = 0
+            stream_peer[s] = -1
+            stream_count[s] = 0
+            stream_head[s] = 0
+            return s
+        }
+        s = s + 1
+    }
+    return -1
+}
+
+// ── files ────────────────────────────────────────────────────────────────
+
+func stream_writeback(s) {
+    if stream_dirty[s] != 0 {
+        write_sector(stream_here[s], stream_buffer(s))
+        stream_dirty[s] = 0
+    }
+}
+
+// Make the buffer hold sector number `want` of this file, walking the chain --
+// forwards from where it already is when that is possible, since reading and
+// writing both go that way. `grow` allocates when the chain runs out.
+func stream_at(s, want, grow) -> word {
+    if stream_index[s] == want {
+        return 0
+    }
+    var sector = stream_start[s]
+    var i = 0
+    if stream_index[s] >= 0 {
+        if want > stream_index[s] {
+            sector = stream_here[s]
+            i = stream_index[s]
+        }
+    }
+    while i < want {
+        var next = table_get(sector)
+        if next < 0 {
+            if grow == 0 {
+                return -1
+            }
+            next = extend_chain(sector)
+            if next < 0 {
+                return -1
+            }
+        }
+        sector = next
+        i = i + 1
+    }
+    stream_writeback(s)
+    read_sector(sector, stream_buffer(s))
+    stream_here[s] = sector
+    stream_index[s] = want
+    return 0
+}
+
+func stream_open_file(ref, mode) -> word {
+    let s = stream_alloc()
+    if s < 0 {
+        return -1
+    }
+    let entry = entry_at(ref)
+    let kind = @(entry + DIR_OFF_KIND)
+    if kind == KIND_DIRECTORY {
+        if mode != OPEN_READ {
+            stream_kind[s] = STREAM_FREE
+            return -1                  // a directory is read, never written
+        }
+    }
+    stream_kind[s] = STREAM_FILE
+    // No references yet: the descriptor that is about to name it takes the
+    // first one, so opening and attaching cannot disagree about the count.
+    stream_refs[s] = 0
+    stream_mode[s] = mode
+    stream_entry[s] = ref
+    stream_start[s] = @(entry + DIR_OFF_START)
+    stream_length[s] = @(entry + DIR_OFF_LENGTH)
+    if kind == KIND_DIRECTORY {
+        // A directory's length is its chain. Entries appear by allocating
+        // another sector, not by a number somebody has to keep right.
+        stream_length[s] = dir_capacity(stream_start[s]) * DIR_ENTRY_WORDS
+    }
+    if stream_at(s, 0, 0) < 0 {
+        stream_kind[s] = STREAM_FREE
+        return -1
+    }
+    if mode == OPEN_APPEND {
+        stream_pos[s] = stream_length[s]
+    }
+    return s
+}
+
+// Put the file's own record straight: how long it is, and when it changed.
+func stream_finish_file(s) {
+    stream_writeback(s)
+    if stream_mode[s] == OPEN_READ {
+        return
+    }
+    let entry = entry_at(stream_entry[s])
+    @(entry + DIR_OFF_LENGTH) = stream_length[s]
+    stamp(entry, DIR_OFF_MODIFIED)
+    dir_dirty = 1
+    dir_flush()
+    table_flush()
+}
+
+func stream_truncate(s, length) -> word {
+    if length > stream_length[s] {
+        return -1
+    }
+    stream_writeback(s)
+    var sectors = floor_div(length + SECTOR_WORDS - 1, SECTOR_WORDS)
+    if sectors < 1 {
+        sectors = 1
+    }
+    var sector = stream_start[s]
+    var i = 1
+    while i < sectors {
+        let next = table_get(sector)
+        if next < 0 {
+            break
+        }
+        sector = next
+        i = i + 1
+    }
+    let rest = table_get(sector)
+    if rest > 0 {
+        free_chain(rest)
+        table_set(sector, TABLE_LAST)
+    }
+    stream_length[s] = length
+    if stream_pos[s] > length {
+        stream_pos[s] = length
+    }
+    stream_index[s] = -1
+    return length
+}
+
+// ── pipes ────────────────────────────────────────────────────────────────
+//
+// A pipe is two streams sharing one ring: the reading end owns the buffer, the
+// writing end knows where it is. Closing the writing end is how a reader finds
+// out there will be no more -- the only way it ever can.
+
+func pipe_body(s) -> word {
+    if stream_mode[s] == OPEN_READ {
+        return s
+    }
+    return stream_peer[s]
+}
+
+func pipe_waiting(s) -> word {
+    let body = pipe_body(s)
+    if body < 0 {
+        return 0
+    }
+    return stream_count[body]
+}
+
+func pipe_writers(s) -> word {
+    let peer = stream_peer[s]
+    if peer < 0 {
+        return 0
+    }
+    if stream_kind[peer] == STREAM_FREE {
+        return 0
+    }
+    return stream_refs[peer]
+}
+
+func pipe_put(s, value) {
+    let body = pipe_body(s)
+    let at = floor_rem(stream_head[body] + stream_count[body], SECTOR_WORDS)
+    @(stream_buffer(body) + at * 3) = value
+    stream_count[body] = stream_count[body] + 1
+}
+
+func pipe_take(s) -> word {
+    let body = pipe_body(s)
+    let value = @(stream_buffer(body) + stream_head[body] * 3)
+    stream_head[body] = floor_rem(stream_head[body] + 1, SECTOR_WORDS)
+    stream_count[body] = stream_count[body] - 1
+    return value
+}
+
+func stream_pipe(ends) -> word {
+    let r = stream_alloc()
+    if r < 0 {
+        return -1
+    }
+    let w = stream_alloc()
+    if w < 0 {
+        stream_kind[r] = STREAM_FREE
+        return -1
+    }
+    stream_kind[r] = STREAM_PIPE
+    stream_mode[r] = OPEN_READ
+    stream_refs[r] = 0
+    stream_peer[r] = w
+    stream_kind[w] = STREAM_PIPE
+    stream_mode[w] = OPEN_WRITE
+    stream_refs[w] = 0
+    stream_peer[w] = r
+    @ends = r
+    @(ends + 3) = w
+    return 0
+}
+
+// ── closing ──────────────────────────────────────────────────────────────
+
+func stream_release(s) {
+    if s < 0 {
+        return
+    }
+    stream_refs[s] = stream_refs[s] - 1
+    if stream_refs[s] > 0 {
+        return
+    }
+    if stream_kind[s] == STREAM_CONSOLE {
+        stream_refs[s] = 1             // the console outlives every process
+        return
+    }
+    if stream_kind[s] == STREAM_FILE {
+        stream_finish_file(s)
+    }
+    if stream_kind[s] == STREAM_PIPE {
+        let peer = stream_peer[s]
+        if peer >= 0 {
+            stream_peer[peer] = -1
+        }
+    }
+    stream_kind[s] = STREAM_FREE
+}

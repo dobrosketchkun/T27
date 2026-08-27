@@ -177,7 +177,7 @@ class Generator:
         # Arguments arrive in a0..a5; spill them into the frame so that a call
         # inside this function cannot destroy them.
         for index, param in enumerate(node.params):
-            offset = self.allocate(param.name)
+            offset = self.allocate(param.name, node)
             self.mutable.add(param.name)
             self.emit(f"stw   a{index}, fp, {offset}")
 
@@ -214,7 +214,16 @@ class Generator:
             return sum(self.count_locals(s) for s in node.negative + node.zero + node.positive)
         return 0
 
-    def allocate(self, name: str) -> int:
+    def allocate(self, name: str, node=None) -> int:
+        # A second `var` of the same name in one function used to overwrite the
+        # entry without growing the frame, so the *next* variable declared got
+        # the same offset and the two shared a slot. It miscompiled silently.
+        # There is no block scoping here, so a repeat is always a mistake.
+        if name in self.locals:
+            raise CompileError(
+                self.where(node) if node is not None else self.filename,
+                f"{name} is already a local in this function",
+            )
         offset = -WORD * (len(self.locals) + 1)
         self.locals[name] = offset
         return offset
@@ -226,7 +235,7 @@ class Generator:
         match node:
             case ast.Let():
                 self.expression(node.value)
-                offset = self.allocate(node.name)
+                offset = self.allocate(node.name, node)
                 if node.mutable:
                     self.mutable.add(node.name)
                 self.emit(f"stw   a0, fp, {offset}")

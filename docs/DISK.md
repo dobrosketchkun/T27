@@ -2,16 +2,16 @@
 
 # T27 Disk Layout
 
-Kernel from sector 1, superblock at 100, sector table at 101, data from 110.
+Kernel from sector 1, superblock at 300, sector table at 301, data from 310.
 
 A disk is 2187 sectors of 243 words.
 
 | | sector |
 |---|---|
 | kernel | 1 |
-| superblock | 100 |
-| sector table | 101, for 9 |
-| first data sector | 110 |
+| superblock | 300 |
+| sector table | 301, for 9 |
+| first data sector | 310 |
 
 Only the superblock's sector is fixed by the kernel. Everything else is read
 from it, so a disk laid out differently still mounts.
@@ -33,29 +33,50 @@ end-of-chain value carved out of the range of real sector numbers.
 
 ## Superblock
 
-| field | word | |
-|---|---|---|
-| `MAGIC` | 0 | 8103, or this is not a T27 disk |
-| `VERSION` | 1 | 2 |
-| `SECTORS` | 2 | how many sectors the disk has |
-| `TABLE` | 3 | first sector of the sector table |
-| `TABLE_SECTORS` | 4 | how long the table is |
-| `DATA` | 5 | first sector that may be allocated |
-| `ROOT` | 6 | first sector of the root directory, which is an ordinary chain |
+| field | word | words | |
+|---|---|---|---|
+| `MAGIC` | 0 | 1 | 8103, or this is not a T27 disk |
+| `VERSION` | 1 | 1 | 3 |
+| `SECTORS` | 2 | 1 | how many sectors the disk has |
+| `TABLE` | 3 | 1 | first sector of the sector table |
+| `TABLE_SECTORS` | 4 | 1 | how long the table is |
+| `DATA` | 5 | 1 | first sector that may be allocated |
+| `ROOT` | 6 | 1 | first sector of the root directory, which is an ordinary chain |
+| `STATE` | 7 | 1 | +1 unmounted cleanly, -1 mounted or interrupted, 0 never mounted |
+| `RESERVED` | 8 | 235 | reserved -- zero. A sector holds 243 words and eight are spoken for |
+
+`STATE` is a trit: `1` put down cleanly, `-1` mounted or interrupted, `0` never mounted. A disk that is not clean when it is mounted gets checked.
 
 ## Directory entries
 
-81 trytes each, 9 to a sector. The root directory is itself
-a chain, so it grows; that is also what leaves room for subdirectories later,
-since a directory is already only a file whose contents are entries.
+81 words each, 3 to a sector. A directory is a file whose
+contents are entries -- the root included, which is why the superblock names
+only its first sector. A subdirectory is this same code pointed elsewhere.
 
 | field | word | words | |
 |---|---|---|---|
-| `NAME` | 0 | 24 | one word per character, zero-padded |
-| `START` | 24 | 1 | first sector of the file, or 0 if it has no data yet |
-| `LENGTH` | 25 | 1 | how many words the file holds |
-| `KIND` | 26 | 1 | +1 a program that can be run, -1 data, 0 a free slot |
+| `NAME` | 0 | 24 | one word per character, zero-padded. No '/' and never empty |
+| `KIND` | 24 | 1 | what this is: 0 a free slot, 1 a file, 2 a directory |
+| `MODE` | 25 | 1 | permission trits; trit 2 is +1 when the file may be run |
+| `START` | 26 | 1 | first sector of the file, or 0 if it has no data yet |
+| `LENGTH` | 27 | 1 | how many words the file holds. Ignored for a directory, whose length is its chain |
+| `CREATED` | 28 | 2 | seconds since the Unix epoch, low word then high, as the RTC gives them |
+| `MODIFIED` | 30 | 2 | the same, updated when the file is closed after writing |
+| `OWNER` | 32 | 1 | reserved until there are users; 0 means nobody in particular |
+| `LINKS` | 33 | 1 | how many names refer to this file. 1 until there are links |
+| `RESERVED` | 34 | 47 | reserved -- zero |
 
-`KIND` is a trit: `1` a program, `0` a free slot, `-1` data.
+`KIND`: `0` a free slot, `1` a file, `2` a directory. A word rather than a trit, because a trit
+holds three values and version 2 spent all three on its first day.
+
+`MODE`: trit 0 read, trit 1 write, trit 2 execute; +1 allowed, -1 refused, 0 undecided. What makes a file runnable is its execute trit,
+not its kind -- a program is a file, the way it is everywhere else worth
+copying from.
+
+## Paths
+
+Absolute if it begins with /, otherwise relative to the process's directory. `/` separates, `.` is where you are and `..` is above it; the root
+is `/` and its parent is itself. A path is at most
+243 words.
 
 Files are stored as: programs: texe, header sector then payload. data: words as written.

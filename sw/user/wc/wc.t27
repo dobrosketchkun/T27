@@ -1,0 +1,43 @@
+// wc.t27 — count what comes through.
+//
+// Reads its input, which is a file if one was named and a pipe otherwise. The
+// difference never reaches this code.
+var chunk[243]
+var name[243]
+
+func count(fd) {
+    var words = 0
+    var lines = 0
+    var n = read(fd, chunk, 243)
+    while n > 0 {
+        var i = 0
+        while i < n {
+            words = words + 1
+            if chunk[i] == 10 {
+                lines = lines + 1
+            }
+            i = i + 1
+        }
+        n = read(fd, chunk, 243)
+    }
+    putnum_padded(lines, 8)
+    putnum_padded(words, 8)
+    newline()
+}
+
+func main() {
+    if arg(1, name, 243) < 0 {
+        count(FD_STDIN)
+        exit(0)
+    }
+    let fd = open(name, OPEN_READ)
+    if fd < 0 {
+        warn("wc: ")
+        warn(name)
+        warn(": no such file\n")
+        exit(1)
+    }
+    count(fd)
+    close(fd)
+    exit(0)
+}

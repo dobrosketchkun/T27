@@ -97,9 +97,14 @@ payload_sector = 1
 rom_base      = 0
 program_base  = 19683
 # A process's command line, written by the kernel before the program starts.
-# The second page, which a program of any sane size does not reach into.
-args_base     = 39366
-summary       = "ROM at 0, guest programs from 3^9 upward, arguments on page 2"
+#
+# On page 5, not page 2. Page 2 was "somewhere a program of any sane size does
+# not reach into", which stopped being true the moment the shell grew past a
+# page: its image ran to 44469 and the kernel wrote the command line into the
+# middle of its own globals. Four clear pages -- 78732 trytes, about 26000
+# words -- is room, and the kernel maps up to here for every process anyway.
+args_base     = 98415
+summary       = "ROM at 0, guest programs from 3^9 upward, arguments on page 5"
 
 
 # ─── .tobj — relocatable objects ───────────────────────────────────────────

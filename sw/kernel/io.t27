@@ -1,0 +1,315 @@
+// io.t27 — descriptors, and what reading and writing mean for each stream.
+//
+// Everything above this line is a descriptor and a count of words. Nothing
+// that calls read or write learns which of the three kinds it has, which is
+// what lets a program be put on the end of a pipe without being told.
+//
+// A read that cannot be answered yet returns WOULD_BLOCK rather than waiting:
+// waiting is the syscall layer's business, because only it can put the process
+// down and pick another one up.
+
+const WOULD_BLOCK = -2
+
+var proc_fd[729]                       // NPROC * FD_COUNT, 27 * 27
+var io_buffer[243]
+
+func fd_at(slot, fd) -> word {
+    return slot * FD_COUNT + fd
+}
+
+func fd_valid(fd) -> word {
+    if fd < 0 {
+        return 0
+    }
+    if fd >= FD_COUNT {
+        return 0
+    }
+    return 1
+}
+
+func fd_stream(slot, fd) -> word {
+    if fd_valid(fd) == 0 {
+        return -1
+    }
+    let s = proc_fd[fd_at(slot, fd)]
+    if s < 0 {
+        return -1
+    }
+    if stream_kind[s] == STREAM_FREE {
+        return -1
+    }
+    return s
+}
+
+func fd_clear(slot) {
+    var fd = 0
+    while fd < FD_COUNT {
+        proc_fd[fd_at(slot, fd)] = -1
+        fd = fd + 1
+    }
+}
+
+func fd_claim(slot) -> word {
+    var fd = 0
+    while fd < FD_COUNT {
+        if proc_fd[fd_at(slot, fd)] < 0 {
+            return fd
+        }
+        fd = fd + 1
+    }
+    return -1
+}
+
+func fd_put(slot, fd, s) {
+    proc_fd[fd_at(slot, fd)] = s
+    stream_refs[s] = stream_refs[s] + 1
+}
+
+func fd_close(slot, fd) -> word {
+    let s = fd_stream(slot, fd)
+    if s < 0 {
+        return -1
+    }
+    proc_fd[fd_at(slot, fd)] = -1
+    stream_release(s)
+    return 0
+}
+
+func fd_close_all(slot) {
+    var fd = 0
+    while fd < FD_COUNT {
+        let s = proc_fd[fd_at(slot, fd)]
+        if s >= 0 {
+            proc_fd[fd_at(slot, fd)] = -1
+            stream_release(s)
+        }
+        fd = fd + 1
+    }
+}
+
+// Give a child the three it starts with. -1 means whatever the parent is using,
+// which is what makes a program that was not redirected identical to one that
+// never heard of redirection.
+func fd_hand_over(child, parent, in, out, err) {
+    fd_clear(child)
+    var which = 0
+    while which < 3 {
+        var from = in
+        if which == 1 {
+            from = out
+        }
+        if which == 2 {
+            from = err
+        }
+        if from < 0 {
+            from = which
+        }
+        let s = fd_stream(parent, from)
+        if s >= 0 {
+            fd_put(child, which, s)
+        }
+        which = which + 1
+    }
+}
+
+// ── reading ──────────────────────────────────────────────────────────────
+
+func read_console(root, address, count) -> word {
+    let ready = console_ready()
+    if ready == 0 {
+        return WOULD_BLOCK
+    }
+    if ready < 0 {
+        return 0                       // the input has ended, and said so
+    }
+    var n = 0
+    while n < count {
+        if n >= SECTOR_WORDS {
+            break
+        }
+        if console_ready() <= 0 {
+            break
+        }
+        io_buffer[n] = console_get()
+        n = n + 1
+    }
+    return copy_to_user(root, address, io_buffer, n)
+}
+
+func read_pipe(root, s, address, count) -> word {
+    if stream_mode[s] != OPEN_READ {
+        return -1
+    }
+    if pipe_waiting(s) == 0 {
+        if pipe_writers(s) == 0 {
+            return 0                   // nobody left to write; that is the end
+        }
+        return WOULD_BLOCK
+    }
+    var n = 0
+    while n < count {
+        if n >= SECTOR_WORDS {
+            break
+        }
+        if pipe_waiting(s) == 0 {
+            break
+        }
+        io_buffer[n] = pipe_take(s)
+        n = n + 1
+    }
+    return copy_to_user(root, address, io_buffer, n)
+}
+
+func read_file(root, s, address, count) -> word {
+    var done = 0
+    while done < count {
+        if stream_pos[s] >= stream_length[s] {
+            break
+        }
+        if stream_at(s, floor_div(stream_pos[s], SECTOR_WORDS), 0) < 0 {
+            break
+        }
+        let offset = floor_rem(stream_pos[s], SECTOR_WORDS)
+        var room = SECTOR_WORDS - offset
+        let left = stream_length[s] - stream_pos[s]
+        if room > left {
+            room = left
+        }
+        if room > count - done {
+            room = count - done
+        }
+        let moved = copy_to_user(root, address + done * 3, stream_buffer(s) + offset * 3, room)
+        done = done + moved
+        stream_pos[s] = stream_pos[s] + moved
+        if moved < room {
+            break
+        }
+    }
+    return done
+}
+
+func stream_read(slot, s, address, count) -> word {
+    if count <= 0 {
+        return 0
+    }
+    let root = proc_root[slot]
+    if stream_kind[s] == STREAM_CONSOLE {
+        return read_console(root, address, count)
+    }
+    if stream_kind[s] == STREAM_PIPE {
+        return read_pipe(root, s, address, count)
+    }
+    if stream_mode[s] != OPEN_READ {
+        return -1
+    }
+    return read_file(root, s, address, count)
+}
+
+// ── writing ──────────────────────────────────────────────────────────────
+
+func write_console(root, address, count) -> word {
+    var done = 0
+    while done < count {
+        var chunk = count - done
+        if chunk > SECTOR_WORDS {
+            chunk = SECTOR_WORDS
+        }
+        let got = copy_from_user(root, io_buffer, address + done * 3, chunk)
+        var i = 0
+        while i < got {
+            console_put(io_buffer[i])
+            i = i + 1
+        }
+        done = done + got
+        if got < chunk {
+            break
+        }
+    }
+    return done
+}
+
+func write_pipe(root, s, address, count) -> word {
+    if stream_mode[s] == OPEN_READ {
+        return -1
+    }
+    if pipe_body(s) < 0 {
+        return -1                      // the reader is gone
+    }
+    if pipe_waiting(s) >= SECTOR_WORDS {
+        return WOULD_BLOCK
+    }
+    var room = SECTOR_WORDS - pipe_waiting(s)
+    if room > count {
+        room = count
+    }
+    let got = copy_from_user(root, io_buffer, address, room)
+    var i = 0
+    while i < got {
+        pipe_put(s, io_buffer[i])
+        i = i + 1
+    }
+    return got
+}
+
+func write_file(root, s, address, count) -> word {
+    var done = 0
+    while done < count {
+        if stream_at(s, floor_div(stream_pos[s], SECTOR_WORDS), 1) < 0 {
+            break
+        }
+        let offset = floor_rem(stream_pos[s], SECTOR_WORDS)
+        var room = SECTOR_WORDS - offset
+        if room > count - done {
+            room = count - done
+        }
+        let moved = copy_from_user(root, stream_buffer(s) + offset * 3, address + done * 3, room)
+        stream_dirty[s] = 1
+        done = done + moved
+        stream_pos[s] = stream_pos[s] + moved
+        if stream_pos[s] > stream_length[s] {
+            stream_length[s] = stream_pos[s]
+        }
+        if moved < room {
+            break
+        }
+    }
+    return done
+}
+
+func stream_write(slot, s, address, count) -> word {
+    if count <= 0 {
+        return 0
+    }
+    let root = proc_root[slot]
+    if stream_kind[s] == STREAM_CONSOLE {
+        return write_console(root, address, count)
+    }
+    if stream_kind[s] == STREAM_PIPE {
+        return write_pipe(root, s, address, count)
+    }
+    if stream_mode[s] == OPEN_READ {
+        return -1
+    }
+    return write_file(root, s, address, count)
+}
+
+func stream_seek(s, offset, from) -> word {
+    if stream_kind[s] != STREAM_FILE {
+        return -1                      // a console and a pipe only go forwards
+    }
+    var place = offset
+    if from == SEEK_CURRENT {
+        place = stream_pos[s] + offset
+    }
+    if from == SEEK_END {
+        place = stream_length[s] + offset
+    }
+    if place < 0 {
+        return -1
+    }
+    if place > stream_length[s] {
+        return -1
+    }
+    stream_pos[s] = place
+    return place
+}

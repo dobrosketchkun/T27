@@ -461,18 +461,29 @@ impl Device for Block {
 // ─── real-time clock ───────────────────────────────────────────────────────
 
 pub struct Rtc {
-    seconds: i128,
+    base: i128,
+    now_ns: i128,
     latched_high: i64,
 }
 
 impl Rtc {
-    /// Takes the time rather than reading the host clock, so a run stays
-    /// reproducible.
+    /// Takes the time it starts at rather than reading the host clock, so a
+    /// run stays reproducible, and then counts with the machine's own clock --
+    /// which advances a fixed amount per instruction. Time passes, and it
+    /// passes the same way every run.
+    ///
+    /// A conformance case starts at the epoch. A person's session starts now,
+    /// because `do.py boot` passes the host's time in.
     pub fn new(unix_seconds: i128) -> Self {
         Self {
-            seconds: unix_seconds,
+            base: unix_seconds,
+            now_ns: 0,
             latched_high: 0,
         }
+    }
+
+    fn seconds(&self) -> i128 {
+        self.base + self.now_ns / 1_000_000_000
     }
 }
 
@@ -489,8 +500,9 @@ impl Device for Rtc {
         let modulus = t27_core::POW3[t27_core::WORD_TRITS] as i128;
         match index {
             0 => {
-                let low = t27_core::wrap_word((self.seconds % modulus) as i64);
-                self.latched_high = ((self.seconds - low as i128) / modulus) as i64;
+                let seconds = self.seconds();
+                let low = t27_core::wrap_word((seconds % modulus) as i64);
+                self.latched_high = ((seconds - low as i128) / modulus) as i64;
                 Some(low)
             }
             1 => Some(self.latched_high),
@@ -500,6 +512,21 @@ impl Device for Rtc {
 
     fn write(&mut self, _index: i64, _value: i64) -> Option<()> {
         None
+    }
+
+    fn tick(&mut self, now_ns: i128) {
+        self.now_ns = now_ns;
+    }
+
+    fn save(&self) -> Vec<i64> {
+        vec![self.base as i64, self.latched_high]
+    }
+
+    fn load(&mut self, state: &[i64]) {
+        if state.len() >= 2 {
+            self.base = state[0] as i128;
+            self.latched_high = state[1];
+        }
     }
 }
 

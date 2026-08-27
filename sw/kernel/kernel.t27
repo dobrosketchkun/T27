@@ -2,22 +2,25 @@
 //
 // Runs in kernel mode, where addresses are physical. Everything it hands to a
 // user process is virtual, so anything it wants to read *out* of one it has to
-// translate itself — see user_word below, which walks the same three levels
-// the hardware does.
+// translate itself -- see user_translate below, which walks the same three
+// levels the hardware does.
+//
+// The filesystem lives in disk.t27 and dir.t27, streams in stream.t27, and
+// what a descriptor means in io.t27. This file is what is left: who is
+// running, what happens when they trap, and what each call does.
 
-const NPROC = 8
+const NPROC = 27
 const REGS  = 27
 
-const FREE      = 0
-const READY     = 1
-const BLOCKED_IN = 2               // waiting for a character
+const FREE       = 0
+const READY      = 1
+const BLOCKED_IO = 2               // waiting on a stream
 const BLOCKED_ON = 3               // waiting for another process to end
-const FINISHED  = 4
+const FINISHED   = 4
 
 // Where the console goes. One variable and one branch per operation, which is
-// the whole abstraction: E7 adds a framebuffer arm here and nothing above this
-// line changes. A table of function pointers would be tidier and the language
-// has no way to spell one yet.
+// the whole abstraction: E8 adds a framebuffer arm here and nothing above this
+// line changes.
 const CONSOLE_SERIAL = 0
 const CONSOLE_SCREEN = 1
 
@@ -28,45 +31,62 @@ const SLOT_SP  = 2
 const SLOT_A0  = 5
 
 // Where the free physical pages start. Below this is the ROM, the kernel and
-// its data; the kernel is nowhere near this big, and the gap costs nothing.
-const FIRST_FREE_PAGE = 40
+// its data; the gap costs nothing and the kernel is nowhere near this big.
+const FIRST_FREE_PAGE = 60
 
 var proc_state[NPROC]
 var proc_root[NPROC]
 var proc_name[NPROC]
 var proc_status[NPROC]             // exit status, once FINISHED
-var proc_waiting[NPROC]            // which process this one is waiting for
-var proc_output[NPROC]             // -1 the console, otherwise a file to write to
+var proc_waiting[NPROC]            // a process, or a stream, depending why
+var proc_waitmode[NPROC]           // +1 blocked reading, -1 blocked writing
+var proc_dir[NPROC]                // the directory this process is in
 var saved[NPROC * REGS]
 var console_kind = CONSOLE_SERIAL
 
 var current = 0
 var live = 0
 var next_page = FIRST_FREE_PAGE
+var spare_page = -1                // head of a list of pages given back
 
-// Loading a program reads its header into here. The directory has a buffer of
-// its own, so reading one cannot destroy the other halfway through a walk.
 var sector_buffer[243]
 var name_store[NPROC * 12]
-var spawn_name[24]
+var spawn_name[243]
 var spawn_args[128]
-var spawn_path[24]
-var open_name[24]
+var path_buffer[243]
+var path_other[243]
 var first_program = "sh"
 
 // ── physical pages ───────────────────────────────────────────────────────
-
-func alloc_page() -> word {
-    let page = next_page
-    next_page = next_page + 1
-    return page
-}
+//
+// A bump allocator with a free list in front of it. E6 had only the bump, so
+// a process that ended gave nothing back and a long enough session ran the
+// machine out of memory -- which nobody noticed because nothing ran long.
 
 func page_address(page) -> word {
     return page * PAGE_TRYTES
 }
 
+func alloc_page() -> word {
+    if spare_page >= 0 {
+        let reused = spare_page
+        // The list lives in the pages themselves; a free page is the one place
+        // where there is certainly room for a pointer.
+        spare_page = @page_address(reused)
+        return reused
+    }
+    let page = next_page
+    next_page = next_page + 1
+    return page
+}
+
+func free_page(page) {
+    @page_address(page) = spare_page
+    spare_page = page
+}
+
 extern func clear_words
+extern func copy_words
 
 // Zero a whole page, so a fresh page table has no stale entries and no process
 // can read what the last one left behind.
@@ -118,7 +138,7 @@ func page_of(address) -> word {
 // ── page tables ──────────────────────────────────────────────────────────
 
 func entry_slot(table, idx) -> word {
-    // The index is balanced, so it runs ±364 and has to be biased before it
+    // The index is balanced, so it runs +-364 and has to be biased before it
     // is a position in an array of 729.
     return table + (idx + (PAGE_ENTRIES - 1) / 2) * 3
 }
@@ -154,46 +174,57 @@ func map_page(root, virtual, physical) {
         table = (e >> PTE_PPN) * PAGE_TRYTES
         level = level - 1
     }
-    let slot = entry_slot(table, field(virtual, 0, PAGE_INDEX_TRITS))
-    @slot = make_entry(1, physical, 1, 1, 1)
+    let leaf = entry_slot(table, field(virtual, 0, PAGE_INDEX_TRITS))
+    @leaf = make_entry(1, physical, 1, 1, 1)
 }
 
-// The kernel's own view of a user address. The hardware will not translate for
-// it -- kernel mode is physical -- so reading a user buffer means walking the
-// user's tables in software, exactly as the MMU does in hardware.
-func user_word(root, address) -> word {
-    let virtual = page_of(address)
-    let offset = address - virtual * PAGE_TRYTES
-    var table = root
-    var level = PAGE_LEVELS - 1
-    while level >= 0 {
-        let e = @entry_slot(table, field(virtual, level * PAGE_INDEX_TRITS, PAGE_INDEX_TRITS))
-        if e == 0 {
-            return 0
+// Give back every page a process was using, tables included.
+//
+// Three levels, because that is how many map_page builds: root, middle, leaf,
+// and then the pages themselves. Walking two of them frees the leaf tables as
+// though they were data and leaks the data -- which is worth saying because
+// that is exactly what the first version of this did.
+func free_tree(root) {
+    var top = 0
+    while top < PAGE_ENTRIES {
+        let e1 = @(root + top * 3)
+        if e1 != 0 {
+            let mid = (e1 >> PTE_PPN) * PAGE_TRYTES
+            var i = 0
+            while i < PAGE_ENTRIES {
+                let e2 = @(mid + i * 3)
+                if e2 != 0 {
+                    let leaf = (e2 >> PTE_PPN) * PAGE_TRYTES
+                    var j = 0
+                    while j < PAGE_ENTRIES {
+                        let e3 = @(leaf + j * 3)
+                        if e3 != 0 {
+                            free_page(e3 >> PTE_PPN)
+                        }
+                        j = j + 1
+                    }
+                    free_page(e2 >> PTE_PPN)
+                }
+                i = i + 1
+            }
+            free_page(e1 >> PTE_PPN)
         }
-        if level == 0 {
-            return @((e >> PTE_PPN) * PAGE_TRYTES + offset)
-        }
-        table = (e >> PTE_PPN) * PAGE_TRYTES
-        level = level - 1
+        top = top + 1
     }
-    return 0
+    free_page(page_of(root))
 }
 
 // ── the console ──────────────────────────────────────────────────────────
-//
-// Everything the system prints goes through here, and everything it reads
-// comes from here. That is what makes a second back end a change in one place
-// rather than everywhere.
 
 func console_put(c) {
     if console_kind == CONSOLE_SERIAL {
         @SERIAL_DATA = c
         return
     }
-    // CONSOLE_SCREEN arrives in E7.
+    // CONSOLE_SCREEN arrives in E8.
 }
 
+// +1 a character is waiting, 0 none yet, -1 the input has ended.
 func console_ready() -> word {
     if console_kind == CONSOLE_SERIAL {
         return @SERIAL_RX_READY
@@ -216,499 +247,15 @@ func console_write(s) {
     }
 }
 
-// ── the disk ─────────────────────────────────────────────────────────────
-
-func read_sector(sector, into) {
-    @BLOCK_SECTOR = sector
-    @BLOCK_ADDRESS = into
-    @BLOCK_COMMAND = 1                 // +1 reads, -1 writes
-}
-
-func write_sector(sector, from) {
-    @BLOCK_SECTOR = sector
-    @BLOCK_ADDRESS = from
-    @BLOCK_COMMAND = -1
-}
-
-// Floor division and its remainder. DIV rounds to *nearest* and REM is
-// centred, which is what the MMU wants -- a page is centred on its address --
-// and exactly what counting through a file does not: entry 5 of 9 belongs to
-// sector 0, and nearest-rounding would put it in sector 1.
-func floor_div(a, b) -> word {
-    var r = a % b
-    if r < 0 {
-        r = r + b
-    }
-    return (a - r) / b
-}
-
-func floor_rem(a, b) -> word {
-    var r = a % b
-    if r < 0 {
-        r = r + b
-    }
-    return r
-}
-
-// ── the sector table ─────────────────────────────────────────────────────
+// ── across the boundary ──────────────────────────────────────────────────
 //
-// One word per sector, and the sign of that word carries the whole design:
-// positive means the file goes on at that sector, negative means it stops
-// here. Allocation and chaining are therefore the same table, with no bitmap
-// beside it and no end marker carved out of the range of real sector numbers.
+// The hardware will not translate for the kernel -- kernel mode is physical --
+// so reaching into a user buffer means walking the user's tables in software,
+// exactly as the MMU does. Once per page, not once per word: the difference is
+// about a thousand instructions a word, which is what made E6's first attempt
+// at loading a program through the tables unusable.
 
-var fs_table = 0                       // first sector of the table
-var fs_data = 0                        // first sector that may be allocated
-var fs_root = 0                        // first sector of the root directory
-var fs_total = 0
-var fs_hint = 0                        // where to start looking for a free one
-
-var table_buffer[243]
-var table_at = -1                      // which table sector is in the buffer
-var table_dirty = 0
-
-func table_flush() {
-    if table_dirty != 0 {
-        write_sector(table_at, table_buffer)
-        table_dirty = 0
-    }
-}
-
-// Bring in the table sector covering `sector`, writing back the one it
-// replaces. One sector of cache is enough: a chain walks forwards, and 81
-// consecutive sectors share an entry sector.
-func table_page(sector) {
-    let want = fs_table + floor_div(sector, SECTOR_WORDS)
-    if want == table_at {
-        return
-    }
-    table_flush()
-    read_sector(want, table_buffer)
-    table_at = want
-}
-
-func table_get(sector) -> word {
-    table_page(sector)
-    return table_buffer[floor_rem(sector, SECTOR_WORDS)]
-}
-
-func table_set(sector, value) {
-    table_page(sector)
-    table_buffer[floor_rem(sector, SECTOR_WORDS)] = value
-    table_dirty = 1
-}
-
-// A free sector, marked as the end of a chain. Returns -1 if the disk is full.
-func alloc_sector() -> word {
-    var tries = 0
-    var sector = fs_hint
-    while tries < fs_total {
-        if sector >= fs_total {
-            sector = fs_data
-        }
-        if table_get(sector) == TABLE_FREE {
-            table_set(sector, TABLE_LAST)
-            fs_hint = sector + 1
-            return sector
-        }
-        sector = sector + 1
-        tries = tries + 1
-    }
-    return -1
-}
-
-// Give a whole chain back. Each entry is read before it is cleared, so walking
-// forwards is safe.
-func free_chain(start) {
-    var sector = start
-    while sector > 0 {
-        let next = table_get(sector)
-        table_set(sector, TABLE_FREE)
-        if next < 0 {
-            return
-        }
-        sector = next
-    }
-}
-
-// Append one sector to a chain and return it, or -1.
-func extend_chain(last) -> word {
-    let fresh = alloc_sector()
-    if fresh < 0 {
-        return -1
-    }
-    table_set(last, fresh)
-    return fresh
-}
-
-func mount() -> word {
-    read_sector(SUPERBLOCK_SECTOR, table_buffer)
-    if table_buffer[SUPER_OFF_MAGIC / 3] != SUPER_MAGIC {
-        return -1
-    }
-    if table_buffer[SUPER_OFF_VERSION / 3] != SUPER_VERSION {
-        return -1
-    }
-    fs_total = table_buffer[SUPER_OFF_SECTORS / 3]
-    fs_table = table_buffer[SUPER_OFF_TABLE / 3]
-    fs_data = table_buffer[SUPER_OFF_DATA / 3]
-    fs_root = table_buffer[SUPER_OFF_ROOT / 3]
-    fs_hint = fs_data
-    table_at = -1                      // the buffer holds the superblock, not a table sector
-    return 0
-}
-
-// ── the directory ────────────────────────────────────────────────────────
-//
-// An ordinary chain holding 9 entries a sector, so it grows the way any other
-// file does. Nothing in here knows it is special, which is what would let a
-// subdirectory be this same code pointed at a different starting sector.
-
-var dir_buffer[243]
-var dir_at = -1                        // which directory sector is in the buffer
-var dir_dirty = 0
-
-func dir_flush() {
-    if dir_dirty != 0 {
-        write_sector(dir_at, dir_buffer)
-        dir_dirty = 0
-    }
-}
-
-// The sector holding directory entry `index`, or -1 past the end. `grow` asks
-// for the chain to be extended rather than for the walk to stop.
-func dir_sector(index, grow) -> word {
-    var steps = floor_div(index, DIR_ENTRIES_PER_SECTOR)
-    var sector = fs_root
-    while steps > 0 {
-        let next = table_get(sector)
-        if next > 0 {
-            sector = next
-        } else {
-            if grow == 0 {
-                return -1
-            }
-            let fresh = extend_chain(sector)
-            if fresh < 0 {
-                return -1
-            }
-            // A free slot is one whose KIND is zero, which a zeroed sector
-            // already is -- so a fresh directory sector needs nothing else.
-            dir_flush()
-            var i = 0
-            while i < SECTOR_WORDS {
-                dir_buffer[i] = 0
-                i = i + 1
-            }
-            dir_at = fresh
-            dir_dirty = 1
-            sector = fresh
-        }
-        steps = steps - 1
-    }
-    return sector
-}
-
-// A pointer to directory entry `index`, or 0 if there is no such entry.
-func dir_entry(index, grow) -> word {
-    let sector = dir_sector(index, grow)
-    if sector < 0 {
-        return 0
-    }
-    if sector != dir_at {
-        dir_flush()
-        read_sector(sector, dir_buffer)
-        dir_at = sector
-    }
-    return dir_buffer + floor_rem(index, DIR_ENTRIES_PER_SECTOR) * DIR_ENTRY_WORDS * 3
-}
-
-// How many entries the directory has room for as it stands.
-func dir_capacity() -> word {
-    var sectors = 1
-    var sector = fs_root
-    while table_get(sector) > 0 {
-        sector = table_get(sector)
-        sectors = sectors + 1
-    }
-    return sectors * DIR_ENTRIES_PER_SECTOR
-}
-
-func names_match(a, b) -> word {
-    var i = 0
-    while i < DIR_NAME_WORDS {
-        let x = @(a + i * 3)
-        let y = @(b + i * 3)
-        if x != y {
-            return 0
-        }
-        if x == 0 {
-            return 1
-        }
-        i = i + 1
-    }
-    return 1
-}
-
-// The index of the entry with this name, or -1.
-func dir_find(name) -> word {
-    let limit = dir_capacity()
-    var i = 0
-    while i < limit {
-        let entry = dir_entry(i, 0)
-        if entry == 0 {
-            return -1
-        }
-        if @(entry + DIR_OFF_KIND) != KIND_FREE {
-            if names_match(entry, name) != 0 {
-                return i
-            }
-        }
-        i = i + 1
-    }
-    return -1
-}
-
-// An unused entry, growing the directory if every one is taken.
-func dir_claim() -> word {
-    let limit = dir_capacity()
-    var i = 0
-    while i < limit {
-        let entry = dir_entry(i, 0)
-        if entry == 0 {
-            return -1
-        }
-        if @(entry + DIR_OFF_KIND) == KIND_FREE {
-            return i
-        }
-        i = i + 1
-    }
-    if dir_entry(limit, 1) == 0 {
-        return -1
-    }
-    return limit
-}
-
-func dir_set(index, name, start, length, kind) {
-    let entry = dir_entry(index, 0)
-    if entry == 0 {
-        return
-    }
-    var i = 0
-    while i < DIR_NAME_WORDS {
-        @(entry + i * 3) = 0
-        i = i + 1
-    }
-    i = 0
-    while i < DIR_NAME_WORDS {
-        let c = @(name + i * 3)
-        if c == 0 {
-            break
-        }
-        @(entry + i * 3) = c
-        i = i + 1
-    }
-    @(entry + DIR_OFF_START) = start
-    @(entry + DIR_OFF_LENGTH) = length
-    @(entry + DIR_OFF_KIND) = kind
-    dir_dirty = 1
-}
-
-// ── open files ───────────────────────────────────────────────────────────
-//
-// One sector of buffer each, so everything above this line moves a word at a
-// time and everything below it moves a sector at a time.
-
-const NFILE = 8
-const MODE_READ  = 1
-const MODE_WRITE = -1
-
-var file_mode[NFILE]                   // 0 when the slot is free
-var file_entry[NFILE]
-var file_start[NFILE]
-var file_here[NFILE]                   // the sector the position is inside
-var file_pos[NFILE]                    // in words
-var file_length[NFILE]
-var file_owner[NFILE]
-var file_data[NFILE * 243]
-
-func file_buffer(fd) -> word {
-    return file_data + fd * SECTOR_WORDS * 3
-}
-
-// A file descriptor is only valid for the process that opened it. Without this
-// one check, a pid and a small integer would be enough to read somebody else.
-func fs_valid(slot, fd) -> word {
-    if fd < 0 {
-        return 0
-    }
-    if fd >= NFILE {
-        return 0
-    }
-    if file_mode[fd] == 0 {
-        return 0
-    }
-    if file_owner[fd] != slot {
-        return 0
-    }
-    return 1
-}
-
-// MODE_READ needs the file to exist; MODE_WRITE creates it and throws away
-// whatever was there. There is no appending yet, and a flag that silently did
-// the wrong one of the two would be worse than the limit.
-func fs_open(slot, name, mode) -> word {
-    var fd = 0
-    while fd < NFILE {
-        if file_mode[fd] == 0 {
-            break
-        }
-        fd = fd + 1
-    }
-    if fd == NFILE {
-        return -1
-    }
-
-    var index = dir_find(name)
-    if mode == MODE_READ {
-        if index < 0 {
-            return -1
-        }
-        let entry = dir_entry(index, 0)
-        file_start[fd] = @(entry + DIR_OFF_START)
-        file_length[fd] = @(entry + DIR_OFF_LENGTH)
-    } else {
-        if index < 0 {
-            index = dir_claim()
-            if index < 0 {
-                return -1
-            }
-        } else {
-            let entry = dir_entry(index, 0)
-            if @(entry + DIR_OFF_KIND) == KIND_PROGRAM {
-                return -1
-            }
-            free_chain(@(entry + DIR_OFF_START))
-        }
-        let first = alloc_sector()
-        if first < 0 {
-            return -1
-        }
-        file_start[fd] = first
-        file_length[fd] = 0
-        dir_set(index, name, first, 0, KIND_DATA)
-    }
-
-    file_mode[fd] = mode
-    file_entry[fd] = index
-    file_owner[fd] = slot
-    file_pos[fd] = 0
-    file_here[fd] = file_start[fd]
-    if mode == MODE_READ {
-        read_sector(file_start[fd], file_buffer(fd))
-    }
-    return fd
-}
-
-func fs_close(fd) {
-    if file_mode[fd] == 0 {
-        return
-    }
-    if file_mode[fd] == MODE_WRITE {
-        write_sector(file_here[fd], file_buffer(fd))
-        let entry = dir_entry(file_entry[fd], 0)
-        if entry != 0 {
-            @(entry + DIR_OFF_LENGTH) = file_length[fd]
-            dir_dirty = 1
-        }
-        dir_flush()
-        table_flush()
-    }
-    file_mode[fd] = 0
-}
-
-func fs_ended(fd) -> word {
-    if file_pos[fd] >= file_length[fd] {
-        return 1
-    }
-    return 0
-}
-
-func fs_getword(fd) -> word {
-    let offset = floor_rem(file_pos[fd], SECTOR_WORDS)
-    if offset == 0 {
-        if file_pos[fd] > 0 {
-            let next = table_get(file_here[fd])
-            if next < 0 {
-                return 0
-            }
-            file_here[fd] = next
-            read_sector(next, file_buffer(fd))
-        }
-    }
-    let value = @(file_buffer(fd) + offset * 3)
-    file_pos[fd] = file_pos[fd] + 1
-    return value
-}
-
-// Returns 0 if the disk filled up, in which case the file stops where it is.
-func fs_putword(fd, value) -> word {
-    let offset = floor_rem(file_pos[fd], SECTOR_WORDS)
-    if offset == 0 {
-        if file_pos[fd] > 0 {
-            write_sector(file_here[fd], file_buffer(fd))
-            let fresh = extend_chain(file_here[fd])
-            if fresh < 0 {
-                return 0
-            }
-            file_here[fd] = fresh
-        }
-    }
-    @(file_buffer(fd) + offset * 3) = value
-    file_pos[fd] = file_pos[fd] + 1
-    file_length[fd] = file_pos[fd]
-    return 1
-}
-
-func fs_delete(name) -> word {
-    let index = dir_find(name)
-    if index < 0 {
-        return -1
-    }
-    let entry = dir_entry(index, 0)
-    if @(entry + DIR_OFF_KIND) == KIND_PROGRAM {
-        // Programs came in with the image the machine booted. Removing one
-        // would leave the system unable to start something it still lists.
-        return -1
-    }
-    free_chain(@(entry + DIR_OFF_START))
-    @(entry + DIR_OFF_KIND) = KIND_FREE
-    @(entry + DIR_OFF_START) = 0
-    @(entry + DIR_OFF_LENGTH) = 0
-    @entry = 0
-    dir_dirty = 1
-    dir_flush()
-    table_flush()
-    return 0
-}
-
-// Close anything a process left open. A file whose writer died still has to be
-// closed, or its last sector never reaches the disk.
-func fs_close_all(slot) {
-    var fd = 0
-    while fd < NFILE {
-        if file_mode[fd] != 0 {
-            if file_owner[fd] == slot {
-                fs_close(fd)
-            }
-        }
-        fd = fd + 1
-    }
-}
-
-// ── moving data across the boundary ──────────────────────────────────────
-
-func user_write(root, address, value) {
+func user_translate(root, address) -> word {
     let virtual = page_of(address)
     let offset = address - virtual * PAGE_TRYTES
     var table = root
@@ -716,15 +263,73 @@ func user_write(root, address, value) {
     while level >= 0 {
         let e = @entry_slot(table, field(virtual, level * PAGE_INDEX_TRITS, PAGE_INDEX_TRITS))
         if e == 0 {
-            return
+            return 0
         }
         if level == 0 {
-            @((e >> PTE_PPN) * PAGE_TRYTES + offset) = value
-            return
+            return (e >> PTE_PPN) * PAGE_TRYTES + offset
         }
         table = (e >> PTE_PPN) * PAGE_TRYTES
         level = level - 1
     }
+    return 0
+}
+
+func user_word(root, address) -> word {
+    let p = user_translate(root, address)
+    if p == 0 {
+        return 0
+    }
+    return @p
+}
+
+func user_write(root, address, value) {
+    let p = user_translate(root, address)
+    if p == 0 {
+        return
+    }
+    @p = value
+}
+
+// How many words from `address` to the top of the page it is in.
+func words_left_in_page(address) -> word {
+    let top = page_of(address) * PAGE_TRYTES + (PAGE_TRYTES - 1) / 2
+    return floor_div(top - address, 3) + 1
+}
+
+func copy_to_user(root, address, from, count) -> word {
+    var done = 0
+    while done < count {
+        let here = address + done * 3
+        let physical = user_translate(root, here)
+        if physical == 0 {
+            return done
+        }
+        var room = words_left_in_page(here)
+        if room > count - done {
+            room = count - done
+        }
+        copy_words(physical, from + done * 3, room)
+        done = done + room
+    }
+    return done
+}
+
+func copy_from_user(root, into, address, count) -> word {
+    var done = 0
+    while done < count {
+        let here = address + done * 3
+        let physical = user_translate(root, here)
+        if physical == 0 {
+            return done
+        }
+        var room = words_left_in_page(here)
+        if room > count - done {
+            room = count - done
+        }
+        copy_words(into + done * 3, physical, room)
+        done = done + room
+    }
+    return done
 }
 
 // A user string, copied somewhere the kernel can look at it directly.
@@ -741,17 +346,6 @@ func copy_in(root, address, into, limit) {
     @(into + (limit - 1) * 3) = 0
 }
 
-// A fixed number of words, for a record rather than a string. copy_out stops
-// at a zero, which is right for a name and wrong for anything with fields
-// behind one.
-func copy_out_words(root, address, from, count) {
-    var i = 0
-    while i < count {
-        user_write(root, address + i * 3, @(from + i * 3))
-        i = i + 1
-    }
-}
-
 func copy_out(root, address, from) {
     var i = 0
     while i < 64 {
@@ -766,7 +360,7 @@ func copy_out(root, address, from) {
 
 // ── loading a program ────────────────────────────────────────────────────
 
-func load_program(index, name) -> word {
+func load_program(ref, name) -> word {
     var slot = 0
     while slot < NPROC {
         if proc_state[slot] == FREE {
@@ -778,11 +372,12 @@ func load_program(index, name) -> word {
         return -1
     }
 
-    let listing = dir_entry(index, 0)
-    if listing == 0 {
+    let listing = entry_at(ref)
+    if @(listing + DIR_OFF_KIND) != KIND_FILE {
         return -1
     }
-    if @(listing + DIR_OFF_KIND) != KIND_PROGRAM {
+    // Runnable is a permission, not a kind. A file is a file.
+    if field(@(listing + DIR_OFF_MODE), PERM_EXECUTE, 1) <= 0 {
         return -1
     }
     let first = @(listing + DIR_OFF_START)
@@ -799,7 +394,7 @@ func load_program(index, name) -> word {
     clear_page(root)
 
     // How many pages the image needs, and never fewer than reach the command
-    // line -- a program with no arguments still has somewhere to look for them.
+    // line -- a program with no arguments still has somewhere to look.
     var last = page_of(load + length)
     if page_of(ARGS_BASE) > last {
         last = page_of(ARGS_BASE)
@@ -807,34 +402,31 @@ func load_program(index, name) -> word {
     let base = page_of(load)
     let count = last - base + 1
 
-    // Every one of them before any of them is mapped, so the run is contiguous
-    // in physical memory. That is what lets the image be copied straight in
-    // below: an image starts at the *centre* of its first page and runs into
-    // the next, and mapping as we went would put a page table between them --
-    // map_page allocates one the first time it needs a level.
-    let first_page = alloc_page()
-    var i = 1
+    var i = 0
     while i < count {
-        alloc_page()
-        i = i + 1
-    }
-    i = 0
-    while i < count {
-        clear_page(first_page + i)
-        map_page(page_address(root), base + i, first_page + i)
+        let page = alloc_page()
+        clear_page(page)
+        map_page(page_address(root), base + i, page)
         i = i + 1
     }
 
-    // The payload follows the header sector along the chain, and lands where
-    // the header says -- at the same offset within the physical run.
+    // The payload follows the header sector along the chain and goes in
+    // through the page tables: one translation per page, then a straight copy.
+    //
+    // An earlier version allocated the pages as a contiguous run and copied
+    // the image straight into physical memory, which was faster and true only
+    // while alloc_page was a bump allocator. The moment a finished process
+    // began giving its pages back, the run was no longer a run, and a program
+    // started after a pipeline faulted on its own first instruction.
     var left = length
     var at = table_get(first)
-    var to = page_address(first_page) + (load - base * PAGE_TRYTES)
+    var to = load
     while left > 0 {
         if at < 0 {
             break
         }
-        read_sector(at, to)
+        read_sector(at, sector_buffer)
+        copy_to_user(page_address(root), to, sector_buffer, SECTOR_WORDS)
         to = to + SECTOR_TRYTES
         at = table_get(at)
         left = left - SECTOR_TRYTES
@@ -843,7 +435,9 @@ func load_program(index, name) -> word {
     proc_state[slot] = READY
     proc_root[slot] = page_address(root)
     proc_name[slot] = store_name(slot, name)
-    proc_output[slot] = -1
+    proc_waiting[slot] = -1
+    proc_waitmode[slot] = 0
+    fd_clear(slot)
 
     var r = 0
     while r < REGS {
@@ -873,25 +467,76 @@ func activate(slot) {
 }
 
 // A process ends here whether it asked to or not. The slot stays FINISHED
-// rather than FREE, so whoever is waiting can still collect the status.
+// until somebody collects the status, which is what makes wait() work.
 func finish(slot, status) {
-    // Anything it left open is closed here, which is also what puts the last
-    // sector of a redirected file on the disk.
-    fs_close_all(slot)
-    proc_output[slot] = -1
+    fd_close_all(slot)
+    if proc_root[slot] != 0 {
+        free_tree(proc_root[slot])
+        proc_root[slot] = 0
+    }
     proc_state[slot] = FINISHED
     proc_status[slot] = status
     live = live - 1
 }
 
+// A process that died says where, because "bad address" without one is a
+// message you cannot act on.
+func kill(slot, why, where) {
+    console_write("kernel: ")
+    console_write(proc_name[slot])
+    console_write(why)
+    if where != 0 {
+        console_write(" at ")
+        putnum(where)
+    }
+    console_write("\n")
+    finish(slot, -1)
+    schedule()
+}
+
+// Would the stream this process is waiting on answer it now?
+func io_would_answer(slot) -> word {
+    let s = proc_waiting[slot]
+    if s < 0 {
+        return 1
+    }
+    if stream_kind[s] == STREAM_FREE {
+        return 1
+    }
+    if stream_kind[s] == STREAM_CONSOLE {
+        if console_ready() != 0 {
+            return 1
+        }
+        return 0
+    }
+    if stream_kind[s] == STREAM_PIPE {
+        if proc_waitmode[slot] > 0 {
+            if pipe_waiting(s) > 0 {
+                return 1
+            }
+            if pipe_writers(s) == 0 {
+                return 1
+            }
+            return 0
+        }
+        if pipe_waiting(s) < SECTOR_WORDS {
+            return 1
+        }
+        if pipe_body(s) < 0 {
+            return 1
+        }
+        return 0
+    }
+    return 1
+}
+
 // Anything whose reason for waiting has gone away becomes runnable again.
 func wake_blocked() {
-    let ready = console_ready()
     var i = 0
     while i < NPROC {
-        if proc_state[i] == BLOCKED_IN {
-            if ready != 0 {
-                // Re-run the TRAP: the read will find the character this time.
+        if proc_state[i] == BLOCKED_IO {
+            if io_would_answer(i) != 0 {
+                // Re-run the TRAP: the call will find its answer this time.
                 proc_state[i] = READY
             }
         }
@@ -927,6 +572,7 @@ func schedule() {
             tries = tries + 1
         }
         if live == 0 {
+            fs_sync()
             @HOST_EXIT = 0
             return
         }
@@ -937,171 +583,335 @@ func schedule() {
     }
 }
 
-func kill(slot, why) {
-    console_write("kernel: ")
-    console_write(proc_name[slot])
-    console_write(why)
-    finish(slot, -1)
-    schedule()
-}
-
-func block(slot, why) {
+func block(slot, why, on, mode) {
     proc_state[slot] = why
+    proc_waiting[slot] = on
+    proc_waitmode[slot] = mode
     // Come back to the TRAP itself, so the call is retried rather than
     // returning a value nobody computed.
     saved[slot * REGS + SLOT_EPC] = saved[slot * REGS + SLOT_EPC] - 3
     schedule()
 }
 
-// ── system calls ─────────────────────────────────────────────────────────
+// ── the file calls ───────────────────────────────────────────────────────
+//
+// Names cross the boundary as strings and data as counted words. Every call
+// resolves its path against the calling process's own directory, so nothing
+// here has any idea where "here" is.
 
-// Where a process's output goes is a property of the process, not of the call,
-// so nothing a program prints has to know whether it was redirected. That is
-// the whole of redirection: one field, consulted here.
-func sys_write(slot, address, count) -> word {
+var rename_entry[81]
+var rename_name[24]
+
+func sys_open(slot, path, mode) -> word {
     let root = proc_root[slot]
-    let out = proc_output[slot]
-    var i = 0
-    while i < count {
-        let c = user_word(root, address + i * 3)
-        if c == 0 {
-            break
+    copy_in(root, path, path_buffer, PATH_MAX_WORDS)
+    let fd = fd_claim(slot)
+    if fd < 0 {
+        return -1
+    }
+
+    var ref = -1
+    if mode == OPEN_READ {
+        ref = path_lookup(proc_dir[slot], path_buffer)
+        if ref < 0 {
+            return -1
         }
-        if out < 0 {
-            console_put(c)
+    } else {
+        if path_parent(proc_dir[slot], path_buffer) < 0 {
+            return -1
+        }
+        let where = walk_dir
+        name_copy(rename_name, walk_name)
+        ref = dir_lookup(where, rename_name)
+        if ref < 0 {
+            let first = alloc_zeroed()
+            if first < 0 {
+                return -1
+            }
+            ref = dir_make(where, rename_name, KIND_FILE, first, 0, 0)
+            if ref < 0 {
+                free_chain(first)
+                return -1
+            }
         } else {
-            if fs_putword(out, c) == 0 {
-                return i
+            let entry = entry_at(ref)
+            if @(entry + DIR_OFF_KIND) != KIND_FILE {
+                return -1
+            }
+            if mode == OPEN_WRITE {
+                // Truncate. The first sector stays, so the chain is never
+                // empty and nothing else has to cope with a file of none.
+                let head = @(entry + DIR_OFF_START)
+                let rest = table_get(head)
+                if rest > 0 {
+                    free_chain(rest)
+                    table_set(head, TABLE_LAST)
+                }
+                @(entry_at(ref) + DIR_OFF_LENGTH) = 0
+                dir_dirty = 1
+            }
+        }
+    }
+
+    let s = stream_open_file(ref, mode)
+    if s < 0 {
+        return -1
+    }
+    fd_put(slot, fd, s)
+    return fd
+}
+
+var pipe_ends[2]
+
+func sys_pipe(slot, into) -> word {
+    if stream_pipe(pipe_ends) < 0 {
+        return -1
+    }
+    let r = fd_claim(slot)
+    if r < 0 {
+        stream_kind[pipe_ends[0]] = STREAM_FREE
+        stream_kind[pipe_ends[1]] = STREAM_FREE
+        return -1
+    }
+    fd_put(slot, r, pipe_ends[0])
+    let w = fd_claim(slot)
+    if w < 0 {
+        fd_close(slot, r)
+        stream_kind[pipe_ends[1]] = STREAM_FREE
+        return -1
+    }
+    fd_put(slot, w, pipe_ends[1])
+    user_write(proc_root[slot], into, r)
+    user_write(proc_root[slot], into + 3, w)
+    return 0
+}
+
+func sys_dup(slot, fd) -> word {
+    let s = fd_stream(slot, fd)
+    if s < 0 {
+        return -1
+    }
+    let fresh = fd_claim(slot)
+    if fresh < 0 {
+        return -1
+    }
+    fd_put(slot, fresh, s)
+    return fresh
+}
+
+func sys_delete(slot, path) -> word {
+    copy_in(proc_root[slot], path, path_buffer, PATH_MAX_WORDS)
+    if path_parent(proc_dir[slot], path_buffer) < 0 {
+        return -1
+    }
+    let ref = dir_lookup(walk_dir, walk_name)
+    if ref < 0 {
+        return -1
+    }
+    let entry = entry_at(ref)
+    if @(entry + DIR_OFF_KIND) != KIND_FILE {
+        return -1
+    }
+    free_chain(@(entry + DIR_OFF_START))
+    dir_release(ref)
+    dir_flush()
+    table_flush()
+    return 0
+}
+
+func sys_mkdir(slot, path) -> word {
+    copy_in(proc_root[slot], path, path_buffer, PATH_MAX_WORDS)
+    if path_parent(proc_dir[slot], path_buffer) < 0 {
+        return -1
+    }
+    let parent = walk_dir
+    name_copy(rename_name, walk_name)
+    if dir_lookup(parent, rename_name) >= 0 {
+        return -1
+    }
+    let first = alloc_zeroed()
+    if first < 0 {
+        return -1
+    }
+    if dir_make(parent, rename_name, KIND_DIRECTORY, first, 0, 0) < 0 {
+        free_chain(first)
+        return -1
+    }
+    // Its own two entries, written like any others -- which is why walking up
+    // out of it later needs no special case anywhere.
+    dir_make(first, ".", KIND_DIRECTORY, first, 0, 0)
+    dir_make(first, "..", KIND_DIRECTORY, parent, 0, 0)
+    dir_flush()
+    table_flush()
+    return 0
+}
+
+func dir_is_empty(start) -> word {
+    let limit = dir_capacity(start)
+    var i = 0
+    while i < limit {
+        let ref = dir_ref(start, i)
+        if ref < 0 {
+            return 1
+        }
+        let entry = entry_at(ref)
+        if @(entry + DIR_OFF_KIND) != KIND_FREE {
+            if names_match(entry, ".") == 0 {
+                if names_match(entry, "..") == 0 {
+                    return 0
+                }
             }
         }
         i = i + 1
     }
-    return i
+    return 1
 }
 
-// `into` is a file name for the child's output, or 0 for the console. The
-// kernel opens it rather than taking a descriptor from the parent: a
-// descriptor would have to change hands, and nothing here wants to own that
-// question yet.
-func sys_spawn(slot, path, command, into) -> word {
-    let root = proc_root[slot]
-    copy_in(root, path, spawn_name, 24)
-    let index = dir_find(spawn_name)
-    if index < 0 {
+func sys_rmdir(slot, path) -> word {
+    copy_in(proc_root[slot], path, path_buffer, PATH_MAX_WORDS)
+    if path_parent(proc_dir[slot], path_buffer) < 0 {
         return -1
+    }
+    let ref = dir_lookup(walk_dir, walk_name)
+    if ref < 0 {
+        return -1
+    }
+    let entry = entry_at(ref)
+    if @(entry + DIR_OFF_KIND) != KIND_DIRECTORY {
+        return -1
+    }
+    let start = @(entry + DIR_OFF_START)
+    if start == fs_root {
+        return -1
+    }
+    if dir_is_empty(start) == 0 {
+        return -1
+    }
+    free_chain(start)
+    dir_release(ref)
+    dir_flush()
+    table_flush()
+    return 0
+}
+
+func sys_rename(slot, from, to) -> word {
+    let root = proc_root[slot]
+    copy_in(root, from, path_buffer, PATH_MAX_WORDS)
+    if path_parent(proc_dir[slot], path_buffer) < 0 {
+        return -1
+    }
+    let source_dir = walk_dir
+    name_copy(rename_name, walk_name)
+    let source = dir_lookup(source_dir, rename_name)
+    if source < 0 {
+        return -1
+    }
+    // The whole entry, copied out before anything moves: it keeps its dates,
+    // its mode and its sectors, because renaming a file does not change it.
+    copy_words(rename_entry, entry_at(source), DIR_ENTRY_WORDS)
+
+    copy_in(root, to, path_other, PATH_MAX_WORDS)
+    if path_parent(proc_dir[slot], path_other) < 0 {
+        return -1
+    }
+    let target_dir = walk_dir
+    let existing = dir_lookup(target_dir, walk_name)
+    if existing >= 0 {
+        let entry = entry_at(existing)
+        if @(entry + DIR_OFF_KIND) != KIND_FILE {
+            return -1
+        }
+        free_chain(@(entry + DIR_OFF_START))
+        dir_release(existing)
+    }
+    let fresh = dir_claim(target_dir)
+    if fresh < 0 {
+        return -1
+    }
+    copy_words(entry_at(fresh), rename_entry, DIR_ENTRY_WORDS)
+    name_copy(entry_at(fresh), walk_name)
+    dir_dirty = 1
+    dir_release(source)
+    dir_flush()
+    table_flush()
+    return 0
+}
+
+func sys_stat(slot, path, into) -> word {
+    copy_in(proc_root[slot], path, path_buffer, PATH_MAX_WORDS)
+    let ref = path_lookup(proc_dir[slot], path_buffer)
+    if ref < 0 {
+        return 0
+    }
+    copy_to_user(proc_root[slot], into, entry_at(ref), DIR_ENTRY_WORDS)
+    return 1
+}
+
+func sys_chdir(slot, path) -> word {
+    copy_in(proc_root[slot], path, path_buffer, PATH_MAX_WORDS)
+    let dir = path_dir(proc_dir[slot], path_buffer)
+    if dir < 0 {
+        return -1
+    }
+    proc_dir[slot] = dir
+    return 0
+}
+
+func sys_getcwd(slot, into, limit) -> word {
+    let path = cwd_path(proc_dir[slot])
+    var n = 0
+    while @(path + n * 3) != 0 {
+        n = n + 1
+    }
+    if n + 1 > limit {
+        return -1
+    }
+    copy_to_user(proc_root[slot], into, path, n + 1)
+    return n
+}
+
+func sys_space(slot, into) -> word {
+    user_write(proc_root[slot], into, fs_total - fs_data)
+    user_write(proc_root[slot], into + 3, free_sectors())
+    return 0
+}
+
+func sys_check(slot, into, repair) -> word {
+    let problems = check_disk(repair)
+    let root = proc_root[slot]
+    user_write(root, into, check_lost)
+    user_write(root, into + 3, check_shared)
+    user_write(root, into + 6, fs_total)
+    user_write(root, into + 9, free_sectors())
+    return problems
+}
+
+func sys_spawn(slot, path, command, in, out, err) -> word {
+    let root = proc_root[slot]
+    copy_in(root, path, spawn_name, PATH_MAX_WORDS)
+    var ref = path_lookup(proc_dir[slot], spawn_name)
+    if ref < 0 {
+        // A bare name is looked for here and then at the root, which is the
+        // whole of the search path. Written down here rather than guessed at,
+        // because a program that cannot be found by the name somebody typed is
+        // the commonest way a shell feels broken.
+        ref = path_lookup(fs_root, spawn_name)
+        if ref < 0 {
+            return -1
+        }
     }
     copy_in(root, command, spawn_args, 128)
 
-    var out = -1
-    if into != 0 {
-        copy_in(root, into, spawn_path, 24)
-    }
-
-    let child = load_program(index, spawn_name)
+    let child = load_program(ref, spawn_name)
     if child < 0 {
         return -1
     }
-    if into != 0 {
-        out = fs_open(child, spawn_path, MODE_WRITE)
-        if out < 0 {
-            finish(child, -1)
-            return -1
-        }
-        proc_output[child] = out
-    }
-    // The command line lands on the child's second page, which no program of
-    // a sane size reaches into.
+    proc_dir[child] = proc_dir[slot]
+    fd_hand_over(child, slot, in, out, err)
+    // The command line lands on the child's second page, which no program of a
+    // sane size reaches into.
     copy_out(proc_root[child], ARGS_BASE, spawn_args)
     return child
-}
-
-// The index-th entry that is in use, so a caller can count 0, 1, 2 without
-// stepping through the holes deleting a file leaves behind.
-func sys_list(slot, index, into) -> word {
-    if index < 0 {
-        return 0
-    }
-    let limit = dir_capacity()
-    var seen = 0
-    var i = 0
-    while i < limit {
-        let entry = dir_entry(i, 0)
-        if entry == 0 {
-            return 0
-        }
-        if @(entry + DIR_OFF_KIND) != KIND_FREE {
-            if seen == index {
-                copy_out_words(proc_root[slot], into, entry, DIR_ENTRY_WORDS)
-                return 1
-            }
-            seen = seen + 1
-        }
-        i = i + 1
-    }
-    return 0
-}
-
-// ── the file calls ───────────────────────────────────────────────────────
-//
-// Names come across the boundary as strings and data as counted words, and
-// every one of them checks that the descriptor belongs to the caller.
-
-func sys_open(slot, name, mode) -> word {
-    copy_in(proc_root[slot], name, open_name, 24)
-    if mode == MODE_READ {
-        return fs_open(slot, open_name, MODE_READ)
-    }
-    return fs_open(slot, open_name, MODE_WRITE)
-}
-
-func sys_close(slot, fd) -> word {
-    if fs_valid(slot, fd) == 0 {
-        return -1
-    }
-    fs_close(fd)
-    return 0
-}
-
-func sys_read_file(slot, fd, into, count) -> word {
-    if fs_valid(slot, fd) == 0 {
-        return -1
-    }
-    if file_mode[fd] != MODE_READ {
-        return -1
-    }
-    let root = proc_root[slot]
-    var i = 0
-    while i < count {
-        if fs_ended(fd) != 0 {
-            return i
-        }
-        user_write(root, into + i * 3, fs_getword(fd))
-        i = i + 1
-    }
-    return i
-}
-
-func sys_write_file(slot, fd, from, count) -> word {
-    if fs_valid(slot, fd) == 0 {
-        return -1
-    }
-    if file_mode[fd] != MODE_WRITE {
-        return -1
-    }
-    let root = proc_root[slot]
-    var i = 0
-    while i < count {
-        if fs_putword(fd, user_word(root, from + i * 3)) == 0 {
-            return i
-        }
-        i = i + 1
-    }
-    return i
-}
-
-func sys_delete(slot, name) -> word {
-    copy_in(proc_root[slot], name, open_name, 24)
-    return fs_delete(open_name)
 }
 
 // What a process is, for anything that wants to show a process table. The
@@ -1133,11 +943,19 @@ func sys_proc(slot, pid, into) -> word {
     return 1
 }
 
+// ── the system call interface ───────────────────────────────────────────
+
 func handle_syscall(slot, number) {
     let base = slot * REGS
     let a0 = saved[base + SLOT_A0]
     let a1 = saved[base + SLOT_A0 + 1]
     let a2 = saved[base + SLOT_A0 + 2]
+    let a3 = saved[base + SLOT_A0 + 3]
+    let a4 = saved[base + SLOT_A0 + 4]
+    // One frame slot each, reused by the branches below. The language has no
+    // block scoping, so a `let` inside an arm is a local of the whole function.
+    var stream = -1
+    var moved = 0
 
     if number == SYS_EXIT {
         finish(slot, a0)
@@ -1145,7 +963,31 @@ func handle_syscall(slot, number) {
         return
     }
     if number == SYS_WRITE {
-        saved[base + SLOT_A0] = sys_write(slot, a0, a1)
+        stream = fd_stream(slot, a0)
+        if stream < 0 {
+            saved[base + SLOT_A0] = -1
+            return
+        }
+        moved = stream_write(slot, stream, a1, a2)
+        if moved == WOULD_BLOCK {
+            block(slot, BLOCKED_IO, stream, -1)
+            return
+        }
+        saved[base + SLOT_A0] = moved
+        return
+    }
+    if number == SYS_READ {
+        stream = fd_stream(slot, a0)
+        if stream < 0 {
+            saved[base + SLOT_A0] = -1
+            return
+        }
+        moved = stream_read(slot, stream, a1, a2)
+        if moved == WOULD_BLOCK {
+            block(slot, BLOCKED_IO, stream, 1)
+            return
+        }
+        saved[base + SLOT_A0] = moved
         return
     }
     if number == SYS_YIELD {
@@ -1156,16 +998,8 @@ func handle_syscall(slot, number) {
         saved[base + SLOT_A0] = slot
         return
     }
-    if number == SYS_READ {
-        if console_ready() != 0 {
-            saved[base + SLOT_A0] = console_get()
-            return
-        }
-        block(slot, BLOCKED_IN)
-        return
-    }
     if number == SYS_SPAWN {
-        saved[base + SLOT_A0] = sys_spawn(slot, a0, a1, a2)
+        saved[base + SLOT_A0] = sys_spawn(slot, a0, a1, a2, a3, a4)
         return
     }
     if number == SYS_WAIT {
@@ -1186,8 +1020,7 @@ func handle_syscall(slot, number) {
             saved[base + SLOT_A0] = -1
             return
         }
-        proc_waiting[slot] = a0
-        block(slot, BLOCKED_ON)
+        block(slot, BLOCKED_ON, a0, 1)
         return
     }
     if number == SYS_KILL {
@@ -1207,10 +1040,6 @@ func handle_syscall(slot, number) {
         saved[base + SLOT_A0] = 0
         return
     }
-    if number == SYS_LIST {
-        saved[base + SLOT_A0] = sys_list(slot, a0, a1)
-        return
-    }
     if number == SYS_PROC {
         saved[base + SLOT_A0] = sys_proc(slot, a0, a1)
         return
@@ -1220,19 +1049,74 @@ func handle_syscall(slot, number) {
         return
     }
     if number == SYS_CLOSE {
-        saved[base + SLOT_A0] = sys_close(slot, a0)
+        saved[base + SLOT_A0] = fd_close(slot, a0)
         return
     }
-    if number == SYS_READ_FILE {
-        saved[base + SLOT_A0] = sys_read_file(slot, a0, a1, a2)
+    if number == SYS_SEEK {
+        stream = fd_stream(slot, a0)
+        if stream < 0 {
+            saved[base + SLOT_A0] = -1
+            return
+        }
+        saved[base + SLOT_A0] = stream_seek(stream, a1, a2)
         return
     }
-    if number == SYS_WRITE_FILE {
-        saved[base + SLOT_A0] = sys_write_file(slot, a0, a1, a2)
+    if number == SYS_TRUNCATE {
+        stream = fd_stream(slot, a0)
+        if stream < 0 {
+            saved[base + SLOT_A0] = -1
+            return
+        }
+        saved[base + SLOT_A0] = stream_truncate(stream, a1)
         return
     }
     if number == SYS_DELETE {
         saved[base + SLOT_A0] = sys_delete(slot, a0)
+        return
+    }
+    if number == SYS_RENAME {
+        saved[base + SLOT_A0] = sys_rename(slot, a0, a1)
+        return
+    }
+    if number == SYS_MKDIR {
+        saved[base + SLOT_A0] = sys_mkdir(slot, a0)
+        return
+    }
+    if number == SYS_RMDIR {
+        saved[base + SLOT_A0] = sys_rmdir(slot, a0)
+        return
+    }
+    if number == SYS_STAT {
+        saved[base + SLOT_A0] = sys_stat(slot, a0, a1)
+        return
+    }
+    if number == SYS_CHDIR {
+        saved[base + SLOT_A0] = sys_chdir(slot, a0)
+        return
+    }
+    if number == SYS_GETCWD {
+        saved[base + SLOT_A0] = sys_getcwd(slot, a0, a1)
+        return
+    }
+    if number == SYS_PIPE {
+        saved[base + SLOT_A0] = sys_pipe(slot, a0)
+        return
+    }
+    if number == SYS_DUP {
+        saved[base + SLOT_A0] = sys_dup(slot, a0)
+        return
+    }
+    if number == SYS_SPACE {
+        saved[base + SLOT_A0] = sys_space(slot, a0)
+        return
+    }
+    if number == SYS_SYNC {
+        fs_sync()
+        saved[base + SLOT_A0] = 0
+        return
+    }
+    if number == SYS_CHECK {
+        saved[base + SLOT_A0] = sys_check(slot, a0, a1)
         return
     }
     saved[base + SLOT_A0] = -1
@@ -1265,14 +1149,14 @@ func kernel_trap() {
         return
     }
     if cause == CAUSE_PAGE_FAULT {
-        kill(slot, " died: bad address\n")
+        kill(slot, " died: bad address", value)
         return
     }
     if cause == CAUSE_PRIVILEGE_FAULT {
-        kill(slot, " died: not allowed\n")
+        kill(slot, " died: not allowed", sysread(EPC))
         return
     }
-    kill(slot, " died: unexpected trap\n")
+    kill(slot, " died: unexpected trap", value)
 }
 
 // ── start-up ─────────────────────────────────────────────────────────────
@@ -1281,6 +1165,8 @@ func kernel_main() {
     var i = 0
     while i < NPROC {
         proc_state[i] = FREE
+        proc_root[i] = 0
+        fd_clear(i)
         i = i + 1
     }
 
@@ -1289,15 +1175,42 @@ func kernel_main() {
         return
     }
 
-    let index = dir_find(first_program)
-    if index < 0 {
+    // The console is stream zero and never goes away, which is why closing it
+    // is the one thing stream_release refuses to do.
+    console_stream = stream_alloc()
+    stream_kind[console_stream] = STREAM_CONSOLE
+    stream_refs[console_stream] = 1
+
+    if fs_was == STATE_DIRTY {
+        // The disk was not put down properly. Say so and repair it rather than
+        // carrying on over the top of whatever was half written.
+        console_write("kernel: the disk was interrupted; checking\n")
+        let problems = check_disk(1)
+        if problems > 0 {
+            console_write("kernel: reclaimed ")
+            putnum(check_lost)
+            console_write(" lost sectors, ")
+            putnum(check_shared)
+            console_write(" shared\n")
+        }
+    }
+
+    let ref = path_lookup(fs_root, first_program)
+    if ref < 0 {
         console_write("kernel: no sh on the disk\n")
         return
     }
-    if load_program(index, first_program) < 0 {
+    let slot = load_program(ref, first_program)
+    if slot < 0 {
         console_write("kernel: sh will not load\n")
         return
     }
+    proc_dir[slot] = fs_root
+    // The first process gets the console for all three, and every child of it
+    // inherits them until somebody deliberately does otherwise.
+    fd_put(slot, FD_STDIN, console_stream)
+    fd_put(slot, FD_STDOUT, console_stream)
+    fd_put(slot, FD_STDERR, console_stream)
 
     // A slice, in nanoseconds; the machine runs at 100 ns an instruction, so
     // this is 20000 of them. Long enough that saving and restoring 27
@@ -1312,8 +1225,8 @@ func kernel_main() {
     current = NPROC - 1
     schedule()
 
-    // Hand over. TRET takes PC from EPC and the mode from PMODE, both of
-    // which schedule() has just arranged, so this never returns.
+    // Hand over. TRET takes PC from EPC and the mode from PMODE, both of which
+    // schedule() has just arranged, so this never returns.
     asm "rdsys t0, SCRATCH
          ldw   ra, t0, 0
          wrsys ra, EPC

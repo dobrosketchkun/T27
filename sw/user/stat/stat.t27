@@ -1,0 +1,73 @@
+// stat.t27 — everything the directory knows about a file.
+//
+// The dates come out of the entry as seconds since the epoch and are turned
+// into a date here, by the guest. The emulator knows what day it is and is not
+// asked: a system that cannot work out its own calendar does not have one.
+
+var entry[81]
+var name[243]
+
+func kind_name(kind) -> word {
+    if kind == KIND_DIRECTORY {
+        return "directory"
+    }
+    if kind == KIND_FILE {
+        return "file"
+    }
+    return "nothing"
+}
+
+func trit_name(mode, which) -> word {
+    let t = (mode >> which) % 3
+    if t > 0 {
+        return "yes"
+    }
+    if t < 0 {
+        return "no"
+    }
+    return "unsaid"
+}
+
+func main() {
+    if arg(1, name, 243) < 0 {
+        warn("stat: which file?\n")
+        exit(1)
+    }
+    var which = 1
+    while arg(which, name, 243) >= 0 {
+        if stat(name, entry) == 0 {
+            warn("stat: ")
+            warn(name)
+            warn(": no such thing\n")
+            exit(1)
+        }
+        puts(entry)
+        newline()
+        puts("  kind      ")
+        puts(kind_name(entry[24]))
+        newline()
+        puts("  words     ")
+        putnum(entry[27])
+        newline()
+        puts("  sector    ")
+        putnum(entry[26])
+        newline()
+        puts("  readable  ")
+        puts(trit_name(entry[25], PERM_READ))
+        newline()
+        puts("  writable  ")
+        puts(trit_name(entry[25], PERM_WRITE))
+        newline()
+        puts("  runnable  ")
+        puts(trit_name(entry[25], PERM_EXECUTE))
+        newline()
+        puts("  made      ")
+        put_when(entry[28], entry[29])
+        newline()
+        puts("  changed   ")
+        put_when(entry[30], entry[31])
+        newline()
+        which = which + 1
+    }
+    exit(0)
+}

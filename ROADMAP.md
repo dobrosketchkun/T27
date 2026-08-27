@@ -483,7 +483,7 @@ only appears when somebody tries something unplanned.
 
 ---
 
-## E7 — Files and processes, properly
+## E7 — Files and processes, properly ✅
 
 **Goal:** the filesystem and the I/O model stop being the smallest thing that
 worked. Everything a desktop is made of — a file manager, an editor, a settings
@@ -526,6 +526,36 @@ and path syntax.
 | 9 | an editor — a system whose only way to write a file is `echo >` is not one |
 | 10 | a write order that survives the power going out, and an `fsck` that checks it held |
 
+Every one of them is done, and `ed`, `stat`, `df`, `wc`, `fsck`, `pwd`,
+`mkdir`, `rmdir` and `mv` are on the disk beside the E6 ones.
+
+**What it turned out to rest on**, none of which was in the plan:
+
+- **Three silent miscompilations, from one compiler bug.** A second `var` of a
+  name already local to a function overwrote its entry without growing the
+  frame, so the *next* variable declared got the same offset and the two shared
+  a slot. The shell was reading a pid where it wanted an exit status. `tcomp`
+  now refuses a repeated local, and refusing it found two more in kernel code
+  that had been there since E4 — one of them live, in the truncate path.
+- **The command line was landing inside the shell's own globals.** `args_base`
+  was page 2, chosen when "no program of a sane size reaches page 2" was true.
+  The shell reached 44469 trytes and the kernel wrote its arguments into the
+  middle of it. Now page 5, with four clear pages beneath.
+- **A program image is copied through the page tables**, one translation per
+  page and then a straight copy. It used to be copied into a contiguous
+  physical run, which was faster and true only while `alloc_page` was a bump
+  allocator. E7 made processes give their pages back, and the first program
+  started after a pipeline faulted on its own first instruction.
+- **`free_tree` walked two of three levels**, freeing the leaf tables as though
+  they were data and leaking the data itself.
+- **`STATE_DIRTY` is -1 and so was "this is not our disk".** A disk that needed
+  checking looked exactly like a disk that could not be read, which is what
+  every trit-valued field costs if the error path shares the range.
+- **The clock did not count.** The RTC held one number and never moved it. It
+  now advances with the machine's own time — still deterministic — and the
+  front end says what it starts at, so a test run begins at the epoch and a
+  person's session begins today.
+
 **Demo:**
 
 ```
@@ -548,6 +578,10 @@ $ cat letter >> ../log
 console does not, or paths that `open` understands and `spawn` does not, is
 worse than either alone — every program then has to know which half it is in.
 This changes everywhere at once or it does not change.
+
+That risk did not land: the change did go in everywhere at once. `SYS_LIST` was
+deleted rather than kept working, `sh` and every utility were rewritten against
+descriptors, and no program in `sw/user` contains the word console.
 
 ---
 
@@ -721,7 +755,7 @@ retired. What remains is about building a system rather than a showcase.
 
 ## What happens next
 
-E7. The machine has been finished since E5 and there is a prompt to sit down at,
+E8. The machine has been finished since E5 and there is a prompt to sit down at,
 so what is left is entirely software — and the filesystem underneath it has to
 be real before anything is built on top of it. See the table in the E7 section
 above.

@@ -1,0 +1,34 @@
+// fsck.t27 — check the disk, and say what it found.
+//
+// The kernel does the walking: a user program cannot touch the block device,
+// and giving it a way to would undo the separation that makes the rest of this
+// worth anything. What this program owns is the asking and the reporting.
+var report[4]
+var flag[243]
+
+func main() {
+    var repair = 0
+    if arg(1, flag, 243) >= 0 {
+        repair = 1
+    }
+    let problems = check_disk(report, repair)
+    // How much room is left is `df`'s question. This one answers whether the
+    // disk is telling the truth, and says the same thing on the same disk
+    // however big the programs on it happen to be.
+    puts("lost       ")
+    putnum(report[0])
+    newline()
+    puts("shared     ")
+    putnum(report[1])
+    newline()
+    if problems == 0 {
+        puts("the disk is sound\n")
+        exit(0)
+    }
+    if repair != 0 {
+        puts("repaired\n")
+        exit(0)
+    }
+    puts("run `fsck repair` to put it right\n")
+    exit(1)
+}

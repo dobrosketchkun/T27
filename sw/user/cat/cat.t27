@@ -1,37 +1,36 @@
-// cat.t27 — show a file.
+// cat.t27 — show a file, or whatever is coming in.
+//
+// With no arguments it copies its input, which is what puts it on the end of a
+// pipe. It does not know whether it is on one.
 
-var chunk[128]
+var chunk[243]
+var name[243]
+
+func copy_out(fd) {
+    var n = read(fd, chunk, 243)
+    while n > 0 {
+        write(FD_STDOUT, chunk, n)
+        n = read(fd, chunk, 243)
+    }
+}
 
 func main() {
+    if arg(1, name, 243) < 0 {
+        copy_out(FD_STDIN)
+        exit(0)
+    }
     var which = 1
-    var shown = 0
-    while 1 == 1 {
-        if arg(which, chunk, 128) < 0 {
-            break
-        }
-        let fd = open(chunk, READ)
+    while arg(which, name, 243) >= 0 {
+        let fd = open(name, OPEN_READ)
         if fd < 0 {
-            puts("cat: ")
-            puts(chunk)
-            puts(": no such file\n")
+            warn("cat: ")
+            warn(name)
+            warn(": no such file\n")
             exit(1)
         }
-        var n = read_file(fd, chunk, 128)
-        while n > 0 {
-            var i = 0
-            while i < n {
-                putc(chunk[i])
-                i = i + 1
-            }
-            n = read_file(fd, chunk, 128)
-        }
+        copy_out(fd)
         close(fd)
-        shown = shown + 1
         which = which + 1
-    }
-    if shown == 0 {
-        puts("cat: which file?\n")
-        exit(1)
     }
     exit(0)
 }

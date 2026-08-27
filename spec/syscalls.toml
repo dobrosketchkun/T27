@@ -1,13 +1,47 @@
 # T27 system calls — the contract between the kernel and everything above it.
 #
-# Frozen at the end of E4. Entered with TRAP, whose immediate is the number
-# below; arguments in a0..a5, result in a0, per spec/abi.toml.
+# Version 2, at E7. Entered with TRAP, whose immediate is the number below;
+# arguments in a0..a5, result in a0, per spec/abi.toml.
+#
+# The change that matters: I/O is on **descriptors**, and a descriptor is a
+# descriptor whether it names the console, a file, or one end of a pipe. E6 had
+# WRITE go to the console and WRITE_FILE go to a file, with redirection a field
+# on SPAWN -- which meant a pipe could not be written down at all, and every
+# program had to know which kind of thing it was talking to.
+#
+# A process starts with three: 0 to read from, 1 to write to, 2 for what went
+# wrong. It inherits them from whoever started it, so a program never learns
+# whether it was redirected, and does not need to.
 
 [model]
 instruction = "TRAP <number>"
 arguments   = "a0..a5"
 result      = "a0"
 summary     = "the number is the TRAP immediate, so it arrives in TVAL"
+
+[descriptors]
+count    = 27         # per process. Eight was a number chosen for no reason
+stdin    = 0
+stdout   = 1
+stderr   = 2
+inherit  = -1         # in SPAWN: give the child the one this process is using
+summary  = "0 in, 1 out, 2 errors; inherited across SPAWN unless replaced"
+
+[open]
+read   = 1
+write  = -1
+append = -2
+summary = "write truncates, append seeks to the end. Both create the file"
+
+[seek]
+# Where from is a trit, which is exactly how many directions there are to
+# measure from and one fewer register than a flags word would need.
+start   = 1
+current = 0
+end     = -1
+summary = "+1 from the start, 0 from where it is, -1 back from the end"
+
+# ── processes ──────────────────────────────────────────────────────────────
 
 [[calls]]
 name    = "EXIT"
@@ -18,8 +52,8 @@ summary = "stop this process; it never returns"
 [[calls]]
 name    = "WRITE"
 number  = 1
-args    = "a0 = address, a1 = count"
-summary = "write words to the console; returns the number written"
+args    = "a0 = descriptor, a1 = buffer, a2 = words"
+summary = "write words; returns how many. Blocks only on a full pipe"
 
 [[calls]]
 name    = "YIELD"
@@ -42,14 +76,14 @@ summary = "grow the data area; returns the old break, or -1 if it cannot"
 [[calls]]
 name    = "READ"
 number  = 5
-args    = "none"
-summary = "one character from the console; blocks until there is one, or -1 once input has ended"
+args    = "a0 = descriptor, a1 = buffer, a2 = words"
+summary = "read up to that many words; returns how many, and 0 at the end"
 
 [[calls]]
 name    = "SPAWN"
 number  = 6
-args    = "a0 = path, a1 = command line, a2 = a file for its output, or 0"
-summary = "start a program; returns its pid, or -1"
+args    = "a0 = path, a1 = command line, a2/a3/a4 = the child's 0, 1 and 2"
+summary = "start a program; -1 for a descriptor means give it this one. Returns its pid, or -1"
 
 [[calls]]
 name    = "WAIT"
@@ -64,51 +98,111 @@ args    = "a0 = pid"
 summary = "end that process; returns 0, or -1 if there is no such process"
 
 [[calls]]
-name    = "LIST"
-number  = 9
-args    = "a0 = index, a1 = a buffer of 27 words"
-summary = "the index-th file on the disk, as a directory entry; returns 1, or 0 past the end"
-
-[[calls]]
 name    = "PROC"
 number  = 10
 args    = "a0 = pid, a1 = a buffer of at least 14 words"
 summary = "what that process is: state, status, then its name; returns 1, or 0 if the slot is free"
 
+# Number 9 was LIST, which read the one directory there was. A directory is a
+# file now, so it is read with OPEN and READ like anything else, and the call
+# is gone rather than kept working.
+
 # ── files ──────────────────────────────────────────────────────────────────
-#
-# Deliberately few. There is no seek and no append: a file is read from the
-# start or written from the start, which is everything the system does with one
-# and nothing it does not.
 
 [[calls]]
 name    = "OPEN"
 number  = 100
-args    = "a0 = name, a1 = mode (+1 read, -1 write)"
-summary = "open a file; write creates it and discards what was there. Returns a descriptor, or -1"
+args    = "a0 = path, a1 = mode"
+summary = "open a file, creating it for write or append. Returns a descriptor, or -1"
 
 [[calls]]
 name    = "CLOSE"
 number  = 101
 args    = "a0 = descriptor"
-summary = "finish with a file, writing out anything still buffered"
+summary = "finish with it, writing out anything still buffered"
 
 [[calls]]
-name    = "READ_FILE"
+name    = "SEEK"
 number  = 102
-args    = "a0 = descriptor, a1 = buffer, a2 = words"
-summary = "read up to that many words; returns how many, 0 at the end"
+args    = "a0 = descriptor, a1 = words, a2 = from"
+summary = "move the position; returns where it now is, or -1. Reading a pipe cannot seek"
 
 [[calls]]
-name    = "WRITE_FILE"
+name    = "TRUNCATE"
 number  = 103
-args    = "a0 = descriptor, a1 = buffer, a2 = words"
-summary = "write that many words; returns how many were written"
+args    = "a0 = descriptor, a1 = words"
+summary = "make the file exactly that long, giving back any sectors past it"
 
 [[calls]]
 name    = "DELETE"
 number  = 104
-args    = "a0 = name"
-summary = "remove a file; returns 0, or -1 if there is no such file or it is a program"
+args    = "a0 = path"
+summary = "remove a file; returns 0, or -1"
 
-# Numbers 11..99 and 105.. are unassigned.
+[[calls]]
+name    = "RENAME"
+number  = 105
+args    = "a0 = path, a1 = new path"
+summary = "move or rename; returns 0, or -1. Refuses to overwrite a directory"
+
+[[calls]]
+name    = "MKDIR"
+number  = 106
+args    = "a0 = path"
+summary = "make a directory; returns 0, or -1"
+
+[[calls]]
+name    = "RMDIR"
+number  = 107
+args    = "a0 = path"
+summary = "remove an empty directory; returns 0, or -1"
+
+[[calls]]
+name    = "STAT"
+number  = 108
+args    = "a0 = path, a1 = a buffer of 81 words"
+summary = "the directory entry for a path; returns 1, or 0 if there is no such thing"
+
+[[calls]]
+name    = "CHDIR"
+number  = 109
+args    = "a0 = path"
+summary = "change this process's directory; returns 0, or -1"
+
+[[calls]]
+name    = "GETCWD"
+number  = 110
+args    = "a0 = buffer, a1 = words"
+summary = "where this process is, as an absolute path; returns its length, or -1 if it will not fit"
+
+[[calls]]
+name    = "PIPE"
+number  = 111
+args    = "a0 = a buffer of two words"
+summary = "a pipe; writes the reading descriptor then the writing one. Returns 0, or -1"
+
+[[calls]]
+name    = "DUP"
+number  = 112
+args    = "a0 = descriptor"
+summary = "a second descriptor for the same stream; returns it, or -1"
+
+[[calls]]
+name    = "SPACE"
+number  = 113
+args    = "a0 = a buffer of two words"
+summary = "sectors in total, then sectors free. Returns 0"
+
+[[calls]]
+name    = "SYNC"
+number  = 114
+args    = "none"
+summary = "put everything buffered on the disk and mark it clean. Returns 0"
+
+[[calls]]
+name    = "CHECK"
+number  = 115
+args    = "a0 = a buffer of four words, a1 = +1 to repair, 0 to only look"
+summary = "check the sector table against the directory tree: lost sectors, shared sectors, bad chains, entries repaired"
+
+# Numbers 9, 11..99 and 116.. are unassigned.

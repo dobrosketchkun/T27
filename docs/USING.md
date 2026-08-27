@@ -8,83 +8,144 @@ This is for sitting down at the machine. Nothing here is about building it.
 python do.py boot
 ```
 
-You get a prompt:
+You get a prompt, which is the directory you are in:
 
 ```
 T27. `help` for what there is.
-$
+/ $
 ```
 
 The disk stays in the drive between sessions: a file you write now is there
-next time. `python do.py boot --fresh` throws that away and starts again from
-the image the build produced.
+next time, with the date you wrote it on. `python do.py boot --fresh` throws
+that away and starts again from the image the build produced.
 
 `python do.py run sw/kernel` also boots the system, but with a fresh disk every
-time and no writing back. That is what the tests use.
+time, no writing back, and a clock that starts at the epoch. That is what the
+tests use.
 
 ## The prompt
 
-Type a program's name and it runs. `ls` shows what there is:
+Type a program's name and it runs. `ls` shows what is here:
 
 ```
-$ ls
-run  4374    cat
-run  4617    cp
-run  4131    crash
-run  4131    echo
-run  4131    ls
-run  4374    ps
-run  4131    rm
-run  5589    sh
+/ $ ls
+run  5346    cat
+run  5832    cp
+dir  0       notes
+     29      note
 ```
 
-`run` in the first column means the file is a program. The number is its size
-in words.
+The first column says what it is: `run` a program, `dir` a directory, blank an
+ordinary file. Then its size in words, then its name.
 
-Three things the shell does itself rather than running a program for:
+Four things the shell does itself, because they would be meaningless in another
+process:
 
 | | |
 |---|---|
-| `help` | the short version of this page |
-| `exit` | stop, and turn the machine off |
+| `cd <dir>` | go somewhere. With no argument, go to `/` |
+| `exit` | stop, and put the disk down properly |
 | `kill <pid>` | end a process |
+| `help` | the short version of this page |
 
 Everything else is a program name followed by its arguments.
 
+## Putting programs together
+
+```
+/ $ cmd < file        read from a file instead of the keyboard
+/ $ cmd > file        write to a file, replacing what was in it
+/ $ cmd >> file       write to the end of a file
+/ $ one | two         send the output of one into the input of two
+/ $ cmd &             start it and do not wait
+```
+
+None of the programs know. A program reads what it is given and writes where it
+is pointed, and whether that is the screen, a file or another program is
+decided by whoever started it:
+
+```
+/ $ ls | wc
+18      309
+```
+
+`[1]` after a command is its exit status. The shell only prints one when it is
+not zero, so silence means it worked.
+
 ## Files
 
-There is one directory and no paths — a file is a name.
+Files live in directories, directories live in directories, and `/` is the one
+at the top.
 
 ```
-$ echo the disk remembers > note
-$ cat note
+/ $ mkdir notes
+/ $ cd notes
+/notes $ echo the disk remembers > note
+/notes $ echo and again >> note
+/notes $ cat note
 the disk remembers
-$ cp note second
-$ rm note
-$ cat note
-cat: note: no such file
-[1]
+and again
+/notes $ cd ..
+/ $ cat notes/note
+the disk remembers
+and again
 ```
 
-`> name` sends a program's output to a file instead of the screen. It replaces
-whatever was in that file; there is no way to append yet.
-
-`[1]` is an exit status. The shell only prints one when it is not zero, so
-silence means it worked.
+A path is absolute if it starts with `/` and relative to where you are if it
+does not. `.` is here and `..` is above.
 
 | | |
 |---|---|
-| `cat <file>...` | show a file |
+| `ls [dir]` | what is in a directory |
+| `cat <file>...` | show a file. With no file, copy what comes in |
 | `cp <from> <to>` | copy one |
-| `rm <file>...` | remove one. Programs are refused |
+| `mv <from> <to>` | rename or move one |
+| `rm <file>...` | remove one |
+| `mkdir <dir>` | make a directory |
+| `rmdir <dir>` | remove an empty one |
+| `pwd` | where you are |
+| `stat <file>` | everything the directory knows: size, permissions, dates |
+| `wc [file]` | count lines and words |
+| `df` | how much room is left |
 | `echo <words>` | print its arguments |
+
+## Writing a file
+
+`ed` is a line editor. It is not much, but it is a way to write a file rather
+than a way to write a line:
+
+```
+/ $ ed letter
+letter: 0 lines. `a` to add, `p` to print, `w` to write, `q` to quit
+: a
+written with the editor
+.
+: p
+1    written with the editor
+: w
+letter: 24 words
+: q
+```
+
+| | |
+|---|---|
+| `a` | add lines at the end, until a line with just `.` |
+| `i <n>` | add lines before line n |
+| `d <n>` | delete line n |
+| `p` | print, with line numbers |
+| `w` | write the file |
+| `q` | quit |
+
+It saves in place: the file is opened without being emptied, written from the
+start, and then cut to the new length. There is no moment where it is empty,
+which matters when the thing that stops the machine is not you.
 
 ## Processes
 
 `ps` shows what is running:
 
 ```
-$ ps
+/ $ ps
 pid  state  name
 0    wait   sh
 1    ready  ps
@@ -93,39 +154,51 @@ pid  state  name
 | state | |
 |---|---|
 | `ready` | running, or waiting only for its turn |
-| `input` | blocked until somebody types |
+| `input` | blocked until something can be read |
 | `wait` | blocked until another process ends |
 | `done` | finished, and nobody has collected its status yet |
 
 A trailing `&` starts a program without waiting for it:
 
 ```
-$ echo one &
+/ $ echo one &
 one
 [1]
 [1 done]
 ```
 
 `one` arrives before the pid does, which is the point: the two were running at
-the same time. The shell collects the finished job at the next prompt.
-`kill 1` ends it early.
+the same time. The shell collects the finished job at the next prompt. `kill 1`
+ends it early.
 
-Eight processes can exist at once, the shell among them.
+Twenty-seven processes can exist at once, the shell among them, and each can
+hold twenty-seven open files.
 
-## When a program misbehaves
+## When something goes wrong
 
 Nothing a program does can take the machine down. `crash` reaches for memory
 that was never given to it:
 
 ```
-$ crash
+/ $ crash
 about to touch what is not mine
-kernel: crash died: bad address
+kernel: crash died: bad address at 1000002
 [-1]
 ```
 
-The hardware faults, the kernel ends that process and says why, and the prompt
-comes back.
+The hardware faults, the kernel ends that process, says what it touched, and
+the prompt comes back.
+
+If the machine stops without being told to, the disk says so and the kernel
+checks it on the way up:
+
+```
+kernel: the disk was interrupted; checking
+kernel: reclaimed 3 lost sectors, 0 shared
+```
+
+`fsck` asks the same question at any time, and `fsck repair` puts right what it
+finds.
 
 ## Feeding it a script
 
@@ -133,7 +206,8 @@ Anything piped in is typed at the shell, and the shell stops when the input
 runs out:
 
 ```
-printf 'echo hello > greeting\ncat greeting\n' | python do.py run sw/kernel
+printf 'mkdir notes\ncd notes\necho hello > greeting\ncat greeting\n' |
+    python do.py run sw/kernel
 ```
 
 This is how the conformance suite drives the whole system, so it behaves
@@ -141,21 +215,11 @@ exactly the way it does when a person is at the keyboard.
 
 ## What is not here yet
 
-Enough that it is worth being exact about. All of it is E7 in `ROADMAP.md`.
-
-**Files.** One directory: no subdirectories, no paths, no `.` or `..`, and no
-working directory to be in. A file is read from its start or written from its
-start — there is no append, no seek, and no truncate. Nothing can be renamed.
-Nothing carries a date, although the machine has had a clock since E2. There is
-no way to ask how much room is left. If the power goes out between two writes,
-the disk is quietly wrong and nothing will tell you.
-
-**Programs talking to each other.** No pipes. `> file` is the only redirection
-— no `<`, no `>>`, and no way to send errors somewhere separate. Redirection is
-something the shell arranges when it starts a program, not a thing a program
-holds, which is why a pipe cannot be expressed at all yet.
-
-**Room.** Eight processes and eight open files, for the whole machine.
-
-**Writing.** No editor. `echo ... > file` is how a file gets written, which is
-not a way to write a file.
+- no `grep`, `sort`, `head` or `tail` — `cat`, `wc` and the shell are the whole
+  toolkit so far
+- no quoting, globbing, variables or `&&` in the shell, and no history: the
+  line editing is characters and backspace
+- no users, so the permission trits on every file are set and nothing reads
+  them
+- no links, so `LINKS` in a directory entry is always 1
+- nothing graphical. `do.py gui` opens a window, but the shell is not in it yet

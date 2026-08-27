@@ -48,11 +48,34 @@ def _words(values: list[int]) -> bytes:
     return b"".join(_word_bytes(v) for v in values)
 
 
-def directory_entry(name: str, start: int, length: int, kind: int) -> bytes:
+def _trit(word: int, index: int, value: int) -> int:
+    """Set one trit of a word, the way MODE is built."""
+    return word + value * 3**index
+
+
+def directory_entry(
+    name: str, start: int, length: int, kind: int, runnable: bool = False, when: int = 0
+) -> bytes:
     if len(name) > isa.DIR_NAME_WORDS:
         raise ImageError(f"{name!r} is longer than {isa.DIR_NAME_WORDS} characters")
-    words = [ord(c) for c in name] + [0] * (isa.DIR_NAME_WORDS - len(name))
-    return _words(words + [start, length, kind])
+    if not name or "/" in name:
+        raise ImageError(f"{name!r} is not a name")
+    entry = [0] * isa.DIR_ENTRY_WORDS
+    for i, c in enumerate(name):
+        entry[i] = ord(c)
+    # Readable and writable always; runnable only if it is a program. A trit
+    # each, so "refused" and "nobody has said" are different answers.
+    mode = _trit(0, isa.PERM_READ, 1)
+    mode = _trit(mode, isa.PERM_WRITE, 1)
+    mode = _trit(mode, isa.PERM_EXECUTE, 1 if runnable else -1)
+    entry[isa.DIR_OFF_KIND // 3] = kind
+    entry[isa.DIR_OFF_MODE // 3] = mode
+    entry[isa.DIR_OFF_START // 3] = start
+    entry[isa.DIR_OFF_LENGTH // 3] = length
+    entry[isa.DIR_OFF_CREATED // 3] = when
+    entry[isa.DIR_OFF_MODIFIED // 3] = when
+    entry[isa.DIR_OFF_LINKS // 3] = 1
+    return _words(entry)
 
 
 def _free_entry() -> bytes:
@@ -125,6 +148,10 @@ class _Disk:
         superblock[isa.SUPER_OFF_TABLE_SECTORS // 3] = isa.TABLE_SECTORS
         superblock[isa.SUPER_OFF_DATA // 3] = isa.FIRST_DATA_SECTOR
         superblock[isa.SUPER_OFF_ROOT // 3] = root
+        # Built, never mounted. The kernel writes DIRTY when it mounts and
+        # CLEAN when it lets go, so a disk that still says DIRTY was
+        # interrupted and gets checked.
+        superblock[isa.SUPER_OFF_STATE // 3] = isa.STATE_FRESH
         self.put(isa.SUPERBLOCK_SECTOR, _words(superblock))
 
         for i in range(isa.TABLE_SECTORS):
@@ -149,21 +176,30 @@ def build(kernel: bytes, programs: list[tuple[str, bytes]]) -> bytes:
     # in it -- but the files have to be placed before the directory can name
     # where they landed. Reserve its sectors first, fill them in after.
     per_sector = isa.DIR_ENTRIES_PER_SECTOR
-    dir_sectors = max(1, -(-len(programs) // per_sector))
+    dir_sectors = max(1, -(-(len(programs) + 2) // per_sector))   # + "." and ".."
     root = disk.next_free
     disk.next_free += dir_sectors
     for i in range(dir_sectors):
         sector = root + i
         disk.table[sector] = isa.TABLE_LAST if i == dir_sectors - 1 else sector + 1
 
+    # "." and ".." come first and are ordinary entries. The root's parent is
+    # the root, so walking up from anywhere terminates, and getcwd is a walk
+    # up through them rather than a string the kernel has to remember.
     entries = bytearray()
+    entries += directory_entry(".", root, 0, isa.KIND_DIRECTORY)
+    entries += directory_entry("..", root, 0, isa.KIND_DIRECTORY)
     for name, data in programs:
         padded = _sectored(data)
         start = disk.chain(padded)
         entries += directory_entry(
-            name, start, len(padded) // 2 // isa.TRYTES_PER_WORD, isa.KIND_PROGRAM
+            name,
+            start,
+            len(padded) // 2 // isa.TRYTES_PER_WORD,
+            isa.KIND_FILE,
+            runnable=True,
         )
-    for _ in range(dir_sectors * per_sector - len(programs)):
+    for _ in range(dir_sectors * per_sector - len(programs) - 2):
         entries += _free_entry()
 
     for i in range(dir_sectors):

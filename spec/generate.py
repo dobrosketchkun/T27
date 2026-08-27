@@ -738,6 +738,17 @@ def gen_python(
     for call in syscalls["calls"]:
         syscall_names.append(f"SYS_{call['name']}")
         out.append(f"SYS_{call['name']} = {call['number']}")
+
+    def emit_sys(name: str, value: int) -> None:
+        syscall_names.append(name)
+        out.append(f"{name} = {value}")
+
+    for key in ("count", "stdin", "stdout", "stderr", "inherit"):
+        emit_sys(f"FD_{key.upper()}", syscalls["descriptors"][key])
+    for key in ("read", "write", "append"):
+        emit_sys(f"OPEN_{key.upper()}", syscalls["open"][key])
+    for key in ("start", "current", "end"):
+        emit_sys(f"SEEK_{key.upper()}", syscalls["seek"][key])
     out.append("")
 
     out.append("# Disk layout, from spec/filesystem.toml.")
@@ -764,12 +775,22 @@ def gen_python(
         emit_fs(f"SUPER_{key.upper()}", filesystem["superblock"][key])
     for f in filesystem["superblock"]["fields"]:
         emit_fs(f"SUPER_OFF_{f['name']}", f["word"] * isa["sizes"]["trytes_per_word"])
+    for key in ("clean", "dirty", "fresh"):
+        emit_fs(f"STATE_{key.upper()}", filesystem["state"][key])
     for key in ("entry_trytes", "entry_words", "name_words", "entries_per_sector"):
         emit_fs(f"DIR_{key.upper()}", directory[key])
     for f in directory["fields"]:
         emit_fs(f"DIR_OFF_{f['name']}", f["word"] * isa["sizes"]["trytes_per_word"])
-    for key in ("program", "free", "data"):
+    for key in ("free", "file", "directory"):
         emit_fs(f"KIND_{key.upper()}", filesystem["kind"][key])
+    # PERM_ rather than MODE_: spec/mmu.toml already has MODE_USER, and
+    # spec/syscalls.toml has an open mode. Three different things called mode
+    # is two too many.
+    for key in ("read", "write", "execute"):
+        emit_fs(f"PERM_{key.upper()}", filesystem["mode"][key])
+    emit_fs("PATH_MAX_WORDS", filesystem["path"]["max_words"])
+    for name, key in (("PATH_SEPARATOR", "separator"),):
+        emit_fs(name, ord(filesystem["path"][key]))
     out.append("")
 
     out.append("# Paging and privilege, from spec/mmu.toml.")
@@ -1183,6 +1204,7 @@ def gen_syscalls_doc(syscalls: dict) -> str:
 def gen_filesystem_doc(filesystem: dict) -> str:
     layout, directory = filesystem["layout"], filesystem["directory"]
     table, kind = filesystem["table"], filesystem["kind"]
+    mode, path, state = filesystem["mode"], filesystem["path"], filesystem["state"]
     out = [
         f"<!-- {BANNER.format(source='spec/filesystem.toml')} -->",
         "",
@@ -1219,19 +1241,23 @@ def gen_filesystem_doc(filesystem: dict) -> str:
         "",
         "## Superblock",
         "",
-        "| field | word | |",
-        "|---|---|---|",
+        "| field | word | words | |",
+        "|---|---|---|---|",
     ]
     for f in filesystem["superblock"]["fields"]:
-        out.append(f"| `{f['name']}` | {f['word']} | {f['summary']} |")
+        out.append(f"| `{f['name']}` | {f['word']} | {f['words']} | {f['summary']} |")
     out += [
+        "",
+        f"`STATE` is a trit: `{state['clean']}` put down cleanly, "
+        f"`{state['dirty']}` mounted or interrupted, `{state['fresh']}` never mounted. "
+        "A disk that is not clean when it is mounted gets checked.",
         "",
         "## Directory entries",
         "",
-        f"{directory['entry_trytes']} trytes each, "
-        f"{directory['entries_per_sector']} to a sector. The root directory is itself",
-        "a chain, so it grows; that is also what leaves room for subdirectories later,",
-        "since a directory is already only a file whose contents are entries.",
+        f"{directory['entry_words']} words each, "
+        f"{directory['entries_per_sector']} to a sector. A directory is a file whose",
+        "contents are entries -- the root included, which is why the superblock names",
+        "only its first sector. A subdirectory is this same code pointed elsewhere.",
         "",
         "| field | word | words | |",
         "|---|---|---|---|",
@@ -1240,8 +1266,20 @@ def gen_filesystem_doc(filesystem: dict) -> str:
         out.append(f"| `{f['name']}` | {f['word']} | {f['words']} | {f['summary']} |")
     out += [
         "",
-        f"`KIND` is a trit: `{kind['program']}` a program, `{kind['free']}` a free slot, "
-        f"`{kind['data']}` data.",
+        f"`KIND`: `{kind['free']}` a free slot, `{kind['file']}` a file, "
+        f"`{kind['directory']}` a directory. A word rather than a trit, because a trit",
+        "holds three values and version 2 spent all three on its first day.",
+        "",
+        f"`MODE`: {mode['summary']}. What makes a file runnable is its execute trit,",
+        "not its kind -- a program is a file, the way it is everywhere else worth",
+        "copying from.",
+        "",
+        "## Paths",
+        "",
+        f"{path['summary'].capitalize()}. `{path['separator']}` separates, "
+        f"`{path['here']}` is where you are and `{path['up']}` is above it; the root",
+        f"is `{path['root']}` and its parent is itself. A path is at most",
+        f"{path['max_words']} words.",
         "",
         f"Files are stored as: {filesystem['files']['format']}.",
         "",

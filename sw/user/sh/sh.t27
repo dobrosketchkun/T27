@@ -1,11 +1,22 @@
 // sh.t27 — the shell.
 //
 // An ordinary user program with no special standing: it reads a line, works
-// out what was asked, and either does it itself or starts another program and
-// waits. The kernel knows it only as the first thing it was told to run.
+// out what was asked, and either does it itself or starts programs and waits.
+// The kernel knows it only as the first thing it was told to run.
+//
+// The only things it does itself are the ones that would be meaningless in
+// another process: changing where *this* process is, and stopping.
 
-var input[128]
-var token[32]
+var input[243]
+var token[64]
+var stage[243]
+var in_name[64]
+var out_name[64]
+var out_append = 0
+var ends[2]
+var pids[9]
+var npids = 0
+var here[243]
 
 func streq(a, b) -> word {
     var i = 0
@@ -24,15 +35,17 @@ func streq(a, b) -> word {
 }
 
 func help() {
-    puts("built in:  help  exit  kill <pid>\n")
+    puts("built in:  cd <dir>  exit  kill <pid>  help\n")
     puts("on disk:   run `ls` to see what there is\n")
     puts("a name starts that program, with its arguments after it\n")
-    puts("a trailing & starts it and does not wait for it\n")
-    puts("a trailing > name sends its output to that file\n")
+    puts("  cmd < file      read from a file instead of the keyboard\n")
+    puts("  cmd > file      write to a file, replacing it\n")
+    puts("  cmd >> file     write to the end of a file\n")
+    puts("  one | two       send the output of one into the input of two\n")
+    puts("  cmd &           start it and do not wait\n")
 }
 
-// Strip a trailing `&`, spaced away or not. Returns 1 if there was one, having
-// cut the string short so the rest parses as an ordinary command.
+// Cut a trailing `&`, spaced away or not, and say whether there was one.
 func take_background(command) -> word {
     var p = command
     var last = 0
@@ -48,8 +61,6 @@ func take_background(command) -> word {
     if @last != 38 {
         return 0
     }
-    // Cut the & and the run of spaces before it, so what is left is exactly
-    // the command as though the & had never been typed.
     @last = 0
     var back = last - 3
     while back >= command {
@@ -62,15 +73,293 @@ func take_background(command) -> word {
     return 1
 }
 
-// Background children nobody waited for. A finished process holds its slot
-// until somebody collects its status, so whoever started it has to come back
-// for it -- and the shell is the only one who knows it exists.
-var jobs[8]
+// Copy the next space-separated word starting at p, and return where to go on.
+func scan_name(p, into) -> word {
+    var q = p
+    while @q == 32 {
+        q = q + 3
+    }
+    var n = 0
+    while @q != 0 {
+        if @q == 32 {
+            break
+        }
+        if n < 63 {
+            @(into + n * 3) = @q
+            n = n + 1
+        }
+        q = q + 3
+    }
+    @(into + n * 3) = 0
+    return q
+}
+
+// Pull `< file`, `> file` and `>> file` off the end of a stage, leaving the
+// command as though they had never been typed. Everything from the first of
+// them onwards is redirection, which is where people put it anyway.
+func take_redirects(text) {
+    in_name[0] = 0
+    out_name[0] = 0
+    out_append = 0
+    var p = text
+    var cut = 0
+    while @p != 0 {
+        if cut == 0 {
+            if @p == 60 {
+                cut = p
+            }
+            if @p == 62 {
+                cut = p
+            }
+        }
+        p = p + 3
+    }
+    if cut == 0 {
+        return
+    }
+    var q = cut
+    while @q != 0 {
+        if @q == 60 {
+            q = scan_name(q + 3, in_name)
+        } else {
+            if @q == 62 {
+                q = q + 3
+                if @q == 62 {
+                    out_append = 1
+                    q = q + 3
+                }
+                q = scan_name(q, out_name)
+            } else {
+                q = q + 3
+            }
+        }
+    }
+    @cut = 0
+    var back = cut - 3
+    while back >= text {
+        if @back != 32 {
+            break
+        }
+        @back = 0
+        back = back - 3
+    }
+}
+
+// ── built in ─────────────────────────────────────────────────────────────
+
+func do_cd(command) {
+    if word_of(command, 1, token, 64) < 0 {
+        chdir("/")
+        return
+    }
+    if chdir(token) < 0 {
+        warn("cd: ")
+        warn(token)
+        warn(": no such directory\n")
+    }
+}
+
+func do_kill(command) {
+    if word_of(command, 1, token, 64) < 0 {
+        warn("kill: which one?\n")
+        return
+    }
+    let victim = number_of(token)
+    if victim < 0 {
+        warn("kill: that is not a pid\n")
+        return
+    }
+    if kill(victim) < 0 {
+        warn("kill: no such process\n")
+    }
+}
+
+// Returns 1 if it dealt with the line itself.
+func builtin(command) -> word {
+    if word_of(command, 0, token, 64) < 0 {
+        return 1
+    }
+    if streq(token, "exit") != 0 {
+        puts("bye\n")
+        sync()
+        exit(0)
+    }
+    if streq(token, "help") != 0 {
+        help()
+        return 1
+    }
+    if streq(token, "cd") != 0 {
+        do_cd(command)
+        return 1
+    }
+    if streq(token, "kill") != 0 {
+        do_kill(command)
+        return 1
+    }
+    return 0
+}
+
+// ── pipelines ────────────────────────────────────────────────────────────
+//
+// Each stage is started with the descriptors it should have and the shell then
+// closes its own copies, which is what makes the reader at the end of a pipe
+// see an end at all: while the shell still holds a writing end, there is still
+// a writer.
+
+func start_stage(text, feed, last) -> word {
+    take_redirects(text)
+    if word_of(text, 0, token, 64) < 0 {
+        return -1
+    }
+
+    var out = -1
+    var keep = -1
+    if last == 0 {
+        if pipe(ends) < 0 {
+            warn("sh: no pipe to be had\n")
+            return -1
+        }
+        keep = ends[0]
+        out = ends[1]
+    }
+    var in = feed
+    if in_name[0] != 0 {
+        in = open(in_name, OPEN_READ)
+        if in < 0 {
+            warn("sh: ")
+            warn(in_name)
+            warn(": no such file\n")
+            if out >= 0 {
+                close(out)
+                close(keep)
+            }
+            if feed >= 0 {
+                close(feed)
+            }
+            return -1
+        }
+        if feed >= 0 {
+            close(feed)
+        }
+    }
+    if out_name[0] != 0 {
+        var mode = OPEN_WRITE
+        if out_append != 0 {
+            mode = OPEN_APPEND
+        }
+        let file = open(out_name, mode)
+        if file < 0 {
+            warn("sh: cannot write ")
+            warn(out_name)
+            warn("\n")
+            if in >= 0 {
+                close(in)
+            }
+            return -1
+        }
+        if out >= 0 {
+            close(out)
+        }
+        out = file
+    }
+
+    let pid = spawn(token, text, in, out, -1)
+    if pid < 0 {
+        warn(token)
+        warn(": no such program\n")
+    } else {
+        if npids < 9 {
+            pids[npids] = pid
+            npids = npids + 1
+        }
+    }
+    if in >= 0 {
+        close(in)
+    }
+    if out >= 0 {
+        close(out)
+    }
+    if pid < 0 {
+        if keep >= 0 {
+            close(keep)
+        }
+        return -1
+    }
+    return keep
+}
+
+func run(command, background) {
+    npids = 0
+    var p = command
+    var feed = -1
+    while 1 == 1 {
+        var q = p
+        var n = 0
+        while @q != 0 {
+            if @q == 124 {
+                break
+            }
+            if n < 242 {
+                @(stage + n * 3) = @q
+                n = n + 1
+            }
+            q = q + 3
+        }
+        @(stage + n * 3) = 0
+        let more = @q
+        var last = 1
+        if more != 0 {
+            last = 0
+        }
+        feed = start_stage(stage, feed, last)
+        if feed < 0 {
+            if last == 0 {
+                return                 // a stage failed; the rest cannot run
+            }
+            break
+        }
+        if last != 0 {
+            break
+        }
+        p = q + 3
+    }
+
+    if background != 0 {
+        var i = 0
+        while i < npids {
+            puts("[")
+            putnum(pids[i])
+            puts("]\n")
+            remember(pids[i])
+            i = i + 1
+        }
+        return
+    }
+    var k = 0
+    var status = 0
+    while k < npids {
+        status = wait(pids[k])
+        k = k + 1
+    }
+    if status != 0 {
+        puts("[")
+        putnum(status)
+        puts("]\n")
+    }
+}
+
+// ── background jobs ──────────────────────────────────────────────────────
+//
+// A finished process holds its slot until somebody collects its status, so
+// whoever started it has to come back for it -- and the shell is the only one
+// who knows it exists.
+
+var jobs[9]
 var entry[16]
 
 func remember(pid) {
     var i = 0
-    while i < 8 {
+    while i < 9 {
         if jobs[i] == 0 {
             jobs[i] = pid
             return
@@ -79,11 +368,11 @@ func remember(pid) {
     }
 }
 
-// Collect anything that has finished since last time. Never blocks: it only
-// waits on a process it has already seen is done.
+// Collect anything that has finished. Never blocks: it only waits on a process
+// it has already seen is done.
 func reap() {
     var i = 0
-    while i < 8 {
+    while i < 9 {
         if jobs[i] != 0 {
             if proc(jobs[i], entry) == 0 {
                 jobs[i] = 0
@@ -106,115 +395,33 @@ func reap() {
     }
 }
 
-// Cut a trailing `> name` off the command and return the name, or 0. Same
-// shape as the & above: the redirection is removed from the line, so what is
-// left parses as though it had never been typed.
-var target[32]
+// ── the prompt ───────────────────────────────────────────────────────────
 
-func take_target(command) -> word {
-    var p = command
-    var mark = 0
-    while @p != 0 {
-        if @p == 62 {
-            mark = p
-        }
-        p = p + 3
+func prompt() {
+    if getcwd(here, 243) >= 0 {
+        puts(here)
     }
-    if mark == 0 {
-        return 0
-    }
-    if word_of(mark + 3, 0, target, 32) < 0 {
-        puts("into what file?\n")
-        return -1
-    }
-    @mark = 0
-    var back = mark - 3
-    while back >= command {
-        if @back != 32 {
-            break
-        }
-        @back = 0
-        back = back - 3
-    }
-    return target
-}
-
-func do_kill(command) {
-    if word_of(command, 1, token, 32) < 0 {
-        puts("kill: which one?\n")
-        return
-    }
-    let victim = number_of(token)
-    if victim < 0 {
-        puts("kill: that is not a pid\n")
-        return
-    }
-    if kill(victim) < 0 {
-        puts("kill: no such process\n")
-        return
-    }
-}
-
-func run(command) {
-    let background = take_background(command)
-    let into = take_target(command)
-    if into < 0 {
-        return
-    }
-    // The line just typed, not this process's own arguments -- the shell is
-    // splitting somebody else's command, which is why word_of takes a string.
-    if word_of(command, 0, token, 32) < 0 {
-        return
-    }
-    if streq(token, "exit") != 0 {
-        puts("bye\n")
-        exit(0)
-    }
-    if streq(token, "help") != 0 {
-        help()
-        return
-    }
-    if streq(token, "kill") != 0 {
-        do_kill(command)
-        return
-    }
-
-    let pid = spawn(token, command, into)
-    if pid < 0 {
-        puts(token)
-        puts(": no such program\n")
-        return
-    }
-    if background != 0 {
-        // Say which one: its pid is the only way to reach it again.
-        puts("[")
-        putnum(pid)
-        puts("]\n")
-        remember(pid)
-        return
-    }
-    let status = wait(pid)
-    if status != 0 {
-        puts("[")
-        putnum(status)
-        puts("]\n")
-    }
+    puts(" $ ")
 }
 
 func main() {
     puts("T27. `help` for what there is.\n")
     while 1 == 1 {
         reap()
-        puts("$ ")
-        let n = readline(input, 128)
+        prompt()
+        let n = readline(input, 243)
         if n < 0 {
             // Input ended. A shell whose input has run out has nothing left to
             // do, which is as true of a piped script as of a closed terminal.
             newline()
+            sync()
             exit(0)
         }
         if n > 0 {
-            run(input)
+            let background = take_background(input)
+            if builtin(input) == 0 {
+                run(input, background)
+            }
         }
     }
 }

@@ -1,0 +1,270 @@
+// disk.t27 — sectors, the allocation table, and checking it.
+//
+// One table, one word per sector, and the sign of that word carries the whole
+// design: positive means the file goes on at that sector, negative means it
+// stops here. Allocation and chaining are therefore the same table, with no
+// bitmap beside it and no end marker carved out of the range of real sector
+// numbers.
+
+func read_sector(sector, into) {
+    @BLOCK_SECTOR = sector
+    @BLOCK_ADDRESS = into
+    @BLOCK_COMMAND = 1                 // +1 reads, -1 writes
+}
+
+func write_sector(sector, from) {
+    @BLOCK_SECTOR = sector
+    @BLOCK_ADDRESS = from
+    @BLOCK_COMMAND = -1
+}
+
+// Floor division and its remainder. DIV rounds to *nearest* and REM is
+// centred, which is what the MMU wants -- a page is centred on its address --
+// and exactly what counting through a file does not: entry 2 of 3 belongs to
+// sector 0, and nearest-rounding would put it in sector 1.
+func floor_div(a, b) -> word {
+    var r = a % b
+    if r < 0 {
+        r = r + b
+    }
+    return (a - r) / b
+}
+
+func floor_rem(a, b) -> word {
+    var r = a % b
+    if r < 0 {
+        r = r + b
+    }
+    return r
+}
+
+var fs_table = 0                       // first sector of the table
+var fs_data = 0                        // first sector that may be allocated
+var fs_root = 0                        // first sector of the root directory
+var fs_total = 0
+var fs_hint = 0                        // where to start looking for a free one
+var fs_was = 0                         // how the disk was left last time
+
+var super_buffer[243]
+var table_buffer[243]
+var table_at = -1                      // which table sector is in the buffer
+var table_dirty = 0
+
+func table_flush() {
+    if table_dirty != 0 {
+        write_sector(table_at, table_buffer)
+        table_dirty = 0
+    }
+}
+
+// Bring in the table sector covering `sector`, writing back the one it
+// replaces. One sector of cache is enough: a chain walks forwards, and 243
+// consecutive sectors share an entry sector.
+func table_page(sector) {
+    let want = fs_table + floor_div(sector, SECTOR_WORDS)
+    if want == table_at {
+        return
+    }
+    table_flush()
+    read_sector(want, table_buffer)
+    table_at = want
+}
+
+func table_get(sector) -> word {
+    table_page(sector)
+    return table_buffer[floor_rem(sector, SECTOR_WORDS)]
+}
+
+func table_set(sector, value) {
+    table_page(sector)
+    table_buffer[floor_rem(sector, SECTOR_WORDS)] = value
+    table_dirty = 1
+}
+
+// A free sector, marked as the end of a chain. Returns -1 if the disk is full.
+func alloc_sector() -> word {
+    var tries = 0
+    var sector = fs_hint
+    while tries < fs_total {
+        if sector >= fs_total {
+            sector = fs_data
+        }
+        if table_get(sector) == TABLE_FREE {
+            table_set(sector, TABLE_LAST)
+            fs_hint = sector + 1
+            return sector
+        }
+        sector = sector + 1
+        tries = tries + 1
+    }
+    return -1
+}
+
+// A free sector with nothing in it, for a directory or a fresh file.
+func alloc_zeroed() -> word {
+    let sector = alloc_sector()
+    if sector < 0 {
+        return -1
+    }
+    clear_words(zero_sector, SECTOR_WORDS)
+    write_sector(sector, zero_sector)
+    return sector
+}
+
+var zero_sector[243]
+
+// Give a whole chain back. Each entry is read before it is cleared, so walking
+// forwards is safe.
+func free_chain(start) {
+    var sector = start
+    while sector > 0 {
+        let next = table_get(sector)
+        table_set(sector, TABLE_FREE)
+        if next < 0 {
+            return
+        }
+        sector = next
+    }
+}
+
+// Append one sector to a chain and return it, or -1.
+func extend_chain(last) -> word {
+    let fresh = alloc_sector()
+    if fresh < 0 {
+        return -1
+    }
+    table_set(last, fresh)
+    return fresh
+}
+
+// The last sector of a chain, for appending.
+func chain_end(start) -> word {
+    var sector = start
+    while table_get(sector) > 0 {
+        sector = table_get(sector)
+    }
+    return sector
+}
+
+func chain_length(start) -> word {
+    var sectors = 1
+    var sector = start
+    while table_get(sector) > 0 {
+        sector = table_get(sector)
+        sectors = sectors + 1
+    }
+    return sectors
+}
+
+// ── the superblock ───────────────────────────────────────────────────────
+
+func super_read() {
+    read_sector(SUPERBLOCK_SECTOR, super_buffer)
+}
+
+func super_write(state) {
+    super_buffer[SUPER_OFF_STATE / 3] = state
+    write_sector(SUPERBLOCK_SECTOR, super_buffer)
+}
+
+func mount() -> word {
+    super_read()
+    if super_buffer[SUPER_OFF_MAGIC / 3] != SUPER_MAGIC {
+        return -1
+    }
+    if super_buffer[SUPER_OFF_VERSION / 3] != SUPER_VERSION {
+        return -1
+    }
+    fs_total = super_buffer[SUPER_OFF_SECTORS / 3]
+    fs_table = super_buffer[SUPER_OFF_TABLE / 3]
+    fs_data = super_buffer[SUPER_OFF_DATA / 3]
+    fs_root = super_buffer[SUPER_OFF_ROOT / 3]
+    fs_hint = fs_data
+    table_at = -1
+
+    // How it was left goes in a variable rather than the return value:
+    // STATE_DIRTY is -1 and so was "this is not our disk", so a disk that
+    // needed checking looked exactly like a disk that could not be read.
+    fs_was = super_buffer[SUPER_OFF_STATE / 3]
+    // Say the disk is in use before touching it, so an interruption from here
+    // on is visible next time rather than silent.
+    super_write(STATE_DIRTY)
+    return 0
+}
+
+// Everything buffered goes to the disk, and the disk says so.
+func fs_sync() {
+    dir_flush()
+    table_flush()
+    super_write(STATE_CLEAN)
+}
+
+// ── checking ─────────────────────────────────────────────────────────────
+//
+// Walk the directory tree, mark every sector it can reach, and compare that
+// with what the table claims. A sector the table has allocated and the tree
+// cannot reach is lost; one the tree reaches twice is shared, which is worse.
+
+var mark[2187]
+
+func mark_chain(start, into) -> word {
+    var shared = 0
+    var sector = start
+    while sector > 0 {
+        if sector >= fs_total {
+            return shared + 1
+        }
+        if mark[sector] != 0 {
+            shared = shared + 1
+            return shared
+        }
+        mark[sector] = 1
+        let next = table_get(sector)
+        if next < 0 {
+            return shared
+        }
+        sector = next
+    }
+    return shared
+}
+
+func check_free() -> word {
+    var sector = fs_data
+    var lost = 0
+    while sector < fs_total {
+        if table_get(sector) != TABLE_FREE {
+            if mark[sector] == 0 {
+                lost = lost + 1
+            }
+        }
+        sector = sector + 1
+    }
+    return lost
+}
+
+func reclaim_lost() -> word {
+    var sector = fs_data
+    var freed = 0
+    while sector < fs_total {
+        if table_get(sector) != TABLE_FREE {
+            if mark[sector] == 0 {
+                table_set(sector, TABLE_FREE)
+                freed = freed + 1
+            }
+        }
+        sector = sector + 1
+    }
+    return freed
+}
+
+func free_sectors() -> word {
+    var sector = fs_data
+    var free = 0
+    while sector < fs_total {
+        if table_get(sector) == TABLE_FREE {
+            free = free + 1
+        }
+        sector = sector + 1
+    }
+    return free
+}

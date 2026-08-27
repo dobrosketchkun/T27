@@ -1,0 +1,15 @@
+// pwd.t27 — where you are.
+//
+// The kernel does not keep a path for a process, only the directory it is in.
+// This walks up through `..` and asks each parent what it calls the child, so
+// a directory renamed underneath you still reports correctly.
+var here[243]
+func main() {
+    if getcwd(here, 243) < 0 {
+        warn("pwd: the path will not fit\n")
+        exit(1)
+    }
+    puts(here)
+    newline()
+    exit(0)
+}

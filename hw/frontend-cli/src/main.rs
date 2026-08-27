@@ -17,7 +17,7 @@ use terminal::Terminal;
 
 use t27_core::{format_trits, isa};
 use t27_debug::{Debugger, Lines, Symbols};
-use t27_emu::{Block, Console, DEFAULT_RAM_TRYTES, Fault, Machine};
+use t27_emu::{Block, Console, DEFAULT_RAM_TRYTES, Fault, Machine, Rtc};
 
 const USAGE: &str = "\
 usage: t27 [options]
@@ -25,6 +25,7 @@ usage: t27 [options]
     --rom <file>          boot ROM, loaded at address 0 and started there
     --disk <file>         .timg attached to the block device
     --disk-out <file>     write the disk back out when the machine stops
+    --time <seconds>      what the clock starts at (default 0, the epoch)
     --load <file>         load a flat image at 0 and start there, no ROM
     --ram <trytes>        RAM size (default 3^16 = 43046721)
     --max-steps <n>       give up after n instructions (default 10000000)
@@ -52,6 +53,7 @@ struct Options {
     rom: Option<String>,
     disk: Option<String>,
     disk_out: Option<String>,
+    time: Option<i64>,
     load: Option<String>,
     ram: Option<usize>,
     max_steps: Option<u64>,
@@ -81,6 +83,13 @@ fn parse_options() -> Result<Options, String> {
             "--rom" => options.rom = Some(value("--rom")?),
             "--disk" => options.disk = Some(value("--disk")?),
             "--disk-out" => options.disk_out = Some(value("--disk-out")?),
+            "--time" => {
+                options.time = Some(
+                    value("--time")?
+                        .parse()
+                        .map_err(|_| "--time needs a number of seconds")?,
+                )
+            }
             "--load" => options.load = Some(value("--load")?),
             "--symbols" => options.symbols = Some(value("--symbols")?),
             "--lines" => options.lines = Some(value("--lines")?),
@@ -133,6 +142,14 @@ fn run() -> Result<ExitCode, String> {
         Box::new(Terminal::new())
     };
     let mut machine = Machine::standard(ram, console, disk);
+    // The clock starts where it is told and counts from there with the
+    // machine's own time. A test wants the epoch every run; a person wants the
+    // date on their files to be today's.
+    if let Some(seconds) = options.time
+        && let Some(rtc) = machine.device_as::<Rtc>(3)
+    {
+        *rtc = Rtc::new(seconds as i128);
+    }
 
     match (&options.rom, &options.load, &options.restore) {
         // A snapshot is the whole machine, including which disk was in the

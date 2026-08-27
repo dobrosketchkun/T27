@@ -13,13 +13,16 @@ import os
 import re
 import shutil
 import subprocess
+import time
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 BUILD = ROOT / "build"
 CARGO = ROOT / "hw" / "Cargo.toml"
-CLI = BUILD / "rust" / "debug" / ("t27.exe" if os.name == "nt" else "t27")
+EXE = "t27.exe" if os.name == "nt" else "t27"
+CLI = BUILD / "rust" / "debug" / EXE
+FAST_CLI = BUILD / "rust" / "release" / EXE
 GUI = BUILD / "rust" / "debug" / ("t27-gui.exe" if os.name == "nt" else "t27-gui")
 LIB = ROOT / "sw" / "lib"
 ULIB = ROOT / "sw" / "ulib"
@@ -258,6 +261,17 @@ def cargo_build() -> None:
         sys.exit("cargo build failed")
 
 
+def cargo_build_fast() -> None:
+    """The optimised emulator, for the cases that drive the whole system.
+
+    A system case is tens of millions of instructions -- booting is half a
+    million and every command is another half -- and the debug build runs them
+    at a speed that turns the suite into a coffee break.
+    """
+    if cargo("build", "--quiet", "--release"):
+        sys.exit("cargo build --release failed")
+
+
 # ─── commands ──────────────────────────────────────────────────────────────
 
 
@@ -318,7 +332,12 @@ def cmd_boot(argv: list[str]) -> int:
     args[args.index("--disk") + 1] = str(disk)
 
     cargo_build()
-    return subprocess.call([str(CLI), *args, "--disk-out", str(disk), *rest])
+    # A person's session starts now, so the dates on the files they write mean
+    # something. A test run starts at the epoch and stays reproducible.
+    now = str(int(time.time()))
+    return subprocess.call(
+        [str(CLI), *args, "--disk-out", str(disk), "--time", now, *rest]
+    )
 
 
 def cmd_gui(argv: list[str]) -> int:
@@ -379,13 +398,21 @@ def cmd_conformance(argv: list[str]) -> int:
         return 0
 
     cargo_build()
+    cargo_build_fast()
     failures = 0
     executed: dict[str, int] = {}
     for case in load_toml(manifest)["case"]:
         name = case["name"]
         args = emulator_args(case["program"])
+        # A case that drives the whole system does tens of millions of
+        # instructions -- booting alone is about a million -- so it says how
+        # long it needs rather than sharing one budget with `hello`.
+        emulator = CLI
+        if "steps" in case:
+            args += ["--max-steps", str(case["steps"])]
+            emulator = FAST_CLI
         result = subprocess.run(
-            [str(CLI), *args, "--coverage"],
+            [str(emulator), *args, "--coverage"],
             capture_output=True,
             # Bytes, not text: Python's text mode would turn every newline in
             # the input into a carriage return and a newline on Windows, and

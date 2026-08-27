@@ -1,41 +1,41 @@
 // cp.t27 — copy a file.
 
-var source[32]
-var target[32]
-var chunk[128]
+var source[243]
+var target[243]
+var chunk[243]
 
 func main() {
-    if arg(1, source, 32) < 0 {
-        puts("cp: from what, to what?\n")
+    if arg(1, source, 243) < 0 {
+        warn("cp: from what, to what?\n")
         exit(1)
     }
-    if arg(2, target, 32) < 0 {
-        puts("cp: to what?\n")
+    if arg(2, target, 243) < 0 {
+        warn("cp: to what?\n")
         exit(1)
     }
-    let from = open(source, READ)
+    let from = open(source, OPEN_READ)
     if from < 0 {
-        puts("cp: ")
-        puts(source)
-        puts(": no such file\n")
+        warn("cp: ")
+        warn(source)
+        warn(": no such file\n")
         exit(1)
     }
-    let to = open(target, WRITE)
+    let to = open(target, OPEN_WRITE)
     if to < 0 {
-        puts("cp: cannot write ")
-        puts(target)
-        newline()
+        warn("cp: cannot write ")
+        warn(target)
+        warn("\n")
         exit(1)
     }
-    var n = read_file(from, chunk, 128)
+    var n = read(from, chunk, 243)
     while n > 0 {
-        if write_file(to, chunk, n) != n {
-            puts("cp: the disk is full\n")
+        if write(to, chunk, n) != n {
+            warn("cp: the disk is full\n")
             close(from)
             close(to)
             exit(1)
         }
-        n = read_file(from, chunk, 128)
+        n = read(from, chunk, 243)
     }
     close(from)
     close(to)

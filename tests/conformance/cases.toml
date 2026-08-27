@@ -77,15 +77,16 @@ exit    = 0
 # error path when it is gone, a program that faults and the kernel killing it,
 # the process table, and exit.
 #
-# Deliberately no `ls`: it prints how big each program is, so every recompile
-# would change the expected output and this case would measure the compiler
-# rather than the system.
+# Deliberately no bare `ls`: it prints how big each program is, so every
+# recompile would change the expected output and this case would measure the
+# compiler rather than the system.
 #
 # The interleaving is exact because the machine is: time advances a fixed
 # amount per instruction, so the same schedule happens every run.
 [[case]]
 name    = "system"
 program = "sw/kernel"
+steps   = 40000000
 stdin   = """
 echo the disk remembers > note
 cat note
@@ -99,25 +100,113 @@ exit
 """
 stdout  = """
 T27. `help` for what there is.
-$ echo the disk remembers > note
-$ cat note
+/ $ echo the disk remembers > note
+/ $ cat note
 the disk remembers
-$ cp note second
-$ rm note
-$ cat note
+/ $ cp note second
+/ $ rm note
+/ $ cat note
 cat: note: no such file
 [1]
-$ cat second
+/ $ cat second
 the disk remembers
-$ crash
+/ $ crash
 about to touch what is not mine
-kernel: crash died: bad address
+kernel: crash died: bad address at 1000002
 [-1]
-$ ps
+/ $ ps
 pid  state  name
-0    wait   sh
+0    ready  sh
 1    ready  ps
-$ exit
+/ $ exit
+bye
+"""
+exit    = 0
+
+# E7: the filesystem and the I/O model, used the way they are meant to be. A
+# directory made and moved into, a path out of it and back, a file appended to
+# rather than replaced, a pipe between two programs neither of which knows it
+# is in one, a rename, an editor writing a real file, and the disk checked at
+# the end to prove that everything given back was given back.
+[[case]]
+name    = "files"
+program = "sw/kernel"
+steps   = 90000000
+stdin   = """
+mkdir notes
+cd notes
+pwd
+echo the disk remembers > note
+echo and again >> note
+cat note
+wc note
+cat note | wc
+mv note record
+cat record
+ed letter
+a
+written with the editor
+.
+p
+w
+q
+cd ..
+cat notes/letter
+rm notes/record
+rm notes/letter
+rmdir notes
+ls notes
+crash
+fsck
+exit
+"""
+stdout  = """
+T27. `help` for what there is.
+/ $ mkdir notes
+/ $ cd notes
+/notes $ pwd
+/notes
+/notes $ echo the disk remembers > note
+/notes $ echo and again >> note
+/notes $ cat note
+the disk remembers
+and again
+/notes $ wc note
+2       29      
+/notes $ cat note | wc
+2       29      
+/notes $ mv note record
+/notes $ cat record
+the disk remembers
+and again
+/notes $ ed letter
+letter: 0 lines. `a` to add, `p` to print, `w` to write, `q` to quit
+: a
+written with the editor
+.
+: p
+1    written with the editor
+: w
+letter: 24 words
+: q
+/notes $ cd ..
+/ $ cat notes/letter
+written with the editor
+/ $ rm notes/record
+/ $ rm notes/letter
+/ $ rmdir notes
+/ $ ls notes
+ls: notes: no such directory
+[1]
+/ $ crash
+about to touch what is not mine
+kernel: crash died: bad address at 1000002
+[-1]
+/ $ fsck
+lost       0
+shared     0
+the disk is sound
+/ $ exit
 bye
 """
 exit    = 0

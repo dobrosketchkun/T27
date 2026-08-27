@@ -18,3 +18,19 @@ cw_step:
         br3   a1, cw_done, cw_done, cw_step
 cw_done:
         jr    ra, 0
+
+; copy_words(a0 = to, a1 = from, a2 = count). Same reasoning as above: the
+; compiler keeps three locals on the stack and reloads them every step. Bulk
+; movement between a kernel buffer and a user page goes through here, which is
+; what keeps reading a file from costing a thousand instructions a word.
+copy_words:
+        br3   a2, cp_done, cp_done, cp_step
+cp_step:
+        ldw   t0, a1, 0
+        stw   t0, a0, 0
+        addi  a0, a0, 3
+        addi  a1, a1, 3
+        addi  a2, a2, -1
+        br3   a2, cp_done, cp_done, cp_step
+cp_done:
+        jr    ra, 0

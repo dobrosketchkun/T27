@@ -1,0 +1,279 @@
+// ed.t27 — a line editor.
+//
+// The smallest thing that is honestly a way to write a file. Until this
+// existed the only way to put text on the disk was `echo ... > file`, which is
+// a way to write a line, not a way to write a file.
+//
+// The whole file is held as one run of words with newlines in it, and an index
+// of where each line starts. Rebuilding that index after every change is
+// wasteful and always right, which is the correct trade for a file that fits
+// in memory by construction.
+
+const MAX_TEXT  = 4000
+const MAX_LINES = 400
+
+var text[4000]
+var length = 0
+var starts[400]
+var count = 0
+var changed = 0
+
+var path[64]
+var command[243]
+var chunk[243]
+
+// ── the index ────────────────────────────────────────────────────────────
+
+func reindex() {
+    count = 0
+    var i = 0
+    var at_start = 1
+    while i < length {
+        if at_start != 0 {
+            if count < MAX_LINES {
+                starts[count] = i
+                count = count + 1
+            }
+            at_start = 0
+        }
+        if text[i] == 10 {
+            at_start = 1
+        }
+        i = i + 1
+    }
+}
+
+// Where line n starts, and where it ends (just past its newline).
+func line_start(n) -> word {
+    if n < 0 {
+        return 0
+    }
+    if n >= count {
+        return length
+    }
+    return starts[n]
+}
+
+func line_end(n) -> word {
+    if n + 1 < count {
+        return starts[n + 1]
+    }
+    return length
+}
+
+// ── changing it ──────────────────────────────────────────────────────────
+
+// Make room at `at` for n words, moving the tail up. Returns 0 if it will not fit.
+func open_gap(at, n) -> word {
+    if length + n > MAX_TEXT {
+        return 0
+    }
+    var i = length
+    while i > at {
+        i = i - 1
+        text[i + n] = text[i]
+    }
+    length = length + n
+    return 1
+}
+
+func close_gap(at, n) {
+    var i = at
+    while i + n < length {
+        text[i] = text[i + n]
+        i = i + 1
+    }
+    length = length - n
+}
+
+// Put one line, with its newline, in front of whatever is at `at`.
+func insert_line(at, from, n) -> word {
+    if open_gap(at, n + 1) == 0 {
+        warn("ed: no room\n")
+        return 0
+    }
+    var i = 0
+    while i < n {
+        text[at + i] = @(from + i * 3)
+        i = i + 1
+    }
+    text[at + n] = 10
+    changed = 1
+    return 1
+}
+
+// Read lines until one that is just a dot, putting each before `at`.
+func take_lines(at) {
+    var where = at
+    while 1 == 1 {
+        let n = readline(command, 243)
+        if n < 0 {
+            return
+        }
+        if n == 1 {
+            if command[0] == 46 {
+                return
+            }
+        }
+        if insert_line(where, command, n) == 0 {
+            return
+        }
+        where = where + n + 1
+        reindex()
+    }
+}
+
+// ── the file ─────────────────────────────────────────────────────────────
+
+func load() {
+    length = 0
+    let fd = open(path, OPEN_READ)
+    if fd < 0 {
+        return                         // a new file; there is nothing to read
+    }
+    var n = read(fd, chunk, 243)
+    while n > 0 {
+        var i = 0
+        while i < n {
+            if length < MAX_TEXT {
+                text[length] = chunk[i]
+                length = length + 1
+            }
+            i = i + 1
+        }
+        n = read(fd, chunk, 243)
+    }
+    close(fd)
+}
+
+// Written in place: opened without truncating, written from the start, then
+// cut to the new length. A file is never momentarily empty, which matters when
+// the thing that stops the machine is not you.
+func save() -> word {
+    let fd = open(path, OPEN_APPEND)
+    if fd < 0 {
+        warn("ed: cannot write ")
+        warn(path)
+        warn("\n")
+        return 0
+    }
+    if seek(fd, 0, SEEK_START) < 0 {
+        close(fd)
+        return 0
+    }
+    if write(fd, text, length) != length {
+        warn("ed: the disk is full\n")
+        close(fd)
+        return 0
+    }
+    truncate(fd, length)
+    close(fd)
+    changed = 0
+    return 1
+}
+
+// ── commands ─────────────────────────────────────────────────────────────
+
+func show() {
+    var n = 0
+    while n < count {
+        putnum_padded(n + 1, 5)
+        write(FD_STDOUT, text + line_start(n) * 3, line_end(n) - line_start(n))
+        n = n + 1
+    }
+    if count == 0 {
+        puts("(empty)\n")
+    }
+}
+
+func which_line(from) -> word {
+    if word_of(from, 1, chunk, 243) < 0 {
+        return -1
+    }
+    let n = number_of(chunk)
+    if n < 1 {
+        return -1
+    }
+    if n > count {
+        return -1
+    }
+    return n - 1
+}
+
+func help() {
+    puts("a       add lines at the end, until a line with just .\n")
+    puts("i <n>   add lines before line n\n")
+    puts("d <n>   delete line n\n")
+    puts("p       print, with line numbers\n")
+    puts("w       write the file\n")
+    puts("q       quit\n")
+}
+
+func main() {
+    if arg(1, path, 64) < 0 {
+        warn("ed: which file?\n")
+        exit(1)
+    }
+    load()
+    reindex()
+    puts(path)
+    puts(": ")
+    putnum(count)
+    puts(" lines. `a` to add, `p` to print, `w` to write, `q` to quit\n")
+
+    while 1 == 1 {
+        puts(": ")
+        let n = readline(command, 243)
+        if n < 0 {
+            save()
+            exit(0)
+        }
+        if n > 0 {
+            if command[0] == 97 {
+                take_lines(length)
+                reindex()
+            }
+            if command[0] == 112 {
+                show()
+            }
+            if command[0] == 104 {
+                help()
+            }
+            if command[0] == 105 {
+                let at = which_line(command)
+                if at < 0 {
+                    warn("ed: which line?\n")
+                } else {
+                    take_lines(line_start(at))
+                    reindex()
+                }
+            }
+            if command[0] == 100 {
+                let gone = which_line(command)
+                if gone < 0 {
+                    warn("ed: which line?\n")
+                } else {
+                    close_gap(line_start(gone), line_end(gone) - line_start(gone))
+                    changed = 1
+                    reindex()
+                }
+            }
+            if command[0] == 119 {
+                if save() != 0 {
+                    puts(path)
+                    puts(": ")
+                    putnum(length)
+                    puts(" words\n")
+                }
+            }
+            if command[0] == 113 {
+                if changed != 0 {
+                    warn("ed: not written. `w` first, or `q` again\n")
+                    changed = 0
+                } else {
+                    exit(0)
+                }
+            }
+        }
+    }
+}
