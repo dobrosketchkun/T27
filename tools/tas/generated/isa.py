@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 ARCHITECTURE = "T27"
-ISA_VERSION = "0.9.0"
+ISA_VERSION = "1.0.0"
 
 TRITS_PER_TRYTE = 9
 TRITS_PER_WORD = 27

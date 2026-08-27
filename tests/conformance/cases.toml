@@ -4,6 +4,9 @@
 # accumulated definition of what "correct" means for this machine, and every
 # epoch's demo stays in it forever — `do.py run sw/hello` should still print
 # Hello, world during E6.
+#
+# The runner also checks that between them these cases execute every
+# instruction in the ISA, which is one of E1's exit criteria.
 
 [[case]]
 name    = "hello"
@@ -18,5 +21,11 @@ stdout  = """
 0 12345 -6789
 4 -1 14 2
 8 11 -8 243
+-163428193953 1619 -23456789 1
+8 11 10
+27 1 2541865828329 1
+9841 -9841
+4242
+55 4
 """
 exit    = 0

@@ -3,7 +3,7 @@
 #![allow(dead_code)]
 
 pub const ARCHITECTURE: &str = "T27";
-pub const ISA_VERSION: &str = "0.9.0";
+pub const ISA_VERSION: &str = "1.0.0";
 
 pub const TRITS_PER_TRYTE: u32 = 9;
 pub const TRITS_PER_WORD: u32 = 27;
@@ -11,6 +11,12 @@ pub const TRYTES_PER_WORD: i64 = 3;
 pub const REGISTERS: usize = 27;
 pub const TRYTE_ORDER: &str = "little";
 pub const REGISTER_BIAS: i64 = 13;
+
+/// ABI names, from spec/abi.toml, indexed by register number. Used when
+/// disassembling, because `sp` reads better than `r2` in a trace.
+pub const REGISTER_NAMES: [&str; 27] = [
+    "zero", "ra", "sp", "fp", "gp", "a0", "a1", "a2", "a3", "a4", "a5", "t0", "t1", "t2", "t3", "t4", "t5", "t6", "t7", "s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7",
+];
 
 /// Every format places the opcode here; a decoder reads it before it
 /// knows the format.
@@ -143,6 +149,8 @@ pub mod op {
 
 #[derive(Copy, Clone, Debug)]
 pub struct InsnDef {
+    /// Position in INSNS — a dense id, for coverage counters and traces.
+    pub index: usize,
     pub mnemonic: &'static str,
     pub opcode: i64,
     pub format: Format,
@@ -151,41 +159,41 @@ pub struct InsnDef {
 }
 
 pub const INSNS: &[InsnDef] = &[
-    InsnDef { mnemonic: "NOP", opcode: 0, format: Format::L, operands: &[], summary: "do nothing" },
-    InsnDef { mnemonic: "HALT", opcode: 1, format: Format::L, operands: &[], summary: "stop the machine" },
-    InsnDef { mnemonic: "LDI", opcode: 10, format: Format::L, operands: &["rd", "imm"], summary: "rd = imm" },
-    InsnDef { mnemonic: "ADD", opcode: 11, format: Format::R, operands: &["rd", "rs1", "rs2"], summary: "rd = rs1 + rs2" },
-    InsnDef { mnemonic: "SUB", opcode: 12, format: Format::R, operands: &["rd", "rs1", "rs2"], summary: "rd = rs1 - rs2" },
-    InsnDef { mnemonic: "ADDI", opcode: 13, format: Format::R, operands: &["rd", "rs1", "imm"], summary: "rd = rs1 + imm" },
-    InsnDef { mnemonic: "NEG", opcode: 14, format: Format::R, operands: &["rd", "rs1"], summary: "rd = -rs1" },
-    InsnDef { mnemonic: "MUL", opcode: 15, format: Format::R, operands: &["rd", "rs1", "rs2"], summary: "rd = low word of rs1 * rs2" },
-    InsnDef { mnemonic: "MULH", opcode: 16, format: Format::R, operands: &["rd", "rs1", "rs2"], summary: "rd = high word of rs1 * rs2" },
-    InsnDef { mnemonic: "DIV", opcode: 17, format: Format::R, operands: &["rd", "rs1", "rs2"], summary: "rd = rs1 / rs2, rounded to nearest" },
-    InsnDef { mnemonic: "REM", opcode: 18, format: Format::R, operands: &["rd", "rs1", "rs2"], summary: "rd = rs1 - (rs1 / rs2) * rs2" },
-    InsnDef { mnemonic: "CMP", opcode: 19, format: Format::R, operands: &["rd", "rs1", "rs2"], summary: "rd = sign of (rs1 - rs2), computed without overflow" },
-    InsnDef { mnemonic: "SIGN", opcode: 20, format: Format::R, operands: &["rd", "rs1"], summary: "rd = -1, 0 or +1, the sign of rs1" },
-    InsnDef { mnemonic: "TMIN", opcode: 30, format: Format::R, operands: &["rd", "rs1", "rs2"], summary: "tritwise minimum — Kleene AND" },
-    InsnDef { mnemonic: "TMAX", opcode: 31, format: Format::R, operands: &["rd", "rs1", "rs2"], summary: "tritwise maximum — Kleene OR" },
-    InsnDef { mnemonic: "TCONS", opcode: 32, format: Format::R, operands: &["rd", "rs1", "rs2"], summary: "tritwise consensus: the trit where both agree, else 0" },
-    InsnDef { mnemonic: "TANY", opcode: 33, format: Format::R, operands: &["rd", "rs1", "rs2"], summary: "tritwise accept-anything: 0 only where the trits oppose" },
-    InsnDef { mnemonic: "TMUL", opcode: 34, format: Format::R, operands: &["rd", "rs1", "rs2"], summary: "tritwise product — Kleene XNOR / equivalence" },
-    InsnDef { mnemonic: "SHF", opcode: 35, format: Format::R, operands: &["rd", "rs1", "rs2"], summary: "shift rs1 by rs2 trits; the sign of rs2 picks the direction" },
-    InsnDef { mnemonic: "SHFI", opcode: 36, format: Format::R, operands: &["rd", "rs1", "imm"], summary: "shift rs1 by imm trits; the sign of imm picks the direction" },
-    InsnDef { mnemonic: "ROT", opcode: 37, format: Format::R, operands: &["rd", "rs1", "rs2"], summary: "rotate rs1 by rs2 trits within the word; sign picks the direction" },
-    InsnDef { mnemonic: "ROTI", opcode: 38, format: Format::R, operands: &["rd", "rs1", "imm"], summary: "rotate rs1 by imm trits within the word; sign picks the direction" },
-    InsnDef { mnemonic: "LDW", opcode: 50, format: Format::R, operands: &["rd", "rs1", "imm"], summary: "rd = word at [rs1 + imm]" },
-    InsnDef { mnemonic: "STW", opcode: 51, format: Format::R, operands: &["rs2", "rs1", "imm"], summary: "word at [rs1 + imm] = rs2" },
-    InsnDef { mnemonic: "LDT", opcode: 52, format: Format::R, operands: &["rd", "rs1", "imm"], summary: "rd = tryte at [rs1 + imm]" },
-    InsnDef { mnemonic: "STT", opcode: 53, format: Format::R, operands: &["rs2", "rs1", "imm"], summary: "tryte at [rs1 + imm] = rs2, wrapped into tryte range" },
-    InsnDef { mnemonic: "JMP", opcode: 70, format: Format::L, operands: &["imm"], summary: "PC = imm" },
-    InsnDef { mnemonic: "JAL", opcode: 71, format: Format::L, operands: &["rd", "imm"], summary: "rd = address of the next instruction; PC = imm" },
-    InsnDef { mnemonic: "JR", opcode: 72, format: Format::R, operands: &["rs1", "imm"], summary: "PC = rs1 + imm" },
-    InsnDef { mnemonic: "JALR", opcode: 73, format: Format::R, operands: &["rd", "rs1", "imm"], summary: "rd = address of the next instruction; PC = rs1 + imm" },
-    InsnDef { mnemonic: "BR3", opcode: 74, format: Format::B, operands: &["rs1", "off_neg", "off_zero", "off_pos"], summary: "branch on the sign of rs1 to one of three targets" },
-    InsnDef { mnemonic: "TRAP", opcode: 90, format: Format::L, operands: &["imm"], summary: "enter the trap handler deliberately, with imm as the code" },
-    InsnDef { mnemonic: "TRET", opcode: 91, format: Format::L, operands: &[], summary: "PC = EPC — return from a trap handler" },
-    InsnDef { mnemonic: "RDSYS", opcode: 92, format: Format::R, operands: &["rd", "imm"], summary: "rd = system register imm (see spec/traps.toml)" },
-    InsnDef { mnemonic: "WRSYS", opcode: 93, format: Format::R, operands: &["rs2", "imm"], summary: "system register imm = rs2" },
+    InsnDef { index: 0, mnemonic: "NOP", opcode: 0, format: Format::L, operands: &[], summary: "do nothing" },
+    InsnDef { index: 1, mnemonic: "HALT", opcode: 1, format: Format::L, operands: &[], summary: "stop the machine" },
+    InsnDef { index: 2, mnemonic: "LDI", opcode: 10, format: Format::L, operands: &["rd", "imm"], summary: "rd = imm" },
+    InsnDef { index: 3, mnemonic: "ADD", opcode: 11, format: Format::R, operands: &["rd", "rs1", "rs2"], summary: "rd = rs1 + rs2" },
+    InsnDef { index: 4, mnemonic: "SUB", opcode: 12, format: Format::R, operands: &["rd", "rs1", "rs2"], summary: "rd = rs1 - rs2" },
+    InsnDef { index: 5, mnemonic: "ADDI", opcode: 13, format: Format::R, operands: &["rd", "rs1", "imm"], summary: "rd = rs1 + imm" },
+    InsnDef { index: 6, mnemonic: "NEG", opcode: 14, format: Format::R, operands: &["rd", "rs1"], summary: "rd = -rs1" },
+    InsnDef { index: 7, mnemonic: "MUL", opcode: 15, format: Format::R, operands: &["rd", "rs1", "rs2"], summary: "rd = low word of rs1 * rs2" },
+    InsnDef { index: 8, mnemonic: "MULH", opcode: 16, format: Format::R, operands: &["rd", "rs1", "rs2"], summary: "rd = high word of rs1 * rs2" },
+    InsnDef { index: 9, mnemonic: "DIV", opcode: 17, format: Format::R, operands: &["rd", "rs1", "rs2"], summary: "rd = rs1 / rs2, rounded to nearest" },
+    InsnDef { index: 10, mnemonic: "REM", opcode: 18, format: Format::R, operands: &["rd", "rs1", "rs2"], summary: "rd = rs1 - (rs1 / rs2) * rs2" },
+    InsnDef { index: 11, mnemonic: "CMP", opcode: 19, format: Format::R, operands: &["rd", "rs1", "rs2"], summary: "rd = sign of (rs1 - rs2), computed without overflow" },
+    InsnDef { index: 12, mnemonic: "SIGN", opcode: 20, format: Format::R, operands: &["rd", "rs1"], summary: "rd = -1, 0 or +1, the sign of rs1" },
+    InsnDef { index: 13, mnemonic: "TMIN", opcode: 30, format: Format::R, operands: &["rd", "rs1", "rs2"], summary: "tritwise minimum — Kleene AND" },
+    InsnDef { index: 14, mnemonic: "TMAX", opcode: 31, format: Format::R, operands: &["rd", "rs1", "rs2"], summary: "tritwise maximum — Kleene OR" },
+    InsnDef { index: 15, mnemonic: "TCONS", opcode: 32, format: Format::R, operands: &["rd", "rs1", "rs2"], summary: "tritwise consensus: the trit where both agree, else 0" },
+    InsnDef { index: 16, mnemonic: "TANY", opcode: 33, format: Format::R, operands: &["rd", "rs1", "rs2"], summary: "tritwise accept-anything: 0 only where the trits oppose" },
+    InsnDef { index: 17, mnemonic: "TMUL", opcode: 34, format: Format::R, operands: &["rd", "rs1", "rs2"], summary: "tritwise product — Kleene XNOR / equivalence" },
+    InsnDef { index: 18, mnemonic: "SHF", opcode: 35, format: Format::R, operands: &["rd", "rs1", "rs2"], summary: "shift rs1 by rs2 trits; the sign of rs2 picks the direction" },
+    InsnDef { index: 19, mnemonic: "SHFI", opcode: 36, format: Format::R, operands: &["rd", "rs1", "imm"], summary: "shift rs1 by imm trits; the sign of imm picks the direction" },
+    InsnDef { index: 20, mnemonic: "ROT", opcode: 37, format: Format::R, operands: &["rd", "rs1", "rs2"], summary: "rotate rs1 by rs2 trits within the word; sign picks the direction" },
+    InsnDef { index: 21, mnemonic: "ROTI", opcode: 38, format: Format::R, operands: &["rd", "rs1", "imm"], summary: "rotate rs1 by imm trits within the word; sign picks the direction" },
+    InsnDef { index: 22, mnemonic: "LDW", opcode: 50, format: Format::R, operands: &["rd", "rs1", "imm"], summary: "rd = word at [rs1 + imm]" },
+    InsnDef { index: 23, mnemonic: "STW", opcode: 51, format: Format::R, operands: &["rs2", "rs1", "imm"], summary: "word at [rs1 + imm] = rs2" },
+    InsnDef { index: 24, mnemonic: "LDT", opcode: 52, format: Format::R, operands: &["rd", "rs1", "imm"], summary: "rd = tryte at [rs1 + imm]" },
+    InsnDef { index: 25, mnemonic: "STT", opcode: 53, format: Format::R, operands: &["rs2", "rs1", "imm"], summary: "tryte at [rs1 + imm] = rs2, wrapped into tryte range" },
+    InsnDef { index: 26, mnemonic: "JMP", opcode: 70, format: Format::L, operands: &["imm"], summary: "PC = imm" },
+    InsnDef { index: 27, mnemonic: "JAL", opcode: 71, format: Format::L, operands: &["rd", "imm"], summary: "rd = address of the next instruction; PC = imm" },
+    InsnDef { index: 28, mnemonic: "JR", opcode: 72, format: Format::R, operands: &["rs1", "imm"], summary: "PC = rs1 + imm" },
+    InsnDef { index: 29, mnemonic: "JALR", opcode: 73, format: Format::R, operands: &["rd", "rs1", "imm"], summary: "rd = address of the next instruction; PC = rs1 + imm" },
+    InsnDef { index: 30, mnemonic: "BR3", opcode: 74, format: Format::B, operands: &["rs1", "off_neg", "off_zero", "off_pos"], summary: "branch on the sign of rs1 to one of three targets" },
+    InsnDef { index: 31, mnemonic: "TRAP", opcode: 90, format: Format::L, operands: &["imm"], summary: "enter the trap handler deliberately, with imm as the code" },
+    InsnDef { index: 32, mnemonic: "TRET", opcode: 91, format: Format::L, operands: &[], summary: "PC = EPC — return from a trap handler" },
+    InsnDef { index: 33, mnemonic: "RDSYS", opcode: 92, format: Format::R, operands: &["rd", "imm"], summary: "rd = system register imm (see spec/traps.toml)" },
+    InsnDef { index: 34, mnemonic: "WRSYS", opcode: 93, format: Format::R, operands: &["rs2", "imm"], summary: "system register imm = rs2" },
 ];
 
 /// Device space. Addresses are signed, so the sign trit selects between

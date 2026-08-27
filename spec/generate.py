@@ -261,7 +261,7 @@ def validate(isa: dict, devices: dict, traps: dict, abi: dict) -> None:
 # ─── Rust, for hw/ ─────────────────────────────────────────────────────────
 
 
-def gen_rust(isa: dict, devices: dict, traps: dict) -> str:
+def gen_rust(isa: dict, devices: dict, traps: dict, abi: dict) -> str:
     meta, sizes = isa["meta"], isa["sizes"]
     opcode_lo, opcode_width = opcode_placement(isa)
     out: list[str] = [
@@ -278,6 +278,18 @@ def gen_rust(isa: dict, devices: dict, traps: dict) -> str:
         f"pub const REGISTERS: usize = {sizes['registers']};",
         f'pub const TRYTE_ORDER: &str = "{sizes["tryte_order"]}";',
         f"pub const REGISTER_BIAS: i64 = {sizes['register_bias']};",
+        "",
+        "/// ABI names, from spec/abi.toml, indexed by register number. Used when",
+        "/// disassembling, because `sp` reads better than `r2` in a trace.",
+        f"pub const REGISTER_NAMES: [&str; {sizes['registers']}] = [",
+        "    "
+        + ", ".join(
+            f'"{name}"'
+            for name in sorted(register_aliases(abi).items(), key=lambda kv: kv[1])
+            for name in [name[0]]
+        )
+        + ",",
+        "];",
         "",
         "/// Every format places the opcode here; a decoder reads it before it",
         "/// knows the format.",
@@ -328,6 +340,8 @@ def gen_rust(isa: dict, devices: dict, traps: dict) -> str:
     out += [
         "#[derive(Copy, Clone, Debug)]",
         "pub struct InsnDef {",
+        "    /// Position in INSNS — a dense id, for coverage counters and traces.",
+        "    pub index: usize,",
         "    pub mnemonic: &'static str,",
         "    pub opcode: i64,",
         "    pub format: Format,",
@@ -337,10 +351,11 @@ def gen_rust(isa: dict, devices: dict, traps: dict) -> str:
         "",
         "pub const INSNS: &[InsnDef] = &[",
     ]
-    for insn in isa["instructions"]:
+    for i, insn in enumerate(isa["instructions"]):
         operands = ", ".join(f'"{o}"' for o in insn["operands"])
         out.append(
-            f'    InsnDef {{ mnemonic: "{insn["mnemonic"]}", opcode: {insn["opcode"]}, '
+            f'    InsnDef {{ index: {i}, mnemonic: "{insn["mnemonic"]}", '
+            f"opcode: {insn['opcode']}, "
             f"format: Format::{insn['format']}, operands: &[{operands}], "
             f'summary: "{insn["summary"]}" }},'
         )
@@ -700,7 +715,7 @@ def main(check_only: bool = False) -> int:
     validate(isa, devices, traps, abi)
 
     outputs = {
-        ROOT / "hw" / "core" / "src" / "generated" / "isa.rs": gen_rust(isa, devices, traps),
+        ROOT / "hw" / "core" / "src" / "generated" / "isa.rs": gen_rust(isa, devices, traps, abi),
         ROOT / "tools" / "tas" / "generated" / "isa.py": gen_python(isa, devices, traps, abi),
         ROOT / "docs" / "ISA.md": gen_isa_doc(isa),
         ROOT / "docs" / "TRAPS.md": gen_traps_doc(traps),

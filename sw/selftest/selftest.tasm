@@ -1,12 +1,11 @@
 ; selftest.tasm — E1 conformance.
 ;
-; Prints computed values in decimal, which is a more interesting exercise here
-; than on a binary machine. DIV rounds to nearest and REM is centred on zero,
-; so `7 / 2` is 4 and `7 % 2` is *minus one* — the remainder can be negative,
-; and the digit loop has to correct for it. That correction is the point.
-;
-; Also exercises: the three-way branch, CMP, calls through ra, the stack,
-; tritwise operations, and shifts.
+; Exercises every instruction in the ISA at least once; `t27 --coverage` says
+; whether that is still true. Values are printed in decimal, which is a more
+; interesting exercise here than on a binary machine: DIV rounds to nearest and
+; REM is centred on zero, so `7 / 2` is 4 and `7 % 2` is *minus one*. The digit
+; loop has to borrow from the quotient to make each digit non-negative, and
+; that correction is the point.
 
         .org  0
 
@@ -41,7 +40,7 @@ start:  li    sp, stack_top
         call  putnum
         call  newline
 
-        ; ── tritwise and shifts ──
+        ; ── tritwise, part one ──
         li    s0, 0t+0-               ; 8
         li    s1, 0t++-               ; 11
         tmin  a0, s0, s1
@@ -58,6 +57,86 @@ start:  li    sp, stack_top
         call  putnum
         call  newline
 
+        ; ── the wide product ──
+        li    s0, 123456789
+        li    s1, 100000000
+        mul   a0, s0, s1              ; low 27 trits of the 54-trit product
+        call  putnum
+        call  space
+        mulh  a0, s0, s1              ; and the high 27
+        call  putnum
+        call  space
+        sub   a0, s1, s0
+        call  putnum
+        call  space
+        sign  a0, s0
+        call  putnum
+        call  newline
+
+        ; ── tritwise, part two ──
+        li    s0, 0t+0-
+        li    s1, 0t++-
+        tcons a0, s0, s1              ; agree, else unknown
+        call  putnum
+        call  space
+        tany  a0, s0, s1              ; whichever has an opinion
+        call  putnum
+        call  space
+        tmul  a0, s0, s1
+        call  putnum
+        call  newline
+
+        ; ── shifts and rotates: the sign of the amount picks the direction ──
+        li    s0, 1
+        li    s1, 3
+        shf   a0, s0, s1              ; 3^3
+        call  putnum
+        call  space
+        li    s0, 27
+        li    s1, -3
+        shf   a0, s0, s1              ; and back
+        call  putnum
+        call  space
+        li    s0, 1
+        roti  s0, s0, -1              ; the low trit wraps to the top: 3^26
+        mov   a0, s0
+        call  putnum
+        call  space
+        li    s1, 1
+        rot   a0, s0, s1              ; rotating back returns it
+        call  putnum
+        call  newline
+
+        ; ── tryte memory, and what happens past a tryte's range ──
+        li    s1, scratch
+        li    s0, 9841                ; the largest a tryte holds
+        stt   s0, s1, 0
+        ldt   a0, s1, 0
+        call  putnum
+        call  space
+        li    s0, 9842                ; one more, so it wraps to the far end
+        stt   s0, s1, 0
+        ldt   a0, s1, 0
+        call  putnum
+        call  newline
+
+        ; ── an indirect call ──
+        li    s0, answer
+        jalr  ra, s0, 0
+        call  putnum
+        call  newline
+
+        ; ── a trap, handled by the guest ──
+        li    s0, handler
+        wrsys s0, TVEC
+        trap  55                      ; TVAL becomes 55, CAUSE becomes SYSCALL
+        call  putnum                  ; the handler left TVAL in a0
+        call  space
+        mov   a0, s2                  ; and CAUSE in s2
+        call  putnum
+        call  newline
+
+        nop
         halt
 
 
@@ -124,9 +203,26 @@ newline:
         stw   t0, r0, SERIAL_DATA
         ret
 
+answer: li    a0, 4242
+        ret
+
+
+; ── trap handler ──────────────────────────────────────────────────────────
+;
+; Reached through TVEC. Leaves the cause in s2 and the value in a0, both of
+; which survive the calls that follow because s2 is callee-saved and a0 is
+; consumed immediately.
+
+handler:
+        rdsys s2, CAUSE
+        rdsys a0, TVAL
+        tret
+
 
 ; ── data ──────────────────────────────────────────────────────────────────
 
+scratch:
+        .space 1
 digits: .space 16                     ; 13 digits is the most a word can need
 digits_end:
 

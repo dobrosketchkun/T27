@@ -10,6 +10,7 @@ Commands exist only once the epoch that needs them has arrived; see ROADMAP.md.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -88,13 +89,14 @@ def assemble(target: str) -> Path:
     from tas import AsmError, assemble_file  # noqa: PLC0415
 
     try:
-        image = assemble_file(source)
+        image, symbols = assemble_file(source)
     except AsmError as error:
         sys.exit(f"tas: {error}")
 
     out = BUILD / f"{source.stem}.timg"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(image)
+    out.with_suffix(".tsym").write_text(symbols, encoding="utf-8", newline="\n")
     return out
 
 
@@ -161,12 +163,18 @@ def cmd_conformance(argv: list[str]) -> int:
 
     cargo_build()
     failures = 0
+    executed: dict[str, int] = {}
     for case in load_toml(manifest)["case"]:
         name = case["name"]
         image = assemble(case["program"])
         result = subprocess.run(
-            [str(CLI), str(image)], capture_output=True, text=True, encoding="utf-8"
+            [str(CLI), str(image), "--coverage"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
         )
+        for mnemonic, count in re.findall(r"^  ([A-Z][A-Z0-9]*) +(\d+)$", result.stderr, re.M):
+            executed[mnemonic] = executed.get(mnemonic, 0) + int(count)
         problems = []
         if "stdout" in case and result.stdout != case["stdout"]:
             problems.append(f"stdout {result.stdout!r}, expected {case['stdout']!r}")
@@ -181,6 +189,18 @@ def cmd_conformance(argv: list[str]) -> int:
                 print(f"       stderr: {result.stderr.strip()}")
         else:
             print(f"  ok   {name}")
+
+    # ROADMAP.md, E1: every opcode exercised by the conformance suite. A claim
+    # like that is worth measuring — an instruction nothing runs is an
+    # instruction nobody has checked.
+    if executed:
+        missed = sorted(m for m, count in executed.items() if count == 0)
+        if missed:
+            failures += 1
+            print(f"\n  FAIL coverage — never executed: {' '.join(missed)}")
+        else:
+            print(f"\n  ok   coverage — all {len(executed)} instructions executed")
+
     return 1 if failures else 0
 
 

@@ -166,3 +166,46 @@ def test_image_is_little_endian_trytes():
 def test_code_cannot_be_placed_in_device_space():
     with pytest.raises(AsmError, match="negative address"):
         to_image({-1: 0})
+
+
+def test_symbol_file_lists_labels_by_address():
+    from .assembler import format_symbols
+
+    source = "start:  nop\n        nop\nlater:  halt\n"
+    assembler = Assembler(source, "<test>")
+    assembler.assemble()
+    assert assembler.labels == {"start": 0, "later": 6}
+    assert format_symbols(assembler.labels) == "0 start\n6 later\n"
+
+
+def test_symbol_file_excludes_builtins():
+    # SERIAL_DATA is a constant, not a location, so it must not appear in a
+    # file a debugger uses to name addresses.
+    assembler = Assembler("here: stw r1, r0, SERIAL_DATA\n", "<test>")
+    assembler.assemble()
+    assert "SERIAL_DATA" not in assembler.labels
+    assert "here" in assembler.labels
+
+
+def test_pseudo_instructions_expand():
+    plain = assemble("jr ra, 0\n")
+    sugar = assemble("ret\n")
+    assert word_at(plain, 0) == word_at(sugar, 0)
+
+    plain = assemble("add r5, r6, r0\n")
+    sugar = assemble("mov a0, a1\n")
+    assert word_at(plain, 0) == word_at(sugar, 0)
+
+
+def test_abi_register_names_match_numbers():
+    for name, number in isa.REGISTER_ALIASES.items():
+        by_name = assemble(f"neg {name}, r0\n")
+        by_number = assemble(f"neg r{number}, r0\n")
+        assert word_at(by_name, 0) == word_at(by_number, 0), name
+
+
+def test_space_reserves_zero_words():
+    memory = assemble(".space 3\nhalt\n")
+    assert word_at(memory, 0) == 0
+    assert word_at(memory, 6) == 0
+    assert min(k for k in memory if memory[k] != 0) >= 9

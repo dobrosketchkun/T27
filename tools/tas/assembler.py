@@ -149,6 +149,9 @@ class Assembler:
         self.source = source
         self.name = name
         self.symbols: dict[str, int] = dict(BUILTIN_SYMBOLS)
+        # Labels only — the builtins are constants, not addresses, so they do
+        # not belong in a symbol file a debugger will use to name locations.
+        self.labels: dict[str, int] = {}
         self.items: list[Item] = []
 
     def assemble(self) -> dict[int, int]:
@@ -170,6 +173,7 @@ class Assembler:
                 if label in self.symbols:
                     raise AsmError(where, f"{label} defined twice")
                 self.symbols[label] = address
+                self.labels[label] = address
                 line = line[len(match.group(0)) :].strip()
                 if not line:
                     break
@@ -350,6 +354,19 @@ def to_image(memory: dict[int, int]) -> bytes:
     return bytes(out)
 
 
-def assemble_file(path: Path) -> bytes:
+def format_symbols(labels: dict[str, int]) -> str:
+    """A symbol file: one `address name` per line, lowest first.
+
+    Enough for a trace to say `putnum+6` instead of `93`, which is the whole
+    difference between a trace a human reads and one they scroll past.
+    """
+    lines = [f"{address} {name}" for name, address in sorted(labels.items(), key=lambda kv: kv[1])]
+    return "\n".join(lines) + "\n"
+
+
+def assemble_file(path: Path) -> tuple[bytes, str]:
+    """Returns the flat image and its symbol file."""
     source = path.read_text(encoding="utf-8")
-    return to_image(Assembler(source, path.as_posix()).assemble())
+    assembler = Assembler(source, path.as_posix())
+    memory = assembler.assemble()
+    return to_image(memory), format_symbols(assembler.labels)

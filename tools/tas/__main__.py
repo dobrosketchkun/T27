@@ -27,7 +27,7 @@ def main(argv: list[str]) -> int:
         return 2
 
     try:
-        image = assemble_file(Path(source))
+        image, symbols = assemble_file(Path(source))
     except AsmError as error:
         print(f"tas: {error}", file=sys.stderr)
         return 1
@@ -35,6 +35,7 @@ def main(argv: list[str]) -> int:
     out = Path(output)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(image)
+    out.with_suffix(".tsym").write_text(symbols, encoding="utf-8", newline="\n")
     print(f"  {out.as_posix()} — {len(image) // 2} trytes")
     return 0
 

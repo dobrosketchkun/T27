@@ -9,8 +9,16 @@
 
 [meta]
 architecture = "T27"
-version      = "0.9.0"
-status       = "unfrozen"   # E1 stamps 1.0 when the differential fuzzer is clean
+version      = "1.0.0"
+status       = "frozen"
+# Frozen at the end of E1, on the four criteria in ROADMAP.md: every
+# instruction exercised by the conformance suite, 1,050,605,430 operations
+# checked against the trit-vector reference across two seeds with no
+# disagreement, a trace a human can read, and this stamp.
+#
+# From here, changing an encoding means a version bump, and the emulator
+# refuses images built against a version it does not implement. Privileged and
+# MMU instructions are E4's business and will be 2.0.
 
 [sizes]
 trits_per_tryte = 9

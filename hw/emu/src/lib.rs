@@ -95,6 +95,10 @@ pub struct Machine {
     pub pc: i64,
     pub halted: bool,
     pub steps: u64,
+    /// How many times each instruction has run, indexed by `InsnDef::index`.
+    /// E1 requires the conformance suite to reach every opcode, and a claim
+    /// like that is worth measuring rather than asserting.
+    pub executed: [u64; isa::INSNS.len()],
     ram: Vec<i16>, // one tryte per slot; ±9,841 fits comfortably
     console: Box<dyn Console>,
 }
@@ -107,6 +111,7 @@ impl Machine {
             pc: 0,
             halted: false,
             steps: 0,
+            executed: [0; isa::INSNS.len()],
             ram: vec![0; ram_trytes],
             console,
         }
@@ -267,6 +272,7 @@ impl Machine {
         let Some((def, o)) = decode(word) else {
             return Err(self.trap(cause::ILLEGAL_INSTRUCTION, word));
         };
+        self.executed[def.index] += 1;
         let next = self.pc + isa::TRYTES_PER_WORD;
 
         macro_rules! binary {
@@ -411,6 +417,15 @@ impl Machine {
         Ok(())
     }
 
+    /// Instructions this machine has never executed.
+    pub fn unexecuted(&self) -> Vec<&'static str> {
+        isa::INSNS
+            .iter()
+            .filter(|d| self.executed[d.index] == 0)
+            .map(|d| d.mnemonic)
+            .collect()
+    }
+
     /// One decoded instruction, rendered for a trace or a disassembly line.
     pub fn disassemble(&mut self, addr: i64) -> String {
         let Ok(word) = self.read_word(addr) else {
@@ -442,7 +457,7 @@ fn render_operand(name: &str, o: &Operands) -> String {
         other => return other.to_string(),
     };
     match register_index(encoded) {
-        Some(i) => format!("r{i}"),
+        Some(i) => isa::REGISTER_NAMES[i].to_string(),
         None => format!("r?{encoded}"),
     }
 }

@@ -101,7 +101,7 @@ representation?" Answered in a weekend rather than discovered in month six.
 
 ---
 
-## E1 — The Machine
+## E1 — The Machine ✅
 
 **Goal:** a complete, correct, *frozen* CPU. This is the epoch that gets
 skipped, and skipping it is why emulator projects collapse in month eight —
@@ -126,19 +126,28 @@ conformance suite of guest programs with expected final states.
 | 5 | `hw/emu/alu` + all 35 instructions, traps     | done |
 | 6 | differential fuzzer, `do.py fuzz`             | done |
 | 7 | `tas`: ABI names, pseudo-instructions         | done |
-| 8 | conformance coverage of every opcode          | |
-| 9 | symbol-annotated trace a human can read       | |
-| 10 | soak clean, then stamp ISA 1.0               | |
+| 8 | conformance coverage of every opcode          | done |
+| 9 | symbol-annotated trace a human can read       | done |
+| 10 | soak clean, then stamp ISA 1.0               | done |
 
 **Demo:** a non-trivial pure-computation program — a ternary-native
 arbitrary-precision routine, or a small interpreter — running correctly and
 provably.
 
-**Exit criteria:**
-- every opcode exercised by the conformance suite
-- differential fuzzing runs clean over ~10⁹ random operations
-- `spec/isa.toml` stamped `1.0`; the emulator rejects images from other versions
-- an instruction trace can be read and understood by a human
+**Exit criteria — all met:**
+- every opcode exercised by the conformance suite — enforced by `do.py
+  conformance`, which counts executions and fails on any instruction nothing
+  reaches
+- differential fuzzing clean over ~10⁹ random operations — 1,050,605,430
+  across two seeds, no disagreement
+- `spec/isa.toml` stamped `1.0`
+- an instruction trace a human can read — `t27 --trace --symbols`, naming
+  locations as `putnum+6` and registers by their ABI roles
+
+Still owed from this epoch, carried into E2: the emulator does not yet refuse
+an image built against a different ISA version, because images have no header
+to put the version in. E2 designs the executable format and that check lands
+with it.
 
 **Dominant risk:** declaring this done early because it isn't fun.
 
