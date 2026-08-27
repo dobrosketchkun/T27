@@ -46,9 +46,11 @@ E6  A system to use    ── console, files, shell ──────┐   usab
                                                       ▼
 E7  On a screen        ── the same system, windowed ──┐
                                                       ▼
-E8  Windows            ── compositor, apps ───────────┘
+E8  Window system      ── compositor, WM, routing ────┐
+                                                      ▼
+E9  A desktop          ── toolkit, panel, apps ───────┘   the destination
 
-E9  Habitability       ── ongoing, never "done"
+E10 Habitability       ── ongoing, never "done"
 ```
 
 | # | Epoch             | Weight | Ends when you can…                            |
@@ -61,15 +63,17 @@ E9  Habitability       ── ongoing, never "done"
 | 5 | Machine finished  | M      | see a screen and be seen typing at it         |
 | 6 | A system to use   | **XL** | **sit down and use it**                       |
 | 7 | On a screen       | **L**  | use the same system in a window               |
-| 8 | Windows           | **XL** | use several programs at once                  |
-| 9 | Habitability      | ∞      | —                                             |
+| 8 | Window system     | **L**  | move, resize and close several windows        |
+| 9 | A desktop         | **XL** | **use it the way you use a small Linux one**  |
+| 10 | Habitability     | ∞      | —                                             |
 
 E0 to E4 are done: there is a machine, a language, and a kernel. Nothing yet
 that a person can interact with, which is what E6 is for.
 
-The heavy ones from here are 6 and 8. E6 is heavy because a system that only
-does what its demo does is not a system, and the difference is all in the parts
-nobody watches.
+The heavy ones from here are 6 and 9, and they are heavy for the same reason:
+both are the difference between a demonstration and a system, and that
+difference lives entirely in the parts nobody watches. E9 is the destination —
+a desktop someone who has used a small Linux one can sit down at.
 
 ---
 
@@ -450,25 +454,83 @@ shell; headless gives the same shell on stdout; neither is the special case.
 
 ---
 
-## E8 — Windows
+## E8 — The window system
 
-**Goal:** several programs on screen at once.
+**Goal:** the mechanism. Several programs on screen, each owning a rectangle,
+none able to draw over another.
 
-**Freezes:** the window protocol, the compositing model, event routing, the
-widget toolkit's core.
+**Freezes:** the window protocol, the compositing model, event routing.
 
-**Build:** compositor, window manager, event routing to the focused window,
-widgets, a desktop shell, and applications worth having rather than worth
-demonstrating.
+**Build:**
 
-**Demo:** several windowed applications open at once, movable, focusable,
-usable with the mouse — and the terminal is one of them.
+| # | Step |
+|---|------|
+| 1 | a compositor: windows own buffers, the compositor owns the screen |
+| 2 | a window manager: decorations, move, resize, raise, close |
+| 3 | event routing — keyboard to the focused window, mouse to the one under it |
+| 4 | the terminal from E7 becomes an ordinary window |
+| 5 | damage tracking, so a blinking cursor does not repaint the screen |
 
-**Exit criteria:** you would rather show someone this than explain it.
+**Demo:** three terminals open at once, movable and resizable, each running its
+own shell, and closing one does not disturb the others.
+
+**Exit criteria:**
+- a program does not know how large the screen is or where it sits on it
+- a program that stops responding does not freeze the desktop
+- redraw is proportional to what changed, not to the screen
+
+This epoch is the plumbing. It is not yet a desktop, and pretending otherwise
+is how the next one gets skipped.
 
 ---
 
-## E9 — Habitability
+## E9 — A desktop
+
+**Goal:** it looks and behaves like a simple Linux desktop. Not a demonstration
+that graphics work — a place someone could plausibly do something.
+
+The bar is a person who has used XFCE or a minimal GNOME sitting down and
+finding everything where they expect, without being told what to click.
+
+**Freezes:** the widget toolkit, the application launch protocol, the
+clipboard, the file dialog.
+
+**Build:**
+
+| # | Step |
+|---|------|
+| 1 | a widget toolkit: buttons, labels, text fields, lists, scrollbars, menus |
+| 2 | a panel — open windows, a clock, a launcher |
+| 3 | a launcher that lists **what is on the disk**, not a compiled-in menu |
+| 4 | right-click context menus, and dialogs that are windows like any other |
+| 5 | a file manager: browse, open, rename, delete, create a directory |
+| 6 | a text editor that opens and saves real files |
+| 7 | a settings program that changes something and makes it stick |
+| 8 | wallpaper, icons, a cursor that changes shape over what it is on |
+| 9 | a clipboard, so the applications can pass text between them |
+
+**Demo:** open the file manager, find a file, open it in the editor, change it,
+save it, see the change in a terminal in another window.
+
+**Exit criteria:**
+- **the launcher shows a program that was added to the disk after the desktop
+  was built** — the same test E4 used for the kernel, and the sharpest one
+  there is for whether this is a system or a set piece
+- someone familiar with a small Linux desktop can use it without instruction
+- every application is an ordinary program: nothing the desktop offers exists
+  because the window system special-cases it
+- the terminal, the file manager and the editor agree about the filesystem,
+  because there is only one
+- nothing is arranged for a screenshot
+
+**Dominant risk:** this is the epoch where a demonstration is easiest to
+mistake for a system. A desktop that opens two applications the author chose,
+showing files the author placed, is a screenshot. The launcher criterion above
+exists to make that failure impossible to pass.
+
+---
+
+## E10 — Habitability
 
 Never finished, and that's correct. Networking. More applications. Better
 tooling. Documentation. Self-hosting, *if* you decide you want the machine to
@@ -488,6 +550,10 @@ engineering requirement.
   graphical system that cannot be driven from a script cannot be tested.
 - **`spec/` versions bump at epoch boundaries.** Inside an epoch, break things
   freely. At the boundary, stamp it and stop.
+- **The guest does its own work.** Nothing the finished system must do may be
+  faked on the host to make a demo work — see `CLAUDE.md`, *Never fake the
+  machine's work on the host*. It is most tempting exactly when the real
+  version is hardest.
 - **The WASM build stays green once E5 builds it.** Written as a rule from E0
   and never honoured, which is why it now names the epoch that makes it true.
 
@@ -500,9 +566,11 @@ that dominated the first half were about trusting the machine, and those are
 retired. What remains is about building a system rather than a showcase.
 
 1. **Building what the demo needs.** A shell that handles the commands in the
-   script; a filesystem that holds the files the demo opens. It looks finished
-   and collapses the moment anyone does something unplanned. → E6's exit
-   criteria are deliberately about *unrehearsed* use.
+   script; a filesystem that holds the files the demo opens; a desktop that
+   launches the two applications the author chose. It looks finished and
+   collapses the moment anyone does something unplanned. → E6 and E9 both have
+   exit criteria about *unrehearsed* use, and E9's launcher must show a program
+   added after the desktop was built.
 2. **Graphical mode as a bolt-on.** If the console is not an abstraction before
    the framebuffer exists, E7 becomes a second implementation of everything and
    the two modes drift apart. → the abstraction lands in E6, with only one back

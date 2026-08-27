@@ -101,6 +101,28 @@ whether anything would actually break, and who would notice.
 
 ---
 
+## Never fake the machine's work on the host
+
+The emulator can always do a thing faster and more easily than the guest can.
+Render text into the window with a Rust font instead of the guest painting the
+framebuffer. Print a directory listing from the host instead of reading the
+filesystem. Show a process list the emulator keeps rather than the kernel's.
+
+Every one of these looks right and proves nothing. Worse, they remove the
+pressure that makes the real version get built, and they do it at exactly the
+moment the real version is hardest — so the shortcut is most tempting when it
+is most damaging.
+
+**Anything the finished system must do itself, the guest does**, even while it
+is slower, uglier and less complete than the host version would be. Host-side
+implementations are allowed only as debugging tools that say so plainly, and
+no demo or conformance case may depend on one.
+
+The test: if this capability disappeared from the emulator, would the system
+still have it? If not, the system does not have it yet.
+
+---
+
 ## Naming
 
 Do not introduce evocative proper nouns for components. Prefer plain

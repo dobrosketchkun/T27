@@ -304,7 +304,7 @@ are a few hundred lines each, and we want them custom anyway.
 See **`ROADMAP.md`** for the epoch plan — this section is deliberately a pointer
 rather than a second list, so the two cannot drift.
 
-The short version: ten epochs, each freezing a specific set of contracts and
+The short version: eleven epochs, each freezing a specific set of contracts and
 each ending in something runnable. E0 to E4 are done.
 
 | # | Epoch             | Ends when you can…                           |
@@ -317,8 +317,9 @@ each ending in something runnable. E0 to E4 are done.
 | 5 | Machine finished  | see a screen and be seen typing at it        |
 | 6 | A system to use   | **sit down and use it**                      |
 | 7 | On a screen       | use the same system in a window              |
-| 8 | Windows           | use several programs at once                 |
-| 9 | Habitability      | —                                            |
+| 8 | Window system     | move, resize and close several windows        |
+| 9 | A desktop         | **use it the way you use a small Linux one**  |
+| 10 | Habitability     | —                                             |
 
 ---
 
