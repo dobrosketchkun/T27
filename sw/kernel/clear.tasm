@@ -1,0 +1,20 @@
+; clear.tasm — zero a run of words, as fast as this machine can.
+;
+; The compiler's version of the same loop costs about forty instructions a
+; word: the pointer and the counter live on the stack, so each step reloads
+; them. Here they live in registers and the loop is four instructions, which
+; is what turns starting a program from a million instructions into a hundred
+; thousand. Everything the kernel does before handing over runs through here.
+;
+; a0 = address, a1 = count in words. Follows the ordinary calling convention,
+; so the compiler can call it like anything else.
+
+clear_words:
+        br3   a1, cw_done, cw_done, cw_step
+cw_step:
+        stw   zero, a0, 0
+        addi  a0, a0, 3
+        addi  a1, a1, -1
+        br3   a1, cw_done, cw_done, cw_step
+cw_done:
+        jr    ra, 0

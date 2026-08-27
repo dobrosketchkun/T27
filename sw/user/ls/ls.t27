@@ -1,0 +1,24 @@
+// ls.t27 — what is on the disk.
+//
+// Asks the kernel rather than reading the directory itself: a user program
+// cannot touch the block device, which is the separation working.
+
+var entry[32]
+
+func main() {
+    var i = 0
+    while list(i, entry) != 0 {
+        // KIND is a trit, so what a thing is and whether it can be run are the
+        // same question asked once.
+        if entry[26] > 0 {
+            puts("run  ")
+        } else {
+            puts("     ")
+        }
+        putnum_padded(entry[25], 8)
+        puts(entry)
+        newline()
+        i = i + 1
+    }
+    exit(0)
+}

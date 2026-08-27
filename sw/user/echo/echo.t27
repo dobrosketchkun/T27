@@ -1,0 +1,6 @@
+// echo.t27 — print the arguments.
+func main() {
+    puts(arg_tail(1))
+    newline()
+    exit(0)
+}

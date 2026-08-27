@@ -533,6 +533,7 @@ def gen_rust(
         "",
         f"    pub const ROM_BASE: i64 = {layout['rom_base']};",
         f"    pub const PROGRAM_BASE: i64 = {layout['program_base']};",
+        f"    pub const ARGS_BASE: i64 = {layout['args_base']};",
         "",
         "    /// An image built against any other version is stale, not old.",
         "    pub fn accepts(image_major: i64, image_minor: i64) -> bool {",
@@ -671,6 +672,7 @@ def gen_python(
         f"PAYLOAD_SECTOR = {timg['payload_sector']}",
         f"ROM_BASE = {layout['rom_base']}",
         f"PROGRAM_BASE = {layout['program_base']}",
+        f"ARGS_BASE = {layout['args_base']}",
         "",
     ]
 
@@ -721,6 +723,7 @@ def gen_python(
         "PAYLOAD_SECTOR",
         "PROGRAM_BASE",
         "ROM_BASE",
+        "ARGS_BASE",
     ]
     field_names = []
     for f in texe["fields"]:
@@ -739,19 +742,34 @@ def gen_python(
 
     out.append("# Disk layout, from spec/filesystem.toml.")
     fs_names = []
+
+    def emit_fs(name: str, value: int) -> None:
+        fs_names.append(name)
+        out.append(f"{name} = {value}")
+
     layout, directory = filesystem["layout"], filesystem["directory"]
-    for key in ("kernel_sector", "directory_sector", "first_file_sector"):
-        name = key.upper()
-        fs_names.append(name)
-        out.append(f"{name} = {layout[key]}")
+    for key in (
+        "sector_words",
+        "sectors",
+        "kernel_sector",
+        "superblock_sector",
+        "table_sector",
+        "table_sectors",
+        "first_data_sector",
+    ):
+        emit_fs(key.upper(), layout[key])
+    for key in ("free", "last", "reserved"):
+        emit_fs(f"TABLE_{key.upper()}", filesystem["table"][key])
+    for key in ("magic", "version"):
+        emit_fs(f"SUPER_{key.upper()}", filesystem["superblock"][key])
+    for f in filesystem["superblock"]["fields"]:
+        emit_fs(f"SUPER_OFF_{f['name']}", f["word"] * isa["sizes"]["trytes_per_word"])
     for key in ("entry_trytes", "entry_words", "name_words", "entries_per_sector"):
-        name = f"DIR_{key.upper()}"
-        fs_names.append(name)
-        out.append(f"{name} = {directory[key]}")
+        emit_fs(f"DIR_{key.upper()}", directory[key])
     for f in directory["fields"]:
-        name = f"DIR_OFF_{f['name']}"
-        fs_names.append(name)
-        out.append(f"{name} = {f['word'] * isa['sizes']['trytes_per_word']}")
+        emit_fs(f"DIR_OFF_{f['name']}", f["word"] * isa["sizes"]["trytes_per_word"])
+    for key in ("program", "free", "data"):
+        emit_fs(f"KIND_{key.upper()}", filesystem["kind"][key])
     out.append("")
 
     out.append("# Paging and privilege, from spec/mmu.toml.")
@@ -1164,6 +1182,7 @@ def gen_syscalls_doc(syscalls: dict) -> str:
 
 def gen_filesystem_doc(filesystem: dict) -> str:
     layout, directory = filesystem["layout"], filesystem["directory"]
+    table, kind = filesystem["table"], filesystem["kind"]
     out = [
         f"<!-- {BANNER.format(source='spec/filesystem.toml')} -->",
         "",
@@ -1171,29 +1190,63 @@ def gen_filesystem_doc(filesystem: dict) -> str:
         "",
         f"{layout['summary'].capitalize()}.",
         "",
+        f"A disk is {layout['sectors']} sectors of {layout['sector_words']} words.",
+        "",
         "| | sector |",
         "|---|---|",
         f"| kernel | {layout['kernel_sector']} |",
-        f"| directory | {layout['directory_sector']} |",
-        f"| first file | {layout['first_file_sector']} |",
+        f"| superblock | {layout['superblock_sector']} |",
+        f"| sector table | {layout['table_sector']}, for {layout['table_sectors']} |",
+        f"| first data sector | {layout['first_data_sector']} |",
         "",
-        "The directory sits at a fixed sector rather than following the kernel, so",
-        "neither has to know the other's size — which is what lets a program be added",
-        "to a disk without rebuilding the kernel.",
+        "Only the superblock's sector is fixed by the kernel. Everything else is read",
+        "from it, so a disk laid out differently still mounts.",
+        "",
+        "## The sector table",
+        "",
+        f"{table['summary'].capitalize()}.",
+        "",
+        "| word | meaning |",
+        "|---|---|",
+        f"| `{table['free']}` | free |",
+        "| positive | in use; the file continues at that sector |",
+        f"| `{table['last']}` | in use; the last sector of the file |",
+        f"| `{table['reserved']}` | reserved, never allocated |",
+        "",
+        "Allocation and chaining are one table because the sign of an entry already",
+        "tells them apart. A binary filesystem needs a bitmap as well, and an",
+        "end-of-chain value carved out of the range of real sector numbers.",
+        "",
+        "## Superblock",
+        "",
+        "| field | word | |",
+        "|---|---|---|",
+    ]
+    for f in filesystem["superblock"]["fields"]:
+        out.append(f"| `{f['name']}` | {f['word']} | {f['summary']} |")
+    out += [
         "",
         "## Directory entries",
         "",
-        f"{directory['entry_trytes']} trytes each, {directory['entries_per_sector']} to a sector.",
+        f"{directory['entry_trytes']} trytes each, "
+        f"{directory['entries_per_sector']} to a sector. The root directory is itself",
+        "a chain, so it grows; that is also what leaves room for subdirectories later,",
+        "since a directory is already only a file whose contents are entries.",
         "",
         "| field | word | words | |",
         "|---|---|---|---|",
     ]
     for f in directory["fields"]:
         out.append(f"| `{f['name']}` | {f['word']} | {f['words']} | {f['summary']} |")
-    out += ["", f"Files are stored as: {filesystem['files']['format']}.", ""]
+    out += [
+        "",
+        f"`KIND` is a trit: `{kind['program']}` a program, `{kind['free']}` a free slot, "
+        f"`{kind['data']}` data.",
+        "",
+        f"Files are stored as: {filesystem['files']['format']}.",
+        "",
+    ]
     return "\n".join(out)
-
-
 def main(check_only: bool = False) -> int:
     isa = load("isa.toml")
     devices = load("devices.toml")

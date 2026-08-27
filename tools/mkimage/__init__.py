@@ -1,10 +1,13 @@
 """mkimage — build a bootable disk from a kernel and a set of programs.
 
-The layout is spec/filesystem.toml: the kernel where the ROM expects a .texe
-payload, a directory at a fixed sector, and files after it. The directory sits
-at a fixed place rather than following the kernel so that neither has to know
-the other's size — which is what lets a program be added to a disk without
-rebuilding the kernel, one of E4's exit criteria.
+The layout is spec/filesystem.toml version 2: the kernel where the ROM expects
+a .texe payload, a superblock, a sector table, and then data. Nothing after the
+superblock is at a fixed place — the kernel reads where everything is from it,
+so this file and the kernel agree on one sector number and no more.
+
+Files are chains through the sector table, so what mkimage lays out here is the
+same shape the kernel creates at run time. A disk built by this tool and a disk
+grown by the running system are not two formats.
 """
 
 from __future__ import annotations
@@ -41,14 +44,19 @@ def _word_bytes(value: int) -> bytes:
     return bytes(out)
 
 
-def directory_entry(name: str, sector: int, sectors: int) -> bytes:
+def _words(values: list[int]) -> bytes:
+    return b"".join(_word_bytes(v) for v in values)
+
+
+def directory_entry(name: str, start: int, length: int, kind: int) -> bytes:
     if len(name) > isa.DIR_NAME_WORDS:
         raise ImageError(f"{name!r} is longer than {isa.DIR_NAME_WORDS} characters")
     words = [ord(c) for c in name] + [0] * (isa.DIR_NAME_WORDS - len(name))
-    words.append(sector)
-    words.append(sectors)
-    words.append(0)  # reserved
-    return b"".join(_word_bytes(w) for w in words)
+    return _words(words + [start, length, kind])
+
+
+def _free_entry() -> bytes:
+    return _words([0] * isa.DIR_ENTRY_WORDS)
 
 
 def _sectored(texe: bytes) -> bytes:
@@ -65,35 +73,103 @@ def _sectored(texe: bytes) -> bytes:
     return _pad_to_sector(header) + _pad_to_sector(payload)
 
 
+class _Disk:
+    """Sectors and their table entries, laid out the way the kernel would."""
+
+    def __init__(self) -> None:
+        self.sectors: dict[int, bytes] = {}
+        self.table = [isa.TABLE_FREE] * isa.SECTORS
+        # Everything up to the first data sector belongs to the kernel, the
+        # superblock and the table itself, and may never be handed out.
+        for s in range(isa.FIRST_DATA_SECTOR):
+            self.table[s] = isa.TABLE_RESERVED
+        self.next_free = isa.FIRST_DATA_SECTOR
+
+    def put(self, sector: int, data: bytes) -> None:
+        if len(data) != _sector_bytes():
+            raise ImageError(f"sector {sector} is {len(data)} bytes, not {_sector_bytes()}")
+        self.sectors[sector] = data
+
+    def chain(self, data: bytes) -> int:
+        """Write data as a chain of sectors. Returns the first one."""
+        padded = _pad_to_sector(data) or b"\0" * _sector_bytes()
+        count = len(padded) // _sector_bytes()
+        first = self.next_free
+        if first + count > isa.SECTORS:
+            raise ImageError("the disk is full")
+        for i in range(count):
+            sector = first + i
+            self.put(sector, padded[i * _sector_bytes() : (i + 1) * _sector_bytes()])
+            # The sign of the entry says whether the file goes on, so the last
+            # sector needs no separate end marker anywhere else.
+            self.table[sector] = isa.TABLE_LAST if i == count - 1 else sector + 1
+        self.next_free = first + count
+        return first
+
+    def render(self, kernel: bytes, root: int) -> bytes:
+        boot = _sectored(kernel)
+        used = len(boot) // _sector_bytes()
+        if used > isa.SUPERBLOCK_SECTOR:
+            raise ImageError(
+                f"the kernel needs {used} sectors but the superblock is fixed at "
+                f"{isa.SUPERBLOCK_SECTOR}"
+            )
+        for i in range(used):
+            self.put(i, boot[i * _sector_bytes() : (i + 1) * _sector_bytes()])
+
+        superblock = [0] * isa.SECTOR_WORDS
+        superblock[isa.SUPER_OFF_MAGIC // 3] = isa.SUPER_MAGIC
+        superblock[isa.SUPER_OFF_VERSION // 3] = isa.SUPER_VERSION
+        superblock[isa.SUPER_OFF_SECTORS // 3] = isa.SECTORS
+        superblock[isa.SUPER_OFF_TABLE // 3] = isa.TABLE_SECTOR
+        superblock[isa.SUPER_OFF_TABLE_SECTORS // 3] = isa.TABLE_SECTORS
+        superblock[isa.SUPER_OFF_DATA // 3] = isa.FIRST_DATA_SECTOR
+        superblock[isa.SUPER_OFF_ROOT // 3] = root
+        self.put(isa.SUPERBLOCK_SECTOR, _words(superblock))
+
+        for i in range(isa.TABLE_SECTORS):
+            first = i * isa.SECTOR_WORDS
+            self.put(
+                isa.TABLE_SECTOR + i,
+                _words(self.table[first : first + isa.SECTOR_WORDS]),
+            )
+
+        # Every sector, not merely the ones with something in them: the
+        # superblock tells the kernel how many there are, and a kernel that
+        # allocates sector 2000 must find sector 2000 under the head.
+        blank = b"\0" * _sector_bytes()
+        return b"".join(self.sectors.get(s, blank) for s in range(isa.SECTORS))
+
+
 def build(kernel: bytes, programs: list[tuple[str, bytes]]) -> bytes:
-    """A .timg: the kernel, a directory, then the programs."""
-    image = bytearray(_sectored(kernel))
+    """A .timg: the kernel, a superblock, a sector table, then files."""
+    disk = _Disk()
 
-    used = len(image) // _sector_bytes()
-    if used > isa.DIRECTORY_SECTOR:
-        raise ImageError(
-            f"the kernel needs {used - isa.KERNEL_SECTOR} sectors but the directory "
-            f"is fixed at {isa.DIRECTORY_SECTOR}"
-        )
-    image += b"\0" * ((isa.DIRECTORY_SECTOR - used) * _sector_bytes())
+    # The root directory is a file, so it needs its size before anything can go
+    # in it -- but the files have to be placed before the directory can name
+    # where they landed. Reserve its sectors first, fill them in after.
+    per_sector = isa.DIR_ENTRIES_PER_SECTOR
+    dir_sectors = max(1, -(-len(programs) // per_sector))
+    root = disk.next_free
+    disk.next_free += dir_sectors
+    for i in range(dir_sectors):
+        sector = root + i
+        disk.table[sector] = isa.TABLE_LAST if i == dir_sectors - 1 else sector + 1
 
-    # Lay the files out first so the directory can name where they landed.
-    entries, files, at = bytearray(), bytearray(), isa.FIRST_FILE_SECTOR
+    entries = bytearray()
     for name, data in programs:
         padded = _sectored(data)
-        count = len(padded) // _sector_bytes()
-        entries += directory_entry(name, at, count)
-        files += padded
-        at += count
-
-    if len(programs) > isa.DIR_ENTRIES_PER_SECTOR:
-        raise ImageError(
-            f"{len(programs)} programs but the directory holds "
-            f"{isa.DIR_ENTRIES_PER_SECTOR}"
+        start = disk.chain(padded)
+        entries += directory_entry(
+            name, start, len(padded) // 2 // isa.TRYTES_PER_WORD, isa.KIND_PROGRAM
         )
-    image += _pad_to_sector(bytes(entries))
-    image += files
-    return bytes(image)
+    for _ in range(dir_sectors * per_sector - len(programs)):
+        entries += _free_entry()
+
+    for i in range(dir_sectors):
+        disk.put(root + i, bytes(entries)[i * _sector_bytes() : (i + 1) * _sector_bytes()])
+
+    return disk.render(kernel, root)
 
 
 def build_from_paths(kernel: Path, programs: list[tuple[str, Path]]) -> bytes:

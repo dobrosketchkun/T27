@@ -92,9 +92,15 @@ pub trait Console {
         None
     }
 
-    /// Whether `receive` would return something.
-    fn ready(&self) -> bool {
-        false
+    /// Whether `receive` would return something, as a trit: `+1` a scalar is
+    /// waiting, `0` none yet but the source is still open, `-1` the source has
+    /// ended and never will again.
+    ///
+    /// A binary machine has to invent an in-band sentinel for that third state
+    /// or a second register to hold it. Here the register is already three
+    /// valued, so end-of-input is simply the value below "nothing".
+    fn ready(&self) -> i64 {
+        0
     }
 }
 
@@ -144,8 +150,9 @@ impl Console for BufferConsole {
         self.input.borrow_mut().pop_front()
     }
 
-    fn ready(&self) -> bool {
-        !self.input.borrow().is_empty()
+    fn ready(&self) -> i64 {
+        // A buffer is never at an end: a test can always feed it more.
+        !self.input.borrow().is_empty() as i64
     }
 }
 
@@ -174,8 +181,13 @@ impl Device for Serial {
 
     fn read(&mut self, index: i64) -> Option<i64> {
         match index {
-            0 => Some(self.console.receive().unwrap_or(0)),
-            1 => Some(self.console.ready() as i64),
+            // Reading past the end gives -1 rather than a character that was
+            // never sent, so a guest that ignores RX_READY still cannot mistake
+            // the end of input for input.
+            0 => Some(self.console.receive().unwrap_or_else(|| {
+                self.console.ready().min(0)
+            })),
+            1 => Some(self.console.ready()),
             2 => Some(self.irq_enable as i64),
             _ => None,
         }
@@ -192,7 +204,9 @@ impl Device for Serial {
     }
 
     fn asserting(&self) -> bool {
-        self.irq_enable && self.console.ready()
+        // End of input raises the line too: whoever is waiting to read wants to
+        // be told there is nothing coming just as much as they want a character.
+        self.irq_enable && self.console.ready() != 0
     }
 }
 
@@ -523,6 +537,14 @@ impl Device for HostBridge {
                 }
             }
             2 => self.breakpoint_requested = true,
+            3 => {
+                // Nothing to run. A real machine waits for an interrupt here;
+                // this one gives the host thread a moment to deliver a
+                // keystroke instead of spinning a core to find out there is
+                // still nothing.
+                #[cfg(not(target_arch = "wasm32"))]
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
             _ => return None,
         }
         Some(())

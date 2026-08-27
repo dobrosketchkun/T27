@@ -1,0 +1,37 @@
+// cat.t27 — show a file.
+
+var chunk[128]
+
+func main() {
+    var which = 1
+    var shown = 0
+    while 1 == 1 {
+        if arg(which, chunk, 128) < 0 {
+            break
+        }
+        let fd = open(chunk, READ)
+        if fd < 0 {
+            puts("cat: ")
+            puts(chunk)
+            puts(": no such file\n")
+            exit(1)
+        }
+        var n = read_file(fd, chunk, 128)
+        while n > 0 {
+            var i = 0
+            while i < n {
+                putc(chunk[i])
+                i = i + 1
+            }
+            n = read_file(fd, chunk, 128)
+        }
+        close(fd)
+        shown = shown + 1
+        which = which + 1
+    }
+    if shown == 0 {
+        puts("cat: which file?\n")
+        exit(1)
+    }
+    exit(0)
+}

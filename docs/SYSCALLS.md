@@ -12,3 +12,14 @@ Arguments in `a0..a5`, result in `a0`.
 | `YIELD` | 2 | none | give up the rest of this time slice |
 | `GETPID` | 3 | none | which process this is |
 | `SBRK` | 4 | a0 = trytes | grow the data area; returns the old break, or -1 if it cannot |
+| `READ` | 5 | none | one character from the console; blocks until there is one, or -1 once input has ended |
+| `SPAWN` | 6 | a0 = path, a1 = command line, a2 = a file for its output, or 0 | start a program; returns its pid, or -1 |
+| `WAIT` | 7 | a0 = pid | block until that process ends; returns its exit status |
+| `KILL` | 8 | a0 = pid | end that process; returns 0, or -1 if there is no such process |
+| `LIST` | 9 | a0 = index, a1 = a buffer of 27 words | the index-th file on the disk, as a directory entry; returns 1, or 0 past the end |
+| `PROC` | 10 | a0 = pid, a1 = a buffer of at least 14 words | what that process is: state, status, then its name; returns 1, or 0 if the slot is free |
+| `OPEN` | 100 | a0 = name, a1 = mode (+1 read, -1 write) | open a file; write creates it and discards what was there. Returns a descriptor, or -1 |
+| `CLOSE` | 101 | a0 = descriptor | finish with a file, writing out anything still buffered |
+| `READ_FILE` | 102 | a0 = descriptor, a1 = buffer, a2 = words | read up to that many words; returns how many, 0 at the end |
+| `WRITE_FILE` | 103 | a0 = descriptor, a1 = buffer, a2 = words | write that many words; returns how many were written |
+| `DELETE` | 104 | a0 = name | remove a file; returns 0, or -1 if there is no such file or it is a program |

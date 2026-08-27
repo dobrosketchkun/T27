@@ -1,0 +1,21 @@
+// rm.t27 — remove a file.
+
+var name[32]
+
+func main() {
+    if arg(1, name, 32) < 0 {
+        puts("rm: which file?\n")
+        exit(1)
+    }
+    var which = 1
+    while arg(which, name, 32) >= 0 {
+        if delete(name) < 0 {
+            puts("rm: ")
+            puts(name)
+            puts(": not a file I can remove\n")
+            exit(1)
+        }
+        which = which + 1
+    }
+    exit(0)
+}

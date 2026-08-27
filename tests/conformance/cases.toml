@@ -71,28 +71,54 @@ below exactly above
 """
 exit    = 0
 
-# E4: three processes loaded from a disk image the kernel was not built with,
-# preempted by the timer, isolated by the MMU. The crasher dereferences an
-# address that was never mapped; the kernel kills it and the others carry on.
+# E6: the whole system, driven the way a person drives it. The shell is an
+# ordinary program the kernel was told to start; everything below is typed at
+# it. This covers writing a file, reading it back, copying it, deleting it, the
+# error path when it is gone, a program that faults and the kernel killing it,
+# the process table, and exit.
+#
+# Deliberately no `ls`: it prints how big each program is, so every recompile
+# would change the expected output and this case would measure the compiler
+# rather than the system.
 #
 # The interleaving is exact because the machine is: time advances a fixed
 # amount per instruction, so the same schedule happens every run.
 [[case]]
-name    = "kernel"
+name    = "system"
 program = "sw/kernel"
+stdin   = """
+echo the disk remembers > note
+cat note
+cp note second
+rm note
+cat note
+cat second
+crash
+ps
+exit
+"""
 stdout  = """
-crasher running
-counter 1
-kernel: crasher died: bad address
-ticker  1
-counter 2
-ticker  2
-counter 3
-ticker  3
-counter 4
-ticker  4
-kernel: counter exited
-kernel: ticker exited
+T27. `help` for what there is.
+$ echo the disk remembers > note
+$ cat note
+the disk remembers
+$ cp note second
+$ rm note
+$ cat note
+cat: note: no such file
+[1]
+$ cat second
+the disk remembers
+$ crash
+about to touch what is not mine
+kernel: crash died: bad address
+[-1]
+$ ps
+pid  state  name
+0    wait   sh
+1    ready  ps
+$ exit
+bye
 """
 exit    = 0
 

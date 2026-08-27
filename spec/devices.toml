@@ -49,7 +49,7 @@ summary = "console. One Unicode scalar per access, one word wide."
   address = -1
   width   = "word"
   access  = "rw"
-  summary = "write transmits one Unicode scalar; read receives one, or 0 if none"
+  summary = "write transmits one Unicode scalar; read receives one, 0 if none is waiting, -1 once input has ended"
 
   [[devices.registers]]
   name    = "RX_READY"
@@ -57,7 +57,7 @@ summary = "console. One Unicode scalar per access, one word wide."
   address = -2
   width   = "word"
   access  = "r"
-  summary = "+1 when a scalar is waiting to be read, 0 otherwise"
+  summary = "+1 a scalar is waiting, 0 none yet, -1 input has ended and none ever will be"
 
   [[devices.registers]]
   name    = "IRQ_ENABLE"
@@ -65,7 +65,7 @@ summary = "console. One Unicode scalar per access, one word wide."
   address = -3
   width   = "word"
   access  = "rw"
-  summary = "+1 to assert slot 0 whenever RX_READY is +1"
+  summary = "+1 to assert slot 0 whenever RX_READY is not 0 -- the end of input is news too"
 
 
 # ─── slot 1: timer ─────────────────────────────────────────────────────────
@@ -242,6 +242,14 @@ summary = "debug only. Nothing a real machine would have; nothing an OS may rely
   width   = "word"
   access  = "w"
   summary = "drop into the debugger, if one is attached"
+
+  [[devices.registers]]
+  name    = "IDLE"
+  index   = 3
+  address = -2920
+  width   = "word"
+  access  = "w"
+  summary = "nothing to run; wait briefly for something to happen"
 
 
 # ─── slot 5: framebuffer ───────────────────────────────────────────────────

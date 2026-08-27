@@ -7,10 +7,13 @@
 //! stdout carries guest output and nothing else, so a conformance test can
 //! compare it byte for byte. Diagnostics go to stderr.
 
-use std::io::{IsTerminal, Read, Write, stdout};
+use std::io::{Write, stdout};
 use std::process::ExitCode;
 
 mod repl;
+mod terminal;
+
+use terminal::Terminal;
 
 use t27_core::{format_trits, isa};
 use t27_debug::{Debugger, Lines, Symbols};
@@ -21,6 +24,7 @@ usage: t27 [options]
 
     --rom <file>          boot ROM, loaded at address 0 and started there
     --disk <file>         .timg attached to the block device
+    --disk-out <file>     write the disk back out when the machine stops
     --load <file>         load a flat image at 0 and start there, no ROM
     --ram <trytes>        RAM size (default 3^16 = 43046721)
     --max-steps <n>       give up after n instructions (default 10000000)
@@ -32,58 +36,6 @@ usage: t27 [options]
     --debug               stop at the first instruction and take commands
     --history <n>         instructions to remember for `back` (default 200000)
 ";
-
-/// The console.
-///
-/// stdin is drained once at startup rather than polled: the machine advances
-/// time deterministically, and input arriving at an unpredictable moment would
-/// make runs unreproducible. The cost is that a redirected stdin must reach
-/// EOF — anything driving the emulator with a pipe it holds open should give
-/// it /dev/null instead.
-struct Terminal {
-    input: std::collections::VecDeque<i64>,
-}
-
-impl Terminal {
-    /// No input at all, for when the debugger has the terminal.
-    fn silent() -> Self {
-        Self {
-            input: std::collections::VecDeque::new(),
-        }
-    }
-
-    fn new() -> Self {
-        let mut text = String::new();
-        if !std::io::stdin().is_terminal() {
-            let _ = std::io::stdin().read_to_string(&mut text);
-        }
-        Self {
-            input: text.chars().map(|c| c as i64).collect(),
-        }
-    }
-}
-
-impl Console for Terminal {
-    fn transmit(&mut self, scalar: i64) {
-        match u32::try_from(scalar).ok().and_then(char::from_u32) {
-            Some(c) => {
-                print!("{c}");
-                // Unbuffered: a guest that faults mid-line should still have
-                // shown what it managed to print.
-                let _ = stdout().flush();
-            }
-            None => eprintln!("t27: guest sent {scalar}, which is not a Unicode scalar"),
-        }
-    }
-
-    fn receive(&mut self) -> Option<i64> {
-        self.input.pop_front()
-    }
-
-    fn ready(&self) -> bool {
-        !self.input.is_empty()
-    }
-}
 
 fn main() -> ExitCode {
     match run() {
@@ -99,6 +51,7 @@ fn main() -> ExitCode {
 struct Options {
     rom: Option<String>,
     disk: Option<String>,
+    disk_out: Option<String>,
     load: Option<String>,
     ram: Option<usize>,
     max_steps: Option<u64>,
@@ -127,6 +80,7 @@ fn parse_options() -> Result<Options, String> {
             }
             "--rom" => options.rom = Some(value("--rom")?),
             "--disk" => options.disk = Some(value("--disk")?),
+            "--disk-out" => options.disk_out = Some(value("--disk-out")?),
             "--load" => options.load = Some(value("--load")?),
             "--symbols" => options.symbols = Some(value("--symbols")?),
             "--lines" => options.lines = Some(value("--lines")?),
@@ -256,6 +210,25 @@ fn run() -> Result<ExitCode, String> {
             eprintln!("  every instruction ran");
         } else {
             eprintln!("  never ran: {}", missed.join(" "));
+        }
+    }
+
+    // The guest writes to the disk in memory. Whether that survives the run is
+    // the operator's decision, not the guest's: a conformance case must find
+    // the same disk every time, and somebody using the machine wants the file
+    // they just wrote to still be there tomorrow.
+    if let Some(path) = &options.disk_out {
+        match machine.device_as::<Block>(2) {
+            Some(block) => {
+                let mut bytes = Vec::with_capacity(block.image().len() * 2);
+                for tryte in block.image() {
+                    bytes.extend_from_slice(&tryte.to_le_bytes());
+                }
+                if let Err(error) = std::fs::write(path, bytes) {
+                    eprintln!("t27: cannot write {path}: {error}");
+                }
+            }
+            None => eprintln!("t27: --disk-out with no disk in the drive"),
         }
     }
 

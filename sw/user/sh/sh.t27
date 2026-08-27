@@ -1,0 +1,220 @@
+// sh.t27 — the shell.
+//
+// An ordinary user program with no special standing: it reads a line, works
+// out what was asked, and either does it itself or starts another program and
+// waits. The kernel knows it only as the first thing it was told to run.
+
+var input[128]
+var token[32]
+
+func streq(a, b) -> word {
+    var i = 0
+    while i < 64 {
+        let x = @(a + i * 3)
+        let y = @(b + i * 3)
+        if x != y {
+            return 0
+        }
+        if x == 0 {
+            return 1
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func help() {
+    puts("built in:  help  exit  kill <pid>\n")
+    puts("on disk:   run `ls` to see what there is\n")
+    puts("a name starts that program, with its arguments after it\n")
+    puts("a trailing & starts it and does not wait for it\n")
+    puts("a trailing > name sends its output to that file\n")
+}
+
+// Strip a trailing `&`, spaced away or not. Returns 1 if there was one, having
+// cut the string short so the rest parses as an ordinary command.
+func take_background(command) -> word {
+    var p = command
+    var last = 0
+    while @p != 0 {
+        if @p != 32 {
+            last = p
+        }
+        p = p + 3
+    }
+    if last == 0 {
+        return 0
+    }
+    if @last != 38 {
+        return 0
+    }
+    // Cut the & and the run of spaces before it, so what is left is exactly
+    // the command as though the & had never been typed.
+    @last = 0
+    var back = last - 3
+    while back >= command {
+        if @back != 32 {
+            break
+        }
+        @back = 0
+        back = back - 3
+    }
+    return 1
+}
+
+// Background children nobody waited for. A finished process holds its slot
+// until somebody collects its status, so whoever started it has to come back
+// for it -- and the shell is the only one who knows it exists.
+var jobs[8]
+var entry[16]
+
+func remember(pid) {
+    var i = 0
+    while i < 8 {
+        if jobs[i] == 0 {
+            jobs[i] = pid
+            return
+        }
+        i = i + 1
+    }
+}
+
+// Collect anything that has finished since last time. Never blocks: it only
+// waits on a process it has already seen is done.
+func reap() {
+    var i = 0
+    while i < 8 {
+        if jobs[i] != 0 {
+            if proc(jobs[i], entry) == 0 {
+                jobs[i] = 0
+            } else {
+                if entry[0] == 4 {
+                    let status = wait(jobs[i])
+                    puts("[")
+                    putnum(jobs[i])
+                    puts(" done")
+                    if status != 0 {
+                        space()
+                        putnum(status)
+                    }
+                    puts("]\n")
+                    jobs[i] = 0
+                }
+            }
+        }
+        i = i + 1
+    }
+}
+
+// Cut a trailing `> name` off the command and return the name, or 0. Same
+// shape as the & above: the redirection is removed from the line, so what is
+// left parses as though it had never been typed.
+var target[32]
+
+func take_target(command) -> word {
+    var p = command
+    var mark = 0
+    while @p != 0 {
+        if @p == 62 {
+            mark = p
+        }
+        p = p + 3
+    }
+    if mark == 0 {
+        return 0
+    }
+    if word_of(mark + 3, 0, target, 32) < 0 {
+        puts("into what file?\n")
+        return -1
+    }
+    @mark = 0
+    var back = mark - 3
+    while back >= command {
+        if @back != 32 {
+            break
+        }
+        @back = 0
+        back = back - 3
+    }
+    return target
+}
+
+func do_kill(command) {
+    if word_of(command, 1, token, 32) < 0 {
+        puts("kill: which one?\n")
+        return
+    }
+    let victim = number_of(token)
+    if victim < 0 {
+        puts("kill: that is not a pid\n")
+        return
+    }
+    if kill(victim) < 0 {
+        puts("kill: no such process\n")
+        return
+    }
+}
+
+func run(command) {
+    let background = take_background(command)
+    let into = take_target(command)
+    if into < 0 {
+        return
+    }
+    // The line just typed, not this process's own arguments -- the shell is
+    // splitting somebody else's command, which is why word_of takes a string.
+    if word_of(command, 0, token, 32) < 0 {
+        return
+    }
+    if streq(token, "exit") != 0 {
+        puts("bye\n")
+        exit(0)
+    }
+    if streq(token, "help") != 0 {
+        help()
+        return
+    }
+    if streq(token, "kill") != 0 {
+        do_kill(command)
+        return
+    }
+
+    let pid = spawn(token, command, into)
+    if pid < 0 {
+        puts(token)
+        puts(": no such program\n")
+        return
+    }
+    if background != 0 {
+        // Say which one: its pid is the only way to reach it again.
+        puts("[")
+        putnum(pid)
+        puts("]\n")
+        remember(pid)
+        return
+    }
+    let status = wait(pid)
+    if status != 0 {
+        puts("[")
+        putnum(status)
+        puts("]\n")
+    }
+}
+
+func main() {
+    puts("T27. `help` for what there is.\n")
+    while 1 == 1 {
+        reap()
+        puts("$ ")
+        let n = readline(input, 128)
+        if n < 0 {
+            // Input ended. A shell whose input has run out has nothing left to
+            // do, which is as true of a piped script as of a closed terminal.
+            newline()
+            exit(0)
+        }
+        if n > 0 {
+            run(input)
+        }
+    }
+}

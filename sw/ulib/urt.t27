@@ -151,3 +151,285 @@ func flush() {
     syscall(SYS_WRITE, line, line_length)
     line_length = 0
 }
+
+// ── input ────────────────────────────────────────────────────────────────
+
+// One character, or -1 once input has ended. A read blocks until one of the
+// two is true, so this never spins and never lies.
+func getchar() -> word {
+    return syscall(SYS_READ)
+}
+
+// Read a line, echoing it as it is typed.
+//
+// The line discipline lives here rather than in the kernel: the host terminal
+// has had its own editing turned off, so somebody has to echo characters and
+// honour backspace, and a library is the smaller place to put it. A kernel tty
+// layer would be the conventional home and would also let redirection reuse
+// it, which is why this may yet move.
+// Returns the length, or -1 if input ended before a line did -- which the
+// caller must tell apart from an empty line, or a script piped in without a
+// trailing newline would loop forever on nothing.
+func readline(buffer, limit) -> word {
+    var n = 0
+    while 1 == 1 {
+        var c = getchar()
+        if c < 0 {
+            @(buffer + n * 3) = 0
+            if n > 0 {
+                putc(10)               // a last line with no newline still counts
+                return n
+            }
+            return -1
+        }
+        if c == 13 {
+            c = 10                     // a terminal sends carriage return
+        }
+        if c == 10 {
+            putc(10)
+            @(buffer + n * 3) = 0
+            return n
+        }
+        if c == 8 {
+            if n > 0 {
+                n = n - 1
+                putc(8)
+                putc(32)
+                putc(8)                // rub the character out
+            }
+        } else {
+            if c >= 32 {
+                if n < limit - 1 {
+                    @(buffer + n * 3) = c
+                    n = n + 1
+                    putc(c)
+                }
+            }
+        }
+    }
+    return n
+}
+
+// ── this process's command line ──────────────────────────────────────────
+//
+// The kernel wrote it here before the program started.
+
+func args() -> word {
+    return ARGS_BASE
+}
+
+// Splitting a command line, on any string rather than only this process's own.
+// The shell needs it for the line somebody just typed, and a program needs it
+// for the line it was started with; they are the same operation on different
+// memory, so they are one function.
+
+// The index-th space-separated word of source, copied into buffer. Returns its
+// length, or -1 past the end.
+// The number a string spells, or -1 if it does not spell one. Decimal, because
+// that is what a person types; the machine's own base shows up in what it
+// computes, not in what it reads.
+func number_of(s) -> word {
+    var p = s
+    var n = 0
+    var seen = 0
+    var sign = 1
+    if @p == 45 {
+        sign = -1
+        p = p + 3
+    }
+    while @p != 0 {
+        if @p < 48 {
+            return -1
+        }
+        if @p > 57 {
+            return -1
+        }
+        n = n * 10 + (@p - 48)
+        seen = seen + 1
+        p = p + 3
+    }
+    if seen == 0 {
+        return -1
+    }
+    return n * sign
+}
+
+// Floor division by ten. REM is centred, so 5589 % 10 is -1, not 9 -- and
+// counting digits by repeated division gets one too many unless the borrow is
+// paid back first. putnum already knows this; anything measuring a number has
+// to know it too.
+func div10(n) -> word {
+    var r = n % 10
+    if r < 0 {
+        r = r + 10
+    }
+    return (n - r) / 10
+}
+
+func digits_in(n) -> word {
+    var v = n
+    var count = 1
+    if v < 0 {
+        v = -v
+        count = 2                      // the sign takes a column
+    }
+    while v >= 10 {
+        v = div10(v)
+        count = count + 1
+    }
+    return count
+}
+
+// Print a number in a column of the given width, so a table lines up.
+func putnum_padded(n, width) {
+    putnum(n)
+    var w = digits_in(n)
+    while w < width {
+        putc(32)
+        w = w + 1
+    }
+}
+
+// Print a string in a column of the given width, so a table lines up.
+func puts_padded(s, width) {
+    puts(s)
+    var n = 0
+    var p = s
+    while @p != 0 {
+        n = n + 1
+        p = p + 3
+    }
+    while n < width {
+        putc(32)
+        n = n + 1
+    }
+}
+
+func word_of(source, index, buffer, limit) -> word {
+    var p = source
+    var which = 0
+    while 1 == 1 {
+        while @p == 32 {
+            p = p + 3
+        }
+        if @p == 0 {
+            return -1
+        }
+        if which == index {
+            var n = 0
+            while @p != 0 {
+                if @p == 32 {
+                    break
+                }
+                if n < limit - 1 {
+                    @(buffer + n * 3) = @p
+                    n = n + 1
+                }
+                p = p + 3
+            }
+            @(buffer + n * 3) = 0
+            return n
+        }
+        while @p != 0 {
+            if @p == 32 {
+                break
+            }
+            p = p + 3
+        }
+        which = which + 1
+    }
+    return -1
+}
+
+// Everything in source from the index-th word onward, as it was typed. Points
+// into source rather than copying, so it costs nothing and cannot truncate.
+func tail_of(source, index) -> word {
+    var p = source
+    var which = 0
+    while which < index {
+        while @p == 32 {
+            p = p + 3
+        }
+        if @p == 0 {
+            return p
+        }
+        while @p != 0 {
+            if @p == 32 {
+                break
+            }
+            p = p + 3
+        }
+        which = which + 1
+    }
+    while @p == 32 {
+        p = p + 3
+    }
+    return p
+}
+
+func arg(index, buffer, limit) -> word {
+    return word_of(ARGS_BASE, index, buffer, limit)
+}
+
+func arg_tail(index) -> word {
+    return tail_of(ARGS_BASE, index)
+}
+
+// ── other processes ──────────────────────────────────────────────────────
+
+// `into` names a file for the child's output, or 0 to leave it on the console.
+// A caller that does not redirect still has to say so, because a register left
+// holding whatever was in it is not the same as a zero.
+func spawn(path, command, into) -> word {
+    return syscall(SYS_SPAWN, path, command, into)
+}
+
+func wait(pid) -> word {
+    return syscall(SYS_WAIT, pid)
+}
+
+func kill(pid) -> word {
+    return syscall(SYS_KILL, pid)
+}
+
+// The index-th program on the disk, or 0 past the end.
+func list(index, into) -> word {
+    return syscall(SYS_LIST, index, into)
+}
+
+// ── files ─────────────────────────────────────────────────────────────────────────
+//
+// Words, not bytes: a character is a word everywhere else in this system and
+// there is no reason for a file to be the one place it is not.
+
+const READ  = 1
+const WRITE = -1
+
+func open(name, mode) -> word {
+    return syscall(SYS_OPEN, name, mode)
+}
+
+func close(fd) -> word {
+    return syscall(SYS_CLOSE, fd)
+}
+
+// Up to `count` words. Returns how many, and 0 at the end of the file.
+func read_file(fd, into, count) -> word {
+    return syscall(SYS_READ_FILE, fd, into, count)
+}
+
+func write_file(fd, from, count) -> word {
+    return syscall(SYS_WRITE_FILE, fd, from, count)
+}
+
+func delete(name) -> word {
+    return syscall(SYS_DELETE, name)
+}
+
+// ── the process table ────────────────────────────────────────────────────────
+
+// The pid-th process, into a buffer of at least 14 words: state, then status,
+// then the name. Returns 1, or 0 if that slot holds nothing.
+func proc(pid, into) -> word {
+    return syscall(SYS_PROC, pid, into)
+}

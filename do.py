@@ -297,6 +297,30 @@ def cmd_run(argv: list[str]) -> int:
     return subprocess.call([str(CLI), *args, *rest])
 
 
+def cmd_boot(argv: list[str]) -> int:
+    """Turn the machine on, with a disk that remembers.
+
+    `run` starts a freshly built image every time, which is what a test wants.
+    This keeps one disk in the drive and writes it back when the machine stops,
+    so a file written in one session is there in the next. Delete it, or pass
+    --fresh, to start over from what the build produced.
+    """
+    fresh = "--fresh" in argv
+    rest = [a for a in argv if a != "--fresh"]
+    if rest and rest[0] == "--":
+        rest = rest[1:]
+
+    args = emulator_args("sw/kernel")
+    built = Path(args[args.index("--disk") + 1])
+    disk = BUILD / "disk.timg"
+    if fresh or not disk.exists():
+        disk.write_bytes(built.read_bytes())
+    args[args.index("--disk") + 1] = str(disk)
+
+    cargo_build()
+    return subprocess.call([str(CLI), *args, "--disk-out", str(disk), *rest])
+
+
 def cmd_gui(argv: list[str]) -> int:
     """Boot a guest program in a window."""
     if not argv:
@@ -363,19 +387,24 @@ def cmd_conformance(argv: list[str]) -> int:
         result = subprocess.run(
             [str(CLI), *args, "--coverage"],
             capture_output=True,
-            text=True,
-            encoding="utf-8",
-            # The emulator drains stdin at startup so that input is
-            # deterministic. Without this it would inherit our pipe and wait
-            # for an EOF that never comes.
-            stdin=subprocess.DEVNULL,
+            # Bytes, not text: Python's text mode would turn every newline in
+            # the input into a carriage return and a newline on Windows, and
+            # the guest would see a blank line after every command -- which it
+            # would be right to.
+            #
+            # A case that drives the system types at it. The emulator takes all
+            # of stdin at startup and then reports end of input, so the run is
+            # as reproducible as one with no input at all.
+            input=case.get("stdin", "").encode("utf-8"),
             timeout=60,
         )
-        for mnemonic, count in re.findall(r"^  ([A-Z][A-Z0-9]*) +(\d+)$", result.stderr, re.M):
+        stdout = result.stdout.decode("utf-8", "replace")
+        stderr = result.stderr.decode("utf-8", "replace")
+        for mnemonic, count in re.findall(r"^  ([A-Z][A-Z0-9]*) +(\d+)$", stderr, re.M):
             executed[mnemonic] = executed.get(mnemonic, 0) + int(count)
         problems = []
-        if "stdout" in case and result.stdout != case["stdout"]:
-            problems.append(f"stdout {result.stdout!r}, expected {case['stdout']!r}")
+        if "stdout" in case and stdout != case["stdout"]:
+            problems.append(f"stdout {stdout!r}, expected {case['stdout']!r}")
         if "exit" in case and result.returncode != case["exit"]:
             problems.append(f"exit {result.returncode}, expected {case['exit']}")
         if problems:
@@ -383,8 +412,8 @@ def cmd_conformance(argv: list[str]) -> int:
             print(f"  FAIL {name}")
             for problem in problems:
                 print(f"       {problem}")
-            if result.stderr.strip():
-                print(f"       stderr: {result.stderr.strip()}")
+            if stderr.strip():
+                print(f"       stderr: {stderr.strip()}")
         else:
             print(f"  ok   {name}")
 
@@ -465,6 +494,7 @@ COMMANDS = {
     "check": cmd_check,
     "asm": cmd_asm,
     "run": cmd_run,
+    "boot": cmd_boot,
     "gui": cmd_gui,
     "wasm": cmd_wasm,
     "conformance": cmd_conformance,

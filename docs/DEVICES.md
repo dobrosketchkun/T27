@@ -13,9 +13,9 @@ owning 729 tryte addresses.
 
 | device | slot | register | address | access | |
 |---|---|---|---|---|---|
-| serial | 0 | `DATA` | `-1` | rw | write transmits one Unicode scalar; read receives one, or 0 if none |
-| serial | 0 | `RX_READY` | `-2` | r | +1 when a scalar is waiting to be read, 0 otherwise |
-| serial | 0 | `IRQ_ENABLE` | `-3` | rw | +1 to assert slot 0 whenever RX_READY is +1 |
+| serial | 0 | `DATA` | `-1` | rw | write transmits one Unicode scalar; read receives one, 0 if none is waiting, -1 once input has ended |
+| serial | 0 | `RX_READY` | `-2` | r | +1 a scalar is waiting, 0 none yet, -1 input has ended and none ever will be |
+| serial | 0 | `IRQ_ENABLE` | `-3` | rw | +1 to assert slot 0 whenever RX_READY is not 0 -- the end of input is news too |
 | timer | 1 | `NOW_LO` | `-730` | r | nanoseconds since reset, low word; reading latches NOW_HI |
 | timer | 1 | `NOW_HI` | `-731` | r | high word of the latched reading — 54 trits of nanoseconds is 10^18 years |
 | timer | 1 | `PERIOD` | `-732` | rw | nanoseconds between interrupts; 0 stops the timer |
@@ -34,6 +34,7 @@ owning 729 tryte addresses.
 | host | 4 | `EXIT` | `-2917` | w | stop the machine and make this the process exit status |
 | host | 4 | `LOG` | `-2918` | w | write one Unicode scalar to the host's stderr, bypassing the console |
 | host | 4 | `BREAK` | `-2919` | w | drop into the debugger, if one is attached |
+| host | 4 | `IDLE` | `-2920` | w | nothing to run; wait briefly for something to happen |
 | fb | 5 | `WIDTH` | `-3646` | r | pixels across |
 | fb | 5 | `HEIGHT` | `-3647` | r | pixels down |
 | fb | 5 | `BASE` | `-3648` | rw | address of the first pixel; the guest chooses where its screen lives |

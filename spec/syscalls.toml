@@ -39,5 +39,76 @@ number  = 4
 args    = "a0 = trytes"
 summary = "grow the data area; returns the old break, or -1 if it cannot"
 
-# Numbers 5..99 are unassigned. 100.. are reserved for whatever a filesystem
-# call turns out to need, which E4 does not yet know.
+[[calls]]
+name    = "READ"
+number  = 5
+args    = "none"
+summary = "one character from the console; blocks until there is one, or -1 once input has ended"
+
+[[calls]]
+name    = "SPAWN"
+number  = 6
+args    = "a0 = path, a1 = command line, a2 = a file for its output, or 0"
+summary = "start a program; returns its pid, or -1"
+
+[[calls]]
+name    = "WAIT"
+number  = 7
+args    = "a0 = pid"
+summary = "block until that process ends; returns its exit status"
+
+[[calls]]
+name    = "KILL"
+number  = 8
+args    = "a0 = pid"
+summary = "end that process; returns 0, or -1 if there is no such process"
+
+[[calls]]
+name    = "LIST"
+number  = 9
+args    = "a0 = index, a1 = a buffer of 27 words"
+summary = "the index-th file on the disk, as a directory entry; returns 1, or 0 past the end"
+
+[[calls]]
+name    = "PROC"
+number  = 10
+args    = "a0 = pid, a1 = a buffer of at least 14 words"
+summary = "what that process is: state, status, then its name; returns 1, or 0 if the slot is free"
+
+# ── files ──────────────────────────────────────────────────────────────────
+#
+# Deliberately few. There is no seek and no append: a file is read from the
+# start or written from the start, which is everything the system does with one
+# and nothing it does not.
+
+[[calls]]
+name    = "OPEN"
+number  = 100
+args    = "a0 = name, a1 = mode (+1 read, -1 write)"
+summary = "open a file; write creates it and discards what was there. Returns a descriptor, or -1"
+
+[[calls]]
+name    = "CLOSE"
+number  = 101
+args    = "a0 = descriptor"
+summary = "finish with a file, writing out anything still buffered"
+
+[[calls]]
+name    = "READ_FILE"
+number  = 102
+args    = "a0 = descriptor, a1 = buffer, a2 = words"
+summary = "read up to that many words; returns how many, 0 at the end"
+
+[[calls]]
+name    = "WRITE_FILE"
+number  = 103
+args    = "a0 = descriptor, a1 = buffer, a2 = words"
+summary = "write that many words; returns how many were written"
+
+[[calls]]
+name    = "DELETE"
+number  = 104
+args    = "a0 = name"
+summary = "remove a file; returns 0, or -1 if there is no such file or it is a program"
+
+# Numbers 11..99 and 105.. are unassigned.

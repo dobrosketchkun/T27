@@ -44,13 +44,15 @@ E5  Machine finished   ── screen, input, front ends ──┐   hardware don
                                                       ▼
 E6  A system to use    ── console, files, shell ──────┐   usable
                                                       ▼
-E7  On a screen        ── the same system, windowed ──┐
+E7  Files, properly    ── paths, descriptors, pipes ──┐
                                                       ▼
-E8  Window system      ── compositor, WM, routing ────┐
+E8  On a screen        ── the same system, windowed ──┐
                                                       ▼
-E9  A desktop          ── toolkit, panel, apps ───────┘   the destination
+E9  Window system      ── compositor, WM, routing ────┐
+                                                      ▼
+E10 A desktop          ── toolkit, panel, apps ───────┘   the destination
 
-E10 Habitability       ── ongoing, never "done"
+E11 Habitability       ── ongoing, never "done"
 ```
 
 | # | Epoch             | Weight | Ends when you can…                            |
@@ -62,18 +64,24 @@ E10 Habitability       ── ongoing, never "done"
 | 4 | The Kernel        | **L**  | run isolated processes from disk              |
 | 5 | Machine finished  | M      | see a screen and be seen typing at it         |
 | 6 | A system to use   | **XL** | **sit down and use it**                       |
-| 7 | On a screen       | **L**  | use the same system in a window               |
-| 8 | Window system     | **L**  | move, resize and close several windows        |
-| 9 | A desktop         | **XL** | **use it the way you use a small Linux one**  |
-| 10 | Habitability     | ∞      | —                                             |
+| 7 | Files, properly   | **XL** | keep work, in a tree, and join programs up    |
+| 8 | On a screen       | **L**  | use the same system in a window               |
+| 9 | Window system     | **L**  | move, resize and close several windows        |
+| 10 | A desktop        | **XL** | **use it the way you use a small Linux one**  |
+| 11 | Habitability     | ∞      | —                                             |
 
-E0 to E4 are done: there is a machine, a language, and a kernel. Nothing yet
-that a person can interact with, which is what E6 is for.
+E0 to E6 are done: there is a machine, a language, a kernel, and a prompt you
+can sit down at.
 
-The heavy ones from here are 6 and 9, and they are heavy for the same reason:
+The heavy ones from here are 7 and 10, and they are heavy for the same reason:
 both are the difference between a demonstration and a system, and that
-difference lives entirely in the parts nobody watches. E9 is the destination —
+difference lives entirely in the parts nobody watches. E10 is the destination —
 a desktop someone who has used a small Linux one can sit down at.
+
+E7 was not in the original plan. It exists because E6 shipped a filesystem that
+is honest about what it does and far too small to build a desktop on, and
+because finding that out after the file manager was written would have meant
+writing it twice.
 
 ---
 
@@ -398,7 +406,7 @@ second toolchain to keep working.
 
 ---
 
-## E6 — A system you can use
+## E6 — A system you can use ✅
 
 **Goal:** stop being a demonstration. Somebody sits down at this machine and
 uses it, doing things nobody wrote a demo for.
@@ -407,28 +415,58 @@ This is the epoch the old roadmap did not have. It went from a kernel straight
 to graphics, and nothing in it ever made the machine *interactive* — there was
 no plan, in any mode, that produced a prompt. That was the gap.
 
-**Freezes:** the console abstraction, the on-disk filesystem, the process API.
+**Freezes:** the console abstraction. *Not* the on-disk filesystem or the
+process API, whatever this section said while it was being written — E7 replaces
+both, and freezing a format that cannot express a subdirectory would have been
+the worst of the outcomes available.
 
 **Build:**
 
-| # | Step |
-|---|------|
-| 1 | interactive input: stop draining stdin, deliver keystrokes as they arrive |
-| 2 | a keyboard driver and a line discipline — echo, backspace, editing |
-| 3 | the console as an *abstraction*, with a serial back end |
-| 4 | a writable filesystem: allocation, directories, create/read/write/delete |
-| 5 | the process API: spawn, wait, exit status, kill |
-| 6 | a shell — parsing, arguments, exit status, redirection |
-| 7 | utilities as ordinary programs: `ls`, `cat`, `echo`, `cp`, `rm`, `ps`, `kill` |
-| 8 | `docs/USING.md`, written for someone using the machine, not building it |
+| # | Step | State |
+|---|------|-------|
+| 1 | interactive input: stop draining stdin, deliver keystrokes as they arrive | done |
+| 2 | a keyboard driver and a line discipline — echo, backspace, editing | done |
+| 3 | the console as an *abstraction*, with a serial back end | done |
+| 4 | a writable filesystem: allocation, directories, create/read/write/delete | done |
+| 5 | the process API: spawn, wait, exit status, kill | done |
+| 6 | a shell — parsing, arguments, exit status, redirection | done |
+| 7 | utilities as ordinary programs: `ls`, `cat`, `echo`, `cp`, `rm`, `ps`, `kill` | done |
+| 8 | `docs/USING.md`, written for someone using the machine, not building it | done |
+
+**What it turned out to rest on**, none of which was in the plan:
+
+- **The filesystem is one table whose entries are signed.** `0` free, `+n` the
+  next sector, `-1` the end. Allocation and chaining are the same structure
+  because the sign already tells them apart — no bitmap beside it, no
+  end-of-chain value carved out of the range of real sector numbers.
+- **`RX_READY` became a trit.** `+1` a character is waiting, `0` none yet,
+  `-1` none ever again. Without that third state a piped script can never end,
+  and a binary console has to invent a sentinel or a second register to say it.
+- **`DIV` rounds to nearest and `REM` is centred**, which is right for pages
+  (a page is centred on its address) and wrong for counting through a file.
+  Entry 5 of 9 belongs to sector 0, and nearest-rounding puts it in sector 1.
+  Anything that indexes needs `floor_div`; anything that maps does not.
+- **A program image is copied as one contiguous physical run**, so every page
+  it needs is allocated before any of them is mapped — `map_page` allocates a
+  page table the first time it needs a level, and mapping as it went used to
+  put one between the two halves of an image. That was invisible until a
+  program grew past 9841 trytes.
+- **The timer is acked last, not first.** The ack arms the next period, so
+  doing it on entry charges the context switch against the slice it starts.
+  E3 found this in one program; here it stopped the whole system before the
+  first process ran an instruction.
+- **Zeroing pages is assembly.** The compiler's loop cost about forty
+  instructions a word, which made starting a program cost a million. Four
+  instructions a word makes it a hundred thousand.
 
 **The console is an abstraction from the start, and that is the load-bearing
 decision of this epoch.** Terminal mode is not the "real" mode with graphics
 layered on later; it is the first of two back ends behind one interface. Build
-it any other way and E7 becomes a bolt-on, which is exactly the outcome being
+it any other way and E8 becomes a bolt-on, which is exactly the outcome being
 avoided.
 
 **Demo:** a prompt. You list files, write one, run a program, and kill it.
+`python do.py boot` — and the disk is still there next time.
 
 **Exit criteria:**
 - a person can use the machine without being told what to type
@@ -445,7 +483,75 @@ only appears when somebody tries something unplanned.
 
 ---
 
-## E7 — The same system, on a screen
+## E7 — Files and processes, properly
+
+**Goal:** the filesystem and the I/O model stop being the smallest thing that
+worked. Everything a desktop is made of — a file manager, an editor, a settings
+program whose setting is still there tomorrow — is an application waiting on
+this. Building them first would mean building them twice.
+
+**Why this epoch exists at all.** E6 produced a real allocator and called it a
+filesystem. What it is not, stated plainly:
+
+- one directory. No paths, no `.` or `..`, no working directory.
+- no seek, no append, no truncate. A file is read from its start or written
+  from its start, and that is all.
+- no rename.
+- no timestamps, on a machine that has had a clock on slot 3 since E2.
+- a directory entry with all 27 of its words spent, and `KIND` a trit with all
+  three of its values spent. A subdirectory has no value left to be. That is
+  precisely the economising `PROJECT.md` §0 forbids, committed in the same file
+  as a comment about how the format leaves room.
+- redirection is a field on `spawn` rather than a descriptor a child inherits,
+  so a pipe cannot be expressed at all.
+- eight open files machine-wide and eight processes, on 43 million trytes.
+- no consistency story. A crash between two writes leaves a chain half linked
+  and nothing ever notices.
+
+**Freezes:** the on-disk format — properly this time — the descriptor model,
+and path syntax.
+
+**Build:**
+
+| # | Step |
+|---|------|
+| 1 | directory entry v3: 81 words — kind, mode, both timestamps, owner, and room left over |
+| 2 | descriptors: a table per process; 0 in, 1 out, 2 errors; inherited across `spawn` |
+| 3 | one stream interface — a console, a file and a pipe are the same thing to a reader |
+| 4 | `spawn` takes the three descriptors its child starts with, so redirection stops being a special case |
+| 5 | pipes, and `\|`, `<` and `>>` in the shell |
+| 6 | subdirectories, absolute and relative paths, `.` and `..`, a working directory per process |
+| 7 | seek, append, truncate, rename |
+| 8 | `mkdir`, `rmdir`, `mv`, `pwd`, `cd`, `df`, `stat`, `wc` |
+| 9 | an editor — a system whose only way to write a file is `echo >` is not one |
+| 10 | a write order that survives the power going out, and an `fsck` that checks it held |
+
+**Demo:**
+
+```
+$ mkdir notes
+$ cd notes
+$ ed letter
+$ ls .. | wc
+$ cat letter >> ../log
+```
+
+**Exit criteria:**
+- a file can be made, found by path, appended to, renamed and deleted
+- two programs joined by a pipe, neither of them knowing it is in one
+- every utility works in descriptors, and none of them knows what a console is
+- `fsck` on a disk interrupted mid-write says what is wrong and repairs it
+- adding a field to a directory entry costs a generator run, not a version bump
+- the E6 demo still works, unchanged, through the new model
+
+**Dominant risk:** doing half of it. A descriptor model that files use and the
+console does not, or paths that `open` understands and `spawn` does not, is
+worse than either alone — every program then has to know which half it is in.
+This changes everywhere at once or it does not change.
+
+---
+
+## E8 — The same system, on a screen
 
 **Goal:** graphical mode as a peer of terminal mode, not a layer over it.
 
@@ -471,7 +577,7 @@ shell; headless gives the same shell on stdout; neither is the special case.
 
 ---
 
-## E8 — The window system
+## E9 — The window system
 
 **Goal:** the mechanism. Several programs on screen, each owning a rectangle,
 none able to draw over another.
@@ -485,7 +591,7 @@ none able to draw over another.
 | 1 | a compositor: windows own buffers, the compositor owns the screen |
 | 2 | a window manager: decorations, move, resize, raise, close |
 | 3 | event routing — keyboard to the focused window, mouse to the one under it |
-| 4 | the terminal from E7 becomes an ordinary window |
+| 4 | the terminal from E8 becomes an ordinary window |
 | 5 | damage tracking, so a blinking cursor does not repaint the screen |
 
 **Demo:** three terminals open at once, movable and resizable, each running its
@@ -501,7 +607,7 @@ is how the next one gets skipped.
 
 ---
 
-## E9 — A desktop
+## E10 — A desktop
 
 **Goal:** it looks and behaves like a simple Linux desktop. Not a demonstration
 that graphics work — a place someone could plausibly do something.
@@ -547,7 +653,7 @@ exists to make that failure impossible to pass.
 
 ---
 
-## E10 — Habitability
+## E11 — Habitability
 
 Never finished, and that's correct. Networking. More applications. Better
 tooling. Documentation. Self-hosting, *if* you decide you want the machine to
@@ -561,7 +667,7 @@ engineering requirement.
 - **The conformance suite only grows.** Tests are never deleted, only added.
   It is the accumulated definition of what "correct" means for this machine.
 - **Every epoch's demo keeps working forever.** `do.py run sw/hello` should
-  still print `Hello, world` during E8. When it stops, something broke that you
+  still print `Hello, world` during E9. When it stops, something broke that you
   want to know about immediately.
 - **Everything stays runnable headless.** Conformance depends on it, and a
   graphical system that cannot be driven from a script cannot be tested.
@@ -585,11 +691,18 @@ retired. What remains is about building a system rather than a showcase.
 1. **Building what the demo needs.** A shell that handles the commands in the
    script; a filesystem that holds the files the demo opens; a desktop that
    launches the two applications the author chose. It looks finished and
-   collapses the moment anyone does something unplanned. → E6 and E9 both have
-   exit criteria about *unrehearsed* use, and E9's launcher must show a program
+   collapses the moment anyone does something unplanned. → E6 and E10 both have
+   exit criteria about *unrehearsed* use, and E10's launcher must show a program
    added after the desktop was built.
+
+   **This one landed.** E6 built a filesystem with one directory, no paths, no
+   append and no rename — exactly the files its own demo opened — and froze the
+   format around them. It passed every exit criterion in its section. E7 is the
+   cost of that, and the lesson is that "unrehearsed use" has to be applied to
+   the *format* as well as to the demo: not "does the script work" but "what is
+   the next thing anyone will ask of this, and can it be said at all?"
 2. **Graphical mode as a bolt-on.** If the console is not an abstraction before
-   the framebuffer exists, E7 becomes a second implementation of everything and
+   the framebuffer exists, E8 becomes a second implementation of everything and
    the two modes drift apart. → the abstraction lands in E6, with only one back
    end behind it, on purpose.
 3. **The blitter treated as optional.** Without it the GUI runs at about four
@@ -608,4 +721,7 @@ retired. What remains is about building a system rather than a showcase.
 
 ## What happens next
 
-E5, and then the machine is finished. See the table in the E5 section above.
+E7. The machine has been finished since E5 and there is a prompt to sit down at,
+so what is left is entirely software — and the filesystem underneath it has to
+be real before anything is built on top of it. See the table in the E7 section
+above.

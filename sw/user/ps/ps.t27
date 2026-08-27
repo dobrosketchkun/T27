@@ -1,0 +1,38 @@
+// ps.t27 — the process table.
+//
+// The kernel is the only thing that knows this, so the only way to ask is a
+// system call; there is no /proc to read and nothing to peek at.
+
+var entry[16]
+
+func state_name(state) -> word {
+    if state == 1 {
+        return "ready"
+    }
+    if state == 2 {
+        return "input"
+    }
+    if state == 3 {
+        return "wait"
+    }
+    if state == 4 {
+        return "done"
+    }
+    return "?"
+}
+
+func main() {
+    puts("pid  state  name\n")
+    var pid = 0
+    while pid < 8 {
+        if proc(pid, entry) != 0 {
+            putnum(pid)
+            puts("    ")
+            puts_padded(state_name(entry[0]), 7)
+            puts(entry + 2 * 3)
+            newline()
+        }
+        pid = pid + 1
+    }
+    exit(0)
+}

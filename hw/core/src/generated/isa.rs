@@ -200,11 +200,11 @@ pub const INSNS: &[InsnDef] = &[
 /// RAM (>= 0) and devices (< 0). See spec/devices.toml.
 pub mod dev {
     pub const TRYTES_PER_SLOT: i64 = 729;
-    /// write transmits one Unicode scalar; read receives one, or 0 if none
+    /// write transmits one Unicode scalar; read receives one, 0 if none is waiting, -1 once input has ended
     pub const SERIAL_DATA: i64 = -1;
-    /// +1 when a scalar is waiting to be read, 0 otherwise
+    /// +1 a scalar is waiting, 0 none yet, -1 input has ended and none ever will be
     pub const SERIAL_RX_READY: i64 = -2;
-    /// +1 to assert slot 0 whenever RX_READY is +1
+    /// +1 to assert slot 0 whenever RX_READY is not 0 -- the end of input is news too
     pub const SERIAL_IRQ_ENABLE: i64 = -3;
     /// nanoseconds since reset, low word; reading latches NOW_HI
     pub const TIMER_NOW_LO: i64 = -730;
@@ -242,6 +242,8 @@ pub mod dev {
     pub const HOST_LOG: i64 = -2918;
     /// drop into the debugger, if one is attached
     pub const HOST_BREAK: i64 = -2919;
+    /// nothing to run; wait briefly for something to happen
+    pub const HOST_IDLE: i64 = -2920;
     /// pixels across
     pub const FB_WIDTH: i64 = -3646;
     /// pixels down
@@ -439,6 +441,7 @@ pub mod format {
 
     pub const ROM_BASE: i64 = 0;
     pub const PROGRAM_BASE: i64 = 19683;
+    pub const ARGS_BASE: i64 = 39366;
 
     /// An image built against any other version is stale, not old.
     pub fn accepts(image_major: i64, image_minor: i64) -> bool {

@@ -121,6 +121,15 @@ no demo or conformance case may depend on one.
 The test: if this capability disappeared from the emulator, would the system
 still have it? If not, the system does not have it yet.
 
+**Slowness is not an exception to this.** When guest code turns out to cost a
+million instructions, the fix is better guest code — a tighter loop, hand
+assembly, a better algorithm — or a device the guest *drives*, specified in
+`spec/devices.toml` like any other hardware. It is never a host routine the
+guest asks for by name. A host memset behind an MMIO address is not a device;
+it is the emulator doing the kernel's job and reporting the kernel's time as
+zero. Making the guest faster is real work that stays; moving the work to the
+host deletes the measurement along with the problem.
+
 ---
 
 ## Naming

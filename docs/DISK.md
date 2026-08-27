@@ -2,27 +2,60 @@
 
 # T27 Disk Layout
 
-Kernel from sector 1, directory at 100, files from 101.
+Kernel from sector 1, superblock at 100, sector table at 101, data from 110.
+
+A disk is 2187 sectors of 243 words.
 
 | | sector |
 |---|---|
 | kernel | 1 |
-| directory | 100 |
-| first file | 101 |
+| superblock | 100 |
+| sector table | 101, for 9 |
+| first data sector | 110 |
 
-The directory sits at a fixed sector rather than following the kernel, so
-neither has to know the other's size — which is what lets a program be added
-to a disk without rebuilding the kernel.
+Only the superblock's sector is fixed by the kernel. Everything else is read
+from it, so a disk laid out differently still mounts.
+
+## The sector table
+
+One word per sector; positive is the next sector, negative is the end.
+
+| word | meaning |
+|---|---|
+| `0` | free |
+| positive | in use; the file continues at that sector |
+| `-1` | in use; the last sector of the file |
+| `-2` | reserved, never allocated |
+
+Allocation and chaining are one table because the sign of an entry already
+tells them apart. A binary filesystem needs a bitmap as well, and an
+end-of-chain value carved out of the range of real sector numbers.
+
+## Superblock
+
+| field | word | |
+|---|---|---|
+| `MAGIC` | 0 | 8103, or this is not a T27 disk |
+| `VERSION` | 1 | 2 |
+| `SECTORS` | 2 | how many sectors the disk has |
+| `TABLE` | 3 | first sector of the sector table |
+| `TABLE_SECTORS` | 4 | how long the table is |
+| `DATA` | 5 | first sector that may be allocated |
+| `ROOT` | 6 | first sector of the root directory, which is an ordinary chain |
 
 ## Directory entries
 
-81 trytes each, 9 to a sector.
+81 trytes each, 9 to a sector. The root directory is itself
+a chain, so it grows; that is also what leaves room for subdirectories later,
+since a directory is already only a file whose contents are entries.
 
 | field | word | words | |
 |---|---|---|---|
 | `NAME` | 0 | 24 | one word per character, zero-padded |
-| `SECTOR` | 24 | 1 | where the file starts |
-| `SECTORS` | 25 | 1 | how many sectors it occupies; 0 ends the directory |
-| `RESERVED` | 26 | 1 | reserved — zero |
+| `START` | 24 | 1 | first sector of the file, or 0 if it has no data yet |
+| `LENGTH` | 25 | 1 | how many words the file holds |
+| `KIND` | 26 | 1 | +1 a program that can be run, -1 data, 0 a free slot |
 
-Files are stored as: texe, header sector then payload.
+`KIND` is a trit: `1` a program, `0` a free slot, `-1` data.
+
+Files are stored as: programs: texe, header sector then payload. data: words as written.

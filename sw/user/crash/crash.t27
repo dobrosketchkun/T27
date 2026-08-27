@@ -1,0 +1,13 @@
+// crash.t27 — a program that does something it may not.
+//
+// Kept because a system that cannot survive a bad program is not a system.
+// The address is far outside anything the kernel mapped for it, so the MMU
+// faults, the kernel kills this process, and everything else carries on.
+
+func main() {
+    puts("about to touch what is not mine\n")
+    let stolen = @1000000
+    puts("still here, which would be a bug\n")
+    putnum(stolen)
+    exit(0)
+}

@@ -1,25 +1,95 @@
 # T27 disk layout — the contract between mkimage and the kernel.
 #
-# Frozen at the end of E4. Read-only: what E4 needs is for a program to be
-# added to a disk image and run without rebuilding the kernel, and writing is
-# a separate problem with its own design.
+# Version 2, at E6. Version 1 was read-only, contiguous, and had a directory
+# one sector long; it did what E4 needed and nothing a person could use. This
+# one allocates, grows, and forgets.
+#
+# The whole design rests on one table with one word per sector, and on that
+# word's *sign*:
+#
+#     0    free
+#     +n   in use, and the file continues at sector n
+#     -1   in use, and this is the last sector of the file
+#     -2   reserved — never part of any file
+#
+# A binary filesystem needs a separate allocation bitmap plus an end-of-chain
+# sentinel picked out of the value range. Here "is there more?" is a trit that
+# was already there, exactly as the sign of an address decides RAM from device.
 
 [layout]
-# The kernel is the bootable image the ROM loads, so it starts where every
-# .texe payload starts. The directory sits at a fixed sector instead of
-# following the kernel, so neither has to know the other's size.
-kernel_sector    = 1
-directory_sector = 100
-first_file_sector = 101
-summary = "kernel from sector 1, directory at 100, files from 101"
+sector_words      = 243     # 729 trytes
+sectors           = 2187    # 3^7 sectors of 243 words: about half a million
+                            # words of storage. The format addresses far more --
+                            # the superblock says how big a disk actually is --
+                            # and this is the size mkimage builds.
+kernel_sector     = 1       # the ROM loads a .texe payload from here
+superblock_sector = 100
+table_sector      = 101
+table_sectors     = 9       # 9 x 243 = 2187 entries, one per sector
+first_data_sector = 110
+summary = "kernel from sector 1, superblock at 100, sector table at 101, data from 110"
+
+[table]
+free     = 0
+last     = -1
+reserved = -2
+summary  = "one word per sector; positive is the next sector, negative is the end"
+
+[superblock]
+magic   = 8103            # in the first word, so a foreign disk is refused
+version = 2
+summary = "where everything else is, so the kernel hard-codes only this sector"
+
+  [[superblock.fields]]
+  name    = "MAGIC"
+  word    = 0
+  words   = 1
+  summary = "8103, or this is not a T27 disk"
+
+  [[superblock.fields]]
+  name    = "VERSION"
+  word    = 1
+  words   = 1
+  summary = "2"
+
+  [[superblock.fields]]
+  name    = "SECTORS"
+  word    = 2
+  words   = 1
+  summary = "how many sectors the disk has"
+
+  [[superblock.fields]]
+  name    = "TABLE"
+  word    = 3
+  words   = 1
+  summary = "first sector of the sector table"
+
+  [[superblock.fields]]
+  name    = "TABLE_SECTORS"
+  word    = 4
+  words   = 1
+  summary = "how long the table is"
+
+  [[superblock.fields]]
+  name    = "DATA"
+  word    = 5
+  words   = 1
+  summary = "first sector that may be allocated"
+
+  [[superblock.fields]]
+  name    = "ROOT"
+  word    = 6
+  words   = 1
+  summary = "first sector of the root directory, which is an ordinary chain"
 
 [directory]
-# An entry is 81 trytes: 27 words, of which 24 are the name. Nine entries fit
-# a sector exactly. Generous with the name because a short one is the sort of
-# limit that is annoying forever and costs nothing to avoid.
-entry_trytes     = 81
-entry_words      = 27
-name_words       = 24
+# The root directory is a file like any other, so it grows by allocating
+# another sector rather than by being declared big enough at the start. That
+# is also what makes subdirectories a later addition rather than a redesign:
+# a directory is already just a file whose contents are entries.
+entry_trytes       = 81
+entry_words        = 27
+name_words         = 24
 entries_per_sector = 9
 
   [[directory.fields]]
@@ -29,26 +99,31 @@ entries_per_sector = 9
   summary = "one word per character, zero-padded"
 
   [[directory.fields]]
-  name    = "SECTOR"
+  name    = "START"
   word    = 24
   words   = 1
-  summary = "where the file starts"
+  summary = "first sector of the file, or 0 if it has no data yet"
 
   [[directory.fields]]
-  name    = "SECTORS"
+  name    = "LENGTH"
   word    = 25
   words   = 1
-  summary = "how many sectors it occupies; 0 ends the directory"
+  summary = "how many words the file holds"
 
   [[directory.fields]]
-  name    = "RESERVED"
+  name    = "KIND"
   word    = 26
   words   = 1
-  summary = "reserved — zero"
+  summary = "+1 a program that can be run, -1 data, 0 a free slot"
+
+[kind]
+program = 1
+free    = 0
+data    = -1
+summary = "the sign says whether it can be run, so `ls` and spawn ask the same trit"
 
 [files]
-# Each file is a .texe laid out the way the ROM reads one: the header alone in
-# its first sector, the payload from the second. That wastes most of a sector
-# per file and makes the kernel's loader the same three lines as the boot ROM,
-# which is the better trade.
-format = "texe, header sector then payload"
+# A program is still a .texe laid out the way the ROM reads one: the header
+# alone in its first sector, the payload from the second. A data file is
+# whatever words were written to it.
+format = "programs: texe, header sector then payload. data: words as written"

@@ -1,0 +1,43 @@
+// cp.t27 — copy a file.
+
+var source[32]
+var target[32]
+var chunk[128]
+
+func main() {
+    if arg(1, source, 32) < 0 {
+        puts("cp: from what, to what?\n")
+        exit(1)
+    }
+    if arg(2, target, 32) < 0 {
+        puts("cp: to what?\n")
+        exit(1)
+    }
+    let from = open(source, READ)
+    if from < 0 {
+        puts("cp: ")
+        puts(source)
+        puts(": no such file\n")
+        exit(1)
+    }
+    let to = open(target, WRITE)
+    if to < 0 {
+        puts("cp: cannot write ")
+        puts(target)
+        newline()
+        exit(1)
+    }
+    var n = read_file(from, chunk, 128)
+    while n > 0 {
+        if write_file(to, chunk, n) != n {
+            puts("cp: the disk is full\n")
+            close(from)
+            close(to)
+            exit(1)
+        }
+        n = read_file(from, chunk, 128)
+    }
+    close(from)
+    close(to)
+    exit(0)
+}
