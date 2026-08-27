@@ -100,17 +100,25 @@ after
 
 # Page Up, after clearing. What was on the screen is still there: clearing is
 # "give me a clean page", not "forget what happened", and the difference is
-# what a scrollback is for.
+# what a scrollback is for. The view straddles the clear -- the old lines at
+# the top, the blank page it made in the middle, the first line written after
+# it at the bottom.
 #
 # A page is the window's twenty-three lines rather than the whole screen's, so
-# Page Up goes back twenty-two and the view straddles the clear: what came
-# before it at the top, what came after at the bottom.
+# Page Up goes back twenty-two.
+#
+# The backspaces are there to let the shell finish printing first. Output snaps
+# the view back to the bottom -- deliberately, so that a machine with something
+# to say is never talking off-screen -- and a Page Up sent before the answer
+# arrives is a Page Up that gets undone.
 [[case]]
 name   = "scrollback"
-frames = 75
+frames = 90
 mouse  = ""
-type   = "echo one\necho two\nclear\necho after\n\u001B[5~"
+type   = "echo one\necho two\nclear\necho after\n\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\u001B[5~"
 screen = """
+/ $ echo one
+one
 / $ echo two
 two
 / $ clear
@@ -132,8 +140,6 @@ two
 
 
 / $ echo after
-after
-/ $
 """
 
 # ─── E9: more than one window ──────────────────────────────────────────────
@@ -256,5 +262,22 @@ T27. `help` for what there is.
 [1]
 / $ echo alive
 alive
+/ $
+"""
+
+# Page Down when there is nothing below. It must do nothing, and for a while it
+# did the opposite: `clear` leaves the cursor on the *first* line of a clean
+# page, and the console worked out how far it could be scrolled by assuming the
+# cursor was on the last one. The view was therefore sitting a page below its
+# own end, and Page Down "corrected" it by scrolling backwards -- so paging
+# around after a clear walked through the output in the wrong direction.
+[[case]]
+name   = "no further down"
+frames = 90
+mouse  = ""
+type   = "echo one\necho two\nclear\necho after\n\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\u001B[6~"
+screen = """
+/ $ echo after
+after
 / $
 """

@@ -18,6 +18,12 @@ var con_ring[9]                        // where its lines live
 var con_line[9]                        // the line the cursor is on
 var con_x[9]
 var con_top[9]                         // the line at the top of the view
+// The last line of the console, which is not always the line the cursor is on.
+// `clear` puts the cursor at the *top* of a fresh page, and that page is part
+// of the console even though nothing has been written on it yet -- so the view
+// may sit below the cursor, and how far it may be scrolled has to be measured
+// from the end of the text rather than from where the writing is happening.
+var con_bottom[9]
 var con_follow[9]
 var con_columns[9]
 var con_lines[9]
@@ -149,14 +155,14 @@ func con_scroll(con) {
 }
 
 func con_oldest(con) -> word {
-    if con_line[con] < SCROLLBACK {
+    if con_bottom[con] < SCROLLBACK {
         return 0
     }
-    return con_line[con] - SCROLLBACK + 1
+    return con_bottom[con] - SCROLLBACK + 1
 }
 
 func con_newest_top(con) -> word {
-    var want = con_line[con] - con_lines[con] + 1
+    var want = con_bottom[con] - con_lines[con] + 1
     if want < 0 {
         want = 0
     }
@@ -202,6 +208,9 @@ func con_newline(con) {
     con_x[con] = 0
     con_line[con] = con_line[con] + 1
     con_blank(con, con_line[con])
+    if con_line[con] > con_bottom[con] {
+        con_bottom[con] = con_line[con]
+    }
     if con_line[con] - con_top[con] >= con_lines[con] {
         con_top[con] = con_line[con] - con_lines[con] + 1
         con_scroll(con)
@@ -224,6 +233,10 @@ func con_clear(con) {
     con_line[con] = wanted
     con_x[con] = 0
     con_top[con] = wanted
+    // The clean page counts as part of the console, or the view would be
+    // sitting past its own end and Page Down would scroll backwards to reach
+    // it. The cursor is on the first line of the page, not the last.
+    con_bottom[con] = wanted + con_lines[con] - 1
     con_follow[con] = 1
     blit_fill(con_cell_at(con, 0, 0), con_columns[con] * cell_w,
               con_lines[con] * cell_h, con_stride(con), paper)
@@ -461,6 +474,13 @@ func con_relayout(con) {
     if con_x[con] >= columns {
         con_x[con] = columns - 1
     }
+    // A taller window can show more lines than the console has ever had, and
+    // the ones past the end are whatever the ring held a hundred and twenty
+    // lines ago. They are part of the console now, so they are blanked.
+    while con_bottom[con] < lines - 1 {
+        con_bottom[con] = con_bottom[con] + 1
+        con_blank(con, con_bottom[con])
+    }
     // Narrower means the cursor's line may now be off the bottom of the view.
     con_top[con] = con_newest_top(con)
     con_follow[con] = 1
@@ -504,6 +524,8 @@ func con_open(window) -> word {
         con_blank(con, line)
         line = line + 1
     }
+    // A blank page is still a page: the view starts out showing all of it.
+    con_bottom[con] = con_lines[con] - 1
     win_console[window] = con
     con_show_cursor(con)
     return con
