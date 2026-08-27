@@ -1,0 +1,107 @@
+# T27 windows — the contract between the compositor and everything on screen.
+#
+# Frozen at E9.
+#
+# A window is a rectangle somebody owns. The compositor owns the screen and
+# nothing else may touch it: a program is given a surface of its own, told how
+# big it is and never told where it is, which is what makes a window movable
+# without the program in it knowing or caring.
+#
+# The stacking order is a *trit* per pair, not a number: a window is either
+# above another, below it, or the same one. What the compositor keeps is an
+# order, and `raise` moves one entry to the end of it.
+
+[limits]
+windows      = 27      # at once, across the whole machine
+per_process  = 9       # so one program cannot take the table
+title_words  = 24      # the same as a filename, for the same reason
+min_width    = 120
+min_height   = 80
+summary      = "27 windows, 9 to a process"
+
+[decoration]
+# Drawn by the compositor, not by the program: a window that draws its own
+# frame can lie about which one has focus, and every program then has to agree
+# about what a frame looks like.
+border       = 2       # pixels around the content
+title_height = 24      # pixels above it
+button       = 20      # the close box, at the right of the title bar
+summary      = "a two-pixel border and a title bar the compositor draws"
+
+[record]
+# What a program is told about its own window. Position is deliberately absent.
+words   = 6
+summary = "id, width, height, focus, and the two the compositor fills in"
+
+  [[record.fields]]
+  name    = "ID"
+  word    = 0
+  summary = "which window this is, or -1 if it has none"
+
+  [[record.fields]]
+  name    = "WIDTH"
+  word    = 1
+  summary = "pixels across the content, not counting the frame"
+
+  [[record.fields]]
+  name    = "HEIGHT"
+  word    = 2
+  summary = "pixels down the content"
+
+  [[record.fields]]
+  name    = "FOCUS"
+  word    = 3
+  summary = "+1 if this window has the keyboard, -1 if not, 0 if it is not mapped"
+
+  [[record.fields]]
+  name    = "COLUMNS"
+  word    = 4
+  summary = "characters across, for a window with a console in it"
+
+  [[record.fields]]
+  name    = "LINES"
+  word    = 5
+  summary = "characters down"
+
+[event]
+# What a program reads when it asks what happened. One record, six words.
+words   = 6
+summary = "kind, then whatever that kind carries"
+
+  [[event.fields]]
+  name    = "KIND"
+  word    = 0
+  summary = "0 nothing, 1 a key, 2 the mouse, 3 the window changed, 4 close"
+
+  [[event.fields]]
+  name    = "A"
+  word    = 1
+  summary = "a key's character or code; the mouse's x"
+
+  [[event.fields]]
+  name    = "B"
+  word    = 2
+  summary = "the mouse's y, in the window rather than on the screen"
+
+  [[event.fields]]
+  name    = "C"
+  word    = 3
+  summary = "the mouse's buttons, a trit each"
+
+  [[event.fields]]
+  name    = "D"
+  word    = 4
+  summary = "reserved -- zero"
+
+  [[event.fields]]
+  name    = "E"
+  word    = 5
+  summary = "reserved -- zero"
+
+[kind]
+none   = 0
+key    = 1
+mouse  = 2
+resize = 3
+close  = 4
+summary = "what an event is"

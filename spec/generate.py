@@ -582,7 +582,7 @@ def gen_rust(
 
 def gen_python(
     isa: dict, devices: dict, traps: dict, abi: dict, formats: dict,
-    syscalls: dict, filesystem: dict, mmu: dict
+    syscalls: dict, filesystem: dict, mmu: dict, windows: dict
 ) -> str:
     meta, sizes = isa["meta"], isa["sizes"]
     opcode_lo, opcode_width = opcode_placement(isa)
@@ -810,6 +810,27 @@ def gen_python(
         emit_fs(name, ord(filesystem["path"][key]))
     out.append("")
 
+    out.append("# Windows, from spec/windows.toml.")
+    window_names = []
+
+    def emit_win(name: str, value: int) -> None:
+        window_names.append(name)
+        out.append(f"{name} = {value}")
+
+    for key in ("windows", "per_process", "title_words", "min_width", "min_height"):
+        emit_win(f"WIN_{key.upper()}", windows["limits"][key])
+    for key in ("border", "title_height", "button"):
+        emit_win(f"WIN_{key.upper()}", windows["decoration"][key])
+    emit_win("WIN_RECORD_WORDS", windows["record"]["words"])
+    for f in windows["record"]["fields"]:
+        emit_win(f"WIN_OFF_{f['name']}", f["word"] * isa["sizes"]["trytes_per_word"])
+    emit_win("EVENT_WORDS", windows["event"]["words"])
+    for f in windows["event"]["fields"]:
+        emit_win(f"EVENT_OFF_{f['name']}", f["word"] * isa["sizes"]["trytes_per_word"])
+    for key in ("none", "key", "mouse", "resize", "close"):
+        emit_win(f"EVENT_{key.upper()}", windows["kind"][key])
+    out.append("")
+
     out.append("# Paging and privilege, from spec/mmu.toml.")
     mmu_names = []
     for key, value in (
@@ -837,6 +858,7 @@ def gen_python(
         + field_names
         + syscall_names
         + fs_names
+        + window_names
         + mmu_names
         + pixel_names
         + key_names
@@ -1218,6 +1240,58 @@ def gen_syscalls_doc(syscalls: dict) -> str:
     return "\n".join(out)
 
 
+def gen_windows_doc(windows: dict) -> str:
+    limits, decoration = windows["limits"], windows["decoration"]
+    out = [
+        f"<!-- {BANNER.format(source='spec/windows.toml')} -->",
+        "",
+        "# T27 Windows",
+        "",
+        "A window is a rectangle somebody owns. The compositor owns the screen and",
+        "nothing else may touch it: a program is given a surface of its own, told how",
+        "big it is and never told *where* it is -- which is what lets a window be",
+        "moved without the program in it knowing or caring.",
+        "",
+        f"{limits['summary'].capitalize()}, titles up to {limits['title_words']} characters,",
+        f"and none smaller than {limits['min_width']} by {limits['min_height']}.",
+        "",
+        "## The frame",
+        "",
+        f"{decoration['summary'].capitalize()}: {decoration['border']} pixels of border,",
+        f"a {decoration['title_height']}-pixel title bar, and a {decoration['button']}-pixel",
+        "close box at its right. The compositor draws it, not the program -- a window",
+        "that draws its own frame can lie about which one has focus, and every program",
+        "then has to agree about what a frame looks like.",
+        "",
+        "## What a program knows about its window",
+        "",
+        "| field | word | |",
+        "|---|---|---|",
+    ]
+    for f in windows["record"]["fields"]:
+        out.append(f"| `{f['name']}` | {f['word']} | {f['summary']} |")
+    out += [
+        "",
+        "There is no position in that table, and that is the point.",
+        "",
+        "## Events",
+        "",
+        "| field | word | |",
+        "|---|---|---|",
+    ]
+    for f in windows["event"]["fields"]:
+        out.append(f"| `{f['name']}` | {f['word']} | {f['summary']} |")
+    kind = windows["kind"]
+    out += [
+        "",
+        f"`KIND`: `{kind['none']}` nothing waiting, `{kind['key']}` a key, "
+        f"`{kind['mouse']}` the mouse, `{kind['resize']}` the window changed size, "
+        f"`{kind['close']}` somebody asked it to close.",
+        "",
+    ]
+    return "\n".join(out)
+
+
 def gen_filesystem_doc(filesystem: dict) -> str:
     layout, directory = filesystem["layout"], filesystem["directory"]
     table, kind = filesystem["table"], filesystem["kind"]
@@ -1311,6 +1385,7 @@ def main(check_only: bool = False) -> int:
     mmu = load("mmu.toml")
     syscalls = load("syscalls.toml")
     filesystem = load("filesystem.toml")
+    windows = load("windows.toml")
     validate(isa, devices, traps, abi, formats, mmu)
 
     outputs = {
@@ -1318,7 +1393,7 @@ def main(check_only: bool = False) -> int:
             isa, devices, traps, abi, formats, mmu
         ),
         ROOT / "tools" / "tas" / "generated" / "isa.py": gen_python(
-            isa, devices, traps, abi, formats, syscalls, filesystem, mmu
+            isa, devices, traps, abi, formats, syscalls, filesystem, mmu, windows
         ),
         ROOT / "docs" / "ISA.md": gen_isa_doc(isa),
         ROOT / "docs" / "TRAPS.md": gen_traps_doc(traps),
@@ -1328,6 +1403,7 @@ def main(check_only: bool = False) -> int:
         ROOT / "docs" / "MMU.md": gen_mmu_doc(mmu),
         ROOT / "docs" / "SYSCALLS.md": gen_syscalls_doc(syscalls),
         ROOT / "docs" / "DISK.md": gen_filesystem_doc(filesystem),
+        ROOT / "docs" / "WINDOWS.md": gen_windows_doc(windows),
     }
 
     changed = []

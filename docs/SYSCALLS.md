@@ -38,3 +38,6 @@ Arguments in `a0..a5`, result in `a0`.
 | `COPY` | 122 | a0 = from x, a1 = from y, a2 = to x, a3 = to y, a4 = width, a5 = height | copy a rectangle within the screen; returns 0, or -1 |
 | `PIXEL` | 123 | a0 = x, a1 = y | the colour at a point, or -1 outside the screen |
 | `PRESENT` | 124 | none | put what has been drawn on the screen. Returns 0 |
+| `WINDOW` | 130 | a0 = title, a1 = width, a2 = height | ask for a window; returns its id, or -1 |
+| `WINDOW_INFO` | 131 | a0 = a buffer of six words | what this process's window is, as spec/windows.toml lays it out. Returns 0, or -1 if it has none |
+| `EVENT` | 132 | a0 = a buffer of six words | the next thing that happened to this window; returns 1, or 0 if nothing has |

@@ -246,4 +246,30 @@ number  = 124
 args    = "none"
 summary = "put what has been drawn on the screen. Returns 0"
 
-# Numbers 9, 11..99 and 125.. are unassigned.
+# ── windows ────────────────────────────────────────────────────────────────
+#
+# A program asks for a rectangle and is told how big it is. It is never told
+# where it is, and it cannot reach outside it: the drawing calls above address
+# the window once there is one, and the whole screen only when there is not --
+# which is the headless case, a machine with one framebuffer and nothing
+# managing it.
+
+[[calls]]
+name    = "WINDOW"
+number  = 130
+args    = "a0 = title, a1 = width, a2 = height"
+summary = "ask for a window; returns its id, or -1"
+
+[[calls]]
+name    = "WINDOW_INFO"
+number  = 131
+args    = "a0 = a buffer of six words"
+summary = "what this process's window is, as spec/windows.toml lays it out. Returns 0, or -1 if it has none"
+
+[[calls]]
+name    = "EVENT"
+number  = 132
+args    = "a0 = a buffer of six words"
+summary = "the next thing that happened to this window; returns 1, or 0 if nothing has"
+
+# Numbers 9, 11..99 and 133.. are unassigned.
