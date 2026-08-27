@@ -332,8 +332,8 @@ pub mod format {
     pub const ROM_BASE: i64 = 0;
     pub const PROGRAM_BASE: i64 = 19683;
 
-    /// Additions are backward compatible; encoding changes are not.
+    /// An image built against any other version is stale, not old.
     pub fn accepts(image_major: i64, image_minor: i64) -> bool {
-        image_major == VERSION_MAJOR && image_minor <= VERSION_MINOR
+        image_major == VERSION_MAJOR && image_minor == VERSION_MINOR
     }
 }

@@ -4,7 +4,7 @@
 
 ## Versioning
 
-Major must match; image minor must be <= machine minor.
+The version must match exactly.
 
 Everything built now records **1.1.0**.
 

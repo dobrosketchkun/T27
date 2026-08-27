@@ -28,7 +28,23 @@ _start: li    s0, header              ; somewhere to put the header sector
         li    t2, magic
         ldw   t2, t2, 0
         cmp   t3, t1, t2
-        br3   t3, no_disk, found, no_disk
+        br3   t3, no_disk, version, no_disk
+
+        ; ── was it built against this exact ISA? ──
+        ;
+        ; Not a compatibility check. Every T27 binary is rebuilt from source on
+        ; every run, so a mismatch means a stale image, and running one under a
+        ; changed opcode table fails thousands of instructions later for no
+        ; visible reason.
+version:
+        ldw   t1, s0, TEXE_OFF_VERSION_MAJOR
+        li    t2, VERSION_MAJOR
+        cmp   t3, t1, t2
+        br3   t3, stale, minor, stale
+minor:  ldw   t1, s0, TEXE_OFF_VERSION_MINOR
+        li    t2, VERSION_MINOR
+        cmp   t3, t1, t2
+        br3   t3, stale, found, stale
 
 found:  ldw   s1, s0, TEXE_OFF_LOAD   ; where the payload goes
         ldw   s2, s0, TEXE_OFF_ENTRY  ; where to jump afterwards
@@ -55,16 +71,24 @@ no_disk:
         li    a0, message
         j     complain
 
+stale:  li    a0, stale_message
+        j     complain
+
 complain:
         ldw   t0, a0, 0
         br3   t0, stop, stop, emit
 emit:   stw   t0, zero, SERIAL_DATA
         addi  a0, a0, 3
         j     complain
-stop:   halt
+stop:   li    t0, 1                   ; a boot that printed a complaint failed
+        stw   t0, zero, HOST_EXIT
+        halt
 
 message:
         .string "no bootable disk\n"
+
+stale_message:
+        .string "stale image: rebuild it\n"
 
 magic:  .word TEXE_MAGIC
 

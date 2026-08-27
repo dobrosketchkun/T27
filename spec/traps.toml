@@ -1,9 +1,7 @@
 # T27 traps and system registers — the contract.
 #
-# Frozen with ISA 1.1.0 at the end of E2. E1 froze the fault half; E2 adds
-# interrupts, which is an *additive* change: no encoding moved, three system
-# registers and one cause were appended, and every 1.0 binary still runs. That
-# is what the minor version is for.
+# Frozen with ISA 1.1.0 at the end of E2. E1 settled the fault half; E2 added
+# interrupts.
 
 [model]
 # One handler address, not a vector table. The machine writes a cause code and

@@ -81,6 +81,26 @@ filesystem spec before E4.
 
 ---
 
+## Break things freely
+
+This project is weeks old and every line of guest code lives in this repository,
+rebuilt from source on every run. There are no users, no deployed binaries, and
+no third party depending on anything.
+
+So **do not preserve compatibility for its own sake.** If a contract is wrong,
+change it and fix what it breaks. Migration paths, deprecation windows,
+additive-only changes, "every old binary still runs" — these are answers to a
+problem this project does not have, and buying them costs design quality now.
+
+Version numbers stay, but for the one thing they are actually good at here:
+catching a *stale artifact* — a binary built before a change, run after it. That
+is a real failure mode. Compatibility across versions is not.
+
+The instinct to preserve is strong and mostly misapplied. When it appears, check
+whether anything would actually break, and who would notice.
+
+---
+
 ## Naming
 
 Do not introduce evocative proper nouns for components. Prefer plain

@@ -470,9 +470,9 @@ def gen_rust(isa: dict, devices: dict, traps: dict, abi: dict, formats: dict) ->
         f"    pub const ROM_BASE: i64 = {layout['rom_base']};",
         f"    pub const PROGRAM_BASE: i64 = {layout['program_base']};",
         "",
-        "    /// Additions are backward compatible; encoding changes are not.",
+        "    /// An image built against any other version is stale, not old.",
         "    pub fn accepts(image_major: i64, image_minor: i64) -> bool {",
-        "        image_major == VERSION_MAJOR && image_minor <= VERSION_MINOR",
+        "        image_major == VERSION_MAJOR && image_minor == VERSION_MINOR",
         "    }",
         "}",
         "",
@@ -588,6 +588,8 @@ def gen_python(isa: dict, devices: dict, traps: dict, abi: dict, formats: dict) 
         "# so that even the first code to run spells out no magic numbers.",
     ]
     format_names = [
+        "VERSION_MAJOR",
+        "VERSION_MINOR",
         "TEXE_MAGIC",
         "TEXE_HEADER_TRYTES",
         "SECTOR_TRYTES",

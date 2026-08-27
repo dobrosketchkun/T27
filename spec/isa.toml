@@ -11,10 +11,10 @@
 architecture = "T27"
 version      = "1.1.0"
 status       = "frozen"
-# 1.1.0 (E2) adds interrupts: three system registers and one cause appended in
-# spec/traps.toml. No encoding moved and no instruction changed, so every 1.0
-# binary still runs — which is exactly what a minor version is meant to mean.
-# The rule the loader enforces lives in spec/formats.toml.
+# 1.1.0 (E2) adds interrupts: three system registers and one cause, in
+# spec/traps.toml. The number went up so that an image built before the change
+# is refused rather than run — see spec/formats.toml. It is not a compatibility
+# claim; nothing outside this repository has ever run a T27 binary.
 #
 # Frozen at the end of E1, on the four criteria in ROADMAP.md: every
 # instruction exercised by the conformance suite, 1,050,605,430 operations

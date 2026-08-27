@@ -3,14 +3,19 @@
 # Frozen at the end of E2.
 
 [versioning]
-# Every .texe records the ISA version it was built against. The machine loads
-# it only if the major versions match and the image's minor is no higher than
-# the machine's — additions are backward compatible, encoding changes are not.
+# Every .texe records the ISA version it was built against, and the machine
+# loads it only if that version is exactly its own.
 #
-# This costs about twenty lines and prevents the worst debugging session this
-# project can produce: a stale binary executing under a changed opcode table,
-# failing thousands of instructions later for reasons that make no sense.
-rule = "major must match; image minor must be <= machine minor"
+# Not a compatibility mechanism — there is nothing to be compatible with. Every
+# line of guest code lives in this repository and is rebuilt from source on
+# every run, so an image built against a different version is not an old
+# program, it is a stale artifact. Refusing it prevents the worst debugging
+# session this project can produce: a stale binary executing under a changed
+# opcode table, failing thousands of instructions later for no visible reason.
+#
+# An exact match also fails on changes a looser rule would wave through, which
+# is the right trade when rebuilding costs a second.
+rule = "the version must match exactly"
 
 
 # ─── .texe — a linked executable ───────────────────────────────────────────
