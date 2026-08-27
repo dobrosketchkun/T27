@@ -44,3 +44,29 @@ stdout  = """
 three ticks
 """
 exit    = 0
+
+[[case]]
+name    = "gcd"
+program = "sw/gcd"
+stdout  = """
+48 and 18 -> 6
+1071 and 462 -> 21
+17 and 5 -> 1
+-48 and 18 -> 6
+"""
+exit    = 0
+
+[[case]]
+name    = "lang"
+program = "sw/lang"
+stdout  = """
+55 3628800 28
+below exactly above
+5 3 8 1 9 2
+1 2 3 5 8 9
+8 11 8 11 10
+243 9 6
+107 12
+4
+"""
+exit    = 0

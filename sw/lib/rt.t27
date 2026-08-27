@@ -1,0 +1,107 @@
+// rt.t27 — the guest runtime, in the language rather than assembly.
+//
+// Everything here was hand-written assembly until the compiler existed. What
+// still cannot be said in the language is the stack itself, which has to exist
+// before any code runs, and lives in rt.tasm.
+//
+// Device addresses come from spec/ as predefined constants, so nothing below
+// spells out an MMIO address.
+
+extern var heap_start
+extern var heap_end
+
+var heap_next = 0
+var digits[16]
+
+// ── console ──────────────────────────────────────────────────────────────
+
+func putc(c) {
+    @SERIAL_DATA = c
+}
+
+func puts(s) {
+    var p = s
+    while @p != 0 {
+        @SERIAL_DATA = @p
+        p = p + 3
+    }
+}
+
+func newline() {
+    @SERIAL_DATA = 10
+}
+
+func space() {
+    @SERIAL_DATA = 32
+}
+
+// Print a signed decimal.
+//
+// DIV rounds to nearest and REM is centred on zero, so a digit can come out
+// negative and the quotient one too large. Borrowing one from the quotient
+// puts both right again — the same correction gcd.t27 needs, and the reason
+// this is not the loop you would write on a binary machine.
+func putnum(n) {
+    var v = n
+    branch v {
+        zero: {
+            @SERIAL_DATA = 48
+            return
+        }
+        neg: {
+            @SERIAL_DATA = 45
+            v = -v
+        }
+    }
+
+    var i = 16
+    while v != 0 {
+        var d = v % 10
+        var q = v / 10
+        if d < 0 {
+            d = d + 10
+            q = q - 1
+        }
+        i = i - 1
+        digits[i] = d + 48
+        v = q
+    }
+    while i < 16 {
+        @SERIAL_DATA = digits[i]
+        i = i + 1
+    }
+}
+
+// ── memory ───────────────────────────────────────────────────────────────
+//
+// A bump allocator. free() returns nothing to anyone: what a kernel needs is
+// not knowable until E4 has page tables, and a free list built now would be
+// built against guesses. The interface is the part worth fixing early.
+
+func alloc(trytes) -> word {
+    if heap_next == 0 {
+        heap_next = heap_start
+    }
+    var p = heap_next
+    var n = trytes
+    if n < 3 {
+        n = 3
+    }
+    heap_next = p + n
+    if heap_next > heap_end {
+        puts("out of memory\n")
+        @HOST_EXIT = 1
+    }
+    return p
+}
+
+func free(p) {
+    // Deliberately nothing. See above.
+}
+
+func heap_used() -> word {
+    if heap_next == 0 {
+        return 0
+    }
+    return heap_next - heap_start
+}

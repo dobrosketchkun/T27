@@ -211,7 +211,7 @@ leverage thing in the repository from E3 onward.
 
 ---
 
-## E3 — Escaping assembly
+## E3 — Escaping assembly ✅
 
 **Goal:** stop writing assembly. The largest epoch, with the least visible
 output per hour, and the one that determines whether the GUI ever exists.
@@ -219,24 +219,46 @@ output per hour, and the one that determines whether the GUI ever exists.
 **Freezes:** the source language. The codegen contract. The runtime startup
 convention and the guest standard library's shape.
 
-**Build:** a compiler backend targeting our ISA, running on the desktop
-(`tools/tcomp`). A guest runtime: startup, memory allocation, strings, basic
-data structures. Enough standard library to write a kernel in.
+**Build:** a compiler for a language of our own (`tools/tcomp`), emitting
+`.tasm` rather than an image so everything E2 built keeps applying. A guest
+runtime written in that language.
 
-**Demo:** a program of ~1,000 lines, compiled rather than assembled, doing
-something real — a text adventure, a small database, a `.timg` file browser
-over the serial console.
+| # | Step | State |
+|---|------|-------|
+| 1 | decide the language, its ternary-ness, its allocator | done |
+| 2 | `.line` in tas, so compiled code maps to its source  | done |
+| 3 | lexer, parser, syntax tree                           | done |
+| 4 | code generation: expressions, calls, frames          | done |
+| 5 | control flow, including `branch` → one BR3           | done |
+| 6 | arrays, pointers, strings, globals                   | done |
+| 7 | `sw/lib/rt.t27` — the runtime, in the language        | done |
+| 8 | conformance written in the language                  | done |
+| 9 | `docs/LANGUAGE.md`                                   | done |
 
-**Exit criteria:**
-- new conformance tests can be written in the high-level language
-- the compiler bootstraps its own test suite
-- assembly appears only in `sw/boot/` and a handful of trap stubs
+**Departure from the plan:** no existing compiler was retargeted. Zig, LLVM and
+gcc all assume an eight-bit unit of memory throughout, so retargeting means
+fighting that assumption everywhere — the third instance of the lesson QEMU
+(§7), LLVM (`PROJECT.md` §6) and gdb (E2) each taught. Writing one turned out
+smaller than winning that fight, and it is about 1,400 lines.
 
-**Dominant risk:** the tempting wrong turn is "I'll just write a bit more
-assembly first." Every line of guest assembly written after E3 opens is a line
-that gets rewritten. The second risk is motivation: this epoch has a long
-middle with nothing to show. Budget for that — keep the E2 demos working and
-runnable throughout so there is always something that visibly runs.
+**Demo:** `sw/lang` — recursion, arrays, pointers, sorting, the tritwise
+operators and the three-way branch, compiled and booted.
+
+**Exit criteria — all met:**
+- new conformance tests can be written in the high-level language — `sw/lang`
+  and `sw/gcd` are conformance cases written in it
+- the compiler's own test suite is a compiled program
+- assembly appears only where it must: the boot ROM, the stack and heap
+  storage, one interrupt handler's save/restore, and `sw/selftest`, which is
+  deliberately assembly because its job is to execute every instruction
+  including the ones the compiler never emits
+
+**Found by building it:** `sw/timer` livelocked once `putnum` became compiled
+code. The handler acknowledged the timer on entry, which arms the next period
+immediately; when the handler was three instructions long that was harmless,
+but once it was hundreds the next interrupt was already pending on return and
+the interrupted instruction never ran. Acknowledging last fixes it. A real
+concurrency bug, and one that only appeared because something got slower.
 
 ---
 

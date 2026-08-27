@@ -51,11 +51,21 @@ handler:
         cmp   t2, t0, t1
         br3   t2, restore, tick, restore
 
-tick:   stw   zero, zero, TIMER_IRQ_ACK   ; lower it and arm the next period
-        addi  s0, s0, 1
+tick:   addi  s0, s0, 1
         mov   a0, s0
         call  putnum
         call  newline
+
+        ; Acknowledge *last*, not first.
+        ;
+        ; The ack arms the next period from the moment it happens, so acking
+        ; on entry starts the clock while the handler still has all its work
+        ; to do. When this handler was three instructions long that was
+        ; harmless; once printing moved into compiled code it was not, and the
+        ; next interrupt was already pending on return — so the interrupted
+        ; instruction never ran, and the machine made no forward progress at
+        ; all. Acking at the end gives the interrupted code a full period.
+        stw   zero, zero, TIMER_IRQ_ACK
 
 restore:
         ldw   t2, sp, 12

@@ -1,0 +1,43 @@
+// gcd.t27 — the first program on this machine not written in assembly.
+//
+// Euclid's algorithm, and a wrinkle worth knowing about. REM is centred on
+// zero here, so 48 % 18 is -6 rather than 12: the quotient rounds to nearest,
+// making the remainder the *smaller* of the two candidates, with whatever sign
+// that requires. The loop still terminates and still finds the right divisor,
+// but the result can come out negative, so it needs an abs on the way home.
+//
+// The textbook version of this algorithm quietly assumes a non-negative
+// remainder. Most algorithms that touch % do.
+
+func abs(x) -> word {
+    // One arm, and no comparison: BR3 reads the sign of the value directly.
+    branch x {
+        neg: return -x
+    }
+    return x
+}
+
+func gcd(a, b) -> word {
+    while b != 0 {
+        var t = b
+        b = a % b
+        a = t
+    }
+    return abs(a)
+}
+
+func show(a, b) {
+    putnum(a)
+    puts(" and ")
+    putnum(b)
+    puts(" -> ")
+    putnum(gcd(a, b))
+    newline()
+}
+
+func main() {
+    show(48, 18)
+    show(1071, 462)
+    show(17, 5)
+    show(-48, 18)
+}

@@ -1,105 +1,12 @@
-; rt.tasm — the guest runtime.
+; rt.tasm — the part of the runtime that cannot be written in the language.
 ;
-; Assembled together with whatever program uses it (there is no linker yet, and
-; spec/formats.toml explains why), so its labels are simply visible. Follows
-; spec/abi.toml: arguments in a0, temporaries t0..t7 free to destroy, s0..s7
-; preserved, return through ra.
-
-; ── putc: print the scalar in a0 ──────────────────────────────────────────
-
-putc:   stw   a0, zero, SERIAL_DATA
-        ret
-
-
-; ── puts: print the zero-terminated string at a0 ──────────────────────────
-
-puts:   mov   t0, a0
-puts_next:
-        ldw   t1, t0, 0
-        br3   t1, puts_done, puts_done, puts_emit
-puts_emit:
-        stw   t1, zero, SERIAL_DATA
-        addi  t0, t0, 3               ; one character is one word
-        j     puts_next
-puts_done:
-        ret
-
-
-; ── putnum: print a0 as signed decimal ────────────────────────────────────
-;
-; More interesting than on a binary machine. DIV rounds to nearest and REM is
-; centred on zero, so a remainder can be negative and the loop has to borrow
-; from the quotient to make each digit non-negative again.
-
-putnum: addi  sp, sp, -3
-        stw   ra, sp, 0
-        br3   a0, pn_neg, pn_zero, pn_pos
-
-pn_zero:
-        li    t0, '0'
-        stw   t0, zero, SERIAL_DATA
-        j     pn_done
-
-pn_neg: li    t0, '-'
-        stw   t0, zero, SERIAL_DATA
-        neg   a0, a0                  ; free: the range is symmetric
-
-pn_pos: li    t1, digits_end          ; write pointer, filling backwards
-        li    t2, 10
-
-pn_loop:
-        rem   t3, a0, t2              ; centred, so possibly negative
-        div   t4, a0, t2              ; rounded, so possibly one too many
-        br3   t3, pn_fix, pn_store, pn_store
-
-pn_fix: addi  t3, t3, 10
-        addi  t4, t4, -1
-
-pn_store:
-        addi  t1, t1, -3
-        addi  t5, t3, 48              ; '0'
-        stw   t5, t1, 0
-        mov   a0, t4
-        br3   a0, pn_loop, pn_emit, pn_loop
-
-pn_emit:
-        li    t6, digits_end
-pn_next:
-        cmp   t7, t1, t6              ; CMP, not SUB: always right
-        br3   t7, pn_put, pn_done, pn_done
-pn_put: ldw   t5, t1, 0
-        stw   t5, zero, SERIAL_DATA
-        addi  t1, t1, 3
-        j     pn_next
-
-pn_done:
-        ldw   ra, sp, 0
-        addi  sp, sp, 3
-        ret
-
-
-; ── space, newline ────────────────────────────────────────────────────────
-
-space:  li    t0, ' '
-        stw   t0, zero, SERIAL_DATA
-        ret
-
-newline:
-        li    t0, '\n'
-        stw   t0, zero, SERIAL_DATA
-        ret
-
-
-; ── exit: stop the machine with a status ──────────────────────────────────
-
-exit:   stw   a0, zero, HOST_EXIT
-        halt
-
-
-; ── runtime data ──────────────────────────────────────────────────────────
-
-digits: .space 16                     ; 13 digits is the most a word can need
-digits_end:
+; Everything else moved to rt.t27 once the compiler existed. What is left is
+; storage that has to exist before any code runs: the stack the entry sequence
+; sets up, and the region the allocator hands out.
 
         .space 243
 stack_top:
+
+heap_start:
+        .space 3000
+heap_end:

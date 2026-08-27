@@ -157,6 +157,9 @@ class Assembler:
         self.items: list[Item] = []
         self.origin = origin
         self.address = origin
+        # Set by `.line`, so code generated from another language reports the
+        # file it was actually written in rather than the assembly in between.
+        self.source_override: str | None = None
         self._pending: list[tuple[str, str]] = [(name, source)] if source else []
 
     def add(self, name: str, text: str) -> None:
@@ -179,8 +182,9 @@ class Assembler:
 
     def _layout(self, name: str, text: str) -> None:
         address = self.address
+        self.source_override = None
         for number, raw in enumerate(text.splitlines(), start=1):
-            where = f"{name}:{number}"
+            where = self.source_override or f"{name}:{number}"
             line = strip_comment(raw)
             if not line:
                 continue
@@ -243,6 +247,18 @@ class Assembler:
                 Item(where, address, WORD_TRYTES * len(operands), data=operands)
             )
             return address + WORD_TRYTES * len(operands)
+
+        if name == ".line":
+            # `.line "path/to/file.t27", 42`, or bare `.line` to go back to
+            # attributing code to the assembly file itself.
+            if not operands:
+                self.source_override = None
+                return address
+            if len(operands) != 2:
+                raise AsmError(where, '.line takes a quoted file and a line, comma separated')
+            file = unquote(operands[0], where)
+            self.source_override = f"{file}:{self._const(where, operands[1])}"
+            return address
 
         if name == ".space":
             if len(operands) != 1:

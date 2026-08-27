@@ -75,6 +75,38 @@ def tas_module():
     return tas
 
 
+def tcomp_module():
+    sys.path.insert(0, str(ROOT / "tools"))
+    import tcomp  # noqa: PLC0415
+
+    return tcomp
+
+
+def compile_language(sources: list[Path]) -> list[Path]:
+    """Turn every .t27 into .tasm, leaving .tasm sources alone.
+
+    The compiler emits assembly rather than an image, so when codegen is wrong
+    the evidence is readable, and the .line directives it plants keep the
+    debugger pointed at the .t27 file.
+    """
+    language = [path for path in sources if path.suffix == ".t27"]
+    if not language:
+        return sources
+    tcomp = tcomp_module()
+    BUILD.mkdir(parents=True, exist_ok=True)
+    try:
+        # All of them at once, so names are visible across files without
+        # forward declarations — the same unit rule tas uses for assembly.
+        assembly = tcomp.compile_sources(
+            [(path.as_posix(), path.read_text(encoding="utf-8")) for path in language]
+        )
+    except (tcomp.LexError, tcomp.ParseError, tcomp.CompileError) as error:
+        sys.exit(f"tcomp: {error}")
+    generated = BUILD / f"{language[0].stem}.gen.tasm"
+    generated.write_text(assembly, encoding="utf-8", newline="\n")
+    return [generated] + [path for path in sources if path.suffix != ".t27"]
+
+
 def program_sources(target: str) -> tuple[str, list[Path]]:
     """A program's own sources, plus the shared runtime.
 
@@ -89,14 +121,16 @@ def program_sources(target: str) -> tuple[str, list[Path]]:
         sys.exit(f"no such program: {target}")
 
     if path.is_dir():
-        directory, sources = path, sorted(path.glob("*.tasm"))
+        # Compiled sources first, so `_start` lands at the program base.
+        directory = path
+        sources = sorted(path.glob("*.t27")) + sorted(path.glob("*.tasm"))
     else:
         directory, sources = path.parent, [path]
     if not sources:
-        sys.exit(f"no .tasm in {target}")
+        sys.exit(f"nothing to build in {target}")
 
     if directory not in (LIB, BOOT) and LIB.is_dir():
-        sources += sorted(LIB.glob("*.tasm"))
+        sources += sorted(LIB.glob("*.t27")) + sorted(LIB.glob("*.tasm"))
     return directory.name, sources
 
 
@@ -120,6 +154,7 @@ def assemble(target: str) -> tuple[Path, Path]:
     tas = tas_module()
     isa = tas.generated.isa
     name, sources = program_sources(target)
+    sources = compile_language(sources)
     try:
         assembler, memory = tas.assemble_files(sources, origin=isa.PROGRAM_BASE)
         texe = tas.to_texe(memory, assembler.entry())
@@ -285,7 +320,7 @@ def cmd_test(argv: list[str]) -> int:
         (
             "python",
             subprocess.call(
-                [sys.executable, "-m", "pytest", "-q", "--no-header", "tas"],
+                [sys.executable, "-m", "pytest", "-q", "--no-header", "tas", "tcomp"],
                 cwd=ROOT / "tools",
             ),
         )

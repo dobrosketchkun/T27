@@ -1,0 +1,9 @@
+// hello.t27 — the E0 demo, still the first thing that must work.
+//
+// It has been hand-written assembly, then assembly calling a shared runtime,
+// and now this. The output has not moved once, and the conformance suite has
+// checked it exactly the whole way.
+
+func main() {
+    puts("Hello, world\n")
+}

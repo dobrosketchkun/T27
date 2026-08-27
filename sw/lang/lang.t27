@@ -1,0 +1,156 @@
+// lang.t27 — conformance for the language itself.
+//
+// Recursion, arrays, pointers, loops, the tritwise operators, and the one
+// construct that exists because of the radix. Everything here compiles to
+// assembly that tas assembles and the ROM boots; nothing in this file is
+// hand-written machine code.
+
+const SIZE = 6
+
+var table[SIZE] = { 5, 3, 8, 1, 9, 2 }
+var scratch[4]
+
+// ── recursion ────────────────────────────────────────────────────────────
+
+func fib(n) -> word {
+    if n < 2 {
+        return n
+    }
+    return fib(n - 1) + fib(n - 2)
+}
+
+func factorial(n) -> word {
+    if n <= 1 {
+        return 1
+    }
+    return n * factorial(n - 1)
+}
+
+// ── the three-way branch ─────────────────────────────────────────────────
+//
+// No comparison, no flags, no chain of tests: BR3 reads the sign of the value
+// and goes to one of three places.
+
+func describe(x) {
+    branch x {
+        neg:  puts("below")
+        zero: puts("exactly")
+        pos:  puts("above")
+    }
+}
+
+// ── arrays and loops ─────────────────────────────────────────────────────
+
+func swap(a, i, j) {
+    let t = a[i]
+    a[i] = a[j]
+    a[j] = t
+}
+
+func sort(a, n) {
+    var i = 1
+    while i < n {
+        var j = i
+        while j > 0 {
+            if a[j - 1] <= a[j] {
+                break
+            }
+            swap(a, j - 1, j)
+            j = j - 1
+        }
+        i = i + 1
+    }
+}
+
+func show(a, n) {
+    var i = 0
+    while i < n {
+        if i > 0 {
+            space()
+        }
+        putnum(a[i])
+        i = i + 1
+    }
+    newline()
+}
+
+// ── pointers ─────────────────────────────────────────────────────────────
+
+func total(p, n) -> word {
+    var sum = 0
+    var q = p
+    var left = n
+    while left > 0 {
+        sum = sum + @q
+        q = q + 3
+        left = left - 1
+    }
+    return sum
+}
+
+// ── main ─────────────────────────────────────────────────────────────────
+
+func main() {
+    putnum(fib(10))
+    space()
+    putnum(factorial(10))
+    space()
+    putnum(total(table, SIZE))
+    newline()
+
+    describe(-7)
+    space()
+    describe(0)
+    space()
+    describe(7)
+    newline()
+
+    show(table, SIZE)
+    sort(table, SIZE)
+    show(table, SIZE)
+
+    // Tritwise operators, on the same two values docs/ISA.md uses.
+    let a = 0t+0-
+    let b = 0t++-
+    putnum(a min b)
+    space()
+    putnum(a max b)
+    space()
+    putnum(a consensus b)
+    space()
+    putnum(a any b)
+    space()
+    putnum(a tmul b)
+    newline()
+
+    // One shift instruction; the sign of the amount picks the direction.
+    putnum(1 << 5)
+    space()
+    putnum(243 >> 3)
+    space()
+    putnum(-48 % 18)          // centred remainder, so negative
+    newline()
+
+    // The heap.
+    let p = alloc(12)
+    @p = 100
+    scratch[0] = 7
+    scratch[1] = @p
+    putnum(scratch[0] + scratch[1])
+    space()
+    putnum(heap_used())
+    newline()
+
+    // Short-circuit conditions.
+    var count = 0
+    var k = 0
+    while k < 10 {
+        k = k + 1
+        if k % 2 == 0 || k > 7 {
+            continue
+        }
+        count = count + 1
+    }
+    putnum(count)
+    newline()
+}

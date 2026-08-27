@@ -1,0 +1,190 @@
+"""Tests for the compiler.
+
+Behaviour is checked end to end by the conformance suite, which compiles a
+program, boots it and compares the output. These cover the parts a running
+program cannot show: that errors are caught, reported with a location, and
+that the pieces of the language mean what they should.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from .codegen import CompileError, compile_source, compile_sources
+from .lexer import LexError, tokenize
+from .parser import ParseError, parse
+from . import ast
+
+
+def kinds(source: str) -> list[tuple[str, str]]:
+    return [(t.kind, t.text) for t in tokenize(source) if t.kind != "eof"]
+
+
+def compile_ok(source: str) -> str:
+    return compile_source(source, "<test>")
+
+
+# ─── lexer ─────────────────────────────────────────────────────────────────
+
+
+def test_numbers_come_in_three_notations():
+    tokens = [t.value for t in tokenize("42 0t+-- 'A'") if t.kind == "number"]
+    assert tokens == [42, 5, 65]
+
+
+def test_a_minus_is_a_sign_or_an_operator_depending_on_context():
+    # `a - 1` subtracts; `(-1)` and `= -1` are negative literals.
+    assert ("op", "-") in kinds("a - 1")
+    assert ("number", "-1") in kinds("x = -1")
+
+
+def test_comments_and_strings():
+    assert kinds("// gone\n1") == [("number", "1")]
+    tokens = tokenize('"hi\\n"')
+    assert tokens[0].value == "hi\n"
+
+
+def test_tritwise_operators_are_words_not_punctuation():
+    assert ("op", "consensus") in kinds("a consensus b")
+
+
+def test_an_unterminated_string_is_reported():
+    with pytest.raises(LexError, match="unterminated"):
+        tokenize('"oops')
+
+
+def test_an_unknown_escape_is_reported():
+    with pytest.raises(LexError, match="unknown escape"):
+        tokenize('"\\q"')
+
+
+# ─── parser ────────────────────────────────────────────────────────────────
+
+
+def test_precedence_binds_multiplication_tighter_than_addition():
+    tree = parse("func main() { let x = 1 + 2 * 3 }", "<test>")
+    let = tree.declarations[0].body[0]
+    assert let.value.op == "+"
+    assert let.value.right.op == "*"
+
+
+def test_comparisons_bind_looser_than_arithmetic():
+    tree = parse("func main() { let x = a + 1 < b }", "<test>")
+    assert tree.declarations[0].body[0].value.op == "<"
+
+
+def test_branch_arms_may_come_in_any_order_and_be_omitted():
+    tree = parse(
+        "func main() { branch x { pos: return 1 neg: return -1 } }", "<test>"
+    )
+    branch = tree.declarations[0].body[0]
+    assert isinstance(branch, ast.Branch)
+    assert branch.zero == []
+    assert branch.negative and branch.positive
+
+
+def test_a_branch_cannot_repeat_an_arm():
+    with pytest.raises(ParseError, match="two neg arms"):
+        parse("func main() { branch x { neg: return 1 neg: return 2 } }", "<test>")
+
+
+def test_else_if_chains():
+    tree = parse("func main() { if a { } else if b { } else { } }", "<test>")
+    outer = tree.declarations[0].body[0]
+    assert isinstance(outer.otherwise[0], ast.If)
+
+
+def test_every_node_records_the_file_it_came_from():
+    tree = parse("func main() { let x = 1 }", "prog.t27")
+    assert tree.declarations[0].body[0].file == "prog.t27"
+
+
+def test_a_parse_error_carries_a_location():
+    with pytest.raises(ParseError, match="prog.t27:2"):
+        parse("func main() {\n  let = 3\n}", "prog.t27")
+
+
+# ─── codegen ───────────────────────────────────────────────────────────────
+
+
+def test_a_program_gets_an_entry_sequence_and_a_library_does_not():
+    assert "_start" in compile_ok("func main() { }")
+    assert "_start" not in compile_ok("func helper() -> word { return 1 }")
+
+
+def test_generated_code_points_back_at_the_source():
+    assembly = compile_ok("func main() {\n    let x = 1\n}")
+    assert '.line "<test>", 2' in assembly
+
+
+def test_a_branch_becomes_one_three_way_instruction():
+    assembly = compile_ok(
+        "func main() { let x = 1\n branch x { neg: return zero: return pos: return } }"
+    )
+    assert assembly.count("br3") == 1, "one BR3, not a chain of comparisons"
+
+
+def test_a_comparison_in_a_condition_uses_cmp_and_br3():
+    assembly = compile_ok("func main() { let a = 1\n let b = 2\n if a < b { } }")
+    assert "cmp" in assembly and "br3" in assembly
+
+
+def test_a_right_shift_is_a_left_shift_by_a_negated_amount():
+    # One shift instruction exists; the sign of the amount picks the direction.
+    assembly = compile_ok("func main() { let a = 9\n let b = 2\n let x = a >> b }")
+    assert "neg" in assembly and "shf" in assembly
+
+
+def test_spec_constants_are_available_without_declaration():
+    assembly = compile_ok("func main() { @SERIAL_DATA = 65 }")
+    assert "-1" in assembly, "SERIAL_DATA resolved from spec/"
+
+
+def test_an_array_names_its_address_and_a_scalar_its_value():
+    assembly = compile_ok("var counter = 0\nvar table[4]\nfunc main() { let a = table\n let b = counter }")
+    assert "li    a0, table" in assembly
+    assert "li    t0, counter" in assembly and "ldw   a0, t0, 0" in assembly
+
+
+def test_files_compile_as_one_unit():
+    assembly = compile_sources(
+        [
+            ("lib.t27", "func helper() -> word { return 7 }"),
+            ("main.t27", "func main() { helper() }"),
+        ]
+    )
+    assert "call  helper" in assembly
+    assert '.line "lib.t27"' in assembly and '.line "main.t27"' in assembly
+
+
+@pytest.mark.parametrize(
+    ("source", "message"),
+    [
+        ("func main() { nowhere() }", "not defined"),
+        ("func main() { let x = mystery }", "not defined"),
+        ("func f(a) { }\nfunc main() { f(1, 2) }", "takes 1 argument"),
+        ("func main() { let x = 1\n x = 2 }", "use `var`"),
+        ("func main() { break }", "break outside a loop"),
+        ("func main() { continue }", "continue outside a loop"),
+        ("var t[4]\nfunc main() { t = 1 }", "is an array"),
+        ("func f(a,b,c,d,e,g,h) { }\nfunc main() { }", "at most six"),
+    ],
+)
+def test_errors_are_caught_with_a_location(source, message):
+    with pytest.raises(CompileError, match=message):
+        compile_ok(source)
+
+
+def test_a_wide_constant_comes_from_memory():
+    # LDI reaches ±193,710,244; anything larger needs a load.
+    assembly = compile_ok("func main() { let x = 3812798742493 }")
+    assert ".word 3812798742493" in assembly
+    assert "ldw" in assembly
+
+
+def test_arguments_survive_a_nested_call():
+    # Evaluating a later argument can call something, which would destroy an
+    # earlier one left in a0..a5 — so they go via the stack.
+    assembly = compile_ok("func f(a, b) -> word { return a }\nfunc main() { f(1, f(2, 3)) }")
+    body = assembly[assembly.index("main:") :]
+    assert body.index("stw   a0, sp, 0") < body.index("call  f")
