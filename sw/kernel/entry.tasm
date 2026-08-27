@@ -1,0 +1,99 @@
+; entry.tasm — the trap stub.
+;
+; The one thing that cannot be written in the language: it has to save every
+; register before anything is free to use one, and restore them into a context
+; that may belong to a different process than the one that trapped.
+;
+; SCRATCH holds the address of the current process's save area. The kernel
+; changes it to switch processes, so this reads it again after the handler
+; returns — restoring whatever is current *then*, not what trapped.
+;
+; The save area is 27 words, one per register, at offset 3*n. Slot 0 would be
+; r0, which always reads zero and never needs saving, so EPC lives there.
+
+_start: li    sp, kstack_top
+        li    t0, trap_entry
+        wrsys t0, TVEC
+        call  kernel_main
+        halt
+
+
+trap_entry:
+        ; t0 has to be freed before anything else can be addressed.
+        stw   t0, zero, stash
+        rdsys t0, SCRATCH
+
+        stw   ra, t0, 3
+        rdsys ra, EPC                 ; ra is free now, so use it
+        stw   ra, t0, 0               ; EPC in r0's unused slot
+        ldw   ra, zero, stash
+        stw   ra, t0, 33              ; and the real t0, which is r11
+
+        stw   sp, t0, 6
+        stw   fp, t0, 9
+        stw   gp, t0, 12
+        stw   a0, t0, 15
+        stw   a1, t0, 18
+        stw   a2, t0, 21
+        stw   a3, t0, 24
+        stw   a4, t0, 27
+        stw   a5, t0, 30
+        stw   t1, t0, 36
+        stw   t2, t0, 39
+        stw   t3, t0, 42
+        stw   t4, t0, 45
+        stw   t5, t0, 48
+        stw   t6, t0, 51
+        stw   t7, t0, 54
+        stw   s0, t0, 57
+        stw   s1, t0, 60
+        stw   s2, t0, 63
+        stw   s3, t0, 66
+        stw   s4, t0, 69
+        stw   s5, t0, 72
+        stw   s6, t0, 75
+        stw   s7, t0, 78
+
+        li    sp, kstack_top
+        call  kernel_trap
+
+        ; Read SCRATCH again: the handler may have chosen someone else.
+        rdsys t0, SCRATCH
+        ldw   ra, t0, 0
+        wrsys ra, EPC
+
+        ldw   sp, t0, 6
+        ldw   fp, t0, 9
+        ldw   gp, t0, 12
+        ldw   a0, t0, 15
+        ldw   a1, t0, 18
+        ldw   a2, t0, 21
+        ldw   a3, t0, 24
+        ldw   a4, t0, 27
+        ldw   a5, t0, 30
+        ldw   t1, t0, 36
+        ldw   t2, t0, 39
+        ldw   t3, t0, 42
+        ldw   t4, t0, 45
+        ldw   t5, t0, 48
+        ldw   t6, t0, 51
+        ldw   t7, t0, 54
+        ldw   s0, t0, 57
+        ldw   s1, t0, 60
+        ldw   s2, t0, 63
+        ldw   s3, t0, 66
+        ldw   s4, t0, 69
+        ldw   s5, t0, 72
+        ldw   s6, t0, 75
+        ldw   s7, t0, 78
+        ldw   ra, t0, 3
+        ldw   t0, t0, 33              ; t0 last, out of its own save area
+        tret
+
+
+; ── kernel storage ────────────────────────────────────────────────────────
+
+stash:  .word 0                       ; somewhere to stand for one instruction
+
+        .space 729
+kstack_top:

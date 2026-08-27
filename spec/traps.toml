@@ -19,6 +19,8 @@ entry = "single"
 #     TVAL  = the offending address, the TRAP code, or the interrupting slot
 #     PIE   = IE
 #     IE    = 0
+#     PMODE = MODE
+#     MODE  = kernel
 #     PC    = TVEC
 #
 # TRET restores PC from EPC and IE from PIE. Nothing is pushed anywhere: there
@@ -26,8 +28,8 @@ entry = "single"
 #
 # Clearing IE on entry is what stops a handler from being interrupted by the
 # device it is servicing. A handler that wants to be re-entrant sets IE itself.
-on_trap = "EPC, CAUSE, TVAL and PIE are written, IE is cleared, then PC = TVEC"
-on_tret = "PC = EPC, IE = PIE"
+on_trap = "EPC, CAUSE, TVAL, PIE and PMODE are written, IE is cleared, MODE becomes kernel, then PC = TVEC"
+on_tret = "PC = EPC, IE = PIE, MODE = PMODE"
 
 # A fault resumes *on* the faulting instruction, so a handler that fixes the
 # cause can simply return. TRAP and interrupts resume on the following one.
@@ -85,6 +87,30 @@ number  = 6
 access  = "r"
 summary = "trit k is +1 while device slot k is asserting an interrupt"
 
+[[registers]]
+name    = "MODE"
+number  = 7
+access  = "rw"
+summary = "+1 kernel, -1 user, 0 reserved (spec/mmu.toml)"
+
+[[registers]]
+name    = "PMODE"
+number  = 8
+access  = "rw"
+summary = "MODE as it was before the last trap; TRET restores from here"
+
+[[registers]]
+name    = "PTROOT"
+number  = 9
+access  = "rw"
+summary = "physical address of the root page table; 0 disables translation"
+
+[[registers]]
+name    = "SCRATCH"
+number  = 10
+access  = "rw"
+summary = "the kernel's to use — somewhere to stand on trap entry, before it has a stack"
+
 
 # ─── Causes ────────────────────────────────────────────────────────────────
 #
@@ -128,3 +154,15 @@ name    = "INTERRUPT"
 number  = 5
 tval    = "the device slot"
 summary = "a device raised its trit in IP while IE was +1"
+
+[[causes]]
+name    = "PAGE_FAULT"
+number  = 6
+tval    = "the address"
+summary = "no mapping, or one that forbids what was attempted"
+
+[[causes]]
+name    = "PRIVILEGE_FAULT"
+number  = 7
+tval    = "the instruction word"
+summary = "user mode attempted something only the kernel may do"

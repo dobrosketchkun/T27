@@ -3,7 +3,7 @@
 #![allow(dead_code)]
 
 pub const ARCHITECTURE: &str = "T27";
-pub const ISA_VERSION: &str = "1.1.0";
+pub const ISA_VERSION: &str = "2.0.0";
 
 pub const TRITS_PER_TRYTE: u32 = 9;
 pub const TRITS_PER_WORD: u32 = 27;
@@ -260,8 +260,16 @@ pub mod sysreg {
     pub const PIE: i64 = 5;
     /// trit k is +1 while device slot k is asserting an interrupt
     pub const IP: i64 = 6;
+    /// +1 kernel, -1 user, 0 reserved (spec/mmu.toml)
+    pub const MODE: i64 = 7;
+    /// MODE as it was before the last trap; TRET restores from here
+    pub const PMODE: i64 = 8;
+    /// physical address of the root page table; 0 disables translation
+    pub const PTROOT: i64 = 9;
+    /// the kernel's to use — somewhere to stand on trap entry, before it has a stack
+    pub const SCRATCH: i64 = 10;
     /// One past the highest assigned number.
-    pub const COUNT: usize = 7;
+    pub const COUNT: usize = 11;
 }
 
 /// Trap causes.
@@ -278,6 +286,10 @@ pub mod cause {
     pub const SYSCALL: i64 = 4;
     /// a device raised its trit in IP while IE was +1
     pub const INTERRUPT: i64 = 5;
+    /// no mapping, or one that forbids what was attempted
+    pub const PAGE_FAULT: i64 = 6;
+    /// user mode attempted something only the kernel may do
+    pub const PRIVILEGE_FAULT: i64 = 7;
 }
 
 /// Human-readable name for a cause code.
@@ -289,14 +301,16 @@ pub fn cause_name(code: i64) -> &'static str {
         cause::DEVICE_FAULT => "DEVICE_FAULT",
         cause::SYSCALL => "SYSCALL",
         cause::INTERRUPT => "INTERRUPT",
+        cause::PAGE_FAULT => "PAGE_FAULT",
+        cause::PRIVILEGE_FAULT => "PRIVILEGE_FAULT",
         _ => "UNKNOWN",
     }
 }
 
 /// File formats and the memory map. See spec/formats.toml.
 pub mod format {
-    pub const VERSION_MAJOR: i64 = 1;
-    pub const VERSION_MINOR: i64 = 1;
+    pub const VERSION_MAJOR: i64 = 2;
+    pub const VERSION_MINOR: i64 = 0;
 
     /// 21309111129 spells the architecture name as three trytes.
     pub const TEXE_MAGIC: i64 = 21309111129;
@@ -335,5 +349,41 @@ pub mod format {
     /// An image built against any other version is stale, not old.
     pub fn accepts(image_major: i64, image_minor: i64) -> bool {
         image_major == VERSION_MAJOR && image_minor == VERSION_MINOR
+    }
+}
+
+/// Paging and privilege. See spec/mmu.toml.
+pub mod mmu {
+    pub const KERNEL: i64 = 1;
+    pub const SUPERVISOR: i64 = 0;
+    pub const USER: i64 = -1;
+
+    /// Pages are centred on multiples of this, not aligned to them:
+    /// splitting a balanced address is DIV and REM (spec/mmu.toml).
+    pub const PAGE_TRYTES: i64 = 19683;
+    pub const OFFSET_TRITS: u32 = 9;
+    pub const LEVELS: u32 = 3;
+    pub const INDEX_TRITS: u32 = 6;
+    pub const ENTRIES_PER_TABLE: i64 = 729;
+    pub const TABLE_TRYTES: i64 = 2187;
+
+    /// Trit positions within a page table entry.
+    pub mod pte {
+        /// -1 points at the next level, 0 is not present, +1 maps a page
+        pub const KIND: u32 = 0;
+        /// +1 permits reads
+        pub const READ: u32 = 1;
+        /// +1 permits writes
+        pub const WRITE: u32 = 2;
+        /// +1 permits instruction fetch
+        pub const EXECUTE: u32 = 3;
+        /// +1 permits access from user mode
+        pub const USER: u32 = 4;
+        /// reserved — zero
+        pub const RESERVED: u32 = 5;
+        pub const RESERVED_WIDTH: u32 = 4;
+        /// physical page number, balanced like any other field
+        pub const PPN: u32 = 9;
+        pub const PPN_WIDTH: u32 = 18;
     }
 }

@@ -108,7 +108,7 @@ def prose(text: str) -> str:
 # ─── validation ────────────────────────────────────────────────────────────
 
 
-def validate(isa: dict, devices: dict, traps: dict, abi: dict, formats: dict) -> None:
+def validate(isa: dict, devices: dict, traps: dict, abi: dict, formats: dict, mmu: dict) -> None:
     errors: list[str] = []
     word = isa["sizes"]["trits_per_word"]
     tryte = isa["sizes"]["trits_per_tryte"]
@@ -292,6 +292,41 @@ def validate(isa: dict, devices: dict, traps: dict, abi: dict, formats: dict) ->
     if formats["layout"]["program_base"] <= formats["layout"]["rom_base"]:
         errors.append("programs must be linked above the ROM")
 
+    # mmu: the address must divide into page number and offset exactly, the
+    # levels must cover the page number, and the entry must fill a word
+    pages = mmu["pages"]
+    if pages["offset_trits"] + pages["vpn_trits"] != word:
+        errors.append(
+            f"offset {pages['offset_trits']} + vpn {pages['vpn_trits']} trits "
+            f"is not a {word}-trit address"
+        )
+    if pages["levels"] * pages["index_trits"] != pages["vpn_trits"]:
+        errors.append(
+            f"{pages['levels']} levels of {pages['index_trits']} trits do not "
+            f"cover a {pages['vpn_trits']}-trit page number"
+        )
+    if pages["trytes_per_page"] != 3 ** pages["offset_trits"]:
+        errors.append("trytes_per_page does not match offset_trits")
+    if pages["entries_per_table"] != 3 ** pages["index_trits"]:
+        errors.append("entries_per_table does not match index_trits")
+    if pages["table_trytes"] != pages["entries_per_table"] * isa["sizes"]["trytes_per_word"]:
+        errors.append("table_trytes does not match entries_per_table")
+
+    occupied_entry: dict[int, str] = {}
+    for f in mmu["entry"]["fields"]:
+        for trit in range(f["lo"], f["lo"] + f["width"]):
+            if trit >= word:
+                errors.append(f"page table entry field {f['name']} runs past trit {word - 1}")
+            elif trit in occupied_entry:
+                errors.append(
+                    f"page table entry trit {trit} claimed by both "
+                    f"{occupied_entry[trit]} and {f['name']}"
+                )
+            else:
+                occupied_entry[trit] = f["name"]
+    if sum(f["width"] for f in mmu["entry"]["fields"]) != word:
+        errors.append("page table entry fields do not fill a word")
+
     if errors:
         for e in errors:
             print(f"  spec error: {e}", file=sys.stderr)
@@ -306,7 +341,9 @@ def version_parts(version: str) -> tuple[int, int, int]:
     return major, minor, patch
 
 
-def gen_rust(isa: dict, devices: dict, traps: dict, abi: dict, formats: dict) -> str:
+def gen_rust(
+    isa: dict, devices: dict, traps: dict, abi: dict, formats: dict, mmu: dict
+) -> str:
     meta, sizes = isa["meta"], isa["sizes"]
     opcode_lo, opcode_width = opcode_placement(isa)
     out: list[str] = [
@@ -478,13 +515,47 @@ def gen_rust(isa: dict, devices: dict, traps: dict, abi: dict, formats: dict) ->
         "",
     ]
 
+    pages, modes = mmu["pages"], mmu["modes"]
+    out += [
+        "/// Paging and privilege. See spec/mmu.toml.",
+        "pub mod mmu {",
+        f"    pub const KERNEL: i64 = {modes['kernel']};",
+        f"    pub const SUPERVISOR: i64 = {modes['supervisor']};",
+        f"    pub const USER: i64 = {modes['user']};",
+        "",
+        "    /// Pages are centred on multiples of this, not aligned to them:",
+        "    /// splitting a balanced address is DIV and REM (spec/mmu.toml).",
+        f"    pub const PAGE_TRYTES: i64 = {pages['trytes_per_page']};",
+        f"    pub const OFFSET_TRITS: u32 = {pages['offset_trits']};",
+        f"    pub const LEVELS: u32 = {pages['levels']};",
+        f"    pub const INDEX_TRITS: u32 = {pages['index_trits']};",
+        f"    pub const ENTRIES_PER_TABLE: i64 = {pages['entries_per_table']};",
+        f"    pub const TABLE_TRYTES: i64 = {pages['table_trytes']};",
+        "",
+        "    /// Trit positions within a page table entry.",
+        "    pub mod pte {",
+    ]
+    for f in mmu["entry"]["fields"]:
+        out.append(f"        /// {f['summary']}")
+        out.append(f"        pub const {f['name']}: u32 = {f['lo']};")
+        if f["width"] > 1:
+            out.append(f"        pub const {f['name']}_WIDTH: u32 = {f['width']};")
+    out += [
+        "    }",
+        "}",
+        "",
+    ]
+
     return "\n".join(out)
 
 
 # ─── Python, for tools/ ────────────────────────────────────────────────────
 
 
-def gen_python(isa: dict, devices: dict, traps: dict, abi: dict, formats: dict) -> str:
+def gen_python(
+    isa: dict, devices: dict, traps: dict, abi: dict, formats: dict,
+    syscalls: dict, filesystem: dict, mmu: dict
+) -> str:
     meta, sizes = isa["meta"], isa["sizes"]
     opcode_lo, opcode_width = opcode_placement(isa)
     out: list[str] = [
@@ -606,12 +677,58 @@ def gen_python(isa: dict, devices: dict, traps: dict, abi: dict, formats: dict) 
             out.append(f"{name} = {f['word'] * isa['sizes']['trytes_per_word']}")
     out.append("")
 
+    out.append("# System call numbers, from spec/syscalls.toml.")
+    syscall_names = []
+    for call in syscalls["calls"]:
+        syscall_names.append(f"SYS_{call['name']}")
+        out.append(f"SYS_{call['name']} = {call['number']}")
+    out.append("")
+
+    out.append("# Disk layout, from spec/filesystem.toml.")
+    fs_names = []
+    layout, directory = filesystem["layout"], filesystem["directory"]
+    for key in ("kernel_sector", "directory_sector", "first_file_sector"):
+        name = key.upper()
+        fs_names.append(name)
+        out.append(f"{name} = {layout[key]}")
+    for key in ("entry_trytes", "entry_words", "name_words", "entries_per_sector"):
+        name = f"DIR_{key.upper()}"
+        fs_names.append(name)
+        out.append(f"{name} = {directory[key]}")
+    for f in directory["fields"]:
+        name = f"DIR_OFF_{f['name']}"
+        fs_names.append(name)
+        out.append(f"{name} = {f['word'] * isa['sizes']['trytes_per_word']}")
+    out.append("")
+
+    out.append("# Paging and privilege, from spec/mmu.toml.")
+    mmu_names = []
+    for key, value in (
+        ("MODE_KERNEL", mmu["modes"]["kernel"]),
+        ("MODE_USER", mmu["modes"]["user"]),
+        ("PAGE_TRYTES", mmu["pages"]["trytes_per_page"]),
+        ("PAGE_LEVELS", mmu["pages"]["levels"]),
+        ("PAGE_INDEX_TRITS", mmu["pages"]["index_trits"]),
+        ("PAGE_ENTRIES", mmu["pages"]["entries_per_table"]),
+        ("PAGE_TABLE_TRYTES", mmu["pages"]["table_trytes"]),
+    ):
+        mmu_names.append(key)
+        out.append(f"{key} = {value}")
+    for f in mmu["entry"]["fields"]:
+        name = f"PTE_{f['name']}"
+        mmu_names.append(name)
+        out.append(f"{name} = {f['lo']}")
+    out.append("")
+
     symbols = (
         device_names
         + [r["name"] for r in traps["registers"]]
         + [f"CAUSE_{c['name']}" for c in traps["causes"]]
         + format_names
         + field_names
+        + syscall_names
+        + fs_names
+        + mmu_names
     )
     out += [
         "# Symbols every guest program gets for free, so that no opcode number,",
@@ -908,26 +1025,146 @@ def gen_formats_doc(isa: dict, formats: dict) -> str:
     return "\n".join(out)
 
 
+def gen_mmu_doc(mmu: dict) -> str:
+    pages, modes, entry = mmu["pages"], mmu["modes"], mmu["entry"]
+    out = [
+        f"<!-- {BANNER.format(source='spec/mmu.toml')} -->",
+        "",
+        "# T27 Memory Management",
+        "",
+        "## Privilege",
+        "",
+        "A mode is one trit, which is exactly enough for the three a machine wants.",
+        "",
+        "| mode | value |",
+        "|---|---|",
+    ]
+    for name, value in modes.items():
+        out.append(f"| {name} | `{value}` |")
+    out += [
+        "",
+        f"{mmu['modes'].get('kernel_translation', '')}",
+        "The kernel addresses physical memory directly: there is no reason for the",
+        "code that manages page tables to be reached through them.",
+        "",
+        "## Pages",
+        "",
+        "| | |",
+        "|---|---|",
+        f"| page size | {pages['trytes_per_page']:,} trytes (3^{pages['offset_trits']}) |",
+        f"| page number | {pages['vpn_trits']} trits |",
+        f"| levels | {pages['levels']}, of {pages['index_trits']} trits each |",
+        f"| entries per table | {pages['entries_per_table']} |",
+        f"| table size | {pages['table_trytes']:,} trytes |",
+        "",
+        "**Pages are centred, not aligned.** " + prose(pages["addressing"]) + ".",
+        "",
+        f"Splitting a balanced address into a page and an offset is exactly `DIV` and",
+        f"`REM`: the offset is the centred remainder, so it is signed and lies in",
+        f"±{(pages['trytes_per_page'] - 1) // 2:,}, and the page number is the quotient",
+        "rounded to nearest. Page *n* covers *n*·"
+        + f"{pages['trytes_per_page']:,} ± {(pages['trytes_per_page'] - 1) // 2:,},",
+        "straddling the multiple rather than starting at it. Using the machine's own",
+        "arithmetic beats defining a second kind of division that exists only here.",
+        "",
+        "## Page table entries",
+        "",
+        f"{entry['summary'].capitalize()}.",
+        "",
+        "| field | trits | |",
+        "|---|---|---|",
+    ]
+    for f in entry["fields"]:
+        span = str(f["lo"]) if f["width"] == 1 else f"{f['lo'] + f['width'] - 1}..{f['lo']}"
+        out.append(f"| `{f['name']}` | {span} | {f['summary']} |")
+    out += [
+        "",
+        "The kind is a single trit with three states, where a binary machine needs a",
+        "valid bit and a leaf bit to say the same thing.",
+        "",
+    ]
+    return "\n".join(out)
+
+
+def gen_syscalls_doc(syscalls: dict) -> str:
+    model = syscalls["model"]
+    out = [
+        f"<!-- {BANNER.format(source='spec/syscalls.toml')} -->",
+        "",
+        "# T27 System Calls",
+        "",
+        f"Entered with `{model['instruction']}`. {model['summary'].capitalize()}.",
+        f"Arguments in `{model['arguments']}`, result in `{model['result']}`.",
+        "",
+        "| call | number | arguments | |",
+        "|---|---|---|---|",
+    ]
+    for call in syscalls["calls"]:
+        out.append(
+            f"| `{call['name']}` | {call['number']} | {call['args']} | {call['summary']} |"
+        )
+    out.append("")
+    return "\n".join(out)
+
+
+def gen_filesystem_doc(filesystem: dict) -> str:
+    layout, directory = filesystem["layout"], filesystem["directory"]
+    out = [
+        f"<!-- {BANNER.format(source='spec/filesystem.toml')} -->",
+        "",
+        "# T27 Disk Layout",
+        "",
+        f"{layout['summary'].capitalize()}.",
+        "",
+        "| | sector |",
+        "|---|---|",
+        f"| kernel | {layout['kernel_sector']} |",
+        f"| directory | {layout['directory_sector']} |",
+        f"| first file | {layout['first_file_sector']} |",
+        "",
+        "The directory sits at a fixed sector rather than following the kernel, so",
+        "neither has to know the other's size — which is what lets a program be added",
+        "to a disk without rebuilding the kernel.",
+        "",
+        "## Directory entries",
+        "",
+        f"{directory['entry_trytes']} trytes each, {directory['entries_per_sector']} to a sector.",
+        "",
+        "| field | word | words | |",
+        "|---|---|---|---|",
+    ]
+    for f in directory["fields"]:
+        out.append(f"| `{f['name']}` | {f['word']} | {f['words']} | {f['summary']} |")
+    out += ["", f"Files are stored as: {filesystem['files']['format']}.", ""]
+    return "\n".join(out)
+
+
 def main(check_only: bool = False) -> int:
     isa = load("isa.toml")
     devices = load("devices.toml")
     traps = load("traps.toml")
     abi = load("abi.toml")
     formats = load("formats.toml")
-    validate(isa, devices, traps, abi, formats)
+    mmu = load("mmu.toml")
+    syscalls = load("syscalls.toml")
+    filesystem = load("filesystem.toml")
+    validate(isa, devices, traps, abi, formats, mmu)
 
     outputs = {
         ROOT / "hw" / "core" / "src" / "generated" / "isa.rs": gen_rust(
-            isa, devices, traps, abi, formats
+            isa, devices, traps, abi, formats, mmu
         ),
         ROOT / "tools" / "tas" / "generated" / "isa.py": gen_python(
-            isa, devices, traps, abi, formats
+            isa, devices, traps, abi, formats, syscalls, filesystem, mmu
         ),
         ROOT / "docs" / "ISA.md": gen_isa_doc(isa),
         ROOT / "docs" / "TRAPS.md": gen_traps_doc(traps),
         ROOT / "docs" / "ABI.md": gen_abi_doc(abi),
         ROOT / "docs" / "DEVICES.md": gen_devices_doc(devices),
         ROOT / "docs" / "FORMATS.md": gen_formats_doc(isa, formats),
+        ROOT / "docs" / "MMU.md": gen_mmu_doc(mmu),
+        ROOT / "docs" / "SYSCALLS.md": gen_syscalls_doc(syscalls),
+        ROOT / "docs" / "DISK.md": gen_filesystem_doc(filesystem),
     }
 
     changed = []

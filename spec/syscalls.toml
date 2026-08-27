@@ -1,0 +1,43 @@
+# T27 system calls — the contract between the kernel and everything above it.
+#
+# Frozen at the end of E4. Entered with TRAP, whose immediate is the number
+# below; arguments in a0..a5, result in a0, per spec/abi.toml.
+
+[model]
+instruction = "TRAP <number>"
+arguments   = "a0..a5"
+result      = "a0"
+summary     = "the number is the TRAP immediate, so it arrives in TVAL"
+
+[[calls]]
+name    = "EXIT"
+number  = 0
+args    = "a0 = status"
+summary = "stop this process; it never returns"
+
+[[calls]]
+name    = "WRITE"
+number  = 1
+args    = "a0 = address, a1 = count"
+summary = "write words to the console; returns the number written"
+
+[[calls]]
+name    = "YIELD"
+number  = 2
+args    = "none"
+summary = "give up the rest of this time slice"
+
+[[calls]]
+name    = "GETPID"
+number  = 3
+args    = "none"
+summary = "which process this is"
+
+[[calls]]
+name    = "SBRK"
+number  = 4
+args    = "a0 = trytes"
+summary = "grow the data area; returns the old break, or -1 if it cannot"
+
+# Numbers 5..99 are unassigned. 100.. are reserved for whatever a filesystem
+# call turns out to need, which E4 does not yet know.

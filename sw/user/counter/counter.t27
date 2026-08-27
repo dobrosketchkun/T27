@@ -1,0 +1,32 @@
+// counter.t27 — an ordinary user process.
+//
+// Builds each line in one buffer and writes it with a single system call,
+// so preemption interleaves whole lines rather than shredding them.
+//
+// Counts, doing enough arithmetic between lines that the timer interrupts it
+// partway through. Every character reaches the console through a system call:
+// a user process cannot write to a device, because the address is negative and
+// negative addresses are the kernel's.
+
+func work(n) -> word {
+    var total = 0
+    var i = 0
+    while i < n {
+        total = total + i
+        i = i + 1
+    }
+    return total
+}
+
+func main() {
+    var i = 1
+    while i <= 4 {
+        emit_text("counter ")
+        emit_number(i)
+        emit(10)
+        flush()
+        work(120)
+        i = i + 1
+    }
+    exit(0)
+}

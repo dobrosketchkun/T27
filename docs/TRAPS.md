@@ -2,7 +2,7 @@
 
 # T27 Traps
 
-**Entry model: single.** EPC, CAUSE, TVAL and PIE are written, IE is cleared, then PC = TVEC.
+**Entry model: single.** EPC, CAUSE, TVAL, PIE and PMODE are written, IE is cleared, MODE becomes kernel, then PC = TVEC.
 
 ## System registers
 
@@ -17,6 +17,10 @@ Read with `RDSYS`, written with `WRSYS`.
 | `IE` | 4 | rw | +1 enables interrupts; anything else disables them |
 | `PIE` | 5 | rw | IE as it was before the last trap; TRET restores from here |
 | `IP` | 6 | r | trit k is +1 while device slot k is asserting an interrupt |
+| `MODE` | 7 | rw | +1 kernel, -1 user, 0 reserved (spec/mmu.toml) |
+| `PMODE` | 8 | rw | MODE as it was before the last trap; TRET restores from here |
+| `PTROOT` | 9 | rw | physical address of the root page table; 0 disables translation |
+| `SCRATCH` | 10 | rw | the kernel's to use — somewhere to stand on trap entry, before it has a stack |
 
 ## Causes
 
@@ -28,3 +32,5 @@ Read with `RDSYS`, written with `WRSYS`.
 | `DEVICE_FAULT` | 3 | the address | a negative address with no device behind it |
 | `SYSCALL` | 4 | the TRAP instruction's immediate | a deliberate TRAP |
 | `INTERRUPT` | 5 | the device slot | a device raised its trit in IP while IE was +1 |
+| `PAGE_FAULT` | 6 | the address | no mapping, or one that forbids what was attempted |
+| `PRIVILEGE_FAULT` | 7 | the instruction word | user mode attempted something only the kernel may do |

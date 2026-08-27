@@ -1,0 +1,153 @@
+// urt.t27 — the user-mode runtime.
+//
+// Everything here goes through system calls. A user program cannot touch
+// SERIAL_DATA: the address is negative, and negative addresses belong to the
+// kernel. That is the whole point of the separation, and the reason there are
+// two runtimes rather than one.
+
+extern var heap_start
+extern var heap_end
+
+var heap_next = 0
+var digits[16]
+var one[2]
+
+func putc(c) {
+    one[0] = c
+    one[1] = 0
+    syscall(SYS_WRITE, one, 1)
+}
+
+// SYS_WRITE stops at a zero word, so the count is only an upper bound.
+func puts(s) {
+    syscall(SYS_WRITE, s, 4096)
+}
+
+func newline() {
+    putc(10)
+}
+
+func space() {
+    putc(32)
+}
+
+// The same borrow the kernel's version needs: REM is centred, so a digit can
+// come out negative and the quotient one too large.
+func putnum(n) {
+    var v = n
+    branch v {
+        zero: {
+            putc(48)
+            return
+        }
+        neg: {
+            putc(45)
+            v = -v
+        }
+    }
+    var i = 16
+    while v != 0 {
+        var d = v % 10
+        var q = v / 10
+        if d < 0 {
+            d = d + 10
+            q = q - 1
+        }
+        i = i - 1
+        digits[i] = d + 48
+        v = q
+    }
+    digits[16] = 0
+    syscall(SYS_WRITE, digits + i * 3, 16 - i)
+}
+
+func exit(status) {
+    syscall(SYS_EXIT, status)
+}
+
+func getpid() -> word {
+    return syscall(SYS_GETPID)
+}
+
+func yield() {
+    syscall(SYS_YIELD)
+}
+
+func alloc(trytes) -> word {
+    if heap_next == 0 {
+        heap_next = heap_start
+    }
+    let p = heap_next
+    var n = trytes
+    if n < 3 {
+        n = 3
+    }
+    heap_next = p + n
+    if heap_next > heap_end {
+        puts("out of memory\n")
+        exit(1)
+    }
+    return p
+}
+
+func free(p) {
+}
+
+// ── building a whole line before writing it ──────────────────────────────
+//
+// puts and putnum are one system call each, so a line assembled from several
+// of them can be interrupted partway and interleaved with another process's
+// output. That is not a bug in the kernel; it is what unsynchronised writes
+// look like. A program that minds builds its line here and writes it once.
+
+var line[80]
+var line_length = 0
+
+func emit(c) {
+    line[line_length] = c
+    line_length = line_length + 1
+}
+
+func emit_text(s) {
+    var p = s
+    while @p != 0 {
+        emit(@p)
+        p = p + 3
+    }
+}
+
+func emit_number(n) {
+    var v = n
+    branch v {
+        zero: {
+            emit(48)
+            return
+        }
+        neg: {
+            emit(45)
+            v = -v
+        }
+    }
+    var i = 16
+    while v != 0 {
+        var d = v % 10
+        var q = v / 10
+        if d < 0 {
+            d = d + 10
+            q = q - 1
+        }
+        i = i - 1
+        digits[i] = d + 48
+        v = q
+    }
+    while i < 16 {
+        emit(digits[i])
+        i = i + 1
+    }
+}
+
+func flush() {
+    emit(0)
+    syscall(SYS_WRITE, line, line_length)
+    line_length = 0
+}

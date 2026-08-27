@@ -6,7 +6,7 @@
 
 The version must match exactly.
 
-Everything built now records **1.1.0**.
+Everything built now records **2.0.0**.
 
 ## `.texe`
 

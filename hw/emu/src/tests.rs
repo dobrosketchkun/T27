@@ -698,3 +698,148 @@ fn without_recording_there_is_nothing_to_undo() {
     m.step().unwrap();
     assert!(m.step_back().is_none());
 }
+
+// ─── privilege and paging ─────────────────────────────────────────────────
+
+use t27_core::isa::mmu;
+
+/// A machine with one virtual page mapped, and the tables to reach it.
+///
+/// Three levels, so three tables. Physical page 20 is mapped at virtual page
+/// 1, which covers addresses 19683 ± 9841 — pages are centred, so the
+/// virtual span does not start where you might expect.
+fn paged(read: bool, write: bool, execute: bool, user: bool) -> Machine {
+    // A table is reached through a page number, so it has to sit at an exact
+    // multiple of the page size — the address is reconstructed as ppn * 19683.
+    const ROOT_PAGE: i64 = 14;
+    const MID_PAGE: i64 = 15;
+    const LEAF_PAGE: i64 = 16;
+    const PHYSICAL_PAGE: i64 = 20;
+    const VIRTUAL_PAGE: i64 = 1;
+    let (root, mid, leaf) = (
+        ROOT_PAGE * mmu::PAGE_TRYTES,
+        MID_PAGE * mmu::PAGE_TRYTES,
+        LEAF_PAGE * mmu::PAGE_TRYTES,
+    );
+
+    let mut m = Machine::standard(531_441, Box::new(NullConsole), Block::empty());
+    let put = |m: &mut Machine, table: i64, level: u32, entry: i64| {
+        let slot = paging::entry_address(table, paging::index(VIRTUAL_PAGE, level));
+        m.write_word(slot, entry).unwrap();
+    };
+    put(&mut m, root, 2, Entry::table(MID_PAGE));
+    put(&mut m, mid, 1, Entry::table(LEAF_PAGE));
+    put(&mut m, leaf, 0, Entry::leaf(PHYSICAL_PAGE, read, write, execute, user));
+    m.sys[isa::sysreg::PTROOT as usize] = root;
+    m
+}
+
+fn as_user(m: &mut Machine) {
+    m.sys[isa::sysreg::MODE as usize] = mmu::USER;
+}
+
+#[test]
+fn a_mapped_page_translates_and_an_unmapped_one_faults() {
+    let mut m = paged(true, true, false, true);
+    m.write_word(20 * mmu::PAGE_TRYTES, 4242).unwrap(); // physically
+    as_user(&mut m);
+
+    assert_eq!(m.read_word(mmu::PAGE_TRYTES).unwrap(), 4242, "virtual page 1 reaches it");
+    // Virtual page 2 was never mapped.
+    let fault = m.read_word(2 * mmu::PAGE_TRYTES).unwrap_err();
+    assert_eq!(fault.cause, cause::PAGE_FAULT);
+}
+
+#[test]
+fn permissions_are_enforced_separately() {
+    let mut m = paged(true, false, false, true); // readable, not writable
+    as_user(&mut m);
+    assert!(m.read_word(mmu::PAGE_TRYTES).is_ok());
+    let fault = m.write_word(mmu::PAGE_TRYTES, 1).unwrap_err();
+    assert_eq!(fault.cause, cause::PAGE_FAULT, "a read-only page refuses a write");
+}
+
+#[test]
+fn a_kernel_page_is_invisible_to_user_mode() {
+    let mut m = paged(true, true, true, false); // mapped, but not user
+    as_user(&mut m);
+    let fault = m.read_word(mmu::PAGE_TRYTES).unwrap_err();
+    assert_eq!(fault.cause, cause::PAGE_FAULT);
+}
+
+#[test]
+fn the_kernel_addresses_memory_directly() {
+    let mut m = paged(true, true, true, true);
+    m.write_word(20 * mmu::PAGE_TRYTES, 7).unwrap();
+    // Still in kernel mode: the same address is physical, not virtual.
+    assert_eq!(m.read_word(20 * mmu::PAGE_TRYTES).unwrap(), 7);
+    assert_eq!(
+        m.read_word(mmu::PAGE_TRYTES).unwrap(),
+        0,
+        "virtual page 1 is not translated for the kernel"
+    );
+}
+
+#[test]
+fn user_mode_cannot_read_or_write_system_registers() {
+    for mnemonic in ["RDSYS", "WRSYS"] {
+        let mut m = Machine::standard(4096, Box::new(NullConsole), Block::empty());
+        m.load(
+            &asm(&[(mnemonic, Operands { rd: reg(1), rs2: reg(1), imm: isa::sysreg::TVEC, ..Default::default() })]),
+            0,
+        )
+        .unwrap();
+        as_user(&mut m);
+        let fault = m.run(10).expect_err("user mode must not touch system registers");
+        assert!(
+            matches!(fault, Fault::Unhandled { cause, .. } if cause == cause::PRIVILEGE_FAULT),
+            "{mnemonic}: {fault:?}"
+        );
+    }
+}
+
+#[test]
+fn user_mode_cannot_stop_the_machine() {
+    let mut m = Machine::standard(4096, Box::new(NullConsole), Block::empty());
+    m.load(&asm(&[("HALT", Operands::default())]), 0).unwrap();
+    as_user(&mut m);
+    let fault = m.run(10).expect_err("halting is the kernel's decision");
+    assert!(matches!(fault, Fault::Unhandled { cause, .. } if cause == cause::PRIVILEGE_FAULT));
+}
+
+#[test]
+fn user_mode_cannot_reach_a_device() {
+    let mut m = Machine::standard(4096, Box::new(NullConsole), Block::empty());
+    as_user(&mut m);
+    // Not a page fault: there is no page. The console is simply not theirs.
+    let fault = m.write_word(isa::dev::SERIAL_DATA, 65).unwrap_err();
+    assert_eq!(fault.cause, cause::PRIVILEGE_FAULT);
+}
+
+#[test]
+fn a_trap_enters_the_kernel_and_tret_goes_back() {
+    let handler = 20 * isa::TRYTES_PER_WORD;
+    let mut m = Machine::standard(4096, Box::new(NullConsole), Block::empty());
+    let mut program = vec![
+        ("TRAP", Operands { imm: 9, ..Default::default() }),
+        ("LDI", Operands { rd: reg(1), imm: 5, ..Default::default() }), // resumed here, in user mode
+        ("TRAP", Operands { imm: 0, ..Default::default() }),            // ask to be stopped
+    ];
+    while program.len() < 20 {
+        program.push(("NOP", Operands::default()));
+    }
+    // handler: record the mode we arrived in, then either return or halt
+    program.push(("RDSYS", Operands { rd: reg(2), imm: isa::sysreg::MODE, ..Default::default() }));
+    program.push(("RDSYS", Operands { rd: reg(3), imm: isa::sysreg::TVAL, ..Default::default() }));
+    program.push(("BR3", Operands { rs1: reg(3), off_neg: 1, off_zero: 1, off_pos: 0, ..Default::default() }));
+    program.push(("TRET", Operands::default()));
+    program.push(("HALT", Operands::default()));
+
+    m.load(&asm(&program), 0).unwrap();
+    m.sys[isa::sysreg::TVEC as usize] = handler;
+    as_user(&mut m);
+    m.run(200).expect("the handler should cope");
+
+    assert_eq!(m.regs[2], mmu::KERNEL, "a trap always arrives in kernel mode");
+    assert_eq!(m.regs[1], 5, "and TRET went back to user code");
+}

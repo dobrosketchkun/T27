@@ -262,25 +262,64 @@ concurrency bug, and one that only appeared because something got slower.
 
 ---
 
-## E4 — The Kernel
+## E4 — The Kernel ✅
 
 **Goal:** multiple isolated programs, loaded from disk, preempted.
 
 **Freezes:** the MMU and radix-3 page table format. The syscall interface. The
 process model. The filesystem layout.
 
-**Build:** MMU with page tables, three privilege levels, preemptive scheduler
-on the timer interrupt, block driver, a simple filesystem, syscall dispatch, a
-program loader.
+**Build:** the MMU, privilege, a scheduler, a filesystem, and a kernel written
+in the language E3 produced.
 
-**Demo:** two user programs running concurrently from disk, one deliberately
-dereferencing a bad pointer and being killed without disturbing the other.
+| # | Step | State |
+|---|------|-------|
+| 1 | `spec/mmu.toml` — pages, levels, entry format       | done |
+| 2 | translation and privilege in `hw/emu`               | done |
+| 3 | `spec/syscalls.toml`, `spec/filesystem.toml`        | done |
+| 4 | `tools/mkimage` — kernel plus programs on one disk  | done |
+| 5 | `sw/kernel/entry.tasm` — the trap stub              | done |
+| 6 | `sw/kernel/kernel.t27` — loader, scheduler, syscalls | done |
+| 7 | `sw/ulib` — a user runtime that goes through traps  | done |
+| 8 | three user programs, one of which misbehaves        | done |
 
-**Exit criteria:**
-- user/supervisor separation actually enforced by the MMU, verified by tests
-  that try to violate it
-- a program can be added to the disk image and run without rebuilding the OS
-- syscall numbers frozen in `spec/`
+**No new instructions.** The MMU is driven entirely through system registers,
+so ISA 2.0's major bump is not about anything being added: `RDSYS` and `WRSYS`
+changed meaning, faulting in user mode. That is what a major version is for.
+
+**Demo:**
+
+```
+crasher running
+counter 1
+kernel: crasher died: bad address
+ticker  1
+counter 2
+ticker  2
+...
+```
+
+Three processes from a disk the kernel was not built with, preempted by the
+timer, isolated by the MMU. The interleaving is exact because the machine is.
+
+**Exit criteria — all met:**
+- separation enforced by the MMU, verified by tests that try to violate it —
+  eight of them, covering unmapped pages, read-only pages, kernel-only pages,
+  system registers, `HALT`, and device addresses from user mode
+- a program can be added to the disk image and run without rebuilding the OS —
+  demonstrated with a byte-identical kernel and a program it had never seen
+- syscall numbers frozen in `spec/syscalls.toml`
+
+**The one surprising thing:** pages are *centred*, not aligned. Splitting a
+balanced address into a page and an offset is exactly `DIV` and `REM`, so the
+offset is signed and page *n* covers *n*·19683 ± 9841. Using the machine's own
+arithmetic beats defining a second kind of division that exists only in the
+MMU, and it costs half of page 0, which lies in device space anyway.
+
+**Found by building it:** the first schedule ran each process to completion
+instead of preempting. `TRET` restores `IE` from `PIE`, and `PIE` was never
+set — so control passed to a process that could never be taken away from it.
+One line in `activate()`.
 
 ---
 

@@ -1,0 +1,54 @@
+# T27 disk layout — the contract between mkimage and the kernel.
+#
+# Frozen at the end of E4. Read-only: what E4 needs is for a program to be
+# added to a disk image and run without rebuilding the kernel, and writing is
+# a separate problem with its own design.
+
+[layout]
+# The kernel is the bootable image the ROM loads, so it starts where every
+# .texe payload starts. The directory sits at a fixed sector instead of
+# following the kernel, so neither has to know the other's size.
+kernel_sector    = 1
+directory_sector = 100
+first_file_sector = 101
+summary = "kernel from sector 1, directory at 100, files from 101"
+
+[directory]
+# An entry is 81 trytes: 27 words, of which 24 are the name. Nine entries fit
+# a sector exactly. Generous with the name because a short one is the sort of
+# limit that is annoying forever and costs nothing to avoid.
+entry_trytes     = 81
+entry_words      = 27
+name_words       = 24
+entries_per_sector = 9
+
+  [[directory.fields]]
+  name    = "NAME"
+  word    = 0
+  words   = 24
+  summary = "one word per character, zero-padded"
+
+  [[directory.fields]]
+  name    = "SECTOR"
+  word    = 24
+  words   = 1
+  summary = "where the file starts"
+
+  [[directory.fields]]
+  name    = "SECTORS"
+  word    = 25
+  words   = 1
+  summary = "how many sectors it occupies; 0 ends the directory"
+
+  [[directory.fields]]
+  name    = "RESERVED"
+  word    = 26
+  words   = 1
+  summary = "reserved — zero"
+
+[files]
+# Each file is a .texe laid out the way the ROM reads one: the header alone in
+# its first sector, the payload from the second. That wastes most of a sector
+# per file and makes the kernel's loader the same three lines as the boot ROM,
+# which is the better trade.
+format = "texe, header sector then payload"

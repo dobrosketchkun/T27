@@ -1,0 +1,14 @@
+// crasher.t27 — a process that does something it is not allowed to.
+//
+// It prints, then dereferences an address that was never mapped. The kernel
+// kills it and keeps going; the other process notices nothing. That is the
+// whole claim E4 makes, and this is the program that tests it.
+
+func main() {
+    puts("crasher running\n")
+    let bad = 1000000            // no page was ever mapped there
+    let boom = @bad
+    puts("crasher survived, which it should not have\n")
+    putnum(boom)
+    exit(0)
+}

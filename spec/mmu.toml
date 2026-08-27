@@ -1,0 +1,91 @@
+# T27 memory management — the contract.
+#
+# Frozen at the end of E4.
+
+[modes]
+# A mode is one trit, which is exactly enough for the three a machine wants.
+# E4 uses two of them; the middle one is left for a supervisor level between
+# kernel and user, should anything ever need one.
+kernel     = 1
+supervisor = 0
+user       = -1
+
+# Kernel mode addresses physical memory directly. There is no reason for the
+# kernel to page itself, and every reason for the code that manages page tables
+# to be reachable without them.
+kernel_translation = "identity"
+
+
+[pages]
+# A page is 3^9 trytes. That leaves 18 trits of page number in a 27-trit
+# address, which divides into three levels of six.
+trytes_per_page  = 19683
+offset_trits     = 9
+vpn_trits        = 18
+levels           = 3
+index_trits      = 6
+entries_per_table = 729
+table_trytes     = 2187
+
+# Pages are *centred*, not left-aligned, and this is the one genuinely
+# surprising thing in the design.
+#
+# Splitting a balanced address into a page number and an offset is exactly what
+# DIV and REM already do: the offset is the centred remainder, so it is signed
+# and lies in ±9,841, and the page number is the quotient rounded to nearest.
+# Page n therefore covers n*19683 - 9841 through n*19683 + 9841, straddling the
+# multiple rather than starting at it.
+#
+# Using the machine's own arithmetic is worth more than a familiar layout, and
+# the alternative is to define a second kind of division that exists only here.
+# The cost is that page 0's negative half lies in device space and can never be
+# mapped, which wastes half a page once.
+addressing = "page = DIV(address, 19683), offset = REM(address, 19683)"
+
+
+[entry]
+# One word per entry. The kind is a single trit with three states, where a
+# binary machine needs a valid bit and a leaf bit to say the same thing.
+summary = "one word: kind, permissions, then the physical page number"
+
+  [[entry.fields]]
+  name    = "KIND"
+  lo      = 0
+  width   = 1
+  summary = "-1 points at the next level, 0 is not present, +1 maps a page"
+
+  [[entry.fields]]
+  name    = "READ"
+  lo      = 1
+  width   = 1
+  summary = "+1 permits reads"
+
+  [[entry.fields]]
+  name    = "WRITE"
+  lo      = 2
+  width   = 1
+  summary = "+1 permits writes"
+
+  [[entry.fields]]
+  name    = "EXECUTE"
+  lo      = 3
+  width   = 1
+  summary = "+1 permits instruction fetch"
+
+  [[entry.fields]]
+  name    = "USER"
+  lo      = 4
+  width   = 1
+  summary = "+1 permits access from user mode"
+
+  [[entry.fields]]
+  name    = "RESERVED"
+  lo      = 5
+  width   = 4
+  summary = "reserved — zero"
+
+  [[entry.fields]]
+  name    = "PPN"
+  lo      = 9
+  width   = 18
+  summary = "physical page number, balanced like any other field"

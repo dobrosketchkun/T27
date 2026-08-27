@@ -1,0 +1,12 @@
+; urt.tasm — storage for a user program.
+;
+; The same shape as sw/lib/rt.tasm, and separate because a user program cannot
+; share the kernel's runtime: the kernel writes to devices directly, which is
+; exactly what user mode is not allowed to do.
+
+        .space 243
+stack_top:
+
+heap_start:
+        .space 1500
+heap_end:

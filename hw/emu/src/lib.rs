@@ -9,6 +9,7 @@
 pub mod alu;
 pub mod devices;
 pub mod history;
+pub mod paging;
 
 use devices::{Device, NANOSECONDS_PER_STEP};
 use t27_core::isa::{self, cause, op, sysreg};
@@ -16,6 +17,7 @@ use t27_core::{Operands, decode, format_trits, register_index, sign, wrap_tryte}
 
 pub use devices::{Block, BufferConsole, Console, HostBridge, NullConsole, Rtc, Serial, Timer};
 pub use history::{Change, History};
+pub use paging::{Access, Entry};
 
 pub const DEFAULT_RAM_TRYTES: usize = 43_046_721; // 3^16, ≈82 MiB of host memory
 
@@ -72,7 +74,13 @@ impl Machine {
     pub fn new(ram_trytes: usize) -> Self {
         Self {
             regs: [0; isa::REGISTERS],
-            sys: [0; sysreg::COUNT],
+            sys: {
+                let mut sys = [0; sysreg::COUNT];
+                // A machine starts in kernel mode. Zero is the reserved
+                // middle level, so it cannot be the default.
+                sys[sysreg::MODE as usize] = isa::mmu::KERNEL;
+                sys
+            },
             pc: 0,
             halted: false,
             steps: 0,
@@ -178,20 +186,88 @@ impl Machine {
             .ok_or_else(|| self.trap(cause::ADDRESS_FAULT, addr))
     }
 
+    // ─── translation ───────────────────────────────────────────────────────
+
+    pub fn mode(&self) -> i64 {
+        self.sys[sysreg::MODE as usize]
+    }
+
+    fn in_user_mode(&self) -> bool {
+        self.mode() == isa::mmu::USER
+    }
+
+    /// Virtual to physical. The kernel addresses memory directly: there is no
+    /// reason for the code that manages page tables to be reached through
+    /// them.
+    pub fn translate(&mut self, address: i64, access: Access) -> Result<i64, Trap> {
+        let root = self.sys[sysreg::PTROOT as usize];
+        if !self.in_user_mode() || root == 0 {
+            return Ok(address);
+        }
+
+        let (page, offset) = paging::split(address);
+        let mut table = root;
+        for level in (0..isa::mmu::LEVELS).rev() {
+            let slot = paging::entry_address(table, paging::index(page, level));
+            let word = self.read_word_physical(slot)?;
+            let entry = Entry::decode(word);
+            match entry.kind {
+                // -1 points at the next level down.
+                -1 if level > 0 => table = entry.ppn * isa::mmu::PAGE_TRYTES,
+                // +1 maps a page, but only at the last level: this machine has
+                // no huge pages, and pretending otherwise would silently map
+                // more than the kernel asked for.
+                1 if level == 0 => {
+                    if !entry.user || !entry.permits(access) {
+                        return Err(self.trap(cause::PAGE_FAULT, address));
+                    }
+                    return Ok(paging::join(entry.ppn, offset));
+                }
+                _ => return Err(self.trap(cause::PAGE_FAULT, address)),
+            }
+        }
+        Err(self.trap(cause::PAGE_FAULT, address))
+    }
+
+    /// Read a word without translating — for walking page tables, which are
+    /// physical by definition.
+    fn read_word_physical(&mut self, addr: i64) -> Result<i64, Trap> {
+        let mut value = 0i64;
+        for i in (0..isa::TRYTES_PER_WORD).rev() {
+            let slot = self.ram_slot(addr + i)?;
+            value = value * t27_core::POW3[isa::TRITS_PER_TRYTE as usize] + self.ram[slot] as i64;
+        }
+        Ok(value)
+    }
+
     pub fn read_tryte(&mut self, addr: i64) -> Result<i64, Trap> {
+        self.load_tryte(addr, Access::Read)
+    }
+
+    fn load_tryte(&mut self, addr: i64, access: Access) -> Result<i64, Trap> {
         if addr < 0 {
+            // Devices are the kernel's. A user program reaching for one is not
+            // a page fault — there is no page — it is a privilege fault.
+            if self.in_user_mode() {
+                return Err(self.trap(cause::PRIVILEGE_FAULT, addr));
+            }
             return self.device_read(addr);
         }
-        Ok(self.ram[self.ram_slot(addr)?] as i64)
+        let physical = self.translate(addr, access)?;
+        Ok(self.ram[self.ram_slot(physical)?] as i64)
     }
 
     pub fn write_tryte(&mut self, addr: i64, value: i64) -> Result<(), Trap> {
         if addr < 0 {
+            if self.in_user_mode() {
+                return Err(self.trap(cause::PRIVILEGE_FAULT, addr));
+            }
             return self.device_write(addr, value);
         }
-        let slot = self.ram_slot(addr)?;
+        let physical = self.translate(addr, Access::Write)?;
+        let slot = self.ram_slot(physical)?;
         if let Some(recorder) = &mut self.history {
-            recorder.note_tryte(addr, self.ram[slot]);
+            recorder.note_tryte(physical, self.ram[slot]);
         }
         self.ram[slot] = wrap_tryte(value) as i16;
         Ok(())
@@ -201,6 +277,9 @@ impl Machine {
     /// Each tryte is itself balanced, so the sum lands in word range exactly.
     pub fn read_word(&mut self, addr: i64) -> Result<i64, Trap> {
         if addr < 0 {
+            if self.in_user_mode() {
+                return Err(self.trap(cause::PRIVILEGE_FAULT, addr));
+            }
             return self.device_read(addr);
         }
         let mut value = 0i64;
@@ -213,6 +292,9 @@ impl Machine {
 
     pub fn write_word(&mut self, addr: i64, value: i64) -> Result<(), Trap> {
         if addr < 0 {
+            if self.in_user_mode() {
+                return Err(self.trap(cause::PRIVILEGE_FAULT, addr));
+            }
             return self.device_write(addr, value);
         }
         let trits = t27_core::to_trits(value, isa::TRITS_PER_WORD as usize);
@@ -232,6 +314,19 @@ impl Machine {
             Ok(s) if s < self.slots.len() && self.slots[s].is_some() => Ok((s, index)),
             _ => Err(self.trap(cause::DEVICE_FAULT, addr)),
         }
+    }
+
+    /// Read an instruction. A page may permit reads and forbid execution.
+    fn fetch_word(&mut self, addr: i64) -> Result<i64, Trap> {
+        if addr < 0 {
+            return Err(self.trap(cause::PAGE_FAULT, addr));
+        }
+        let mut value = 0i64;
+        for i in (0..isa::TRYTES_PER_WORD).rev() {
+            value = value * t27_core::POW3[isa::TRITS_PER_TRYTE as usize]
+                + self.load_tryte(addr + i, Access::Fetch)?;
+        }
+        Ok(value)
     }
 
     fn device_read(&mut self, addr: i64) -> Result<i64, Trap> {
@@ -398,13 +493,17 @@ impl Machine {
         // device it is servicing. PIE remembers what to put back.
         self.sys[sysreg::PIE as usize] = self.sys[sysreg::IE as usize];
         self.sys[sysreg::IE as usize] = 0;
+        // The handler runs in kernel mode whatever it interrupted, and PMODE
+        // remembers where to go back to.
+        self.sys[sysreg::PMODE as usize] = self.sys[sysreg::MODE as usize];
+        self.sys[sysreg::MODE as usize] = isa::mmu::KERNEL;
         self.pc = handler;
         Ok(())
     }
 
     /// Execute one instruction, returning the next PC.
     fn execute(&mut self) -> Result<i64, Trap> {
-        let word = self.read_word(self.pc)?;
+        let word = self.fetch_word(self.pc)?;
         let Some((def, o)) = decode(word) else {
             return Err(self.trap(cause::ILLEGAL_INSTRUCTION, word));
         };
@@ -420,7 +519,11 @@ impl Machine {
 
         match def.opcode {
             op::NOP => {}
-            op::HALT => self.halted = true,
+            op::HALT => {
+                // Stopping the machine is not a user program's decision.
+                self.require_kernel(word)?;
+                self.halted = true;
+            }
 
             // arithmetic
             op::LDI => self.set(o.rd, o.imm),
@@ -523,14 +626,18 @@ impl Machine {
                 });
             }
             op::TRET => {
+                self.require_kernel(word)?;
                 self.sys[sysreg::IE as usize] = self.sys[sysreg::PIE as usize];
+                self.sys[sysreg::MODE as usize] = self.sys[sysreg::PMODE as usize];
                 return Ok(self.sys[sysreg::EPC as usize]);
             }
             op::RDSYS => {
+                self.require_kernel(word)?;
                 let value = self.sys[self.sysreg_index(o.imm, word)?];
                 self.set(o.rd, value);
             }
             op::WRSYS => {
+                self.require_kernel(word)?;
                 let index = self.sysreg_index(o.imm, word)?;
                 // IP is the machine's own account of what the devices are
                 // asserting; letting the guest write it could only ever be a
@@ -544,6 +651,13 @@ impl Machine {
         }
 
         Ok(next)
+    }
+
+    fn require_kernel(&self, word: i64) -> Result<(), Trap> {
+        if self.in_user_mode() {
+            return Err(self.trap(cause::PRIVILEGE_FAULT, word));
+        }
+        Ok(())
     }
 
     fn sysreg_index(&self, number: i64, word: i64) -> Result<usize, Trap> {

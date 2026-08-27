@@ -567,7 +567,56 @@ class Generator:
         self.pop("t0")
         self.emit(f"{instruction:<5} a0, t0, a0")
 
+    def constant_operand(self, node, what: str) -> int:
+        """An argument that has to be known at compile time."""
+        if isinstance(node, ast.Number):
+            return node.value
+        if isinstance(node, ast.Name) and node.name in self.consts:
+            return self.consts[node.name]
+        raise CompileError(self.where(node), f"{what} must be a constant")
+
+    def intrinsic(self, node: ast.Call) -> bool:
+        """System register access, which no sequence of ordinary expressions
+        can express. Two calls rather than an `asm` escape, so the kernel is
+        written in the language all the way down."""
+        if node.callee == "sysread":
+            if len(node.args) != 1:
+                raise CompileError(self.where(node), "sysread takes a register number")
+            number = self.constant_operand(node.args[0], "a system register number")
+            self.emit(f"rdsys a0, {number}")
+            return True
+
+        if node.callee == "syscall":
+            # TRAP takes its number as an immediate, so it cannot be computed.
+            # Arguments go through the stack for the same reason ordinary calls
+            # do: evaluating a later one could destroy an earlier one.
+            if not node.args:
+                raise CompileError(self.where(node), "syscall takes a number")
+            number = self.constant_operand(node.args[0], "a system call number")
+            arguments = node.args[1:]
+            if len(arguments) > 6:
+                raise CompileError(self.where(node), "at most six arguments (spec/abi.toml)")
+            for argument in arguments:
+                self.expression(argument)
+                self.push()
+            for index in reversed(range(len(arguments))):
+                self.pop(f"a{index}")
+            self.emit(f"trap  {number}")
+            return True
+
+        if node.callee == "syswrite":
+            if len(node.args) != 2:
+                raise CompileError(self.where(node), "syswrite takes a register number and a value")
+            number = self.constant_operand(node.args[0], "a system register number")
+            self.expression(node.args[1])
+            self.emit(f"wrsys a0, {number}")
+            return True
+
+        return False
+
     def call(self, node: ast.Call) -> None:
+        if self.intrinsic(node):
+            return
         if node.callee not in self.functions and node.callee not in self.externs:
             raise CompileError(self.where(node), f"{node.callee} is not defined")
         expected = self.functions.get(node.callee)

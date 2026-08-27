@@ -21,7 +21,10 @@ BUILD = ROOT / "build"
 CARGO = ROOT / "hw" / "Cargo.toml"
 CLI = BUILD / "rust" / "debug" / ("t27.exe" if os.name == "nt" else "t27")
 LIB = ROOT / "sw" / "lib"
+ULIB = ROOT / "sw" / "ulib"
 BOOT = ROOT / "sw" / "boot"
+KERNEL = ROOT / "sw" / "kernel"
+USER = ROOT / "sw" / "user"
 
 # CLAUDE.md: every Python process in this repository runs inside one of these.
 # Matching on the directory name rather than a hardcoded absolute path keeps
@@ -129,8 +132,17 @@ def program_sources(target: str) -> tuple[str, list[Path]]:
     if not sources:
         sys.exit(f"nothing to build in {target}")
 
-    if directory not in (LIB, BOOT) and LIB.is_dir():
-        sources += sorted(LIB.glob("*.t27")) + sorted(LIB.glob("*.tasm"))
+    # Which runtime a program gets. Anything under sw/user runs in user mode
+    # and reaches the console through system calls; everything else runs in
+    # kernel mode and writes to the device directly. One runtime cannot do
+    # both, which is the separation working rather than an inconvenience.
+    library = None
+    if directory.parent == USER:
+        library = ULIB
+    elif directory not in (LIB, ULIB, BOOT):
+        library = LIB
+    if library is not None and library.is_dir():
+        sources += sorted(library.glob("*.t27")) + sorted(library.glob("*.tasm"))
     return directory.name, sources
 
 
@@ -149,8 +161,9 @@ def build_rom() -> Path:
     return rom
 
 
-def assemble(target: str) -> tuple[Path, Path]:
-    """Build a bootable disk image and its symbol file."""
+def build_texe(target: str) -> tuple[str, bytes, object]:
+    """Compile, assemble and package one program. Returns its name, its
+    executable, and the assembler, whose labels a symbol file needs."""
     tas = tas_module()
     isa = tas.generated.isa
     name, sources = program_sources(target)
@@ -159,12 +172,46 @@ def assemble(target: str) -> tuple[Path, Path]:
         assembler, memory = tas.assemble_files(sources, origin=isa.PROGRAM_BASE)
         texe = tas.to_texe(memory, assembler.entry())
     except (tas.AsmError, tas.ImageError) as error:
-        sys.exit(f"tas: {error}")
+        sys.exit(f"tas ({target}): {error}")
+    BUILD.mkdir(parents=True, exist_ok=True)
+    (BUILD / f"{name}.texe").write_bytes(texe)
+    return name, texe, assembler
+
+
+def user_programs() -> list[tuple[str, bytes]]:
+    if not USER.is_dir():
+        return []
+    out = []
+    for directory in sorted(USER.iterdir()):
+        if directory.is_dir() and any(directory.glob("*.t27")):
+            name, texe, _ = build_texe(str(directory))
+            out.append((name, texe))
+    return out
+
+
+def assemble(target: str) -> tuple[Path, Path]:
+    """Build a bootable disk image and its symbol file.
+
+    Building sw/kernel builds an operating system: the kernel plus every
+    program under sw/user, laid out by mkimage. Anything else is a standalone
+    program, which is still how most of sw/ is tested.
+    """
+    tas = tas_module()
+    isa = tas.generated.isa
+    name, texe, assembler = build_texe(target)
 
     BUILD.mkdir(parents=True, exist_ok=True)
     image = BUILD / f"{name}.timg"
-    image.write_bytes(tas.to_timg(texe))
-    (BUILD / f"{name}.texe").write_bytes(texe)
+    if Path(target).resolve() == KERNEL:
+        sys.path.insert(0, str(ROOT / "tools"))
+        import mkimage  # noqa: PLC0415
+
+        try:
+            image.write_bytes(mkimage.build(texe, user_programs()))
+        except mkimage.ImageError as error:
+            sys.exit(f"mkimage: {error}")
+    else:
+        image.write_bytes(tas.to_timg(texe))
 
     # The ROM's labels and lines go in too, so the boot path is debuggable
     # like anything else.
@@ -227,7 +274,7 @@ def cmd_check(argv: list[str]) -> int:
 
 
 def cmd_asm(argv: list[str]) -> int:
-    """Assemble a guest program into a bootable image."""
+    """Build a guest program, or the whole system from sw/kernel."""
     if not argv:
         sys.exit("usage: do.py asm <sw/program>")
     rom = build_rom()
