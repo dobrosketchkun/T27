@@ -799,15 +799,29 @@ retired. What remains is about building a system rather than a showcase.
    designs, cycle accuracy. → `PROJECT.md` anti-goals exist for this.
 7. **Ternary decoration mistaken for progress.** → `PROJECT.md` §1.
 
-**Open, and not understood.** Some guest code miscompiles in a way that depends
-on where it lands. The known instance was a call passed as an argument to
-another call, in `history_add`; hoisting it into a local fixed it, and a
-minimal program doing the same thing compiles correctly, so the real trigger is
-narrower and still unknown. It shows up as a pointer that is nearly zero,
-reached from code that never computed one. Anything that behaves differently
-after unrelated code is added nearby is probably this. `tcomp` and `tas` have
-no test that assembles a program and checks what it *does*, only that it
-assembles -- which is the gap this fell through.
+**Open, and not understood.** Some guest code misbehaves depending on where it
+lands in the image. What is known, precisely:
+
+- The reproduction is `history_add` in `sw/ulib/urt.t27`. Written as
+  `copy_line(history_slot(history_total), typed, ...)` the shell loses console
+  output and eventually dies on a near-zero pointer; hoisting the inner call
+  into a local fixes it. Both forms are still there in the history: revert the
+  hoist and it comes back.
+- **The generated code for that function is correct either way.** Diffing the
+  two, the only difference is the three instructions the local costs, and both
+  sequences are right. So the fault is not in compiling that expression -- it is
+  something else that moves when the image shifts by two instructions.
+- The symptom is *silently dropped output*: a `puts` that writes nothing and
+  returns. That points at the kernel's `write_console`, which drops whatever
+  `copy_from_user` could not translate and says nothing about it.
+- A minimal program with the same shape -- calls in every argument position,
+  several frames deep -- compiles and runs correctly, so it is not simply
+  "calls as arguments".
+
+Anything that behaves differently after unrelated code is added nearby is
+probably this. Two things would have caught it sooner and neither exists:
+`tcomp` has no test that *runs* what it compiles, only that it compiles, and
+the kernel drops a failed copy in and out of a process without a word.
 
 ---
 
