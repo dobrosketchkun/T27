@@ -63,6 +63,7 @@ owning 729 tryte addresses.
 | mouse | 8 | `MOVED` | `-5836` | r | +1 if anything changed since this was last read; reading clears it |
 | mouse | 8 | `IRQ_ENABLE` | `-5837` | rw | +1 to assert slot 8 when something changes |
 | mouse | 8 | `IRQ_ACK` | `-5838` | w | write anything to lower slot 8 |
+| machine | 9 | `RAM_TRYTES` | `-6562` | r | how many trytes of RAM there are, starting at address 0 |
 
 ## Interrupts
 

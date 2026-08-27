@@ -1,0 +1,26 @@
+// term.t27 — a terminal.
+//
+// Four lines of work: ask for a window, start a shell on it, wait for the
+// shell to finish, let the window go. The shell it starts has no idea any of
+// this happened -- it reads descriptor 0 and writes descriptor 1, exactly as
+// it does on a serial line, and what those are attached to is not its concern.
+//
+// That is the whole of what a window system has to be worth: this program is
+// the only thing that knows a window exists.
+
+func main() {
+    let fd = window("terminal", 620, 380)
+    if fd < 0 {
+        warn("term: no window to be had\n")
+        exit(1)
+    }
+    let pid = spawn("sh", "sh", fd, fd, fd)
+    if pid < 0 {
+        warn("term: cannot start a shell\n")
+        close(fd)
+        exit(1)
+    }
+    let status = wait(pid)
+    close(fd)
+    exit(status)
+}

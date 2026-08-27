@@ -34,7 +34,7 @@ tests use.
 python do.py boot --screen
 ```
 
-opens a window with the same system in it. Not a different build and not a
+opens the system on a screen of its own. Not a different build and not a
 different disk: the kernel asks whether anything is showing the screen, comes
 up on it if so and on this terminal if not, and every program above that
 question is the same program. `sh`, `ls`, `ed` — the bytes on the disk are the
@@ -46,13 +46,48 @@ character is one rectangle copy by the blitter. Nothing about the letters on
 that screen happens outside the machine.
 
 What has scrolled off the top is not gone: **Page Up** and **Page Down** look
-back through it, about five screens' worth. Anything you type, and anything the
-machine says, snaps the view back to the bottom.
+back through it, a hundred and twenty lines' worth --- five or six windowfuls.
+Anything you type, and anything the machine says, snaps the view back to the
+bottom.
 
 Drag across text with the left button to select it, and click the middle button
 to type it back in — the same gesture as an X terminal, and for the same reason:
 the system keeps a grid of which character is in which cell, so a dragged
 rectangle can become something you can paste.
+
+### More than one of them
+
+The system comes up with one window, and `term` opens another:
+
+```
+/ $ term &
+```
+
+The `&` matters. `term` asks the kernel for a window, gets a descriptor back,
+and starts a shell with that descriptor as its input, output and error --- then
+waits for it. Without the `&` the shell you typed at waits for `term`, which
+waits for the new shell, and you have two windows and one of them is busy.
+
+The new shell is an ordinary `sh`. It reads descriptor 0 and writes descriptor
+1, exactly as it does on a serial line, and nothing in it knows a window exists.
+That is the point of the window being a descriptor.
+
+What you can do with a window:
+
+| | |
+|---|---|
+| click it | brings it to the front and gives it the keyboard |
+| drag its title bar | moves it |
+| drag its bottom-right corner | resizes it; the text reflows to fit |
+| click the square at the right of its title bar | closes it |
+
+Closing a window ends the program that asked for it and everything that program
+started --- a terminal's shell goes with its terminal --- and leaves every other
+window alone.
+
+Typing goes to the window at the front. So does Page Up, and so does a
+selection: each window has its own scrollback and its own idea of what is
+selected.
 
 Files written in a window are there in the terminal and the other way round.
 It is one disk.
@@ -152,6 +187,7 @@ does not. `.` is here and `..` is above.
 | `df` | how much room is left |
 | `echo <words>` | print its arguments |
 | `clear` | a clean page |
+| `term` | a new window with a shell in it (on a screen; use `&`) |
 
 ## Writing a file
 
@@ -261,15 +297,20 @@ exactly the way it does when a person is at the keyboard.
 
 - no `grep`, `sort`, `head` or `tail` — `cat`, `wc` and the shell are the whole
   toolkit so far
-- no quoting, globbing, variables or `&&` in the shell, and no history: the
-  line editing is characters and backspace
+- no quoting, globbing, variables or `&&` in the shell
 - no users, so the permission trits on every file are set and nothing reads
   them
 - no links, so `LINKS` in a directory entry is always 1
-- one screen and no windows: a program that draws draws over the console, the
-  way it would on a machine with one framebuffer and no window system
-- the scrollback is two hundred lines and the history two dozen; neither is
-  written anywhere, so both go when the machine stops
+- windows do not remember where they were: a new one lands where the pile of
+  them says, and nothing is saved when the machine stops
+- a program that draws its own pixels still draws on the whole screen rather
+  than into its window; only a console knows how to live in one
+- no icons, no menus, no minimising, and no keyboard way to change windows ---
+  the mouse is the only way to the one behind
+- the scrollback is a hundred and twenty lines a window and the history two
+  dozen; neither is written anywhere, so both go when the machine stops
+- nine consoles and twenty-seven windows at once, and a window's pixels are
+  reserved for the largest one there can be however small it is
 - no editing within a line: the arrows walk the history, not the cursor
 - the pointer is an arrow and nothing else; it never changes shape
 - the font is one size, and `screen` is the only one on the disk

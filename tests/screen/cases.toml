@@ -8,6 +8,12 @@
 # The expected text is read back *off the screen*, by matching each cell
 # against the glyph that would have drawn it. Checking a screen by looking at
 # it is not checking it.
+#
+# Since E9 the console lives in a window rather than filling the screen, so a
+# case says where to read from: `at` is the window's top-left corner in pixels
+# and `size` is how many columns and lines it holds. Both default to the window
+# the kernel opens for itself, which is 760 by 460 at 40,40 -- sixty-three
+# columns of twenty-three lines.
 
 [[case]]
 name   = "prompt"
@@ -41,9 +47,13 @@ hello there
 # characters come back as though they had been typed, which is the point of
 # keeping a grid of what is on the screen: pixels are not text.
 #
-# The `+` on the last line is the pointer, matched to the glyph it looks most
-# like. It is there because the mouse moved; the two cases above never touch it
-# and never show one.
+# The glyph on the last line is the pointer, matched to whichever character it
+# looks most like. It is there because the mouse moved; the two cases above
+# never touch it and never show one.
+#
+# The coordinates are on the screen, and the console is in a window, so they
+# are the window's corner plus the cell. Cells are 12 by 20, the window starts
+# at 40,40, and `help` is columns 6 to 9 of the first line.
 [[case]]
 name   = "selection"
 frames = 18
@@ -51,7 +61,7 @@ frames = 18
 # is a press the guest may never look at: it polls the mouse when it has
 # nothing else to do, and whether that falls inside any particular frame
 # depends on what it was busy with. A hand holds a button for longer than that.
-mouse  = "400,400,-;400,400,-;400,400,-;90,30,l;90,30,l;90,30,l;124,30,l;124,30,l;124,30,l;124,30,-;124,30,-;124,30,m;124,30,m;124,30,-;124,30,-;400,400,-;400,400,-;400,400,-"
+mouse  = "500,400,-;500,400,-;500,400,-;118,50,l;118,50,l;118,50,l;154,50,l;154,50,l;154,50,l;154,50,-;154,50,-;154,50,m;154,50,m;154,50,-;154,50,-;500,400,-;500,400,-;500,400,-"
 screen = """
 T27. `help` for what there is.
 / $ help
@@ -71,8 +81,7 @@ T27. `help` for what there is.
 
 
 
-
-                                K
+                                      +
 """
 
 # A clean page. `clear` writes one character -- a form feed -- and the console
@@ -92,14 +101,16 @@ after
 # Page Up, after clearing. What was on the screen is still there: clearing is
 # "give me a clean page", not "forget what happened", and the difference is
 # what a scrollback is for.
+#
+# A page is the window's twenty-three lines rather than the whole screen's, so
+# Page Up goes back twenty-two and the view straddles the clear: what came
+# before it at the top, what came after at the bottom.
 [[case]]
 name   = "scrollback"
 frames = 75
 mouse  = ""
 type   = "echo one\necho two\nclear\necho after\n\u001B[5~"
 screen = """
-/ $ echo one
-one
 / $ echo two
 two
 / $ clear
@@ -120,16 +131,130 @@ two
 
 
 
-
-
-
-
-
-
-
-
-
-
-
 / $ echo after
+after
+/ $
+"""
+
+# ─── E9: more than one window ──────────────────────────────────────────────
+
+# `term` asks for a window and starts a shell on it. That shell is an ordinary
+# sh reading descriptor 0 and writing descriptor 1, exactly as at a serial
+# line; nothing in it knows a window exists. Reading its banner off the second
+# window is the proof that the descriptor really is the window.
+[[case]]
+name   = "terminal"
+frames = 40
+mouse  = ""
+type   = "term &\n"
+at     = [68, 64]
+size   = [51, 19]
+screen = """
+T27. `help` for what there is.
+/ $
+"""
+
+# The same run, read from the *first* window: the shell there took the command,
+# reported the job, and came back to its prompt. Two shells, two windows, one
+# machine.
+[[case]]
+name   = "both shells"
+frames = 45
+# The new window lands on top of this one, so click the strip of it that still
+# shows to bring it forward -- otherwise what gets read is the window in front.
+mouse  = "900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;50,300,l;50,300,l;50,300,l;50,300,l;50,300,-;50,300,-;50,300,-;50,300,-;50,300,-;50,300,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-"
+type   = "term &\n"
+screen = """
+T27. `help` for what there is.
+/ $ term &
+[1]
+/ $
+"""
+
+# Drag the second window's title bar and its console goes with it -- the text
+# is read back from where the window was put, which is the check that the
+# window owns its pixels and the compositor puts them somewhere.
+[[case]]
+name   = "moving"
+frames = 60
+type   = "term &\n"
+mouse  = "900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;300,50,l;300,50,l;300,50,l;450,150,l;450,150,l;450,150,l;600,250,l;600,250,l;600,250,l;700,300,l;700,300,l;700,300,l;700,300,l;700,300,l;700,300,-;700,300,-;700,300,-"
+at     = [468, 314]
+size   = [51, 19]
+screen = """
+T27. `help` for what there is.
+/ $
+"""
+
+# Drag the bottom-right corner in. The window's pixels are the wrong shape
+# afterwards -- the stride changed -- so the console draws itself again out of
+# the scrollback, which is the copy that was never pixels in the first place.
+#
+# What proves the resize happened is where the line breaks. Forty digits go in;
+# they come back in runs of thirty-one, because that is how many cells fit
+# across a window 380 pixels wide. Before the drag it was fifty-one.
+[[case]]
+name   = "resizing"
+frames = 110
+type   = "term &\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\necho 0123456789012345678901234567890123456789\n"
+mouse  = "900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;683,439,l;683,439,l;683,439,l;600,390,l;600,390,l;600,390,l;520,340,l;520,340,l;520,340,l;443,299,l;443,299,l;443,299,l;443,299,l;443,299,l;443,299,-;443,299,-;443,299,-;443,299,-;443,299,-;443,299,-;443,299,-;443,299,-;443,299,-;443,299,-;443,299,-;443,299,-;443,299,-;443,299,-;443,299,-;443,299,-;443,299,-;443,299,-;443,299,-;443,299,-"
+at     = [68, 64]
+size   = [31, 12]
+screen = """
+/ $
+/ $
+/ $
+/ $
+/ $
+/ $
+/ $
+/ $ echo 0123456789012345678901
+234567890123456789
+0123456789012345678901234567890
+123456789
+/ $
+"""
+
+# Close the second window with its button. The first one is undisturbed: it
+# takes the keyboard back and its shell answers, which is the whole of what
+# "closing one does not disturb the others" has to mean.
+#
+# The backspaces are how the case waits. Keys arrive one a frame, so the click
+# has to happen partway through the typing; anything that reached a screen
+# would then land in whichever window happened to have the keyboard at that
+# instant, and how many lines that is depends on how fast the machine was. A
+# backspace at the start of an empty line is nothing, in either window.
+[[case]]
+name   = "closing"
+frames = 110
+type   = "term &\n\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\becho alive\n"
+mouse  = "679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,-;679,50,l;679,50,l;679,50,l;679,50,l;679,50,-"
+screen = """
+T27. `help` for what there is.
+/ $ term &
+[1]
+/ $ echo alive
+alive
+[1 done -1]
+/ $
+"""
+
+# A window whose program is working does not stop the others. The second
+# terminal is told to check the disk, which is millions of instructions of real
+# work; while it runs, this one is clicked to the front, takes a command and
+# answers it. The timer takes the processor away from whatever is running and
+# the kernel looks at the keyboard and the mouse on the way past, so being busy
+# is not the same as being in charge.
+[[case]]
+name   = "busy"
+frames = 300
+mouse  = "900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;50,300,l;50,300,l;50,300,l;50,300,l;50,300,-;50,300,-;50,300,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-"
+type   = "term &\n\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\bfsck\n\b\b\b\b\b\b\b\b\b\b\b\b\b\becho alive\n"
+screen = """
+T27. `help` for what there is.
+/ $ term &
+[1]
+/ $ echo alive
+alive
+/ $
 """

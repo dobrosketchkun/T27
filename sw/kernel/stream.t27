@@ -30,6 +30,9 @@ var stream_dirty[NSTREAM]
 var stream_peer[NSTREAM]               // the other end, for a pipe
 var stream_count[NSTREAM]              // words waiting, for a pipe
 var stream_head[NSTREAM]
+// Which console a console stream talks to. -1 is the serial line, which is
+// what there is when nothing is showing the screen.
+var stream_console[NSTREAM]
 var stream_data[NSTREAM * 243]
 
 var console_stream = 0
@@ -55,6 +58,7 @@ func stream_alloc() -> word {
             stream_peer[s] = -1
             stream_count[s] = 0
             stream_head[s] = 0
+            stream_console[s] = -1
             return s
         }
         s = s + 1
@@ -270,8 +274,15 @@ func stream_release(s) {
         return
     }
     if stream_kind[s] == STREAM_CONSOLE {
-        stream_refs[s] = 1             // the console outlives every process
-        return
+        if s == console_stream {
+            // The machine's own console outlives every process: it is where
+            // the kernel says things, and there is nobody to say them to if it
+            // can be closed. Every other one belongs to a window, and goes
+            // when the last program holding it does.
+            stream_refs[s] = 1
+            return
+        }
+        stream_console[s] = -1
     }
     if stream_kind[s] == STREAM_FILE {
         stream_finish_file(s)

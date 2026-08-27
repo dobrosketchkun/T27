@@ -7,7 +7,7 @@ nothing else may touch it: a program is given a surface of its own, told how
 big it is and never told *where* it is -- which is what lets a window be
 moved without the program in it knowing or caring.
 
-27 windows, 9 to a process, titles up to 24 characters,
+27 windows, 9 to a process, none larger than 800 by 520, titles up to 24 characters,
 and none smaller than 120 by 80.
 
 ## The frame

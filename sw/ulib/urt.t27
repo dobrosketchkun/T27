@@ -721,6 +721,26 @@ func present() -> word {
     return syscall(SYS_PRESENT)
 }
 
+// ── windows ──────────────────────────────────────────────────────────────
+//
+// A window with a console in it is something you read from and write to, so
+// asking for one hands back a descriptor. The point of having it is to give it
+// to a child: that is all a terminal is.
+
+func window(title, w, h) -> word {
+    return syscall(SYS_WINDOW, title, w, h)
+}
+
+// Six words: id, width, height, focus, columns, lines. No position -- a
+// program is not told where it sits, and cannot come to depend on it.
+func window_info(into) -> word {
+    return syscall(SYS_WINDOW_INFO, into)
+}
+
+func window_event(into) -> word {
+    return syscall(SYS_EVENT, into)
+}
+
 // ── dates ────────────────────────────────────────────────────────────────
 //
 // The RTC gives seconds since 1970 and nothing else. Turning that into a date

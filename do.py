@@ -567,7 +567,13 @@ def cmd_screen(argv: list[str]) -> int:
             print(f"       nothing was presented: {result.stderr.decode('utf-8', 'replace').strip()}")
             failures += 1
             continue
-        got = "\n".join(read_screen(shot, font))
+        # Which console to read. The kernel's own comes up in a window at a
+        # known place, so a case that says nothing gets that one; a case about
+        # a second window says where it is, because only the case knows what it
+        # asked for.
+        at = tuple(case.get("at", (40, 40)))
+        size = tuple(case.get("size", (63, 23)))
+        got = "\n".join(read_screen(shot, font, at=at, size=size))
         want = case["screen"].rstrip("\n")
         want = "\n".join(line.rstrip() for line in want.split("\n"))
         if got != want:

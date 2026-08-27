@@ -659,7 +659,7 @@ shell; headless gives the same shell on stdout; neither is the special case.
 
 ---
 
-## E9 — The window system
+## E9 — The window system ✅
 
 **Goal:** the mechanism. Several programs on screen, each owning a rectangle,
 none able to draw over another.
@@ -686,6 +686,52 @@ own shell, and closing one does not disturb the others.
 
 This epoch is the plumbing. It is not yet a desktop, and pretending otherwise
 is how the next one gets skipped.
+
+**What it turned out to rest on**, none of which was in the plan:
+
+- **A window is a descriptor.** `window()` returns a file descriptor, so
+  `term` is four lines: ask for a window, `spawn` a shell on it, wait, close.
+  The shell it starts reads 0 and writes 1 exactly as it does on a serial line
+  and never learns a window exists. Anything less than a descriptor would have
+  meant a second way to write text.
+- **The window record has no position in it, on purpose.** `WINDOW_INFO`
+  reports size, focus and how many columns and lines fit; where the window sits
+  is the window manager's business and a program that could read it would start
+  to depend on it. `SCREEN` reports the *window's* size to a program that has
+  one, because the surface it draws on is its window.
+- **A contiguous run of pages is not something a free list can promise.** The
+  window buffers and the scrollback rings are flat blocks, and the page
+  allocator hands back freed pages in whatever order processes ended. The first
+  window worked and every later one was scrambled. Reservations now come off
+  the bump end and are recycled by handing the block to the next window rather
+  than the page to the allocator. E7 learned the same thing about program
+  images; it did not generalise, because nothing else asked for a run.
+- **So the kernel had to be told how much memory there is.** A reservation that
+  can fail needs to know when it has failed, and an OS cannot work out where
+  memory ends -- probing means writing somewhere to see whether it answers, and
+  if it answers, something has just been destroyed. Hence a `machine` device
+  with one register. Every real machine says this somehow.
+- **The pointer is not part of any window.** The compositor paints the screen;
+  the pointer sits on top of it. Painting a window over the pointer without
+  taking it off first left `pointer_shown` set with the pixels behind it stale,
+  so the pointer vanished for the rest of the session and every later hide
+  smeared old pixels into a window. It is taken off before anything paints and
+  put back at the flush.
+- **Closing a window is a compositing event, not a window event.** What shows
+  through a hole is the desktop and whatever was underneath, and only the
+  compositor knows that. Marking the screen dirty was not enough: the closed
+  window's pixels sat there, and every reading taken afterwards was of a screen
+  that no longer matched the window table.
+- **Damage is a rectangle, and it has to contain everything the repair draws.**
+  A flag per window means one character repaints a whole window. A rectangle
+  means one character costs one cell -- but a rectangle that reaches into a
+  frame makes the repair draw that frame whole, outside the rectangle, on top
+  of the window in front. The rectangle grows to hold any frame it touches.
+- **A screen case needs a way to spend a frame without saying anything.** Keys
+  arrive one a frame, so a case that clicks partway through its typing cannot
+  pad with blank lines: which window they land in depends on how fast the
+  machine was that run, and the expected text moves with it. A backspace at the
+  start of an empty line is nothing, in any window.
 
 ---
 

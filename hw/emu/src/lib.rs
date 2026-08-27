@@ -17,7 +17,9 @@ use devices::{Device, NANOSECONDS_PER_STEP};
 use t27_core::isa::{self, cause, op, sysreg};
 use t27_core::{Operands, decode, format_trits, register_index, sign, wrap_tryte};
 
-pub use devices::{Block, BufferConsole, Console, HostBridge, NullConsole, Rtc, Serial, Timer};
+pub use devices::{
+    Block, BufferConsole, Console, HostBridge, MachineInfo, NullConsole, Rtc, Serial, Timer,
+};
 pub use history::{Change, History};
 pub use paging::{Access, Entry};
 pub use screen::{Blitter, Framebuffer, Keyboard, Mouse};
@@ -127,6 +129,8 @@ impl Machine {
         machine.attach(Box::new(Timer::default()));
         machine.attach(Box::new(disk));
         machine.attach(Box::new(Rtc::new(0)));
+        let trytes = machine.ram.len() as i64;
+        machine.attach(Box::new(MachineInfo::new(trytes)));
         machine.attach(Box::new(HostBridge::default()));
         machine.attach(Box::new(Framebuffer::new(
             screen::DEFAULT_WIDTH,

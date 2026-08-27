@@ -1,0 +1,528 @@
+// console.t27 — a terminal, in a window.
+//
+// Everything here used to be the screen. Now there is one of these per window,
+// and none of them knows where its window is: a console draws into a buffer of
+// the size it was told, and the compositor decides where that lands.
+//
+// What a console is: a ring of lines, a cursor, and a view onto the ring. The
+// ring is allocated rather than declared, because nine of them at two hundred
+// lines each would be more kernel image than kernel.
+
+const CONSOLES    = 9
+const SCROLLBACK  = 120
+const COLUMNS_MAX = 128
+
+var con_used[9]
+var con_window[9]
+var con_ring[9]                        // where its lines live
+var con_line[9]                        // the line the cursor is on
+var con_x[9]
+var con_top[9]                         // the line at the top of the view
+var con_follow[9]
+var con_columns[9]
+var con_lines[9]
+
+// Keys waiting for whoever reads this console.
+var con_keys[576]                      // 9 x 64
+var con_key_head[9]
+var con_key_count[9]
+
+const CON_KEYS = 64
+
+func con_ring_words() -> word {
+    return SCROLLBACK * COLUMNS_MAX
+}
+
+func con_index(con, line, col) -> word {
+    return con_ring[con] + (floor_rem(line, SCROLLBACK) * COLUMNS_MAX + col) * 3
+}
+
+func con_get(con, line, col) -> word {
+    return @con_index(con, line, col)
+}
+
+func con_put_cell(con, line, col, c) {
+    @con_index(con, line, col) = c
+}
+
+func con_blank(con, line) {
+    clear_words(con_index(con, line, 0), COLUMNS_MAX)
+    var col = 0
+    while col < COLUMNS_MAX {
+        @con_index(con, line, col) = 32
+        col = col + 1
+    }
+}
+
+// ── where a cell lands ───────────────────────────────────────────────────
+
+func con_cell_at(con, col, row) -> word {
+    let id = con_window[con]
+    return win_at(id, col * cell_w, row * cell_h)
+}
+
+func con_stride(con) -> word {
+    return win_stride(con_window[con])
+}
+
+func con_row_of(con, line) -> word {
+    let row = line - con_top[con]
+    if row < 0 {
+        return -1
+    }
+    if row >= con_lines[con] {
+        return -1
+    }
+    return row
+}
+
+func con_draw_cell(con, c, col, row, inverted) {
+    var glyph = c - font_first
+    if glyph < 0 {
+        glyph = 0
+    }
+    if glyph >= font_count {
+        glyph = 0
+    }
+    blit_copy(atlas_at(glyph * cell_w, inverted * cell_h), atlas_stride,
+              con_cell_at(con, col, row), con_stride(con), cell_w, cell_h)
+    win_damage_rect(con_window[con], col * cell_w, row * cell_h, cell_w, cell_h)
+}
+
+// Everything the console occupies, for the two things that move all of it at
+// once. The window may be bigger than the cells that fit in it -- a few pixels
+// down the right and bottom edges -- and those never change, so they are not
+// worth including.
+func con_damage_all(con) {
+    win_damage_rect(con_window[con], 0, 0, con_columns[con] * cell_w,
+                    con_lines[con] * cell_h)
+}
+
+func con_hide_cursor(con) {
+    let row = con_row_of(con, con_line[con])
+    if row < 0 {
+        return
+    }
+    blit_fill(con_cell_at(con, con_x[con], row), cell_w, cell_h, con_stride(con), paper)
+    win_damage_rect(con_window[con], con_x[con] * cell_w, row * cell_h, cell_w, cell_h)
+}
+
+func con_show_cursor(con) {
+    let row = con_row_of(con, con_line[con])
+    if row < 0 {
+        return
+    }
+    blit_fill(con_cell_at(con, con_x[con], row), cell_w, cell_h, con_stride(con),
+              cursor_colour)
+    win_damage_rect(con_window[con], con_x[con] * cell_w, row * cell_h, cell_w, cell_h)
+}
+
+// Everything the view shows, drawn from the ring. Needed when the *view* moves
+// rather than the text: what appears at the top was never on screen, so no
+// rectangle copy can produce it.
+func con_repaint(con) {
+    var row = 0
+    while row < con_lines[con] {
+        var col = 0
+        while col < con_columns[con] {
+            con_draw_cell(con, con_get(con, con_top[con] + row, col), col, row,
+                          con_selected(con, row, col))
+            col = col + 1
+        }
+        row = row + 1
+    }
+    con_show_cursor(con)
+}
+
+func con_scroll(con) {
+    let id = con_window[con]
+    blit_copy(con_cell_at(con, 0, 1), con_stride(con), con_cell_at(con, 0, 0),
+              con_stride(con), con_columns[con] * cell_w,
+              (con_lines[con] - 1) * cell_h)
+    blit_fill(con_cell_at(con, 0, con_lines[con] - 1), con_columns[con] * cell_w,
+              cell_h, con_stride(con), paper)
+    con_damage_all(con)
+    if select_con == con {
+        select_from = -1
+        select_to = -1
+    }
+}
+
+func con_oldest(con) -> word {
+    if con_line[con] < SCROLLBACK {
+        return 0
+    }
+    return con_line[con] - SCROLLBACK + 1
+}
+
+func con_newest_top(con) -> word {
+    var want = con_line[con] - con_lines[con] + 1
+    if want < 0 {
+        want = 0
+    }
+    return want
+}
+
+func con_set_top(con, line) {
+    var want = line
+    if want < con_oldest(con) {
+        want = con_oldest(con)
+    }
+    if want > con_newest_top(con) {
+        want = con_newest_top(con)
+    }
+    if want < 0 {
+        want = 0
+    }
+    if want == con_top[con] {
+        return
+    }
+    con_top[con] = want
+    con_follow[con] = 0
+    if con_top[con] >= con_newest_top(con) {
+        con_follow[con] = 1
+    }
+    con_repaint(con)
+}
+
+func con_scroll_view(con, by) {
+    con_set_top(con, con_top[con] + by)
+}
+
+func con_follow_view(con) {
+    if con_follow[con] != 0 {
+        return
+    }
+    con_top[con] = con_newest_top(con)
+    con_follow[con] = 1
+    con_repaint(con)
+}
+
+func con_newline(con) {
+    con_x[con] = 0
+    con_line[con] = con_line[con] + 1
+    con_blank(con, con_line[con])
+    if con_line[con] - con_top[con] >= con_lines[con] {
+        con_top[con] = con_line[con] - con_lines[con] + 1
+        con_scroll(con)
+    }
+}
+
+// Clear: the view goes blank and the cursor to the top, and what was on it
+// stays in the scrollback. That is what somebody means by it -- not "forget
+// what happened", but "give me a clean page".
+func con_clear(con) {
+    var wanted = con_top[con] + con_lines[con]
+    if wanted <= con_line[con] {
+        wanted = con_line[con] + 1
+    }
+    var line = con_line[con] + 1
+    while line <= wanted + con_lines[con] {
+        con_blank(con, line)
+        line = line + 1
+    }
+    con_line[con] = wanted
+    con_x[con] = 0
+    con_top[con] = wanted
+    con_follow[con] = 1
+    blit_fill(con_cell_at(con, 0, 0), con_columns[con] * cell_w,
+              con_lines[con] * cell_h, con_stride(con), paper)
+    con_damage_all(con)
+    if select_con == con {
+        select_from = -1
+        select_to = -1
+    }
+    con_show_cursor(con)
+}
+
+func con_draw(con, c) {
+    con_follow_view(con)
+    con_hide_cursor(con)
+    if c == 10 {
+        con_newline(con)
+    }
+    if c == 13 {
+        con_x[con] = 0
+    }
+    if c == 12 {
+        con_clear(con)
+    }
+    if c == 8 {
+        if con_x[con] > 0 {
+            con_x[con] = con_x[con] - 1
+        }
+        let back = con_row_of(con, con_line[con])
+        if back >= 0 {
+            blit_fill(con_cell_at(con, con_x[con], back), cell_w, cell_h,
+                      con_stride(con), paper)
+            win_damage_rect(con_window[con], con_x[con] * cell_w, back * cell_h,
+                            cell_w, cell_h)
+        }
+        con_put_cell(con, con_line[con], con_x[con], 32)
+    }
+    if c >= 32 {
+        let row = con_row_of(con, con_line[con])
+        if row >= 0 {
+            con_draw_cell(con, c, con_x[con], row, 0)
+        }
+        con_put_cell(con, con_line[con], con_x[con], c)
+        con_x[con] = con_x[con] + 1
+        if con_x[con] >= con_columns[con] {
+            con_newline(con)
+        }
+    }
+    con_show_cursor(con)
+}
+
+// ── selection ────────────────────────────────────────────────────────────
+//
+// Only one console has a selection at a time: it is the thing somebody most
+// recently dragged over, and two highlighted rectangles on different windows
+// would only mean one of them was stale.
+
+var select_con = -1
+var select_from = -1                   // cell numbers within the view
+var select_to = -1
+var paste_buffer[1024]
+var paste_count = 0
+var paste_next = 0
+
+func con_selected(con, row, col) -> word {
+    if select_con != con {
+        return 0
+    }
+    if select_from < 0 {
+        return 0
+    }
+    let cell = row * con_columns[con] + col
+    var low = select_from
+    var high = select_to
+    if low > high {
+        low = select_to
+        high = select_from
+    }
+    if cell < low {
+        return 0
+    }
+    if cell > high {
+        return 0
+    }
+    return 1
+}
+
+func con_repaint_cells(con, low, high) {
+    var cell = low
+    while cell <= high {
+        if cell >= 0 {
+            if cell < con_columns[con] * con_lines[con] {
+                let row = floor_div(cell, con_columns[con])
+                let col = cell - row * con_columns[con]
+                con_draw_cell(con, con_get(con, con_top[con] + row, col), col, row,
+                              con_selected(con, row, col))
+            }
+        }
+        cell = cell + 1
+    }
+}
+
+func con_repaint_range(con, from, to) {
+    if from < 0 {
+        return
+    }
+    if from <= to {
+        con_repaint_cells(con, from, to)
+        return
+    }
+    con_repaint_cells(con, to, from)
+}
+
+// Everything between the marks, as it would have been typed. Held, not
+// delivered: letting go of the mouse means "this is the text I mean", and the
+// middle click is what says "type it".
+func con_take_selection(con) {
+    paste_count = 0
+    if select_from < 0 {
+        paste_next = 0
+        return
+    }
+    var low = select_from
+    var high = select_to
+    if low > high {
+        low = select_to
+        high = select_from
+    }
+    var cell = low
+    while cell <= high {
+        if paste_count >= 1024 {
+            paste_next = paste_count
+            return
+        }
+        let row = floor_div(cell, con_columns[con])
+        paste_buffer[paste_count] = con_get(con, con_top[con] + row,
+                                            cell - row * con_columns[con])
+        paste_count = paste_count + 1
+        if floor_rem(cell + 1, con_columns[con]) == 0 {
+            if cell < high {
+                paste_buffer[paste_count] = 10
+                paste_count = paste_count + 1
+            }
+        }
+        cell = cell + 1
+    }
+    paste_next = paste_count
+}
+
+// ── keys waiting for a console ───────────────────────────────────────────
+
+func con_key_push(con, key) {
+    if con_key_count[con] >= CON_KEYS {
+        return                         // nobody is reading; dropping is kinder
+    }
+    let at = con * CON_KEYS + floor_rem(con_key_head[con] + con_key_count[con], CON_KEYS)
+    con_keys[at] = key
+    con_key_count[con] = con_key_count[con] + 1
+}
+
+func con_key_ready(con) -> word {
+    if con < 0 {
+        return 0
+    }
+    if paste_next < paste_count {
+        if select_con == con {
+            return 1
+        }
+    }
+    if con_key_count[con] > 0 {
+        return 1
+    }
+    return 0
+}
+
+func con_key_take(con) -> word {
+    if paste_next < paste_count {
+        if select_con == con {
+            let c = paste_buffer[paste_next]
+            paste_next = paste_next + 1
+            return c
+        }
+    }
+    if con_key_count[con] <= 0 {
+        return 0
+    }
+    let key = con_keys[con * CON_KEYS + con_key_head[con]]
+    con_key_head[con] = floor_rem(con_key_head[con] + 1, CON_KEYS)
+    con_key_count[con] = con_key_count[con] - 1
+    return key
+}
+
+// ── scrollback rings ────────────────────────────────────────
+//
+// A ring is one flat run of memory, which the page allocator can only promise
+// off its bump end and can never take back. So a closed console hands its ring
+// to the next one that opens instead: at most CONSOLES rings are ever reserved,
+// however many terminals a session opens and closes.
+
+var ring_free[CONSOLES]
+var ring_count = 0
+
+func con_take_ring() -> word {
+    if ring_count > 0 {
+        ring_count = ring_count - 1
+        return ring_free[ring_count]
+    }
+    return reserve_trytes(con_ring_words() * 3)
+}
+
+func con_give_ring(ring) {
+    if ring_count < CONSOLES {
+        ring_free[ring_count] = ring
+        ring_count = ring_count + 1
+    }
+}
+
+// ── making one ───────────────────────────────────────────────────────────
+
+// The window changed size, so the console has a different number of cells in
+// it. The scrollback does not care -- it is COLUMNS_MAX wide however wide the
+// window is, and blanked to spaces -- so all that changes is how much of it
+// shows and where the pixels for a cell are.
+func con_relayout(con) {
+    let window = con_window[con]
+    var columns = floor_div(win_w[window], cell_w)
+    var lines = floor_div(win_h[window], cell_h)
+    if columns > COLUMNS_MAX {
+        columns = COLUMNS_MAX
+    }
+    if lines > SCROLLBACK {
+        lines = SCROLLBACK
+    }
+    con_columns[con] = columns
+    con_lines[con] = lines
+    if con_x[con] >= columns {
+        con_x[con] = columns - 1
+    }
+    // Narrower means the cursor's line may now be off the bottom of the view.
+    con_top[con] = con_newest_top(con)
+    con_follow[con] = 1
+    con_repaint(con)
+}
+
+func con_open(window) -> word {
+    var con = 0
+    while con < CONSOLES {
+        if con_used[con] == 0 {
+            break
+        }
+        con = con + 1
+    }
+    if con == CONSOLES {
+        return -1
+    }
+    let ring = con_take_ring()
+    if ring < 0 {
+        return -1
+    }
+    con_used[con] = 1
+    con_window[con] = window
+    con_ring[con] = ring
+    con_line[con] = 0
+    con_x[con] = 0
+    con_top[con] = 0
+    con_follow[con] = 1
+    con_key_head[con] = 0
+    con_key_count[con] = 0
+    con_columns[con] = floor_div(win_w[window], cell_w)
+    con_lines[con] = floor_div(win_h[window], cell_h)
+    if con_columns[con] > COLUMNS_MAX {
+        con_columns[con] = COLUMNS_MAX
+    }
+    if con_lines[con] > SCROLLBACK {
+        con_lines[con] = SCROLLBACK
+    }
+    var line = 0
+    while line < con_lines[con] {
+        con_blank(con, line)
+        line = line + 1
+    }
+    win_console[window] = con
+    con_show_cursor(con)
+    return con
+}
+
+func con_close(con) {
+    if con < 0 {
+        return
+    }
+    if con_used[con] == 0 {
+        return                         // asked twice; the ring is already back
+    }
+    con_used[con] = 0
+    con_give_ring(con_ring[con])
+    con_ring[con] = 0
+    con_window[con] = -1
+    if select_con == con {
+        select_con = -1
+        select_from = -1
+        select_to = -1
+    }
+}

@@ -300,6 +300,8 @@ pub mod dev {
     pub const MOUSE_IRQ_ENABLE: i64 = -5837;
     /// write anything to lower slot 8
     pub const MOUSE_IRQ_ACK: i64 = -5838;
+    /// how many trytes of RAM there are, starting at address 0
+    pub const MACHINE_RAM_TRYTES: i64 = -6562;
 }
 
 /// System registers, read by RDSYS and written by WRSYS.

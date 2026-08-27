@@ -609,8 +609,10 @@ fn the_console_can_be_read_back() {
 #[test]
 fn an_empty_slot_faults() {
     let mut m = Machine::standard(4096, Box::new(NullConsole), Block::empty());
-    // Slot 9 is reserved and unpopulated.
-    let address = -(dev::TRYTES_PER_SLOT * 9 + 1);
+    // There are twenty-seven slots and nothing like that many devices. This one
+    // is far above the last of them, and the point of the test is that reading
+    // an address no device answers to faults rather than reading as zero.
+    let address = -(dev::TRYTES_PER_SLOT * 20 + 1);
     assert!(matches!(m.read_word(address), Err(t) if t.cause == cause::DEVICE_FAULT));
 }
 

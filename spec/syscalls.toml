@@ -253,12 +253,17 @@ summary = "put what has been drawn on the screen. Returns 0"
 # the window once there is one, and the whole screen only when there is not --
 # which is the headless case, a machine with one framebuffer and nothing
 # managing it.
+#
+# WINDOW hands back a *descriptor*, because a window with a console in it is a
+# thing you read from and write to, and the interesting thing to do with one is
+# give it to a child. A terminal is then four lines: ask for a window, start a
+# shell on it, wait. Nothing in the shell knows any of it happened.
 
 [[calls]]
 name    = "WINDOW"
 number  = 130
 args    = "a0 = title, a1 = width, a2 = height"
-summary = "ask for a window; returns its id, or -1"
+summary = "ask for a window with a console in it; returns a descriptor for that console, or -1"
 
 [[calls]]
 name    = "WINDOW_INFO"

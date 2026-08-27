@@ -114,8 +114,9 @@ func fd_hand_over(child, parent, in, out, err) {
 
 // ── reading ──────────────────────────────────────────────────────────────
 
-func read_console(root, address, count) -> word {
-    let ready = console_ready()
+func read_console(root, s, address, count) -> word {
+    let con = stream_console[s]
+    let ready = console_ready_on(con)
     if ready == 0 {
         return WOULD_BLOCK
     }
@@ -127,10 +128,10 @@ func read_console(root, address, count) -> word {
         if n >= SECTOR_WORDS {
             break
         }
-        if console_ready() <= 0 {
+        if console_ready_on(con) <= 0 {
             break
         }
-        io_buffer[n] = console_get()
+        io_buffer[n] = console_get_on(con)
         n = n + 1
     }
     return copy_to_user(root, address, io_buffer, n)
@@ -222,7 +223,7 @@ func stream_read(slot, s, address, count) -> word {
     }
     let root = proc_root[slot]
     if stream_kind[s] == STREAM_CONSOLE {
-        return read_console(root, address, count)
+        return read_console(root, s, address, count)
     }
     if stream_kind[s] == STREAM_PIPE {
         return read_pipe(root, s, address, count)
@@ -235,7 +236,7 @@ func stream_read(slot, s, address, count) -> word {
 
 // ── writing ──────────────────────────────────────────────────────────────
 
-func write_console(root, address, count) -> word {
+func write_console(root, con, address, count) -> word {
     var done = 0
     while done < count {
         var chunk = count - done
@@ -245,7 +246,7 @@ func write_console(root, address, count) -> word {
         let got = copy_from_user(root, io_buffer, address + done * 3, chunk)
         var i = 0
         while i < got {
-            console_put(io_buffer[i])
+            console_put_on(con, io_buffer[i])
             i = i + 1
         }
         done = done + got
@@ -310,7 +311,7 @@ func stream_write(slot, s, address, count) -> word {
     }
     let root = proc_root[slot]
     if stream_kind[s] == STREAM_CONSOLE {
-        return write_console(root, address, count)
+        return write_console(root, stream_console[s], address, count)
     }
     if stream_kind[s] == STREAM_PIPE {
         return write_pipe(root, s, address, count)

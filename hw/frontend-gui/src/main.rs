@@ -228,6 +228,15 @@ impl App {
     }
 
     fn finish(&mut self, event_loop: &ActiveEventLoop) {
+        // Whatever the guest wrote to the host bridge's log. It is a debugging
+        // channel and nothing but: it bypasses the console, so no program may
+        // use it to say anything a person is meant to read.
+        if let Some(bridge) = self.machine.device_as::<t27_emu::HostBridge>(4)
+            && !bridge.log.is_empty()
+        {
+            let log = std::mem::take(&mut bridge.log);
+            eprint!("{log}");
+        }
         if let Some(path) = self.screenshot.clone()
             && let Err(error) = self.write_screenshot(&path)
         {

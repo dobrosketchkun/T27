@@ -475,6 +475,42 @@ impl Device for Block {
     }
 }
 
+// ─── machine description ────────────────────────────────────
+
+/// Answers the one question an OS cannot answer for itself: how big is this
+/// machine. Probing memory to find its end means writing somewhere to see
+/// whether it answers, and if it does, something has just been destroyed.
+pub struct MachineInfo {
+    ram_trytes: i64,
+}
+
+impl MachineInfo {
+    pub fn new(ram_trytes: i64) -> Self {
+        Self { ram_trytes }
+    }
+}
+
+impl Device for MachineInfo {
+    fn slot(&self) -> i64 {
+        9
+    }
+
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+        self
+    }
+
+    fn read(&mut self, index: i64) -> Option<i64> {
+        match index {
+            0 => Some(self.ram_trytes),
+            _ => None,
+        }
+    }
+
+    fn write(&mut self, _index: i64, _value: i64) -> Option<()> {
+        None
+    }
+}
+
 // ─── real-time clock ───────────────────────────────────────────────────────
 
 pub struct Rtc {

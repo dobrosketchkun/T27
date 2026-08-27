@@ -18,12 +18,6 @@ const BLOCKED_IO = 2               // waiting on a stream
 const BLOCKED_ON = 3               // waiting for another process to end
 const FINISHED   = 4
 
-// Where the console goes. One variable and one branch per operation, which is
-// the whole abstraction: E8 adds a framebuffer arm here and nothing above this
-// line changes.
-const CONSOLE_SERIAL = 0
-const CONSOLE_SCREEN = 1
-
 // Slots in a saved context. Slot 0 is r0's, which never needs saving, so the
 // stub keeps EPC there.
 const SLOT_EPC = 0
@@ -41,13 +35,15 @@ var proc_status[NPROC]             // exit status, once FINISHED
 var proc_waiting[NPROC]            // a process, or a stream, depending why
 var proc_waitmode[NPROC]           // +1 blocked reading, -1 blocked writing
 var proc_dir[NPROC]                // the directory this process is in
+var proc_parent[NPROC]             // who started it, so a window can take its own with it
 var saved[NPROC * REGS]
-var console_kind = CONSOLE_SERIAL
+var graphical = 0                  // is anything showing the screen
 
 var current = 0
 var live = 0
 var next_page = FIRST_FREE_PAGE
 var spare_page = -1                // head of a list of pages given back
+var last_page = 0                  // highest page there is; the machine says
 
 var sector_buffer[243]
 var name_store[NPROC * 12]
@@ -75,9 +71,29 @@ func alloc_page() -> word {
         spare_page = @page_address(reused)
         return reused
     }
+    if next_page > last_page {
+        return -1                      // out of memory, and say so
+    }
     let page = next_page
     next_page = next_page + 1
     return page
+}
+
+// A run of pages that are next to each other, which the free list cannot
+// promise: pages come back in whatever order processes end, so two calls to
+// alloc_page are two pages that may be anywhere. Anything addressed as one
+// flat block -- a window's pixels, a console's scrollback -- has to come off
+// the bump end, unrecycled, and stay reserved for good.
+//
+// E7 learned this once already, about a program image that assumed the pages
+// under it were a run. It was true until the first process exited.
+func reserve_pages(pages) -> word {
+    if next_page + pages > last_page + 1 {
+        return -1
+    }
+    let first = next_page
+    next_page = next_page + pages
+    return first
 }
 
 func free_page(page) {
@@ -159,7 +175,7 @@ func make_entry(kind, ppn, user, write, execute) -> word {
 }
 
 // Map one virtual page to one physical page, building tables as needed.
-func map_page(root, virtual, physical) {
+func map_page(root, virtual, physical) -> word {
     var table = root
     var level = PAGE_LEVELS - 1
     while level > 0 {
@@ -167,6 +183,9 @@ func map_page(root, virtual, physical) {
         var e = @slot
         if e == 0 {
             let fresh = alloc_page()
+            if fresh < 0 {
+                return -1
+            }
             clear_page(fresh)
             e = make_entry(-1, fresh, 0, 0, 0)
             @slot = e
@@ -176,6 +195,7 @@ func map_page(root, virtual, physical) {
     }
     let leaf = entry_slot(table, field(virtual, 0, PAGE_INDEX_TRITS))
     @leaf = make_entry(1, physical, 1, 1, 1)
+    return 0
 }
 
 // Give back every page a process was using, tables included.
@@ -214,7 +234,14 @@ func free_tree(root) {
     free_page(page_of(root))
 }
 
-// ── the console ──────────────────────────────────────────────────────────
+// ── the console ──────────────────────────────────────────
+//
+// A console is either one of the windowed ones in console.t27 or the serial
+// line, and -1 means the serial line. Everything above this branch is the
+// same either way, which is what lets one shell run in a window and another
+// on a wire without either of them knowing.
+
+var system_console = -1                // where the kernel says things
 
 // A terminal driver knows what its terminal understands. Form feed means
 // "clear and start again"; saying so in the one dialect the other end speaks
@@ -229,8 +256,8 @@ func serial_clear() {
     @SERIAL_DATA = 72                  // H
 }
 
-func console_put(c) {
-    if console_kind == CONSOLE_SERIAL {
+func console_put_on(con, c) {
+    if con < 0 {
         if c == 12 {
             serial_clear()
             return
@@ -238,17 +265,20 @@ func console_put(c) {
         @SERIAL_DATA = c
         return
     }
-    screen_put(c)
+    con_draw(con, c)
 }
 
-// One key the console has taken and nobody has read yet. The screen console
-// deals with some keys itself -- the ones that move the *view* -- and a device
-// register can be popped but never peeked, so what is not for the console
-// waits here.
+func console_put(c) {
+    console_put_on(system_console, c)
+}
+
+// One key the serial console has taken and nobody has read yet. A device
+// register can be popped but never peeked, so what turns out not to be the
+// start of an escape sequence waits here.
 var key_pending = 0
 
 // Turn what a terminal sends into the key codes spec/devices.toml names, so
-// that above this line the two consoles are one console. An escape only begins
+// that above this line the two kinds of console are one. An escape only begins
 // a sequence if the rest of it has already arrived: a lone press of the escape
 // key is not the start of anything, and waiting to find out would hang.
 func serial_key() -> word {
@@ -293,50 +323,25 @@ func serial_key() -> word {
     return KEY_ESCAPE
 }
 
-// Take keys until one arrives that is not the console's own business.
-func console_pump() {
+func serial_pump() {
     while key_pending == 0 {
-        var event = 0
-        if console_kind == CONSOLE_SERIAL {
-            if @SERIAL_RX_READY <= 0 {
-                return
-            }
-            event = serial_key()
-        } else {
-            if @KBD_READY <= 0 {
-                return
-            }
-            event = @KBD_EVENT
+        if @SERIAL_RX_READY <= 0 {
+            return
         }
+        let event = serial_key()
         if event == 0 {
             return
         }
-        // Moving the view is the console's business, not the program's:
-        // nothing a shell does should depend on how far back somebody looked.
-        if console_kind == CONSOLE_SCREEN {
-            if event == KEY_PAGE_UP {
-                scroll_view(1 - lines)
-            } else {
-                if event == KEY_PAGE_DOWN {
-                    scroll_view(lines - 1)
-                } else {
-                    follow_view()
-                    key_pending = event
-                }
-            }
-        } else {
-            key_pending = event
-        }
+        key_pending = event
     }
 }
 
-// +1 a character is waiting, 0 none yet, -1 the input has ended.
-func console_ready() -> word {
-    if key_pending != 0 {
-        return 1
-    }
-    if console_kind == CONSOLE_SERIAL {
-        console_pump()
+func console_ready_on(con) -> word {
+    if con < 0 {
+        if key_pending != 0 {
+            return 1
+        }
+        serial_pump()
         if key_pending != 0 {
             return 1
         }
@@ -344,39 +349,23 @@ func console_ready() -> word {
         // does not, so only this arm can ever report it.
         return @SERIAL_RX_READY
     }
-    // A keyboard has no end: nobody unplugs one to mean "that is all". So the
-    // screen console never reports -1, and a shell in a window never reaches
-    // the end of its input the way a piped one does.
-    if paste_waiting() != 0 {
-        return 1
-    }
-    console_pump()
-    if key_pending != 0 {
-        return 1
-    }
-    return 0
+    return con_key_ready(con)
 }
 
-func console_get() -> word {
-    console_pump()
-    if key_pending != 0 {
+func console_get_on(con) -> word {
+    if con < 0 {
+        serial_pump()
         let c = key_pending
         key_pending = 0
         return c
     }
-    if console_kind == CONSOLE_SERIAL {
-        return 0
-    }
-    if paste_waiting() != 0 {
-        return paste_take()
-    }
-    return 0
+    return con_key_take(con)
 }
 
-// The kernel's own number printing. sw/lib/rt.t27 has one, and it writes
-// straight to the serial device -- which is right for a standalone program and
+// The kernel's own number printing. sw/lib/rt.t27 has one and it writes
+// straight to the serial device, which is right for a standalone program and
 // wrong for a kernel that may be talking to a screen. Everything the kernel
-// says has to go through one console, or half of what it says disappears.
+// says goes through one console, or half of what it says disappears.
 var kernel_digits[20]
 
 func console_number(n) {
@@ -559,6 +548,9 @@ func load_program(ref, name) -> word {
     let length = sector_buffer[TEXE_OFF_LENGTH / 3]
 
     let root = alloc_page()
+    if root < 0 {
+        return -1
+    }
     clear_page(root)
 
     // How many pages the image needs, and never fewer than reach the command
@@ -573,8 +565,16 @@ func load_program(ref, name) -> word {
     var i = 0
     while i < count {
         let page = alloc_page()
+        if page < 0 {
+            free_tree(page_address(root))
+            return -1
+        }
         clear_page(page)
-        map_page(page_address(root), base + i, page)
+        if map_page(page_address(root), base + i, page) < 0 {
+            free_page(page)
+            free_tree(page_address(root))
+            return -1
+        }
         i = i + 1
     }
 
@@ -613,6 +613,7 @@ func load_program(ref, name) -> word {
         r = r + 1
     }
     saved[slot * REGS + SLOT_EPC] = start
+    proc_parent[slot] = slot
     live = live + 1
     return slot
 }
@@ -634,9 +635,36 @@ func activate(slot) {
     syswrite(PIE, 1)
 }
 
+// A process and everything descended from it. Closing a terminal's window has
+// to take the shell inside it, and whatever the shell was running.
+func kill_tree(slot) {
+    var i = 0
+    while i < NPROC {
+        if proc_state[i] != FREE {
+            if proc_parent[i] == slot {
+                if i != slot {
+                    kill_tree(i)
+                }
+            }
+        }
+        i = i + 1
+    }
+    if proc_state[slot] != FREE {
+        if proc_state[slot] != FINISHED {
+            finish(slot, -1)
+        }
+    }
+}
+
 // A process ends here whether it asked to or not. The slot stays FINISHED
 // until somebody collects the status, which is what makes wait() work.
 func finish(slot, status) {
+    // Its windows go with it. A rectangle whose owner has gone is a rectangle
+    // nobody can ever draw in again.
+    if graphical != 0 {
+        win_close_owned(slot)
+        win_composite()
+    }
     fd_close_all(slot)
     if proc_root[slot] != 0 {
         free_tree(proc_root[slot])
@@ -672,7 +700,7 @@ func io_would_answer(slot) -> word {
         return 1
     }
     if stream_kind[s] == STREAM_CONSOLE {
-        if console_ready() != 0 {
+        if console_ready_on(stream_console[s]) != 0 {
             return 1
         }
         return 0
@@ -749,7 +777,8 @@ func schedule() {
         // most likely to be moving the mouse. The timer only interrupts a
         // *process*, so waiting at a prompt is precisely the state in which
         // nothing else would ever look at the mouse again.
-        if console_kind == CONSOLE_SCREEN {
+        if graphical != 0 {
+            screen_keys()
             screen_mouse()
             screen_flush()
         }
@@ -1084,11 +1113,84 @@ func sys_spawn(slot, path, command, in, out, err) -> word {
         return -1
     }
     proc_dir[child] = proc_dir[slot]
+    proc_parent[child] = slot
     fd_hand_over(child, slot, in, out, err)
     // The command line lands on the child's second page, which no program of a
     // sane size reaches into.
     copy_out(proc_root[child], ARGS_BASE, spawn_args)
     return child
+}
+
+// ── windows ──────────────────────────────────────────────────────────────
+//
+// A window with a console in it is a thing you read from and write to, so
+// asking for one hands back a descriptor. The interesting thing to do with it
+// is give it to a child: a terminal is then "ask for a window, start a shell on
+// it, wait", and nothing in the shell knows any of it happened.
+
+func sys_window(slot, title, w, h) -> word {
+    if graphical == 0 {
+        return -1
+    }
+    copy_in(proc_root[slot], title, spawn_name, WIN_TITLE_WORDS)
+    let fd = fd_claim(slot)
+    if fd < 0 {
+        return -1
+    }
+    let id = win_open(slot, spawn_name, w, h)
+    if id < 0 {
+        return -1
+    }
+    let con = con_open(id)
+    if con < 0 {
+        win_close(id)
+        return -1
+    }
+    let s = stream_alloc()
+    if s < 0 {
+        win_close(id)
+        con_close(con)
+        return -1
+    }
+    stream_kind[s] = STREAM_CONSOLE
+    stream_console[s] = con
+    fd_put(slot, fd, s)
+    win_composite()
+    return fd
+}
+
+func sys_window_info(slot, into) -> word {
+    let id = win_of(slot)
+    if id < 0 {
+        return -1
+    }
+    let root = proc_root[slot]
+    user_write(root, into + WIN_OFF_ID, id)
+    user_write(root, into + WIN_OFF_WIDTH, win_w[id])
+    user_write(root, into + WIN_OFF_HEIGHT, win_h[id])
+    var focus = -1
+    if id == win_focus {
+        focus = 1
+    }
+    user_write(root, into + WIN_OFF_FOCUS, focus)
+    let con = win_console[id]
+    var columns = 0
+    var lines = 0
+    if con >= 0 {
+        columns = con_columns[con]
+        lines = con_lines[con]
+    }
+    user_write(root, into + WIN_OFF_COLUMNS, columns)
+    user_write(root, into + WIN_OFF_LINES, lines)
+    return 0
+}
+
+func sys_event(slot, into) -> word {
+    let id = win_of(slot)
+    if id < 0 {
+        return 0
+    }
+    return win_next_event(id, proc_root[slot], into)
 }
 
 // What a process is, for anything that wants to show a process table. The
@@ -1297,15 +1399,36 @@ func handle_syscall(slot, number) {
         return
     }
     if number == SYS_FILL {
-        saved[base + SLOT_A0] = sys_fill(a0, a1, a2, a3, a4)
+        saved[base + SLOT_A0] = -1
+        if draw_target(slot) == 0 {
+            saved[base + SLOT_A0] = sys_fill(a0, a1, a2, a3, a4)
+        }
         return
     }
     if number == SYS_COPY {
-        saved[base + SLOT_A0] = sys_copy(a0, a1, a2, a3, a4, saved[base + SLOT_A0 + 5])
+        saved[base + SLOT_A0] = -1
+        if draw_target(slot) == 0 {
+            saved[base + SLOT_A0] = sys_copy(a0, a1, a2, a3, a4, saved[base + SLOT_A0 + 5])
+        }
         return
     }
     if number == SYS_PIXEL {
-        saved[base + SLOT_A0] = sys_pixel(a0, a1)
+        saved[base + SLOT_A0] = -1
+        if draw_target(slot) == 0 {
+            saved[base + SLOT_A0] = sys_pixel(a0, a1)
+        }
+        return
+    }
+    if number == SYS_WINDOW {
+        saved[base + SLOT_A0] = sys_window(slot, a0, a1, a2)
+        return
+    }
+    if number == SYS_WINDOW_INFO {
+        saved[base + SLOT_A0] = sys_window_info(slot, a0)
+        return
+    }
+    if number == SYS_EVENT {
+        saved[base + SLOT_A0] = sys_event(slot, a0)
         return
     }
     if number == SYS_PRESENT {
@@ -1335,7 +1458,8 @@ func kernel_trap() {
         return
     }
     if cause == CAUSE_INTERRUPT {
-        if console_kind == CONSOLE_SCREEN {
+        if graphical != 0 {
+            screen_keys()
             screen_mouse()
             screen_flush()
         }
@@ -1364,6 +1488,12 @@ func kernel_trap() {
 // ── start-up ─────────────────────────────────────────────────────────────
 
 func kernel_main() {
+    // How far memory goes. The machine is asked rather than assumed, because
+    // the answer changes with --ram and a kernel that guesses high writes off
+    // the end of the world. A page is centred on its address, so the last
+    // usable page is the last one whose upper half still fits.
+    last_page = floor_div(@MACHINE_RAM_TRYTES - 1 - (PAGE_TRYTES - 1) / 2, PAGE_TRYTES)
+
     var i = 0
     while i < NPROC {
         proc_state[i] = FREE
@@ -1381,14 +1511,25 @@ func kernel_main() {
     // whole of the choice: everything above console_put is the same either way,
     // which is what "graphical mode is a peer of terminal mode" has to mean.
     if screen_start() == 0 {
-        console_kind = CONSOLE_SCREEN
+        graphical = 1
     }
 
     // The console is stream zero and never goes away, which is why closing it
-    // is the one thing stream_release refuses to do.
+    // is the one thing stream_release refuses to do. On a screen it gets a
+    // window of its own, and is then an ordinary window that happens to have
+    // been opened first.
     console_stream = stream_alloc()
     stream_kind[console_stream] = STREAM_CONSOLE
     stream_refs[console_stream] = 1
+    stream_console[console_stream] = -1
+    if graphical != 0 {
+        let id = win_open(0, "shell", 760, 460)
+        if id >= 0 {
+            system_console = con_open(id)
+            stream_console[console_stream] = system_console
+            win_composite()
+        }
+    }
 
     if fs_was == STATE_DIRTY {
         // The disk was not put down properly. Say so and repair it rather than

@@ -94,18 +94,18 @@ trinary/
 │
 ├── sw/                     ── RUNS ON THE MACHINE ──────────────────
 │   ├── boot/               first-stage, hand-written assembly
-│   ├── lib/                guest runtime: memory, strings, device drivers
-│   ├── forth/              bring-up shell (optional, see PROJECT.md §6)
-│   ├── kernel/             traps, scheduler, MMU, filesystem
-│   ├── gui/                window system, compositor, widgets
-│   └── apps/
+│   ├── lib/                kernel-side runtime: memory, strings, devices
+│   ├── ulib/               user-side runtime: system calls, line editing
+│   ├── font/               fonts, as pictures, compiled by tools/tfont
+│   ├── kernel/             traps, scheduler, MMU, filesystem, and the
+│   │                       window system: the screen is a resource, so
+│   │                       whatever hands it out is the kernel
+│   └── user/               one directory a program
 │
 ├── tests/                  ── MAY DEPEND ON EVERYTHING ─────────────
 │   ├── conformance/        guest programs + expected output/final state
-│   ├── differential/       fast paths vs. slow reference implementations
-│   ├── golden/             recorded traces, diffed on change
-│   └── spec/               spec-file validity: no overlapping opcodes,
-│                           no colliding MMIO ranges, no gaps
+│   └── screen/             what is on the screen, read back off the pixels
+│                           by matching each cell against a glyph
 │
 ├── docs/                   ISA.md, DEVICES.md, ABI.md, BOOT.md, FORMATS.md
 │                           (tables generated from spec/, prose hand-written)

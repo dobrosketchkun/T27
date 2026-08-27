@@ -623,4 +623,29 @@ name = "F12"
 code = -32
 
 
-# Slots 9..26 are unclaimed. Reserving costs nothing, which is the point.
+# Slots 10..26 are unclaimed. Reserving costs nothing, which is the point.
+
+
+# ─── slot 9: machine description ───────────────────────────────────
+
+# How large the machine is. An operating system cannot work this out for
+# itself -- writing to an address to see whether it answers is a guess, and a
+# wrong guess corrupts something -- so the machine says. Every real machine
+# does this somehow: a BIOS memory map, a device tree, a firmware table.
+#
+# It went in when the window system needed to reserve large contiguous runs of
+# pages and had to know when it had run out. Before that the kernel got away
+# with never asking, because nothing it allocated was big enough to matter.
+
+[[devices]]
+name    = "machine"
+slot    = 9
+summary = "what this machine is, for an OS that has to fit itself into it"
+
+  [[devices.registers]]
+  name    = "RAM_TRYTES"
+  index   = 0
+  address = -6562
+  width   = "word"
+  access  = "r"
+  summary = "how many trytes of RAM there are, starting at address 0"

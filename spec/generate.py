@@ -817,7 +817,8 @@ def gen_python(
         window_names.append(name)
         out.append(f"{name} = {value}")
 
-    for key in ("windows", "per_process", "title_words", "min_width", "min_height"):
+    for key in ("windows", "per_process", "title_words", "min_width", "min_height",
+                "max_width", "max_height"):
         emit_win(f"WIN_{key.upper()}", windows["limits"][key])
     for key in ("border", "title_height", "button"):
         emit_win(f"WIN_{key.upper()}", windows["decoration"][key])

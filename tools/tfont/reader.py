@@ -40,8 +40,13 @@ def read(
     font: str | pathlib.Path,
     scale: int = 2,
     margin: int = 12,
+    at: tuple[int, int] | None = None,
+    size: tuple[int, int] | None = None,
 ) -> list[str]:
     """The lines of text on a screenshot, trailing blanks removed.
+
+    `at` and `size` read a console that lives inside a window. Without them the
+    whole screen is one console, centred, which is what E8 had.
 
     `margin` mirrors the console's: it keeps at least that much clear on every
     side and centres what is left over, so the two halves of the margin are
@@ -54,10 +59,19 @@ def read(
 
     cell_w = metrics["advance"] * scale
     cell_h = metrics["line"] * scale
-    columns = max(0, (width - margin * 2) // cell_w)
-    rows = max(0, (height - margin * 2) // cell_h)
-    left = (width - columns * cell_w) // 2
-    top = (height - rows * cell_h) // 2
+    if at is None:
+        columns = max(0, (width - margin * 2) // cell_w)
+        rows = max(0, (height - margin * 2) // cell_h)
+        left = (width - columns * cell_w) // 2
+        top = (height - rows * cell_h) // 2
+    else:
+        # A console inside a window: the caller says where it starts and how
+        # many cells it holds, because only the compositor knows.
+        left, top = at
+        columns, rows = size or (
+            max(0, (width - left) // cell_w),
+            max(0, (height - top) // cell_h),
+        )
     points = [
         (x * scale, y * scale)
         for y in range(metrics["height"])

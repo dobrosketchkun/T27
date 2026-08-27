@@ -1,9 +1,9 @@
 // screen.t27 — the console, when there is a screen.
 //
 // The other side of the abstraction in kernel.t27: console_put and friends
-// branch on console_kind, and everything below here is what the screen arm
-// does. Nothing above that branch knows a screen exists, which is why the
-// shell and every utility are the same programs in both modes.
+// branch on which console a stream writes to, and everything below here is
+// what the screen arm does. Nothing above that branch knows a screen exists,
+// which is why the shell and every utility are the same programs in both.
 //
 // The guest does the drawing. The emulator is asked to move rectangles -- that
 // is what a blitter is -- and never to render a glyph, because a system whose
@@ -31,31 +31,8 @@ var font_first = 0
 var font_count = 0
 var font_data[1200]
 
-// A margin, because text that starts in the very corner of a screen looks
-// like a mistake.
-const MARGIN = 12
-
-// Lines kept above the top of the screen. Five screens or so: long enough that
-// what scrolled past is still there, short enough that it costs a corner of
-// the kernel's memory rather than a page of it.
-const SCROLLBACK  = 200
-const COLUMNS_MAX = 128
-
 var cell_w = 0
 var cell_h = 0
-var text_x = 0                         // where the text area starts on screen
-var text_y = 0
-var columns = 0
-var lines = 0
-
-// Lines are numbered from the first one ever written and never renumbered, so
-// nothing is shuffled when the screen scrolls. The ring holds the last
-// SCROLLBACK of them; top_line is whichever one is at the top of the screen.
-var text_ring[25600]
-var cursor_line = 0
-var cursor_x = 0
-var top_line = 0
-var following = 1                      // is the view stuck to the newest line
 
 const POINTER_W = 8
 const POINTER_H = 12
@@ -68,12 +45,6 @@ var pointer_shown = 0
 var pointer_live = 0                   // has anybody touched the mouse yet
 var buttons_were = 0
 
-var select_from = -1                   // cell numbers, or -1
-var select_to = -1
-
-var paste_buffer[1024]
-var paste_count = 0
-var paste_next = 0
 
 var paper = 0
 var ink = 0
@@ -188,230 +159,13 @@ func render_atlas() {
     }
 }
 
-// ── the text console ─────────────────────────────────────────────────────
-
-func cell_origin(col, row) -> word {
-    return screen_at(text_x + col * cell_w, text_y + row * cell_h)
-}
-
-func ring_index(line, col) -> word {
-    return floor_rem(line, SCROLLBACK) * COLUMNS_MAX + col
-}
-
-func ring_get(line, col) -> word {
-    return text_ring[ring_index(line, col)]
-}
-
-func ring_put(line, col, c) {
-    text_ring[ring_index(line, col)] = c
-}
-
-func ring_blank(line) {
-    var col = 0
-    while col < COLUMNS_MAX {
-        text_ring[ring_index(line, col)] = 32
-        col = col + 1
-    }
-}
-
-// Which row of the screen a numbered line is on, or -1 if it is not showing.
-func line_on_screen(line) -> word {
-    let row = line - top_line
-    if row < 0 {
-        return -1
-    }
-    if row >= lines {
-        return -1
-    }
-    return row
-}
-
-func hide_cursor() {
-    let row = line_on_screen(cursor_line)
-    if row < 0 {
-        return
-    }
-    blit_fill(cell_origin(cursor_x, row), cell_w, cell_h, screen_stride, paper)
-}
-
-func show_cursor() {
-    let row = line_on_screen(cursor_line)
-    if row < 0 {
-        return
-    }
-    blit_fill(cell_origin(cursor_x, row), cell_w, cell_h, screen_stride, cursor_colour)
-}
-
-func draw_cell(c, col, row, inverted) {
-    var glyph = c - font_first
-    if glyph < 0 {
-        glyph = 0
-    }
-    if glyph >= font_count {
-        glyph = 0
-    }
-    blit_copy(atlas_at(glyph * cell_w, inverted * cell_h), atlas_stride,
-              cell_origin(col, row), screen_stride, cell_w, cell_h)
-}
-
-// Everything the screen shows, drawn from the ring. Needed whenever the *view*
-// moves rather than the text: scrolling back is not something a rectangle copy
-// can do, because what appears at the top was never on the screen.
-func redraw() {
-    var row = 0
-    while row < lines {
-        var col = 0
-        while col < columns {
-            draw_cell(ring_get(top_line + row, col), col, row, 0)
-            col = col + 1
-        }
-        row = row + 1
-    }
-    show_cursor()
-    screen_dirty = 1
-}
-
-// The text area moves up one line and the last is cleared. One rectangle copy,
-// which is why the view is kept stuck to the bottom in the ordinary case:
-// redrawing every cell instead would be three thousand of them.
-func scroll_screen() {
-    blit_copy(cell_origin(0, 1), screen_stride, cell_origin(0, 0), screen_stride,
-              columns * cell_w, (lines - 1) * cell_h)
-    blit_fill(cell_origin(0, lines - 1), columns * cell_w, cell_h,
-              screen_stride, paper)
-    // What was selected has moved; keeping the marks would leave a highlight
-    // over text that is no longer the text somebody chose.
-    select_from = -1
-    select_to = -1
-}
-
-// The oldest line the ring still holds.
-func oldest_line() -> word {
-    if cursor_line < SCROLLBACK {
-        return 0
-    }
-    return cursor_line - SCROLLBACK + 1
-}
-
-func newest_top() -> word {
-    var want = cursor_line - lines + 1
-    if want < 0 {
-        want = 0
-    }
-    return want
-}
-
-func set_top(line) {
-    var want = line
-    if want < oldest_line() {
-        want = oldest_line()
-    }
-    if want > newest_top() {
-        want = newest_top()
-    }
-    if want == top_line {
-        return
-    }
-    hide_pointer()
-    top_line = want
-    following = 0
-    if top_line >= newest_top() {
-        following = 1
-    }
-    redraw()
-}
-
-func scroll_view(by) {
-    set_top(top_line + by)
-}
-
-// Back to the newest line, which is where anything typed or printed belongs.
-func follow_view() {
-    if following != 0 {
-        return
-    }
-    top_line = newest_top()
-    following = 1
-    redraw()
-}
-
-func screen_newline() {
-    cursor_x = 0
-    cursor_line = cursor_line + 1
-    ring_blank(cursor_line)
-    if cursor_line - top_line >= lines {
-        top_line = cursor_line - lines + 1
-        scroll_screen()
-    }
-}
-
-// Clear: the screen goes blank and the cursor goes to the top, and everything
-// that was on it stays in the scrollback. That is what somebody means by it --
-// not "forget what happened", but "give me a clean page".
-func screen_clear() {
-    var wanted = top_line + lines
-    if wanted <= cursor_line {
-        wanted = cursor_line + 1
-    }
-    var line = cursor_line + 1
-    while line <= wanted + lines {
-        ring_blank(line)
-        line = line + 1
-    }
-    cursor_line = wanted
-    cursor_x = 0
-    top_line = wanted
-    following = 1
-    blit_fill(cell_origin(0, 0), columns * cell_w, lines * cell_h,
-              screen_stride, paper)
-    select_from = -1
-    select_to = -1
-    show_cursor()
-}
-
-func screen_put(c) {
-    follow_view()
-    hide_pointer()
-    hide_cursor()
-    if c == 10 {
-        screen_newline()
-    }
-    if c == 13 {
-        cursor_x = 0
-    }
-    if c == 12 {
-        screen_clear()
-    }
-    if c == 8 {
-        if cursor_x > 0 {
-            cursor_x = cursor_x - 1
-        }
-        let back = line_on_screen(cursor_line)
-        if back >= 0 {
-            blit_fill(cell_origin(cursor_x, back), cell_w, cell_h, screen_stride, paper)
-        }
-        ring_put(cursor_line, cursor_x, 32)
-    }
-    if c >= 32 {
-        let row = line_on_screen(cursor_line)
-        if row >= 0 {
-            draw_cell(c, cursor_x, row, 0)
-        }
-        ring_put(cursor_line, cursor_x, c)
-        cursor_x = cursor_x + 1
-        if cursor_x >= columns {
-            screen_newline()
-        }
-    }
-    show_cursor()
-    show_pointer()
-    screen_dirty = 1
-}
-
 // Presenting costs the host a whole screen, so it happens when the guest has
 // stopped having things to say -- at a time slice or when nothing can run --
 // rather than after every character.
 func screen_flush() {
+    win_repair()
+    // Last thing on, so it is on top of whatever the repair just drew.
+    show_pointer()
     if screen_dirty != 0 {
         @FB_FLUSH = 0
         screen_dirty = 0
@@ -424,11 +178,9 @@ func screen_flush() {
 // kernel owns exactly like everything else it owns.
 func reserve_trytes(trytes) -> word {
     let pages = floor_div(trytes + PAGE_TRYTES - 1, PAGE_TRYTES)
-    let first = alloc_page()
-    var i = 1
-    while i < pages {
-        alloc_page()
-        i = i + 1
+    let first = reserve_pages(pages)
+    if first < 0 {
+        return -1
     }
     // A page is centred on its address, so the run starts half a page below.
     return page_address(first) - (PAGE_TRYTES - 1) / 2
@@ -449,61 +201,98 @@ func screen_start() -> word {
     paper = rgb(-330, -324, -300)
     ink = rgb(292, 316, 292)
     cursor_colour = rgb(-120, 220, 60)
+    desktop = rgb(-300, -290, -250)
+    frame_ink = rgb(-180, -170, -140)
+    frame_focus = rgb(-40, 60, 140)
+    frame_text = rgb(280, 200, 200)
 
     screen_stride = screen_width * PIXEL_TRYTES
     screen_base = reserve_trytes(screen_width * screen_height * PIXEL_TRYTES)
+    if screen_base < 0 {
+        screen_base = 0            // a screen too big for the memory there is
+        return -1
+    }
     @FB_BASE = screen_base
     @FB_FORMAT = 1                 // +1 direct colour
-    blit_fill(screen_base, screen_width, screen_height, screen_stride, paper)
+    blit_fill(screen_base, screen_width, screen_height, screen_stride, desktop)
 
     if load_font() < 0 {
         return -1                  // drawable, but there is nothing to write with
     }
     cell_w = font_advance * CELL_SCALE
     cell_h = font_line * CELL_SCALE
-    columns = floor_div(screen_width - MARGIN * 2, cell_w)
-    lines = floor_div(screen_height - MARGIN * 2, cell_h)
-    if columns > COLUMNS_MAX {
-        columns = COLUMNS_MAX      // the ring is what bounds this, not the screen
-    }
-    if lines > SCROLLBACK {
-        lines = SCROLLBACK
-    }
-    // Centred in whatever is left over, so the margin is even rather than all
-    // of it being on the right.
-    text_x = floor_div(screen_width - columns * cell_w, 2)
-    text_y = floor_div(screen_height - lines * cell_h, 2)
     atlas_stride = font_count * cell_w * PIXEL_TRYTES
     atlas_base = reserve_trytes(atlas_stride * cell_h * 2)
     pointer_base = reserve_trytes(POINTER_W * POINTER_H * PIXEL_TRYTES * 2)
+    if atlas_base < 0 {
+        return -1
+    }
+    if pointer_base < 0 {
+        return -1
+    }
     pointer_save = pointer_base + POINTER_W * POINTER_H * PIXEL_TRYTES
     render_atlas()
     render_pointer()
-    var line = 0
-    while line < lines {
-        ring_blank(line)
-        line = line + 1
-    }
 
     if @FB_ATTACHED <= 0 {
         return -1                  // nothing is showing it, so this is a terminal
     }
-    cursor_x = 0
-    cursor_line = 0
-    top_line = 0
-    following = 1
-    show_cursor()
     screen_dirty = 1
     screen_flush()
     return 0
 }
 
-// ── what a program may do to it ──────────────────────────────────────────
+// A glyph at a place on the screen rather than in a cell of a console: the
+// compositor needs one for the titles it draws on frames.
+func draw_glyph_at(c, x, y, inverted) {
+    var glyph = c - font_first
+    if glyph < 0 {
+        glyph = 0
+    }
+    if glyph >= font_count {
+        glyph = 0
+    }
+    blit_copy(atlas_at(glyph * cell_w, inverted * cell_h), atlas_stride,
+              screen_at(x, y), screen_stride, cell_w, cell_h)
+}
+
+// ── what a program may do to it ────────────────────────
 //
-// Every rectangle is clipped here. The blitter takes an address, so a fill a
-// user program chose the size of would otherwise be a way to write anywhere in
-// physical memory -- the MMU protects processes from each other and does
-// nothing about a device given bad numbers.
+// A program draws on *its window*, and on the whole screen only if it has
+// none -- which is the headless case, one framebuffer with nothing managing
+// it. It is never told where its window sits, and every rectangle is clipped
+// to the surface before it reaches the blitter, which takes an address: an
+// unclipped fill from user code would be a way to write anywhere in memory.
+
+var draw_slot = -1
+var draw_base = 0
+var draw_w = 0
+var draw_h = 0
+var draw_stride = 0
+
+func draw_target(slot) -> word {
+    draw_slot = slot
+    let id = win_of(slot)
+    if id >= 0 {
+        draw_base = win_base[id]
+        draw_w = win_w[id]
+        draw_h = win_h[id]
+        draw_stride = win_stride(id)
+        return 0
+    }
+    if screen_base == 0 {
+        return -1
+    }
+    draw_base = screen_base
+    draw_w = screen_width
+    draw_h = screen_height
+    draw_stride = screen_stride
+    return 0
+}
+
+func draw_at(x, y) -> word {
+    return draw_base + y * draw_stride + x * PIXEL_TRYTES
+}
 
 var clip_x = 0
 var clip_y = 0
@@ -523,11 +312,11 @@ func clip(x, y, w, h) -> word {
         clip_h = clip_h + clip_y
         clip_y = 0
     }
-    if clip_x + clip_w > screen_width {
-        clip_w = screen_width - clip_x
+    if clip_x + clip_w > draw_w {
+        clip_w = draw_w - clip_x
     }
-    if clip_y + clip_h > screen_height {
-        clip_h = screen_height - clip_y
+    if clip_y + clip_h > draw_h {
+        clip_h = draw_h - clip_y
     }
     if clip_w <= 0 {
         return -1
@@ -539,49 +328,46 @@ func clip(x, y, w, h) -> word {
 }
 
 func sys_screen(slot, into) -> word {
-    if screen_base == 0 {
+    if draw_target(slot) < 0 {
         return -1
     }
     let root = proc_root[slot]
-    user_write(root, into, screen_width)
-    user_write(root, into + 3, screen_height)
+    user_write(root, into, draw_w)
+    user_write(root, into + 3, draw_h)
     user_write(root, into + 6, PIXEL_TRYTES)
     user_write(root, into + 9, @FB_ATTACHED)
     return 0
 }
 
+// The surface is chosen by draw_target before these are called: seven
+// arguments is one more than the ABI has registers, and the surface is a
+// property of who is asking rather than of what they asked for.
 func sys_fill(x, y, w, h, colour) -> word {
-    if screen_base == 0 {
-        return -1
-    }
     if clip(x, y, w, h) < 0 {
         return 0
     }
-    blit_fill(screen_at(clip_x, clip_y), clip_w, clip_h, screen_stride, colour)
-    screen_dirty = 1
+    blit_fill(draw_at(clip_x, clip_y), clip_w, clip_h, draw_stride, colour)
+    win_touch(draw_slot, clip_x, clip_y, clip_w, clip_h)
     return 0
 }
 
 func sys_copy(sx, sy, dx, dy, w, h) -> word {
-    if screen_base == 0 {
-        return -1
-    }
-    // Clip the source, then the destination, and move by however much both
-    // survive -- a copy that ran off either edge would read or write outside
-    // the screen just as surely as a fill would.
+    // Clip the source, then the destination, and move whatever both allow: a
+    // copy that ran off either edge would read or write outside the surface
+    // just as surely as a fill would.
     if clip(sx, sy, w, h) < 0 {
         return 0
     }
     let from_x = clip_x
     let from_y = clip_y
-    var width = clip_w
-    var height = clip_h
+    let width = clip_w
+    let height = clip_h
     if clip(dx + (from_x - sx), dy + (from_y - sy), width, height) < 0 {
         return 0
     }
-    blit_copy(screen_at(from_x, from_y), screen_stride,
-              screen_at(clip_x, clip_y), screen_stride, clip_w, clip_h)
-    screen_dirty = 1
+    blit_copy(draw_at(from_x, from_y), draw_stride, draw_at(clip_x, clip_y),
+              draw_stride, clip_w, clip_h)
+    win_touch(draw_slot, clip_x, clip_y, clip_w, clip_h)
     return 0
 }
 
@@ -591,22 +377,30 @@ func sys_copy(sx, sy, dx, dy, w, h) -> word {
 const PIXEL_RANGE = 387420489      // 3^18
 
 func sys_pixel(x, y) -> word {
-    if screen_base == 0 {
-        return -1
-    }
     if x < 0 {
         return -1
     }
     if y < 0 {
         return -1
     }
-    if x >= screen_width {
+    if x >= draw_w {
         return -1
     }
-    if y >= screen_height {
+    if y >= draw_h {
         return -1
     }
-    return @screen_at(x, y) % PIXEL_RANGE
+    return @draw_at(x, y) % PIXEL_RANGE
+}
+
+// A program drew in its window, so the screen is out of date. Nothing else is:
+// the compositor redraws that window and leaves the rest alone.
+func win_touch(slot, x, y, w, h) {
+    let id = win_of(slot)
+    if id < 0 {
+        screen_dirty = 1               // drawing on the screen itself
+        return
+    }
+    win_damage_rect(id, x, y, w, h)
 }
 
 // ── the pointer ──────────────────────────────────────────────────────────
@@ -691,96 +485,74 @@ func show_pointer() {
     pointer_shown = 1
 }
 
-// ── selecting text ───────────────────────────────────────────────────────
-//
-// The grid is what makes this possible: the screen is pixels, and pixels are
-// not text. Knowing which character is in which cell is what turns a dragged
-// rectangle into something that can be typed back in.
-
-func selected(cell) -> word {
-    if select_from < 0 {
-        return 0
-    }
-    var low = select_from
-    var high = select_to
-    if low > high {
-        low = select_to
-        high = select_from
-    }
-    if cell < low {
-        return 0
-    }
-    if cell > high {
-        return 0
-    }
-    return 1
-}
-
-func repaint(low, high) {
-    var cell = low
-    while cell <= high {
-        if cell >= 0 {
-            if cell < columns * lines {
-                let row = floor_div(cell, columns)
-                let col = cell - row * columns
-                draw_cell(ring_get(top_line + row, col), col, row, selected(cell))
-            }
-        }
-        cell = cell + 1
-    }
-    screen_dirty = 1
-}
-
-func repaint_range(from, to) {
-    if from < 0 {
-        return
-    }
-    if from <= to {
-        repaint(from, to)
-        return
-    }
-    repaint(to, from)
-}
-
-// Everything between the two marks, as it would have been typed.
-// Held, not delivered. Letting go of the mouse means "this is the text I
-// mean", not "type it now" -- the middle click is what says that, and setting
-// the read position to the end here is the difference between the two.
-func take_selection() {
-    paste_count = 0
-    if select_from < 0 {
-        paste_next = 0
-        return
-    }
-    var low = select_from
-    var high = select_to
-    if low > high {
-        low = select_to
-        high = select_from
-    }
-    var cell = low
-    while cell <= high {
-        if paste_count >= 1024 {
-            return
-        }
-        let row = floor_div(cell, columns)
-        paste_buffer[paste_count] = ring_get(top_line + row, cell - row * columns)
-        paste_count = paste_count + 1
-        // The end of a line is a newline, not a run of spaces nobody typed.
-        if floor_rem(cell + 1, columns) == 0 {
-            if cell < high {
-                paste_buffer[paste_count] = 10
-                paste_count = paste_count + 1
-            }
-        }
-        cell = cell + 1
-    }
-    paste_next = paste_count
-}
-
 // Polled once a time slice, which is often enough to feel immediate and rare
 // enough to cost nothing. The mouse device has an interrupt; nothing needs it
 // while the kernel is already woken this often.
+// Keys go to whichever window has the focus, except the ones that move a
+// view -- scrolling is the console's business and nothing a program runs
+// should depend on how far back somebody has looked.
+func screen_keys() {
+    while @KBD_READY > 0 {
+        let event = @KBD_EVENT
+        if event == 0 {
+            return
+        }
+        if win_focus < 0 {
+            return
+        }
+        let con = win_console[win_focus]
+        if con < 0 {
+            return
+        }
+        if event == KEY_PAGE_UP {
+            con_scroll_view(con, 1 - con_lines[con])
+            win_damage(win_focus)
+        } else {
+            if event == KEY_PAGE_DOWN {
+                con_scroll_view(con, con_lines[con] - 1)
+                win_damage(win_focus)
+            } else {
+                con_follow_view(con)
+                con_key_push(con, event)
+            }
+        }
+    }
+}
+
+// Dragging a title bar. The window that is being moved and where in its frame
+// the pointer took hold of it, so it does not jump to the corner.
+var drag_id = -1
+var drag_dx = 0
+var drag_dy = 0
+
+func win_move_to(id, x, y) {
+    var wx = x
+    var wy = y
+    if wy < WIN_TITLE_HEIGHT + WIN_BORDER {
+        wy = WIN_TITLE_HEIGHT + WIN_BORDER
+    }
+    if wx < WIN_BORDER {
+        wx = WIN_BORDER
+    }
+    if wx + win_w[id] + WIN_BORDER > screen_width {
+        wx = screen_width - win_w[id] - WIN_BORDER
+    }
+    if wy + win_h[id] + WIN_BORDER > screen_height {
+        wy = screen_height - win_h[id] - WIN_BORDER
+    }
+    if wx == win_x[id] {
+        if wy == win_y[id] {
+            return
+        }
+    }
+    win_x[id] = wx
+    win_y[id] = wy
+    win_composite()
+}
+
+// Polled once a time slice, and again whenever nothing can run -- the timer
+// interrupts a *process*, and waiting at a prompt is exactly the state in
+// which nothing else would look at the mouse again.
 func screen_mouse() {
     if screen_base == 0 {
         return
@@ -797,56 +569,28 @@ func screen_mouse() {
     let was_middle = (buttons_were >> 1) % 3
     buttons_were = buttons
 
-    var changed = 0
+    var moved = 0
     if x != pointer_x {
-        hide_pointer()
-        changed = 1
+        moved = 1
     }
     if y != pointer_y {
+        moved = 1
+    }
+    if moved != 0 {
         hide_pointer()
-        changed = 1
     }
     pointer_x = x
     pointer_y = y
 
-    let column = floor_div(x - text_x, cell_w)
-    let row = floor_div(y - text_y, cell_h)
-    var cell = -1
-    if column >= 0 {
-        if row >= 0 {
-            if column < columns {
-                if row < lines {
-                    cell = row * columns + column
-                }
-            }
-        }
-    }
-
     if left > 0 {
-        if cell >= 0 {
-            if was_left <= 0 {
-                hide_pointer()
-                changed = 1
-                let old_from = select_from
-                let old_to = select_to
-                select_from = cell
-                select_to = cell
-                repaint_range(old_from, old_to)
-                repaint(cell, cell)
-            } else {
-                if cell != select_to {
-                    hide_pointer()
-                    changed = 1
-                    let previous = select_to
-                    select_to = cell
-                    repaint_range(select_from, previous)
-                    repaint_range(select_from, cell)
-                }
-            }
+        if was_left <= 0 {
+            mouse_press(x, y)
+        } else {
+            mouse_drag(x, y)
         }
     } else {
         if was_left > 0 {
-            take_selection()
+            mouse_release()
         }
     }
 
@@ -854,30 +598,120 @@ func screen_mouse() {
     // keeping it: text that can be selected and not used is decoration.
     if middle > 0 {
         if was_middle <= 0 {
-            paste_next = 0         // hand the selection to whoever is reading
+            paste_next = 0
         }
     }
 
     show_pointer()
-    // Only when something actually moved. Saying the screen has changed every
-    // time the mouse is *looked at* makes the front end convert nearly a
-    // million pixels while the machine sits still, which is most of the cost
-    // of a screen doing nothing.
-    if changed != 0 {
+    if moved != 0 {
         screen_dirty = 1
     }
 }
 
-// What the console reads before it asks the keyboard.
-func paste_waiting() -> word {
-    if paste_next < paste_count {
-        return 1
+func mouse_press(x, y) {
+    let id = win_under(x, y)
+    if id < 0 {
+        return
     }
-    return 0
+    hide_pointer()
+    if id != win_focus {
+        win_raise(id)
+        win_composite()
+    }
+    if win_in_close(id, x, y) != 0 {
+        // Ask the program to go away rather than taking its window from under
+        // it: something with a file half written should get to finish.
+        win_ask_close(id)
+        return
+    }
+    if win_in_title(id, x, y) != 0 {
+        drag_id = id
+        drag_dx = x - win_x[id]
+        drag_dy = y - win_y[id]
+        return
+    }
+    if win_in_grip(id, x, y) != 0 {
+        size_id = id
+        // How far the corner is from the pointer, so it does not jump.
+        size_dx = win_x[id] + win_w[id] - x
+        size_dy = win_y[id] + win_h[id] - y
+        return
+    }
+    let con = win_console[id]
+    if con < 0 {
+        return
+    }
+    let cell = con_cell_under(con, id, x, y)
+    if cell < 0 {
+        return
+    }
+    let old_from = select_from
+    let old_to = select_to
+    select_con = con
+    select_from = cell
+    select_to = cell
+    con_repaint_range(con, old_from, old_to)
+    con_repaint_cells(con, cell, cell)
 }
 
-func paste_take() -> word {
-    let c = paste_buffer[paste_next]
-    paste_next = paste_next + 1
-    return c
+// Dragging the bottom-right corner. Same shape as moving: which window, and
+// where in it the pointer took hold.
+var size_id = -1
+var size_dx = 0
+var size_dy = 0
+
+func mouse_drag(x, y) {
+    if drag_id >= 0 {
+        hide_pointer()
+        win_move_to(drag_id, x - drag_dx, y - drag_dy)
+        return
+    }
+    if size_id >= 0 {
+        hide_pointer()
+        win_resize(size_id, x + size_dx - win_x[size_id], y + size_dy - win_y[size_id])
+        return
+    }
+    if select_con < 0 {
+        return
+    }
+    let id = con_window[select_con]
+    let cell = con_cell_under(select_con, id, x, y)
+    if cell < 0 {
+        return
+    }
+    if cell == select_to {
+        return
+    }
+    hide_pointer()
+    let previous = select_to
+    select_to = cell
+    con_repaint_range(select_con, select_from, previous)
+    con_repaint_range(select_con, select_from, cell)
+}
+
+func mouse_release() {
+    drag_id = -1
+    size_id = -1
+    if select_con >= 0 {
+        con_take_selection(select_con)
+    }
+}
+
+// Which cell of a console a screen point is over, or -1 if it is not over one.
+func con_cell_under(con, id, x, y) -> word {
+    let column = floor_div(x - win_x[id], cell_w)
+    let row = floor_div(y - win_y[id], cell_h)
+    if column < 0 {
+        return -1
+    }
+    if row < 0 {
+        return -1
+    }
+    if column >= con_columns[con] {
+        return -1
+    }
+    if row >= con_lines[con] {
+        return -1
+    }
+    return row * con_columns[con] + column
 }

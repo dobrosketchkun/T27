@@ -17,7 +17,13 @@ per_process  = 9       # so one program cannot take the table
 title_words  = 24      # the same as a filename, for the same reason
 min_width    = 120
 min_height   = 80
-summary      = "27 windows, 9 to a process"
+# Every window's pixels come out of a slot of this size, and slots are recycled
+# as windows close. One size for all of them means a slot freed by any window
+# fits any other, which is the whole of the allocator: no fragmentation, and
+# nothing to compact. A window may be smaller and may not be larger.
+max_width    = 800
+max_height   = 520
+summary      = "27 windows, 9 to a process, none larger than 800 by 520"
 
 [decoration]
 # Drawn by the compositor, not by the program: a window that draws its own
