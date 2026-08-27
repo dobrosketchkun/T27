@@ -47,7 +47,7 @@ frames = 18
 # is a press the guest may never look at: it polls the mouse when it has
 # nothing else to do, and whether that falls inside any particular frame
 # depends on what it was busy with. A hand holds a button for longer than that.
-mouse  = "400,400,-;400,400,-;400,400,-;72,10,l;72,10,l;72,10,l;114,10,l;114,10,l;114,10,l;114,10,-;114,10,-;114,10,m;114,10,m;114,10,-;114,10,-;400,400,-;400,400,-;400,400,-"
+mouse  = "400,400,-;400,400,-;400,400,-;90,30,l;90,30,l;90,30,l;124,30,l;124,30,l;124,30,l;124,30,-;124,30,-;124,30,m;124,30,m;124,30,-;124,30,-;400,400,-;400,400,-;400,400,-"
 screen = """
 T27. `help` for what there is.
 / $ help
@@ -68,6 +68,64 @@ T27. `help` for what there is.
 
 
 
+                                K
+"""
 
-                                 +
+# A clean page. `clear` writes one character -- a form feed -- and the console
+# decides what that looks like: a blank screen here, the sequence a terminal
+# understands on the other side. The program does not know which.
+[[case]]
+name   = "clearing"
+frames = 30
+mouse  = ""
+type   = "echo one\necho two\nclear\necho after\n"
+screen = """
+/ $ echo after
+after
+/ $
+"""
+
+# Page Up, after clearing. What was on the screen is still there: clearing is
+# "give me a clean page", not "forget what happened", and the difference is
+# what a scrollback is for.
+[[case]]
+name   = "scrollback"
+frames = 30
+mouse  = ""
+type   = "echo one\necho two\nclear\necho after\n\u001B[5~"
+screen = """
+/ $ echo one
+one
+/ $ echo two
+two
+/ $ clear
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/ $ echo after
 """

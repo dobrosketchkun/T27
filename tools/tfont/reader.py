@@ -35,14 +35,29 @@ def _ppm(path: pathlib.Path) -> tuple[int, int, bytes]:
     return width, height, parts[3]
 
 
-def read(screenshot: str | pathlib.Path, font: str | pathlib.Path, scale: int = 2) -> list[str]:
-    """The lines of text on a screenshot, trailing blanks removed."""
+def read(
+    screenshot: str | pathlib.Path,
+    font: str | pathlib.Path,
+    scale: int = 2,
+    margin: int = 12,
+) -> list[str]:
+    """The lines of text on a screenshot, trailing blanks removed.
+
+    `margin` mirrors the console's: it keeps at least that much clear on every
+    side and centres what is left over, so the two halves of the margin are
+    equal. The number itself lives in sw/kernel/screen.t27; this only has to
+    apply the same rule to find where the grid begins.
+    """
     screenshot, font = pathlib.Path(screenshot), pathlib.Path(font)
     width, height, pixels = _ppm(screenshot)
     metrics, glyphs = parse(font.read_text(encoding="utf-8"), str(font))
 
     cell_w = metrics["advance"] * scale
     cell_h = metrics["line"] * scale
+    columns = max(0, (width - margin * 2) // cell_w)
+    rows = max(0, (height - margin * 2) // cell_h)
+    left = (width - columns * cell_w) // 2
+    top = (height - rows * cell_h) // 2
     points = [
         (x * scale, y * scale)
         for y in range(metrics["height"])
@@ -64,10 +79,10 @@ def read(screenshot: str | pathlib.Path, font: str | pathlib.Path, scale: int = 
         return (pixels[i] + pixels[i + 1] + pixels[i + 2]) / 3 > 120
 
     out: list[str] = []
-    for line in range(height // cell_h):
+    for line in range(rows):
         text = ""
-        for column in range(width // cell_w):
-            ox, oy = column * cell_w, line * cell_h
+        for column in range(columns):
+            ox, oy = left + column * cell_w, top + line * cell_h
             here = {(x, y) for x, y in points if lit(ox + x, oy + y)}
             inverted = everything - here
             best, score = 32, -1

@@ -1,0 +1,10 @@
+// clear.t27 — a clean page.
+//
+// One character. Form feed has meant "start again at the top" since it meant
+// "eject the paper", and the console knows what that looks like on whatever it
+// is talking to: a blank screen here, the sequence a terminal understands
+// there. This program does not know which, and should not.
+func main() {
+    putc(12)
+    exit(0)
+}

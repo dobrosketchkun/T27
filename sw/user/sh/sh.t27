@@ -43,6 +43,8 @@ func help() {
     puts("  cmd >> file     write to the end of a file\n")
     puts("  one | two       send the output of one into the input of two\n")
     puts("  cmd &           start it and do not wait\n")
+    puts("up and down recall what you typed; `clear` gives a clean page\n")
+    puts("page up and page down look back at what has scrolled off\n")
 }
 
 // Cut a trailing `&`, spaced away or not, and say whether there was one.

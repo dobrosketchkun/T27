@@ -45,6 +45,10 @@ the glyphs are painted into an off-screen strip once at boot, and each
 character is one rectangle copy by the blitter. Nothing about the letters on
 that screen happens outside the machine.
 
+What has scrolled off the top is not gone: **Page Up** and **Page Down** look
+back through it, about five screens' worth. Anything you type, and anything the
+machine says, snaps the view back to the bottom.
+
 Drag across text with the left button to select it, and click the middle button
 to type it back in — the same gesture as an X terminal, and for the same reason:
 the system keeps a grid of which character is in which cell, so a dragged
@@ -81,6 +85,11 @@ process:
 | `exit` | stop, and put the disk down properly |
 | `kill <pid>` | end a process |
 | `help` | the short version of this page |
+
+The **up and down arrows** walk back through what you have typed -- the last
+two dozen lines, and each program keeps its own, so the editor's history is not
+full of shell commands. `clear` gives you a clean page without throwing the
+scrollback away.
 
 Everything else is a program name followed by its arguments.
 
@@ -142,6 +151,7 @@ does not. `.` is here and `..` is above.
 | `wc [file]` | count lines and words |
 | `df` | how much room is left |
 | `echo <words>` | print its arguments |
+| `clear` | a clean page |
 
 ## Writing a file
 
@@ -258,6 +268,8 @@ exactly the way it does when a person is at the keyboard.
 - no links, so `LINKS` in a directory entry is always 1
 - one screen and no windows: a program that draws draws over the console, the
   way it would on a machine with one framebuffer and no window system
-- no scrollback: what has scrolled off the top is gone
+- the scrollback is two hundred lines and the history two dozen; neither is
+  written anywhere, so both go when the machine stops
+- no editing within a line: the arrows walk the history, not the cursor
 - the pointer is an arrow and nothing else; it never changes shape
 - the font is one size, and `screen` is the only one on the disk

@@ -421,10 +421,39 @@ fn main() -> Result<(), String> {
     {
         let mut typed = String::new();
         if std::io::Read::read_to_string(&mut std::io::stdin(), &mut typed).is_ok() {
-            for c in typed.chars() {
-                // A terminal sends a carriage return when somebody presses
-                // enter, and the guest's line discipline expects one.
-                keyboard.push_char(if c == '\n' { '\r' } else { c });
+            // What a terminal sends for the keys that have no character of
+            // their own, turned back into the codes a keyboard reports. Typing
+            // an arrow into a pipe is the only way to test one without a hand
+            // on the keys, and it is the same idea as scripting the mouse.
+            let bytes: Vec<char> = typed.chars().collect();
+            let mut i = 0;
+            while i < bytes.len() {
+                let c = bytes[i];
+                if c != '\u{1b}' {
+                    // A terminal sends a carriage return when somebody presses
+                    // enter, and the guest's line discipline expects one.
+                    keyboard.push_char(if c == '\n' { '\r' } else { c });
+                    i += 1;
+                    continue;
+                }
+                let rest: String = bytes[i..].iter().take(4).collect();
+                let (code, used) = if rest.starts_with("\u{1b}[A") {
+                    (isa::key::UP, 3)
+                } else if rest.starts_with("\u{1b}[B") {
+                    (isa::key::DOWN, 3)
+                } else if rest.starts_with("\u{1b}[C") {
+                    (isa::key::RIGHT, 3)
+                } else if rest.starts_with("\u{1b}[D") {
+                    (isa::key::LEFT, 3)
+                } else if rest.starts_with("\u{1b}[5~") {
+                    (isa::key::PAGE_UP, 4)
+                } else if rest.starts_with("\u{1b}[6~") {
+                    (isa::key::PAGE_DOWN, 4)
+                } else {
+                    (isa::key::ESCAPE, 1)
+                };
+                keyboard.push_key(code);
+                i += used;
             }
         }
     }

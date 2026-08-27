@@ -178,28 +178,183 @@ func flush() {
 
 // One character, or -1 once input has ended. A read blocks until one of the
 // two is true, so this never spins and never lies.
+// Not -1: that is the escape key. A key without a character of its own arrives
+// as one of the negative codes in spec/devices.toml, and running out of input
+// has to be tellable from somebody pressing something.
+const INPUT_ENDED = -100
+
 func getchar() -> word {
     if read(FD_STDIN, one, 1) <= 0 {
-        return -1
+        return INPUT_ENDED
     }
     return one[0]
+}
+
+// ── what was typed before ────────────────────────────────────────────────
+//
+// A ring of the last few lines, kept per process, so the shell has a history
+// and so does anything else that reads lines. They do not share one: they are
+// separate address spaces, and a list of shell commands is no use to an editor.
+
+const HISTORY_LINES = 24
+const HISTORY_WIDTH = 128
+
+var history[3072]
+var history_total = 0                  // lines ever added; the ring keeps the last few
+var history_at = 0                     // how far back the arrows have got
+var history_draft[128]                 // the half-typed line the arrows moved off
+
+func history_slot(index) -> word {
+    return history + modulo(index, HISTORY_LINES) * HISTORY_WIDTH * 3
+}
+
+func history_oldest() -> word {
+    if history_total < HISTORY_LINES {
+        return 0
+    }
+    return history_total - HISTORY_LINES
+}
+
+func copy_line(into, from, limit) -> word {
+    var n = 0
+    while n < limit - 1 {
+        let c = @(from + n * 3)
+        if c == 0 {
+            break
+        }
+        @(into + n * 3) = c
+        n = n + 1
+    }
+    @(into + n * 3) = 0
+    return n
+}
+
+func same_line(a, b) -> word {
+    var i = 0
+    while i < HISTORY_WIDTH {
+        let x = @(a + i * 3)
+        let y = @(b + i * 3)
+        if x != y {
+            return 0
+        }
+        if x == 0 {
+            return 1
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+// `typed`, not `line`: there is already a global called that, holding the
+// buffered output, and a parameter that shadows an array is a thing to walk
+// past rather than into.
+func history_add(typed) {
+    if @typed == 0 {
+        return
+    }
+    // Not the same as last time: a history full of one repeated command is one
+    // you have to scroll past rather than one you can use.
+    if history_total > 0 {
+        if same_line(history_slot(history_total - 1), typed) != 0 {
+            history_at = history_total
+            return
+        }
+    }
+    copy_line(history_slot(history_total), typed, HISTORY_WIDTH)
+    history_total = history_total + 1
+    history_at = history_total
+}
+
+// Rub out what is on the line and put something else there. The cursor only
+// ever sits at the end, so erasing is n backspaces and nothing cleverer.
+var rub[3]
+
+func replace_line(buffer, limit, shown, with_text) -> word {
+    rub[0] = 8
+    rub[1] = 32
+    rub[2] = 8
+    var i = 0
+    while i < shown {
+        write(FD_STDOUT, rub, 3)       // backspace, space, backspace
+        i = i + 1
+    }
+    let n = copy_line(buffer, with_text, limit)
+    write(FD_STDOUT, buffer, n)
+    return n
+}
+
+func history_back(buffer, limit, shown) -> word {
+    if history_at <= history_oldest() {
+        return shown
+    }
+    if history_at == history_total {
+        @(buffer + shown * 3) = 0
+        copy_line(history_draft, buffer, 128)
+    }
+    history_at = history_at - 1
+    return replace_line(buffer, limit, shown, history_slot(history_at))
+}
+
+func history_forward(buffer, limit, shown) -> word {
+    if history_at >= history_total {
+        return shown
+    }
+    history_at = history_at + 1
+    if history_at == history_total {
+        return replace_line(buffer, limit, shown, history_draft)
+    }
+    return replace_line(buffer, limit, shown, history_slot(history_at))
+}
+
+// One key, applied to the line being edited. Returns how long the line is now,
+// or -1 once it is finished.
+func readline_key(buffer, limit, shown, c) -> word {
+    if c == 10 {
+        return -1
+    }
+    if c == KEY_UP {
+        return history_back(buffer, limit, shown)
+    }
+    if c == KEY_DOWN {
+        return history_forward(buffer, limit, shown)
+    }
+    if c == 8 {
+        if shown > 0 {
+            putc(8)
+            putc(32)
+            putc(8)                    // rub the character out
+            return shown - 1
+        }
+        return shown
+    }
+    if c >= 32 {
+        if shown < limit - 1 {
+            @(buffer + shown * 3) = c
+            putc(c)
+            return shown + 1
+        }
+    }
+    return shown
 }
 
 // Read a line, echoing it as it is typed.
 //
 // The line discipline lives here rather than in the kernel: the host terminal
 // has had its own editing turned off, so somebody has to echo characters and
-// honour backspace, and a library is the smaller place to put it. A kernel tty
-// layer would be the conventional home and would also let redirection reuse
-// it, which is why this may yet move.
+// honour backspace, and a library is the smaller place to put it.
+//
 // Returns the length, or -1 if input ended before a line did -- which the
 // caller must tell apart from an empty line, or a script piped in without a
 // trailing newline would loop forever on nothing.
 func readline(buffer, limit) -> word {
     var n = 0
+    var c = 0
+    var next = 0
+    @buffer = 0
+    history_at = history_total
     while 1 == 1 {
-        var c = getchar()
-        if c < 0 {
+        c = getchar()
+        if c == INPUT_ENDED {
             @(buffer + n * 3) = 0
             if n > 0 {
                 putc(10)               // a last line with no newline still counts
@@ -210,27 +365,14 @@ func readline(buffer, limit) -> word {
         if c == 13 {
             c = 10                     // a terminal sends carriage return
         }
-        if c == 10 {
+        next = readline_key(buffer, limit, n, c)
+        if next < 0 {
             putc(10)
             @(buffer + n * 3) = 0
+            history_add(buffer)
             return n
         }
-        if c == 8 {
-            if n > 0 {
-                n = n - 1
-                putc(8)
-                putc(32)
-                putc(8)                // rub the character out
-            }
-        } else {
-            if c >= 32 {
-                if n < limit - 1 {
-                    @(buffer + n * 3) = c
-                    n = n + 1
-                    putc(c)
-                }
-            }
-        }
+        n = next
     }
     return n
 }

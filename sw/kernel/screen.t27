@@ -31,17 +31,35 @@ var font_first = 0
 var font_count = 0
 var font_data[1200]
 
+// A margin, because text that starts in the very corner of a screen looks
+// like a mistake.
+const MARGIN = 12
+
+// Lines kept above the top of the screen. Five screens or so: long enough that
+// what scrolled past is still there, short enough that it costs a corner of
+// the kernel's memory rather than a page of it.
+const SCROLLBACK  = 200
+const COLUMNS_MAX = 128
+
 var cell_w = 0
 var cell_h = 0
+var text_x = 0                         // where the text area starts on screen
+var text_y = 0
 var columns = 0
 var lines = 0
+
+// Lines are numbered from the first one ever written and never renumbered, so
+// nothing is shuffled when the screen scrolls. The ring holds the last
+// SCROLLBACK of them; top_line is whichever one is at the top of the screen.
+var text_ring[25600]
+var cursor_line = 0
 var cursor_x = 0
-var cursor_y = 0
+var top_line = 0
+var following = 1                      // is the view stuck to the newest line
 
 const POINTER_W = 8
 const POINTER_H = 12
 
-var cells[6144]                        // the character in each cell
 var pointer_base = 0                   // the arrow, drawn once
 var pointer_save = 0                   // what was under it
 var pointer_x = -1
@@ -172,17 +190,59 @@ func render_atlas() {
 
 // ── the text console ─────────────────────────────────────────────────────
 
+func cell_origin(col, row) -> word {
+    return screen_at(text_x + col * cell_w, text_y + row * cell_h)
+}
+
+func ring_index(line, col) -> word {
+    return floor_rem(line, SCROLLBACK) * COLUMNS_MAX + col
+}
+
+func ring_get(line, col) -> word {
+    return text_ring[ring_index(line, col)]
+}
+
+func ring_put(line, col, c) {
+    text_ring[ring_index(line, col)] = c
+}
+
+func ring_blank(line) {
+    var col = 0
+    while col < COLUMNS_MAX {
+        text_ring[ring_index(line, col)] = 32
+        col = col + 1
+    }
+}
+
+// Which row of the screen a numbered line is on, or -1 if it is not showing.
+func line_on_screen(line) -> word {
+    let row = line - top_line
+    if row < 0 {
+        return -1
+    }
+    if row >= lines {
+        return -1
+    }
+    return row
+}
+
 func hide_cursor() {
-    blit_fill(screen_at(cursor_x * cell_w, cursor_y * cell_h), cell_w, cell_h,
-              screen_stride, paper)
+    let row = line_on_screen(cursor_line)
+    if row < 0 {
+        return
+    }
+    blit_fill(cell_origin(cursor_x, row), cell_w, cell_h, screen_stride, paper)
 }
 
 func show_cursor() {
-    blit_fill(screen_at(cursor_x * cell_w, cursor_y * cell_h), cell_w, cell_h,
-              screen_stride, cursor_colour)
+    let row = line_on_screen(cursor_line)
+    if row < 0 {
+        return
+    }
+    blit_fill(cell_origin(cursor_x, row), cell_w, cell_h, screen_stride, cursor_colour)
 }
 
-func draw_cell(c, col, line, inverted) {
+func draw_cell(c, col, row, inverted) {
     var glyph = c - font_first
     if glyph < 0 {
         glyph = 0
@@ -191,55 +251,126 @@ func draw_cell(c, col, line, inverted) {
         glyph = 0
     }
     blit_copy(atlas_at(glyph * cell_w, inverted * cell_h), atlas_stride,
-              screen_at(col * cell_w, line * cell_h), screen_stride,
-              cell_w, cell_h)
+              cell_origin(col, row), screen_stride, cell_w, cell_h)
 }
 
-// Everything moves up one line and the last one is cleared. One rectangle
-// copy: doing it in guest code would be five instructions a pixel, which at
-// this size is four million for one scroll.
-func scroll() {
-    blit_copy(screen_at(0, cell_h), screen_stride, screen_base, screen_stride,
-              screen_width, screen_height - cell_h)
-    blit_fill(screen_at(0, (lines - 1) * cell_h), screen_width, cell_h,
+// Everything the screen shows, drawn from the ring. Needed whenever the *view*
+// moves rather than the text: scrolling back is not something a rectangle copy
+// can do, because what appears at the top was never on the screen.
+func redraw() {
+    var row = 0
+    while row < lines {
+        var col = 0
+        while col < columns {
+            draw_cell(ring_get(top_line + row, col), col, row, 0)
+            col = col + 1
+        }
+        row = row + 1
+    }
+    show_cursor()
+    screen_dirty = 1
+}
+
+// The text area moves up one line and the last is cleared. One rectangle copy,
+// which is why the view is kept stuck to the bottom in the ordinary case:
+// redrawing every cell instead would be three thousand of them.
+func scroll_screen() {
+    blit_copy(cell_origin(0, 1), screen_stride, cell_origin(0, 0), screen_stride,
+              columns * cell_w, (lines - 1) * cell_h)
+    blit_fill(cell_origin(0, lines - 1), columns * cell_w, cell_h,
               screen_stride, paper)
-    var i = 0
-    while i < (lines - 1) * columns {
-        cells[i] = cells[i + columns]
-        i = i + 1
-    }
-    while i < lines * columns {
-        cells[i] = 32
-        i = i + 1
-    }
-    // Whatever was selected has moved or gone; keeping the marks would leave a
-    // highlight over text that is no longer the text somebody chose.
+    // What was selected has moved; keeping the marks would leave a highlight
+    // over text that is no longer the text somebody chose.
     select_from = -1
     select_to = -1
 }
 
-func cell_at(col, line) -> word {
-    return line * columns + col
+// The oldest line the ring still holds.
+func oldest_line() -> word {
+    if cursor_line < SCROLLBACK {
+        return 0
+    }
+    return cursor_line - SCROLLBACK + 1
 }
 
-func clear_cells() {
-    var i = 0
-    while i < columns * lines {
-        cells[i] = 32
-        i = i + 1
+func newest_top() -> word {
+    var want = cursor_line - lines + 1
+    if want < 0 {
+        want = 0
     }
+    return want
+}
+
+func set_top(line) {
+    var want = line
+    if want < oldest_line() {
+        want = oldest_line()
+    }
+    if want > newest_top() {
+        want = newest_top()
+    }
+    if want == top_line {
+        return
+    }
+    hide_pointer()
+    top_line = want
+    following = 0
+    if top_line >= newest_top() {
+        following = 1
+    }
+    redraw()
+}
+
+func scroll_view(by) {
+    set_top(top_line + by)
+}
+
+// Back to the newest line, which is where anything typed or printed belongs.
+func follow_view() {
+    if following != 0 {
+        return
+    }
+    top_line = newest_top()
+    following = 1
+    redraw()
 }
 
 func screen_newline() {
     cursor_x = 0
-    cursor_y = cursor_y + 1
-    if cursor_y >= lines {
-        cursor_y = lines - 1
-        scroll()
+    cursor_line = cursor_line + 1
+    ring_blank(cursor_line)
+    if cursor_line - top_line >= lines {
+        top_line = cursor_line - lines + 1
+        scroll_screen()
     }
 }
 
+// Clear: the screen goes blank and the cursor goes to the top, and everything
+// that was on it stays in the scrollback. That is what somebody means by it --
+// not "forget what happened", but "give me a clean page".
+func screen_clear() {
+    var wanted = top_line + lines
+    if wanted <= cursor_line {
+        wanted = cursor_line + 1
+    }
+    var line = cursor_line + 1
+    while line <= wanted + lines {
+        ring_blank(line)
+        line = line + 1
+    }
+    cursor_line = wanted
+    cursor_x = 0
+    top_line = wanted
+    following = 1
+    blit_fill(cell_origin(0, 0), columns * cell_w, lines * cell_h,
+              screen_stride, paper)
+    select_from = -1
+    select_to = -1
+    show_cursor()
+}
+
 func screen_put(c) {
+    follow_view()
     hide_pointer()
     hide_cursor()
     if c == 10 {
@@ -248,17 +379,25 @@ func screen_put(c) {
     if c == 13 {
         cursor_x = 0
     }
+    if c == 12 {
+        screen_clear()
+    }
     if c == 8 {
         if cursor_x > 0 {
             cursor_x = cursor_x - 1
         }
-        blit_fill(screen_at(cursor_x * cell_w, cursor_y * cell_h), cell_w, cell_h,
-                  screen_stride, paper)
-        cells[cell_at(cursor_x, cursor_y)] = 32
+        let back = line_on_screen(cursor_line)
+        if back >= 0 {
+            blit_fill(cell_origin(cursor_x, back), cell_w, cell_h, screen_stride, paper)
+        }
+        ring_put(cursor_line, cursor_x, 32)
     }
     if c >= 32 {
-        draw_cell(c, cursor_x, cursor_y, 0)
-        cells[cell_at(cursor_x, cursor_y)] = c
+        let row = line_on_screen(cursor_line)
+        if row >= 0 {
+            draw_cell(c, cursor_x, row, 0)
+        }
+        ring_put(cursor_line, cursor_x, c)
         cursor_x = cursor_x + 1
         if cursor_x >= columns {
             screen_newline()
@@ -322,27 +461,37 @@ func screen_start() -> word {
     }
     cell_w = font_advance * CELL_SCALE
     cell_h = font_line * CELL_SCALE
-    columns = floor_div(screen_width, cell_w)
-    lines = floor_div(screen_height, cell_h)
-    if columns > 128 {
-        columns = 128              // cells[] is what bounds the screen, not the screen
+    columns = floor_div(screen_width - MARGIN * 2, cell_w)
+    lines = floor_div(screen_height - MARGIN * 2, cell_h)
+    if columns > COLUMNS_MAX {
+        columns = COLUMNS_MAX      // the ring is what bounds this, not the screen
     }
-    if lines > 48 {
-        lines = 48
+    if lines > SCROLLBACK {
+        lines = SCROLLBACK
     }
+    // Centred in whatever is left over, so the margin is even rather than all
+    // of it being on the right.
+    text_x = floor_div(screen_width - columns * cell_w, 2)
+    text_y = floor_div(screen_height - lines * cell_h, 2)
     atlas_stride = font_count * cell_w * PIXEL_TRYTES
     atlas_base = reserve_trytes(atlas_stride * cell_h * 2)
     pointer_base = reserve_trytes(POINTER_W * POINTER_H * PIXEL_TRYTES * 2)
     pointer_save = pointer_base + POINTER_W * POINTER_H * PIXEL_TRYTES
     render_atlas()
     render_pointer()
-    clear_cells()
+    var line = 0
+    while line < lines {
+        ring_blank(line)
+        line = line + 1
+    }
 
     if @FB_ATTACHED <= 0 {
         return -1                  // nothing is showing it, so this is a terminal
     }
     cursor_x = 0
-    cursor_y = 0
+    cursor_line = 0
+    top_line = 0
+    following = 1
     show_cursor()
     screen_dirty = 1
     screen_flush()
@@ -572,8 +721,9 @@ func repaint(low, high) {
     while cell <= high {
         if cell >= 0 {
             if cell < columns * lines {
-                let line = floor_div(cell, columns)
-                draw_cell(cells[cell], cell - line * columns, line, selected(cell))
+                let row = floor_div(cell, columns)
+                let col = cell - row * columns
+                draw_cell(ring_get(top_line + row, col), col, row, selected(cell))
             }
         }
         cell = cell + 1
@@ -613,7 +763,8 @@ func take_selection() {
         if paste_count >= 1024 {
             return
         }
-        paste_buffer[paste_count] = cells[cell]
+        let row = floor_div(cell, columns)
+        paste_buffer[paste_count] = ring_get(top_line + row, cell - row * columns)
         paste_count = paste_count + 1
         // The end of a line is a newline, not a run of spaces nobody typed.
         if floor_rem(cell + 1, columns) == 0 {
@@ -658,14 +809,14 @@ func screen_mouse() {
     pointer_x = x
     pointer_y = y
 
-    let column = floor_div(x, cell_w)
-    let line = floor_div(y, cell_h)
+    let column = floor_div(x - text_x, cell_w)
+    let row = floor_div(y - text_y, cell_h)
     var cell = -1
     if column >= 0 {
-        if line >= 0 {
+        if row >= 0 {
             if column < columns {
-                if line < lines {
-                    cell = cell_at(column, line)
+                if row < lines {
+                    cell = row * columns + column
                 }
             }
         }

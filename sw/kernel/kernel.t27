@@ -216,17 +216,132 @@ func free_tree(root) {
 
 // ── the console ──────────────────────────────────────────────────────────
 
+// A terminal driver knows what its terminal understands. Form feed means
+// "clear and start again"; saying so in the one dialect the other end speaks
+// is this file's business, not that of whatever program asked for it.
+func serial_clear() {
+    @SERIAL_DATA = 27
+    @SERIAL_DATA = 91                  // [
+    @SERIAL_DATA = 50                  // 2
+    @SERIAL_DATA = 74                  // J
+    @SERIAL_DATA = 27
+    @SERIAL_DATA = 91
+    @SERIAL_DATA = 72                  // H
+}
+
 func console_put(c) {
     if console_kind == CONSOLE_SERIAL {
+        if c == 12 {
+            serial_clear()
+            return
+        }
         @SERIAL_DATA = c
         return
     }
     screen_put(c)
 }
 
+// One key the console has taken and nobody has read yet. The screen console
+// deals with some keys itself -- the ones that move the *view* -- and a device
+// register can be popped but never peeked, so what is not for the console
+// waits here.
+var key_pending = 0
+
+// Turn what a terminal sends into the key codes spec/devices.toml names, so
+// that above this line the two consoles are one console. An escape only begins
+// a sequence if the rest of it has already arrived: a lone press of the escape
+// key is not the start of anything, and waiting to find out would hang.
+func serial_key() -> word {
+    let c = @SERIAL_DATA
+    if c != 27 {
+        return c
+    }
+    if @SERIAL_RX_READY <= 0 {
+        return KEY_ESCAPE
+    }
+    if @SERIAL_DATA != 91 {
+        return KEY_ESCAPE
+    }
+    if @SERIAL_RX_READY <= 0 {
+        return KEY_ESCAPE
+    }
+    let final = @SERIAL_DATA
+    if final == 65 {
+        return KEY_UP
+    }
+    if final == 66 {
+        return KEY_DOWN
+    }
+    if final == 67 {
+        return KEY_RIGHT
+    }
+    if final == 68 {
+        return KEY_LEFT
+    }
+    if final == 53 {
+        if @SERIAL_RX_READY > 0 {
+            let tilde = @SERIAL_DATA
+        }
+        return KEY_PAGE_UP
+    }
+    if final == 54 {
+        if @SERIAL_RX_READY > 0 {
+            let squiggle = @SERIAL_DATA
+        }
+        return KEY_PAGE_DOWN
+    }
+    return KEY_ESCAPE
+}
+
+// Take keys until one arrives that is not the console's own business.
+func console_pump() {
+    while key_pending == 0 {
+        var event = 0
+        if console_kind == CONSOLE_SERIAL {
+            if @SERIAL_RX_READY <= 0 {
+                return
+            }
+            event = serial_key()
+        } else {
+            if @KBD_READY <= 0 {
+                return
+            }
+            event = @KBD_EVENT
+        }
+        if event == 0 {
+            return
+        }
+        // Moving the view is the console's business, not the program's:
+        // nothing a shell does should depend on how far back somebody looked.
+        if console_kind == CONSOLE_SCREEN {
+            if event == KEY_PAGE_UP {
+                scroll_view(1 - lines)
+            } else {
+                if event == KEY_PAGE_DOWN {
+                    scroll_view(lines - 1)
+                } else {
+                    follow_view()
+                    key_pending = event
+                }
+            }
+        } else {
+            key_pending = event
+        }
+    }
+}
+
 // +1 a character is waiting, 0 none yet, -1 the input has ended.
 func console_ready() -> word {
+    if key_pending != 0 {
+        return 1
+    }
     if console_kind == CONSOLE_SERIAL {
+        console_pump()
+        if key_pending != 0 {
+            return 1
+        }
+        // -1 here is the end of the input, which a pipe has and a keyboard
+        // does not, so only this arm can ever report it.
         return @SERIAL_RX_READY
     }
     // A keyboard has no end: nobody unplugs one to mean "that is all". So the
@@ -235,23 +350,27 @@ func console_ready() -> word {
     if paste_waiting() != 0 {
         return 1
     }
-    return @KBD_READY
+    console_pump()
+    if key_pending != 0 {
+        return 1
+    }
+    return 0
 }
 
 func console_get() -> word {
-    if console_kind == CONSOLE_SERIAL {
-        return @SERIAL_DATA
+    console_pump()
+    if key_pending != 0 {
+        let c = key_pending
+        key_pending = 0
+        return c
     }
-    // A key that is not a character comes back negative. Nothing above this
-    // reads keys yet, so they are swallowed rather than delivered as rubbish.
+    if console_kind == CONSOLE_SERIAL {
+        return 0
+    }
     if paste_waiting() != 0 {
         return paste_take()
     }
-    let event = @KBD_EVENT
-    if event < 0 {
-        return 0
-    }
-    return event
+    return 0
 }
 
 func console_write(s) {
