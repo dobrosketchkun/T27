@@ -1,0 +1,167 @@
+# T27 instruction set — the contract.
+#
+# This file is the single source of truth for instruction encodings. Both the
+# emulator (hw/) and the assembler (tools/) are generated from it and must never
+# read each other. See LAYOUT.md §2 and §4.
+#
+# Trit positions are numbered from the least significant end: trit 0 is the
+# low trit, trit 26 the high one. A field is [lo, lo+width).
+
+[meta]
+architecture = "T27"
+version      = "0.1.0"
+status       = "unfrozen"   # E1 stamps 1.0 and this becomes "frozen"
+
+[sizes]
+trits_per_tryte = 9
+trits_per_word  = 27
+trytes_per_word = 3
+registers       = 27        # r0..r26; r0 reads zero, writes discarded
+
+
+# ─── Instruction formats ───────────────────────────────────────────────────
+#
+# All three put the opcode in trits 21..26 and a register in 18..20, so a
+# decoder can read both before knowing the format.
+#
+# kind: "opcode" fixed selector
+#       "reg"    register index, 3 trits, ±13 → r0..r26 by balanced value
+#       "imm"    immediate, balanced, in trytes where it is an address offset
+#       "reloff" branch displacement in *words*, relative to the next
+#                instruction
+
+[formats.R]
+summary = "register-register-register with a 12-trit immediate"
+layout  = "[ opcode 6 ][ rd 3 ][ rs1 3 ][ rs2 3 ][ imm 12 ]"
+fields = [
+  { name = "opcode", lo = 21, width = 6,  kind = "opcode" },
+  { name = "rd",     lo = 18, width = 3,  kind = "reg"    },
+  { name = "rs1",    lo = 15, width = 3,  kind = "reg"    },
+  { name = "rs2",    lo = 12, width = 3,  kind = "reg"    },
+  { name = "imm",    lo = 0,  width = 12, kind = "imm"    },
+]
+
+[formats.L]
+summary = "one register and a full 18-trit immediate"
+layout  = "[ opcode 6 ][ rd 3 ][ imm 18 ]"
+fields = [
+  { name = "opcode", lo = 21, width = 6,  kind = "opcode" },
+  { name = "rd",     lo = 18, width = 3,  kind = "reg"    },
+  { name = "imm",    lo = 0,  width = 18, kind = "imm"    },
+]
+
+[formats.B]
+summary = "three-way branch: one register, three displacements"
+layout  = "[ opcode 6 ][ rs1 3 ][ off- 6 ][ off0 6 ][ off+ 6 ]"
+fields = [
+  { name = "opcode",   lo = 21, width = 6, kind = "opcode" },
+  { name = "rs1",      lo = 18, width = 3, kind = "reg"    },
+  { name = "off_neg",  lo = 12, width = 6, kind = "reloff" },
+  { name = "off_zero", lo = 6,  width = 6, kind = "reloff" },
+  { name = "off_pos",  lo = 0,  width = 6, kind = "reloff" },
+]
+
+
+# ─── Instructions ──────────────────────────────────────────────────────────
+#
+# E0 set: the minimum that can print a string. Notably absent, and absent on
+# purpose: any compare instruction and any flags register. SUB followed by BR3
+# is comparison. See PROJECT.md §1.
+
+[[instructions]]
+mnemonic = "NOP"
+opcode   = 0
+format   = "L"
+operands = []
+summary  = "do nothing (an all-zero word, so blank memory executes harmlessly)"
+
+[[instructions]]
+mnemonic = "HALT"
+opcode   = 1
+format   = "L"
+operands = []
+summary  = "stop the machine"
+
+[[instructions]]
+mnemonic = "LDI"
+opcode   = 2
+format   = "L"
+operands = ["rd", "imm"]
+summary  = "rd = imm — any address-sized constant in one instruction"
+
+[[instructions]]
+mnemonic = "ADD"
+opcode   = 3
+format   = "R"
+operands = ["rd", "rs1", "rs2"]
+summary  = "rd = rs1 + rs2"
+
+[[instructions]]
+mnemonic = "SUB"
+opcode   = 4
+format   = "R"
+operands = ["rd", "rs1", "rs2"]
+summary  = "rd = rs1 - rs2 — the comparison instruction, paired with BR3"
+
+[[instructions]]
+mnemonic = "ADDI"
+opcode   = 5
+format   = "R"
+operands = ["rd", "rs1", "imm"]
+summary  = "rd = rs1 + imm"
+
+[[instructions]]
+mnemonic = "NEG"
+opcode   = 6
+format   = "R"
+operands = ["rd", "rs1"]
+summary  = "rd = -rs1 — free in balanced ternary: invert every trit"
+
+[[instructions]]
+mnemonic = "LDW"
+opcode   = 7
+format   = "R"
+operands = ["rd", "rs1", "imm"]
+summary  = "rd = word at [rs1 + imm]"
+
+[[instructions]]
+mnemonic = "STW"
+opcode   = 8
+format   = "R"
+operands = ["rs2", "rs1", "imm"]
+summary  = "word at [rs1 + imm] = rs2"
+
+[[instructions]]
+mnemonic = "LDT"
+opcode   = 9
+format   = "R"
+operands = ["rd", "rs1", "imm"]
+summary  = "rd = tryte at [rs1 + imm], widened (no sign extension needed)"
+
+[[instructions]]
+mnemonic = "STT"
+opcode   = 10
+format   = "R"
+operands = ["rs2", "rs1", "imm"]
+summary  = "tryte at [rs1 + imm] = low tryte of rs2"
+
+[[instructions]]
+mnemonic = "JMP"
+opcode   = 11
+format   = "L"
+operands = ["imm"]
+summary  = "PC = imm (absolute, in trytes)"
+
+[[instructions]]
+mnemonic = "JAL"
+opcode   = 12
+format   = "L"
+operands = ["rd", "imm"]
+summary  = "rd = address of next instruction; PC = imm"
+
+[[instructions]]
+mnemonic = "BR3"
+opcode   = 13
+format   = "B"
+operands = ["rs1", "off_neg", "off_zero", "off_pos"]
+summary  = "branch on sign of rs1 to one of three targets — no flags register"

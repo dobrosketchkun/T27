@@ -1,0 +1,37 @@
+# T27 device map — the contract for memory-mapped I/O.
+#
+# See LAYOUT.md §2. Frozen in E2; until then, expect it to move.
+
+[address_space]
+# Addresses are balanced, therefore signed, so the sign trit itself selects
+# between memory and devices. No address decoder, no hole carved out of RAM,
+# no magic base constant.
+#
+#     address >= 0   RAM
+#     address <  0   device space
+#
+# Device N owns 729 (3^6) tryte addresses. Register k of device N lives at
+#
+#     -(729 * N + k + 1)
+#
+# so device 0 register 0 is address -1, and registers run downward from there.
+rule            = "non-negative is RAM, negative is device space"
+trytes_per_slot = 729
+slot_address    = "-(729 * device + register + 1)"
+
+[[devices]]
+name    = "serial"
+slot    = 0
+summary = "console. One Unicode scalar per access, one word wide."
+
+  [[devices.registers]]
+  name    = "DATA"
+  index   = 0
+  address = -1
+  width   = "word"
+  access  = "rw"
+  summary = "write transmits one Unicode scalar; read receives one, or 0 if none"
+
+# Registers 1..728 of slot 0 are reserved. Status, interrupt-enable and flow
+# control arrive in E2 — reserving the space costs nothing now, which is the
+# whole point (CLAUDE.md, "Build late, specify early").

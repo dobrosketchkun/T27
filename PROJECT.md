@@ -155,12 +155,21 @@ alignment requirements exist to simplify hardware, and we have no hardware.
 
 ### Instruction encoding
 
-Fixed width, one word (27 trits) per instruction. Two formats:
+Fixed width, one word (27 trits) per instruction. Three formats — the encoding
+of record is `spec/isa.toml`, and `docs/ISA.md` is generated from it:
 
 ```
-short:  [ opcode 6 ][ rd 3 ][ rs1 3 ][ rs2 3 ][ imm 12 ]   = 27 trits
-long:   [ opcode 6 ][ rd 3 ][ imm 18 ]                     = 27 trits
+R:  [ opcode 6 ][ rd  3 ][ rs1 3 ][ rs2 3 ][ imm 12 ]      = 27 trits
+L:  [ opcode 6 ][ rd  3 ][ imm 18 ]                        = 27 trits
+B:  [ opcode 6 ][ rs1 3 ][ off- 6 ][ off0 6 ][ off+ 6 ]    = 27 trits
 ```
+
+All three put the opcode in trits 21–26 and a register in 18–20, so a decoder
+reads both before it knows the format.
+
+`B` exists because the three-way branch needs three targets in one word, which
+neither of the other formats can carry. Six trits each gives ±364 words of
+reach; `JMP`'s 18-trit immediate covers anything further.
 
 - opcode space: 3⁶ = **729 instructions** (we will use perhaps 60; the room is
   free)
