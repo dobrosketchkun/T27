@@ -1,0 +1,88 @@
+# Project rules
+
+Design documents: `PROJECT.md` (what we are building and why), `LAYOUT.md`
+(repository structure and zone dependency rules).
+
+---
+
+## Python must run inside a conda environment
+
+**Never invoke bare `python`, and never use the conda `base` environment.**
+Every Python process in this repository — the assembler, the linker, `do.py`,
+`spec/generate.py`, one-off scripts, test runs — uses one of:
+
+| Env             | Python  | When                                              |
+|-----------------|---------|---------------------------------------------------|
+| `general_env_2` | 3.14.6  | **default** — use this unless something forces 3.10 |
+| `general_env_1` | 3.10.6  | only when a dependency requires the older interpreter |
+
+Invoke by absolute interpreter path — it needs no shell activation and works
+non-interactively:
+
+```
+C:\anaconda3\envs\general_env_2\python.exe
+C:\anaconda3\envs\general_env_1\python.exe
+```
+
+`conda run -n general_env_2 python ...` is equivalent. `conda activate` is for
+interactive shells only, and shell state does not persist between tool calls.
+
+---
+
+## Zone separation
+
+The repository has four zones — `spec/`, `hw/`, `tools/`, `sw/` — with one
+hard rule, explained in `LAYOUT.md` §2:
+
+**`hw/` and `tools/` must never depend on each other, in either direction.**
+Both depend only on `spec/`. Two independent implementations of one written
+spec are what catch each other's mistakes; a shared decoder would make a wrong
+opcode table self-consistent and invisible.
+
+Also:
+
+- No opcode number, MMIO address, or trap number as a literal outside `spec/`.
+- `sw/` contains only code that runs on the ternary machine. Anything the host
+  executes belongs in `tools/`.
+- All build artifacts go to `build/`, never beside their source.
+- Generated files carry a `DO NOT EDIT` header naming their source in `spec/`.
+
+---
+
+## Build late, specify early
+
+YAGNI applies to **code**. It does not apply to **contracts**.
+
+- **Code — build nothing until an epoch needs it.** No JIT, no caching layer,
+  no abstraction with a single implementation, no configuration nobody sets, no
+  device without a driver waiting for it. If it is not required by the current
+  epoch's exit criteria in `ROADMAP.md`, it does not get written.
+- **Contracts — leave room on purpose.** Encoding space, reserved fields,
+  version numbers, generous sizes. This is what `spec/` is, and it is the one
+  place where anticipating the future is correct rather than wasteful.
+
+The asymmetry is the whole justification. Unused opcode space costs nothing —
+729 available, perhaps 60 used. A field that turns out to be missing costs a
+format version bump and a rewrite of everything downstream of it. So: cheap to
+over-provide, expensive to under-provide → provide. And the reverse for code:
+cheap to add later, expensive to carry unused → wait.
+
+**Test for which side a thing is on:** if getting it wrong later would force a
+change in more than one zone (`LAYOUT.md` §2), it is a contract — specify it
+generously now. If the consequences stay inside one zone, it is code — do not
+build it yet.
+
+This resolves the apparent tension with `PROJECT.md` §0. "We do not economise"
+is about *sizes and encoding space*, which are contracts. It has never been a
+licence to build things early.
+
+It applies to documentation too: no `docs/ABI.md` before E1 needs an ABI, no
+filesystem spec before E4.
+
+---
+
+## Naming
+
+Do not introduce evocative proper nouns for components. Prefer plain
+descriptive names (`tas`, `tld`, `mkimage`). Borrowed names from other systems
+have a way of getting adopted as the name of something here, which then sticks.

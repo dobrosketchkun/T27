@@ -1,0 +1,43 @@
+# ─── Build artifacts ────────────────────────────────────────────────────
+# LAYOUT.md §5: everything generated lands in build/, never beside its source.
+# If this list ever needs to grow, something is writing to the wrong place.
+build/
+
+# ─── Rust (hw/) ─────────────────────────────────────────────────────────
+target/
+**/*.rs.bk
+*.pdb
+
+# ─── Python (tools/) ────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# ─── Guest artifacts, should one ever escape build/ ─────────────────────
+*.tobj
+*.texe
+*.timg
+*.ttrace
+
+# ─── Editors and OS ─────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*~
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# ─── Tooling local state ────────────────────────────────────────────────
+.claude/settings.local.json
+
+# ─── Imported chat transcript ───────────────────────────────────────────
+# The conversation this project grew out of. Kept on disk as provenance,
+# deliberately out of history: it predates every decision in PROJECT.md and
+# uses vocabulary we have since removed on purpose.
+claude_conv.md

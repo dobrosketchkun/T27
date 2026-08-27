@@ -1,0 +1,308 @@
+# Roadmap — Epochs
+
+Bird's-eye plan. Companion to `PROJECT.md` (what and why) and `LAYOUT.md`
+(where things live).
+
+---
+
+## How to read this
+
+Two rules govern the whole plan, and they are what make it a plan rather than a
+list of wishes.
+
+**1. Each epoch freezes a set of contracts.** A contract is anything two pieces
+of the system must agree on: instruction encodings, the calling convention,
+device register layouts, the page-table format, the syscall numbers. Contracts
+change *freely inside* an epoch and are *frozen at its boundary*, with a version
+bump in `spec/`. The reason multi-year projects die is churn — rewriting drivers
+because a register moved, rewriting guest code because an opcode changed. This
+structure exists to make churn impossible rather than merely discouraged.
+
+**2. Each epoch ends with something runnable.** No epoch delivers only
+infrastructure. If an epoch has no demo, it has no exit criterion, and work
+without an exit criterion expands until motivation runs out.
+
+Effort is given as relative weight, not calendar time, because that depends
+entirely on how many evenings a week this gets.
+
+---
+
+## The bird view
+
+```
+E0  Vertical slice     ── word format, instr format ──┐
+                                                      ▼
+E1  The Machine        ── full ISA, ABI, traps ───────┐
+                                                      ▼
+E2  Ergonomics         ── devices, image formats ─────┐
+                                                      ▼
+E3  Escaping assembly  ── language, codegen, runtime ─┐
+                                                      ▼
+E4  The Kernel         ── MMU, syscalls, filesystem ──┐
+                                                      ▼
+E5  Pixels             ── framebuffer, blitter, input ┐
+                                                      ▼
+E6  Window system      ── compositor, widgets ────────┘
+
+E7  Habitability       ── ongoing, never "done"
+```
+
+| # | Epoch            | Weight | Ends when you can…                            |
+|---|------------------|--------|-----------------------------------------------|
+| 0 | Vertical slice   | XS     | print "hello world" from guest code           |
+| 1 | The Machine      | **L**  | trust the CPU completely                      |
+| 2 | Ergonomics       | M      | attach a debugger and boot from a disk image  |
+| 3 | Escaping assembly| **XL** | stop writing assembly                         |
+| 4 | The Kernel       | **L**  | run two isolated processes from disk          |
+| 5 | Pixels           | M      | draw, and respond to the mouse                |
+| 6 | Window system    | **XL** | use several windowed apps at once             |
+| 7 | Habitability     | ∞      | —                                             |
+
+The three heavy ones are 1, 3, and 6. Two of them are heavy in ways that feel
+unrewarding while you're in them — see the risk register.
+
+---
+
+## E0 — Vertical slice
+
+**Goal:** prove the entire pipeline end to end with the smallest possible
+version of every part. This is not a prototype to be thrown away; it is the
+skeleton everything else grows on.
+
+**Freezes:** trit/tryte/word representation. Instruction *format* (the two
+27-trit layouts). Repository layout. `do.py`. Nothing else — the instruction
+*set* stays wide open.
+
+**Build:** `spec/isa.toml` with ~12 opcodes → the generator → `hw/core` types
+and decode → a minimal `hw/emu` fetch-execute loop → a serial device →
+`tools/tas` → `hw/frontend-cli`. One hand-written `sw/hello/hello.tasm`.
+
+**Demo:** `python do.py run sw/hello` prints `Hello, world`.
+
+**Exit criteria:**
+- the above works from a clean clone
+- round-trip tests pass: integer → balanced trits → integer, across the full
+  word range and both wraparound edges
+- the generator produces both the Rust and the Python tables, and CI fails if
+  regenerating yields a diff
+
+**Retires the risk:** "is a host `i64` in balanced range actually the right
+representation?" Answered in a weekend rather than discovered in month six.
+
+---
+
+## E1 — The Machine
+
+**Goal:** a complete, correct, *frozen* CPU. This is the epoch that gets
+skipped, and skipping it is why emulator projects collapse in month eight —
+**you cannot debug an operating system on a CPU you do not trust.** Every bug
+left here is later misattributed to the kernel, three abstraction layers away.
+
+**Freezes:** the full ISA at **v1.0**. The ABI — register roles, calling
+convention, stack layout. The trap and interrupt model.
+
+**Build:** every instruction, with the edge cases actually thought through —
+multiply high/low, division rounding to nearest, shift semantics, tritwise
+consensus, trap-on-what. A slow, obviously-correct reference implementation of
+each operation. A differential fuzzer running fast path against reference. A
+conformance suite of guest programs with expected final states.
+
+**Demo:** a non-trivial pure-computation program — a ternary-native
+arbitrary-precision routine, or a small interpreter — running correctly and
+provably.
+
+**Exit criteria:**
+- every opcode exercised by the conformance suite
+- differential fuzzing runs clean over ~10⁹ random operations
+- `spec/isa.toml` stamped `1.0`; the emulator rejects images from other versions
+- an instruction trace can be read and understood by a human
+
+**Dominant risk:** declaring this done early because it isn't fun.
+
+---
+
+## E2 — Ergonomics
+
+**Goal:** make the machine pleasant to develop on, before there is much to
+develop. Cheap now, priceless later.
+
+**Freezes:** device register layouts for serial, timer, block, RTC, and the
+host bridge. Interrupt delivery. The `.tobj` / `.texe` / `.timg` formats.
+
+**Build:** `tld` linker, `tdump` disassembler, `mkimage`. Interrupt-driven I/O.
+A block device and boot-from-image. Then the debug stack: symbol-annotated
+traces, snapshot/restore, reverse execution, watchpoints, and a gdb
+remote-serial stub.
+
+Optionally the Forth bring-up shell lands here — this is the epoch where an
+interactive poke-at-the-hardware tool pays for itself, and the only epoch where
+it does.
+
+**Demo:** boot from a disk image, take a timer interrupt, set a breakpoint from
+a real debugger, step backwards over it.
+
+**Exit criteria:**
+- guest code loads from a disk image rather than being injected
+- a breakpoint can be set on a source line and registers inspected
+- device layouts documented in `docs/DEVICES.md` and not touched again
+
+**Dominant risk:** treating the debugger as optional. It is the single highest
+leverage thing in the repository from E3 onward.
+
+---
+
+## E3 — Escaping assembly
+
+**Goal:** stop writing assembly. The largest epoch, with the least visible
+output per hour, and the one that determines whether the GUI ever exists.
+
+**Freezes:** the source language. The codegen contract. The runtime startup
+convention and the guest standard library's shape.
+
+**Build:** a compiler backend targeting our ISA, running on the desktop
+(`tools/tcomp`). A guest runtime: startup, memory allocation, strings, basic
+data structures. Enough standard library to write a kernel in.
+
+**Demo:** a program of ~1,000 lines, compiled rather than assembled, doing
+something real — a text adventure, a small database, a `.timg` file browser
+over the serial console.
+
+**Exit criteria:**
+- new conformance tests can be written in the high-level language
+- the compiler bootstraps its own test suite
+- assembly appears only in `sw/boot/` and a handful of trap stubs
+
+**Dominant risk:** the tempting wrong turn is "I'll just write a bit more
+assembly first." Every line of guest assembly written after E3 opens is a line
+that gets rewritten. The second risk is motivation: this epoch has a long
+middle with nothing to show. Budget for that — keep the E2 demos working and
+runnable throughout so there is always something that visibly runs.
+
+---
+
+## E4 — The Kernel
+
+**Goal:** multiple isolated programs, loaded from disk, preempted.
+
+**Freezes:** the MMU and radix-3 page table format. The syscall interface. The
+process model. The filesystem layout.
+
+**Build:** MMU with page tables, three privilege levels, preemptive scheduler
+on the timer interrupt, block driver, a simple filesystem, syscall dispatch, a
+program loader.
+
+**Demo:** two user programs running concurrently from disk, one deliberately
+dereferencing a bad pointer and being killed without disturbing the other.
+
+**Exit criteria:**
+- user/supervisor separation actually enforced by the MMU, verified by tests
+  that try to violate it
+- a program can be added to the disk image and run without rebuilding the OS
+- syscall numbers frozen in `spec/`
+
+---
+
+## E5 — Pixels
+
+**Goal:** graphics, but no windows yet. Deliberately separated from E6, because
+the drawing layer and the window layer fail differently and debugging both at
+once is miserable.
+
+**Freezes:** framebuffer pixel format. Blitter register interface. Input event
+format. Font/glyph table format.
+
+**Build:** framebuffer device and `hw/frontend-gui`, the blitter, mouse and
+keyboard, `tools/tfont`, a glyph rasterizer, drawing primitives, an event
+queue.
+
+**Demo:** a full-screen graphical program — a text editor with a mouse cursor,
+or a drawing pad.
+
+**Exit criteria:**
+- text renders at a usable speed with the blitter doing the work
+- input events flow from host through device to guest program
+- device interfaces documented and frozen — these are the ones that are
+  genuinely painful to change once anything depends on them
+
+---
+
+## E6 — The Window system
+
+**Goal:** the actual destination.
+
+**Freezes:** the window protocol, the compositing model, event routing, the
+widget toolkit's core.
+
+**Build:** compositor, window manager, event routing to focused windows,
+widgets, a desktop shell, several applications.
+
+**Demo:** several windowed applications open at once, movable, focusable,
+usable with the mouse.
+
+**Exit criteria:** you would rather show someone this than explain it.
+
+---
+
+## E7 — Habitability
+
+Never finished, and that's correct. Networking. More applications. Better
+tooling. Documentation. Self-hosting, *if* you decide you want the machine to
+feel alive — see `PROJECT.md` §6; it remains an aesthetic choice, not an
+engineering requirement.
+
+---
+
+## Cross-cutting rules
+
+- **The conformance suite only grows.** Tests are never deleted, only added.
+  It is the accumulated definition of what "correct" means for this machine.
+- **The WASM build stays green from E0.** Not saved for the end — it is the
+  best demo this project can produce, and it stays cheap only if it never
+  breaks. Add it to CI in E0 and it costs nothing thereafter.
+- **`spec/` versions bump at epoch boundaries.** Inside an epoch, break things
+  freely. At the boundary, stamp it and stop.
+- **Every epoch's demo keeps working forever.** `do.py run sw/hello` should
+  still print `Hello, world` during E6. When it stops, something broke that you
+  want to know about immediately.
+
+---
+
+## Risk register
+
+Ordered by how much damage each does, worst first.
+
+1. **A CPU bug discovered during E4.** Presents as a kernel bug, three layers
+   away from its cause. Costs weeks. → E1 discipline; the differential fuzzer
+   is not optional.
+2. **Motivation death in the E3 middle.** Long, unglamorous, no visible output.
+   → keep earlier demos runnable; ship the compiler in visible increments
+   (expressions → control flow → calls → structs) each with something to run.
+3. **Assembly written before the compiler exists.** Sunk cost that has to be
+   rewritten. → keep `sw/` deliberately thin until E3 closes.
+4. **Device interfaces changing after drivers exist.** → freeze at E2 and E5,
+   and design them slightly more generously than seems necessary.
+5. **Scope creep toward hardware realism** — gate-level simulation, buildable
+   designs, cycle accuracy. → `PROJECT.md` anti-goals exist precisely for this.
+6. **Ternary decoration mistaken for progress.** Kleene types and radix-3
+   everything are flavour, not foundation. → `PROJECT.md` §1.
+
+---
+
+## What happens next, concretely
+
+Before any E0 code:
+
+1. **`git init`** — three design docs is already worth history.
+2. **Name the architecture.** Everything currently uses a bare `t` prefix
+   (`tas`, `tld`, `.tasm`). It touches every filename, so it is cheap now and
+   irritating later. Plain and descriptive, per `CLAUDE.md`.
+
+Then E0, in order:
+
+3. `spec/isa.toml` — ~12 opcodes, both instruction formats
+4. `spec/generate.py` + `do.py` with the conda-environment guard
+5. `hw/core` — word type, balanced arithmetic, encode/decode, round-trip tests
+6. `hw/emu` — fetch-execute loop, flat memory
+7. serial device + `hw/frontend-cli`
+8. `tools/tas` — minimal assembler
+9. `sw/hello/hello.tasm` → run it

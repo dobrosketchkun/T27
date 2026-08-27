@@ -1,0 +1,21 @@
+# LF in the repository, always.
+#
+# Not cosmetic: LAYOUT.md §4 has CI regenerate from spec/ and fail on any diff.
+# If checkouts were CRLF while the generator emits LF, that check would fail
+# permanently on Windows and pass on Linux. Normalise once, here.
+* text=auto eol=lf
+
+# Sources, explicit
+*.rs      text eol=lf
+*.py      text eol=lf
+*.toml    text eol=lf
+*.md      text eol=lf
+*.tasm    text eol=lf
+
+# Guest and host binaries — never touched
+*.tobj    binary
+*.texe    binary
+*.timg    binary
+*.ttrace  binary
+*.png     binary
+*.exe     binary
