@@ -188,6 +188,7 @@ does not. `.` is here and `..` is above.
 | `echo <words>` | print its arguments |
 | `clear` | a clean page |
 | `term` | a new window with a shell in it (on a screen; use `&`) |
+| `seam` | checks that the kernel copies a word across a page boundary |
 
 ## Writing a file
 

@@ -852,7 +852,11 @@ def gen_python(
     out.append("")
 
     symbols = (
-        device_names
+        # How wide the machine is. Guest code that takes a word apart -- a
+        # kernel copying across a page seam, say -- needs these, and writing 3
+        # and 9 as literals is exactly what spec/ exists to stop.
+        ["TRITS_PER_TRYTE", "TRYTES_PER_WORD", "TRITS_PER_WORD"]
+        + device_names
         + [r["name"] for r in traps["registers"]]
         + [f"CAUSE_{c['name']}" for c in traps["causes"]]
         + format_names

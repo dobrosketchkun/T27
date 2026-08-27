@@ -34,3 +34,22 @@ cp_step:
         br3   a2, cp_done, cp_done, cp_step
 cp_done:
         jr    ra, 0
+
+; load_tryte(a0 = address) -> one tryte, and store_tryte(a0 = address, a1 =
+; value). The language has no tryte-sized access, and there is exactly one
+; thing that needs it: the word that lies across a page boundary.
+;
+; Pages are centred on their addresses, so a page starts at a multiple of
+; 19,683 less 9,841 -- which is not a multiple of three. Word boundaries and
+; page boundaries therefore never line up, and one word in every page has its
+; trytes in two different frames. The hardware copes, because it translates
+; each tryte of a word separately. A copy that translates once and then moves
+; words through the result does not.
+
+load_tryte:
+        ldt   a0, a0, 0
+        jr    ra, 0
+
+store_tryte:
+        stt   a1, a0, 0
+        jr    ra, 0

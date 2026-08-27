@@ -261,8 +261,7 @@ func history_add(typed) {
             return
         }
     }
-    let slot = history_slot(history_total)
-    copy_line(slot, typed, HISTORY_WIDTH)
+    copy_line(history_slot(history_total), typed, HISTORY_WIDTH)
     history_total = history_total + 1
     history_at = history_total
 }

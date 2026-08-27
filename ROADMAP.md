@@ -845,35 +845,50 @@ retired. What remains is about building a system rather than a showcase.
    designs, cycle accuracy. → `PROJECT.md` anti-goals exist for this.
 7. **Ternary decoration mistaken for progress.** → `PROJECT.md` §1.
 
-**Open, and not understood.** Some guest code misbehaves depending on where it
-lands in the image. What is known, precisely:
+**Closed at E10, after nine epochs.** Some guest code misbehaved depending on
+where it landed in the image. It was one word.
 
-- The reproduction is `history_add` in `sw/ulib/urt.t27`. Written as
-  `copy_line(history_slot(history_total), typed, ...)` the shell loses console
-  output and eventually dies on a near-zero pointer; hoisting the inner call
-  into a local fixes it. Both forms are still there in the history: revert the
-  hoist and it comes back.
-- **The generated code for that function is correct either way.** Diffing the
-  two, the only difference is the three instructions the local costs, and both
-  sequences are right. So the fault is not in compiling that expression -- it is
-  something else that moves when the image shifts by two instructions.
-- The symptom is *silently dropped output*: a `puts` that writes nothing and
-  returns. That points at the kernel's `write_console`, which drops whatever
-  `copy_from_user` could not translate and says nothing about it.
-- A minimal program with the same shape -- calls in every argument position,
-  several frames deep -- compiles and runs correctly, so it is not simply
-  "calls as arguments".
+A page is centred on its address, so it starts at a multiple of 19,683 less
+9,841 -- and 9,841 is not a multiple of three. Word boundaries and page
+boundaries therefore never line up: **in every page there is exactly one word
+whose last tryte belongs to the next page.** The hardware handles it, because
+it translates each tryte of a word separately. `words_left_in_page` counted
+that word as fitting, so the kernel translated once and then moved whole words
+through the result, and the last tryte landed in whatever frame happened to
+follow physically.
 
-Anything that behaves differently after unrelated code is added nearby is
-probably this. Two things would have caught it sooner and neither exists:
-`tcomp` has no test that *runs* what it compiles, only that it compiles, and
-the kernel drops a failed copy in and out of a process without a word.
+Which is why it hid for so long. Inside a program's data the frames *are*
+consecutive -- the allocator hands them out in order -- so the wrong
+arithmetic gives the right answer. The one place it does not is a program's
+first page boundary, where `load` allocates page tables between the first data
+page and the second. So exactly one word of every program image was corrupt,
+and what broke depended on which instruction landed there. In the shell it was
+`stw a0, fp, -3` in `replace_line`, which became a NOP: the first parameter was
+never saved, so `buffer` read back as whatever the stack held, and recalling a
+line from the history dereferenced zero.
+
+What actually found it, in order: making a bad address fatal instead of a
+short count nobody checked; printing the instruction that faulted as well as
+the address it wanted, and turning that into a source line with `build/*.tline`;
+walking the frame chain to see which argument arrived wrong; and `--trace-from`,
+which prints a window of instructions without the gigabytes that precede it.
+The trace showed a `nop` where the assembly said `stw`, and after that it was
+arithmetic.
+
+`sw/user/seam` is the regression test, and it fails on the old kernel. It
+compares a program's loaded code against the file it came from, because a
+buffer cannot catch this -- only the first boundary of an image has a
+discontinuity across it.
+
+Two things would have caught it sooner and one now exists. `tcomp` still has no
+test that *runs* what it compiles, only that it compiles. The kernel no longer
+drops a failed copy without a word.
 
 ---
 
 ## What happens next
 
-E9. The machine has been finished since E5 and there is a prompt to sit down at,
-so what is left is entirely software — and the filesystem underneath it has to
-be real before anything is built on top of it. See the table in the E7 section
-above.
+E10. There is a window system with terminals in it, and the machine has been
+finished since E5, so what is left is entirely software. E10 is the epoch where
+a demonstration is easiest to mistake for a system; its launcher criterion is
+there to make that failure impossible to pass.

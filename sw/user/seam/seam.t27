@@ -1,0 +1,188 @@
+// seam.t27 — the word that lies across a page boundary.
+//
+// A page is centred on its address, so it starts at a multiple of 19,683 less
+// 9,841 -- and 9,841 is not a multiple of three. Word boundaries and page
+// boundaries therefore never line up: in every page there is exactly one word
+// whose last tryte belongs to the next page.
+//
+// The hardware copes, because it translates each tryte of a word separately.
+// A kernel that translates once and then moves whole words through the result
+// does not, and for nine epochs it did exactly that. What it broke was
+// whatever happened to land on that word -- and since that moved every time
+// anything nearby changed size, the symptom moved with it: a `stw` in the
+// shell became a NOP and a parameter arrived as zero, and adding a line
+// anywhere made it go away.
+//
+// Two checks, because the two directions failed differently:
+//
+//   1. The image against the file it came from. This is the one that matters.
+//      The loader copies a program in through its page tables, and a program's
+//      *first* page boundary is the one with page tables allocated across it,
+//      so the two frames are not next to each other and a contiguous copy
+//      lands the last tryte in the wrong one. Every later boundary in an image
+//      is between consecutively allocated frames, where the wrong arithmetic
+//      accidentally gives the right answer -- which is why this has to compare
+//      code and not a buffer.
+//
+//   2. Runs of words handed to `write` and taken back from `read`, at every
+//      alignment against every seam in a buffer several pages long.
+
+const WORDS = 24576                    // several pages, so several seams
+const RUN   = 16
+
+var buffer[WORDS]
+var back[RUN]
+var image[RUN]
+
+// The centred remainder is what the machine's own % gives, and it is what the
+// kernel's page arithmetic is built on.
+func page_of(address) -> word {
+    return (address - address % PAGE_TRYTES) / PAGE_TRYTES
+}
+
+func straddles(address) -> word {
+    if page_of(address) != page_of(address + TRYTES_PER_WORD - 1) {
+        return 1
+    }
+    return 0
+}
+
+// The next word at or after `address` that does not fit inside its own page.
+func next_seam(address, limit) -> word {
+    var at = address
+    while at < limit {
+        if straddles(at) != 0 {
+            return at
+        }
+        at = at + TRYTES_PER_WORD
+    }
+    return -1
+}
+
+// ── the loader ───────────────────────────────────────────────────────────
+
+// This program's own code, as the kernel put it in memory, against the same
+// words in the file the kernel read it from. Only up to the first seam and a
+// little past it: everything after that is more code and eventually data, and
+// data is written as the program runs.
+func check_image() -> word {
+    let seam = next_seam(PROGRAM_BASE, PROGRAM_BASE + PAGE_TRYTES * 2)
+    if seam < 0 {
+        puts("seam: no page boundary in the first two pages, which cannot be\n")
+        return 1
+    }
+    let first = seam - (RUN / 2) * TRYTES_PER_WORD
+
+    let fd = open("seam", OPEN_READ)
+    if fd < 0 {
+        puts("seam: cannot open my own image\n")
+        return 1
+    }
+    // The payload follows the header sector, and starts at PROGRAM_BASE.
+    let offset = SECTOR_TRYTES + first - PROGRAM_BASE
+    if seek(fd, offset / TRYTES_PER_WORD, SEEK_START) < 0 {
+        puts("seam: cannot seek my own image\n")
+        close(fd)
+        return 1
+    }
+    if read(fd, image, RUN) != RUN {
+        puts("seam: cannot read my own image\n")
+        close(fd)
+        return 1
+    }
+    close(fd)
+
+    var i = 0
+    var bad = 0
+    while i < RUN {
+        let there = @(first + i * 3)
+        if image[i] != there {
+            puts("seam: the word at ")
+            putnum(first + i * 3)
+            puts(" was loaded as ")
+            putnum(there)
+            puts(" but the file says ")
+            putnum(image[i])
+            putc(10)
+            bad = 1
+        }
+        i = i + 1
+    }
+    return bad
+}
+
+// ── reading and writing ──────────────────────────────────────────────────
+
+// Write RUN words starting at `at` out to a file and read them back.
+func check_run(at) -> word {
+    var i = 0
+    while i < RUN {
+        buffer[at + i] = 100000 + at + i
+        back[i] = 0
+        i = i + 1
+    }
+    let fd = open("seam.tmp", OPEN_WRITE)
+    if fd < 0 {
+        puts("seam: cannot write\n")
+        return 1
+    }
+    write(fd, buffer + at * 3, RUN)
+    close(fd)
+
+    let again = open("seam.tmp", OPEN_READ)
+    if again < 0 {
+        puts("seam: cannot read back\n")
+        return 1
+    }
+    read(again, back, RUN)
+    close(again)
+
+    i = 0
+    while i < RUN {
+        if back[i] != 100000 + at + i {
+            puts("seam: word ")
+            putnum(at + i)
+            puts(" came back ")
+            putnum(back[i])
+            puts(" not ")
+            putnum(100000 + at + i)
+            putc(10)
+            return 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+func main() {
+    var bad = check_image()
+
+    var found = 0
+    var seam = next_seam(buffer, buffer + WORDS * 3)
+    while seam >= 0 {
+        found = found + 1
+        let index = (seam - buffer) / TRYTES_PER_WORD
+        // Every alignment of a run against the seam: ending on it, starting on
+        // it, and every position in between.
+        var offset = 0 - RUN
+        while offset <= 1 {
+            if index + offset >= 0 {
+                if index + offset + RUN < WORDS {
+                    bad = bad + check_run(index + offset)
+                }
+            }
+            offset = offset + 1
+        }
+        seam = next_seam(seam + TRYTES_PER_WORD, buffer + WORDS * 3)
+    }
+    delete("seam.tmp")
+    if found == 0 {
+        puts("seam: no page boundary in the buffer, which cannot be\n")
+        exit(1)
+    }
+    if bad == 0 {
+        puts("the image matches its file, and every word survives every seam\n")
+        exit(0)
+    }
+    exit(1)
+}

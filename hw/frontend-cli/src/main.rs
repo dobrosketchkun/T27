@@ -32,6 +32,8 @@ usage: t27 [options]
     --stats               instruction count and final registers, to stderr
     --coverage            list which instructions ran, and which never did
     --trace               print every instruction as it runs, to stderr
+    --trace-from <n>      trace only from step n, so a window can be looked at
+                          without writing the gigabytes that precede it
     --symbols <file>      .tsym file, so traces and the debugger can name things
     --lines <file>        .tline file, to break on a source line
     --debug               stop at the first instruction and take commands
@@ -60,6 +62,7 @@ struct Options {
     stats: bool,
     coverage: bool,
     trace: bool,
+    trace_from: u64,
     symbols: Option<String>,
     lines: Option<String>,
     snapshot: Option<String>,
@@ -108,6 +111,12 @@ fn parse_options() -> Result<Options, String> {
             "--stats" => options.stats = true,
             "--coverage" => options.coverage = true,
             "--trace" => options.trace = true,
+            "--trace-from" => {
+                options.trace = true;
+                options.trace_from = value("--trace-from")?
+                    .parse()
+                    .map_err(|_| "--trace-from needs a number")?;
+            }
             "--debug" => options.debug = true,
             "--history" => {
                 options.history = Some(
@@ -198,7 +207,7 @@ fn run() -> Result<ExitCode, String> {
     }
 
     let outcome = if options.trace {
-        run_traced(&mut machine, max_steps, &symbols)
+        run_traced(&mut machine, max_steps, options.trace_from, &symbols)
     } else {
         run_waiting(&mut machine, max_steps)
     };
@@ -295,12 +304,24 @@ fn run_waiting(machine: &mut Machine, max_steps: u64) -> Result<(), Fault> {
 ///
 /// A trace is only worth having if a human can read it, so each line names its
 /// location, shows the disassembly, and reports the register that changed.
-fn run_traced(machine: &mut Machine, max_steps: u64, symbols: &Symbols) -> Result<(), Fault> {
+fn run_traced(
+    machine: &mut Machine,
+    max_steps: u64,
+    from: u64,
+    symbols: &Symbols,
+) -> Result<(), Fault> {
     while !machine.halted {
         if machine.steps >= max_steps {
             return Err(Fault::StepLimit {
                 steps: machine.steps,
             });
+        }
+        // Before the window of interest, run at full speed and say nothing:
+        // disassembling every instruction to throw the text away is what makes
+        // a trace too slow and too large to use on a whole session.
+        if machine.steps < from {
+            machine.step()?;
+            continue;
         }
         let pc = machine.pc;
         let before = machine.regs;

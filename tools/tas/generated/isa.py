@@ -415,6 +415,9 @@ PTE_PPN = 9
 # Symbols every guest program gets for free, so that no opcode number,
 # MMIO address or trap number is ever written as a literal outside spec/.
 BUILTIN_SYMBOLS = {
+    "TRITS_PER_TRYTE": TRITS_PER_TRYTE,
+    "TRYTES_PER_WORD": TRYTES_PER_WORD,
+    "TRITS_PER_WORD": TRITS_PER_WORD,
     "SERIAL_DATA": SERIAL_DATA,
     "SERIAL_RX_READY": SERIAL_RX_READY,
     "SERIAL_IRQ_ENABLE": SERIAL_IRQ_ENABLE,

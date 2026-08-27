@@ -112,7 +112,7 @@ cat: note: no such file
 the disk remembers
 / $ crash
 about to touch what is not mine
-kernel: crash died: bad address at 1000002
+kernel: crash died: bad address 1000002 at 19728
 [-1]
 / $ ps
 pid  state  name
@@ -200,7 +200,7 @@ ls: notes: no such directory
 [1]
 / $ crash
 about to touch what is not mine
-kernel: crash died: bad address at 1000002
+kernel: crash died: bad address 1000002 at 19728
 [-1]
 / $ fsck
 lost       0
@@ -258,3 +258,28 @@ the copy -193179532
 outside -193710080
 """
 exit    = 0
+
+# A word that lies across a page boundary, which for nine epochs was copied
+# wrong and made guest code behave differently depending on where it landed.
+#
+# `seam` checks its own code against the file the kernel loaded it from, and
+# then hands the kernel runs of words at every alignment against every seam in
+# a buffer several pages long. The first check is the one that matters: a
+# program's first page boundary has page tables allocated across it, so the two
+# frames are not adjacent, and a copy that translates once and then moves whole
+# words puts the last tryte of that word in the wrong frame.
+[[case]]
+name    = "seam"
+program = "sw/kernel"
+steps   = 60000000
+stdin   = """
+seam
+exit
+"""
+stdout  = """
+T27. `help` for what there is.
+/ $ seam
+the image matches its file, and every word survives every seam
+/ $ exit
+bye
+"""

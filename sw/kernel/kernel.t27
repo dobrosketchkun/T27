@@ -103,6 +103,8 @@ func free_page(page) {
 
 extern func clear_words
 extern func copy_words
+extern func load_tryte
+extern func store_tryte
 
 // Zero a whole page, so a fresh page table has no stale entries and no process
 // can read what the last one left behind.
@@ -431,7 +433,23 @@ func user_translate(root, address) -> word {
     return 0
 }
 
+// One word out of a process. A word on a page seam has its trytes in two
+// frames, so it is read the way the hardware reads every word: a tryte at a
+// time, each translated on its own. See words_left_in_page.
 func user_word(root, address) -> word {
+    if words_left_in_page(address) == 0 {
+        var value = 0
+        var i = TRYTES_PER_WORD - 1
+        while i >= 0 {
+            let seam = user_translate(root, address + i)
+            if seam == 0 {
+                return 0
+            }
+            value = value * pow3(TRITS_PER_TRYTE) + load_tryte(seam)
+            i = i - 1
+        }
+        return value
+    }
     let p = user_translate(root, address)
     if p == 0 {
         return 0
@@ -440,6 +458,20 @@ func user_word(root, address) -> word {
 }
 
 func user_write(root, address, value) {
+    if words_left_in_page(address) == 0 {
+        var left = value
+        var i = 0
+        while i < TRYTES_PER_WORD {
+            let seam = user_translate(root, address + i)
+            if seam == 0 {
+                return
+            }
+            store_tryte(seam, field(left, 0, TRITS_PER_TRYTE))
+            left = left >> TRITS_PER_TRYTE
+            i = i + 1
+        }
+        return
+    }
     let p = user_translate(root, address)
     if p == 0 {
         return
@@ -447,26 +479,88 @@ func user_write(root, address, value) {
     @p = value
 }
 
-// How many words from `address` to the top of the page it is in.
+// How many whole words fit between `address` and the top of its page.
+//
+// Whole ones only, and that word matters more than it looks. A page is centred
+// on its address, so it starts at a multiple of 19,683 less 9,841 -- which is
+// not a multiple of three. Word boundaries and page boundaries therefore never
+// line up, and in every page there is one word whose last tryte belongs to the
+// next page. The hardware handles it, because it translates each tryte of a
+// word separately; a bulk copy through a single translation cannot, and must
+// be told to stop short and deal with that word on its own.
+//
+// This returning one too many is the bug that made guest code behave
+// differently depending on where it landed in the image. A `stw` on the seam
+// was loaded as a zero word -- a NOP -- and the parameter it should have saved
+// stayed whatever the stack happened to hold. It survived nine epochs because
+// it only bites when something lands on that one word.
 func words_left_in_page(address) -> word {
     let top = page_of(address) * PAGE_TRYTES + (PAGE_TRYTES - 1) / 2
-    return floor_div(top - address, 3) + 1
+    if address + 2 > top {
+        return 0
+    }
+    return floor_div(top - 2 - address, 3) + 1
 }
+
+// The seam word: three trytes, translated one at a time, which is what the
+// hardware does for every word it touches.
+func copy_seam(to_root, to, from_root, from) -> word {
+    var i = 0
+    while i < 3 {
+        var source = from + i
+        if from_root != 0 {
+            source = user_translate(from_root, from + i)
+            if source == 0 {
+                return -1
+            }
+        }
+        var target = to + i
+        if to_root != 0 {
+            target = user_translate(to_root, to + i)
+            if target == 0 {
+                return -1
+            }
+        }
+        store_tryte(target, load_tryte(source))
+        i = i + 1
+    }
+    return 0
+}
+
+// A process that hands the kernel an address it does not own gets a short
+// count back -- and every caller of these has to decide what to do about it,
+// which historically meant nobody did. So the shortfall is recorded here as
+// well, and the syscall path turns it into a death with a reason.
+//
+// This exists because a bug that moved with the layout showed up as output
+// that simply never appeared. A kernel that drops a page it cannot translate
+// and says nothing turns a wrong pointer into a mystery.
+var copy_short = 0
 
 func copy_to_user(root, address, from, count) -> word {
     var done = 0
     while done < count {
         let here = address + done * 3
-        let physical = user_translate(root, here)
-        if physical == 0 {
-            return done
-        }
         var room = words_left_in_page(here)
         if room > count - done {
             room = count - done
         }
-        copy_words(physical, from + done * 3, room)
-        done = done + room
+        if room == 0 {
+            // A word on the seam. One at a time, then back to the fast path.
+            if copy_seam(root, here, 0, from + done * 3) < 0 {
+                copy_short = 1
+                return done
+            }
+            done = done + 1
+        } else {
+            let physical = user_translate(root, here)
+            if physical == 0 {
+                copy_short = 1
+                return done
+            }
+            copy_words(physical, from + done * 3, room)
+            done = done + room
+        }
     }
     return done
 }
@@ -475,16 +569,25 @@ func copy_from_user(root, into, address, count) -> word {
     var done = 0
     while done < count {
         let here = address + done * 3
-        let physical = user_translate(root, here)
-        if physical == 0 {
-            return done
-        }
         var room = words_left_in_page(here)
         if room > count - done {
             room = count - done
         }
-        copy_words(into + done * 3, physical, room)
-        done = done + room
+        if room == 0 {
+            if copy_seam(0, into + done * 3, root, here) < 0 {
+                copy_short = 1
+                return done
+            }
+            done = done + 1
+        } else {
+            let physical = user_translate(root, here)
+            if physical == 0 {
+                copy_short = 1
+                return done
+            }
+            copy_words(into + done * 3, physical, room)
+            done = done + room
+        }
     }
     return done
 }
@@ -676,14 +779,21 @@ func finish(slot, status) {
 }
 
 // A process that died says where, because "bad address" without one is a
-// message you cannot act on.
-func kill(slot, why, where) {
+// message you cannot act on. Two wheres: the address it wanted, and the
+// instruction that wanted it. The second is the useful one -- build/*.tline
+// turns it into a source line -- and the first is not enough on its own,
+// because a null pointer says nothing about who followed it.
+func kill(slot, why, where, pc) {
     console_write("kernel: ")
     console_write(proc_name[slot])
     console_write(why)
     if where != 0 {
-        console_write(" at ")
+        console_write(" ")
         console_number(where)
+    }
+    if pc != 0 {
+        console_write(" at ")
+        console_number(pc)
     }
     console_write("\n")
     finish(slot, -1)
@@ -1454,7 +1564,20 @@ func kernel_trap() {
     let slot = current
 
     if cause == CAUSE_SYSCALL {
+        copy_short = 0
         handle_syscall(slot, value)
+        if copy_short != 0 {
+            copy_short = 0
+            // A buffer the kernel could not translate. Reading or writing an
+            // address it does not own is the same mistake as dereferencing it,
+            // and gets the same answer -- rather than a short count nobody
+            // checks and output that quietly never appears.
+            if proc_state[slot] != FREE {
+                if proc_state[slot] != FINISHED {
+                    kill(slot, " gave the kernel an address it does not own", 0, sysread(EPC))
+                }
+            }
+        }
         return
     }
     if cause == CAUSE_INTERRUPT {
@@ -1475,14 +1598,14 @@ func kernel_trap() {
         return
     }
     if cause == CAUSE_PAGE_FAULT {
-        kill(slot, " died: bad address", value)
+        kill(slot, " died: bad address", value, sysread(EPC))
         return
     }
     if cause == CAUSE_PRIVILEGE_FAULT {
-        kill(slot, " died: not allowed", sysread(EPC))
+        kill(slot, " died: not allowed", 0, sysread(EPC))
         return
     }
-    kill(slot, " died: unexpected trap", value)
+    kill(slot, " died: unexpected trap", value, sysread(EPC))
 }
 
 // ── start-up ─────────────────────────────────────────────────────────────
