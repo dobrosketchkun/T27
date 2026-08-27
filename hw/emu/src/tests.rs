@@ -525,7 +525,9 @@ fn the_pending_register_has_one_trit_per_slot() {
     for _ in 0..20 {
         m.step().unwrap();
     }
-    let ip = m.sys[isa::sysreg::IP as usize];
+    // Asked for, not left lying about: IP is worked out when it is read, which
+    // is what keeps the step loop from polling nine devices per instruction.
+    let ip = m.pending_word_for_test();
     let trits = t27_core::to_trits(ip, WORD_TRITS);
     assert_eq!(trits[1], 1, "slot 1 is the timer, so trit 1 is the one raised");
     assert!(

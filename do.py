@@ -376,7 +376,9 @@ def cmd_boot(argv: list[str]) -> int:
 
     args[args.index("--disk") + 1] = str(disk)
 
-    cargo_build()
+    # The optimised build, for both windows and terminals: somebody is sitting
+    # at this one, and the debug emulator is about five times slower.
+    cargo_build_fast()
     # A person's session starts now, so the dates on the files they write mean
     # something; a test run starts at the epoch and stays reproducible.
     now = str(int(time.time()))
@@ -395,11 +397,11 @@ def cmd_boot(argv: list[str]) -> int:
                 skip = True
                 continue
             windowed.append(arg)
-        return subprocess.call([str(GUI), *windowed, "--disk-out", str(disk), *rest])
+        return subprocess.call([str(FAST_GUI), *windowed, "--disk-out", str(disk), *rest])
     # No step limit: a budget is a way of noticing a test has wedged, and
     # somebody sitting at a prompt has not wedged.
     return subprocess.call(
-        [str(CLI), *args, "--disk-out", str(disk), "--time", now, "--max-steps", "0", *rest]
+        [str(FAST_CLI), *args, "--disk-out", str(disk), "--time", now, "--max-steps", "0", *rest]
     )
 
 

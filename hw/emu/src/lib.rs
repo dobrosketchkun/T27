@@ -63,6 +63,10 @@ pub struct Machine {
     pub steps: u64,
     /// Set when the host bridge asks the machine to stop.
     pub exit_status: Option<i64>,
+    /// The guest has nothing to run and has asked to be left until something
+    /// arrives. `run` returns as soon as this is set; how long to wait then is
+    /// the front end's business.
+    pub idle: bool,
     /// How many times each instruction has run, indexed by `InsnDef::index`.
     pub executed: [u64; isa::INSNS.len()],
     ram: Vec<i16>, // one tryte per slot; ±9,841 fits comfortably
@@ -71,6 +75,23 @@ pub struct Machine {
     slots: Vec<Option<Box<dyn Device>>>,
     now_ns: i128,
     history: Option<History>,
+    /// Which slots hold a device that keeps time, so the step loop does not
+    /// have to ask the ones that do not.
+    ticking: Vec<usize>,
+    /// What the last walk found, one slot per virtual page modulo the size.
+    /// Emptied whenever PTROOT is written, which is the only way the mappings
+    /// in force can change while a process is running.
+    tlb: Vec<Option<Cached>>,
+}
+
+/// How many translations to remember. Direct mapped: a process touches its
+/// code, its stack and its data, and three pages is not many.
+const TLB_SLOTS: usize = 81;
+
+#[derive(Clone, Copy)]
+struct Cached {
+    page: i64,
+    entry: Entry,
 }
 
 impl Machine {
@@ -87,11 +108,14 @@ impl Machine {
             pc: 0,
             halted: false,
             steps: 0,
+            idle: false,
             exit_status: None,
             executed: [0; isa::INSNS.len()],
             ram: vec![0; ram_trytes],
             slots: (0..t27_core::WORD_TRITS).map(|_| None).collect(),
             now_ns: 0,
+            ticking: Vec::new(),
+            tlb: vec![None; TLB_SLOTS],
             history: None,
         }
     }
@@ -126,6 +150,9 @@ impl Machine {
 
     pub fn attach(&mut self, device: Box<dyn Device>) {
         let slot = device.slot() as usize;
+        if device.keeps_time() {
+            self.ticking.push(slot);
+        }
         self.slots[slot] = Some(device);
     }
 
@@ -261,6 +288,12 @@ impl Machine {
     /// Virtual to physical. The kernel addresses memory directly: there is no
     /// reason for the code that manages page tables to be reached through
     /// them.
+    pub fn flush_tlb(&mut self) {
+        for slot in self.tlb.iter_mut() {
+            *slot = None;
+        }
+    }
+
     pub fn translate(&mut self, address: i64, access: Access) -> Result<i64, Trap> {
         let root = self.sys[sysreg::PTROOT as usize];
         if !self.in_user_mode() || root == 0 {
@@ -268,6 +301,21 @@ impl Machine {
         }
 
         let (page, offset) = paging::split(address);
+
+        // What the last walk of this page found. Without it every user-mode
+        // access walks three levels, and each level is a word made of three
+        // trytes -- about thirty memory operations to load one word, which is
+        // most of what the emulator was doing.
+        let line = page.rem_euclid(TLB_SLOTS as i64) as usize;
+        if let Some(cached) = self.tlb[line]
+            && cached.page == page
+        {
+            if !cached.entry.user || !cached.entry.permits(access) {
+                return Err(self.trap(cause::PAGE_FAULT, address));
+            }
+            return Ok(paging::join(cached.entry.ppn, offset));
+        }
+
         let mut table = root;
         for level in (0..isa::mmu::LEVELS).rev() {
             let slot = paging::entry_address(table, paging::index(page, level));
@@ -280,6 +328,7 @@ impl Machine {
                 // no huge pages, and pretending otherwise would silently map
                 // more than the kernel asked for.
                 1 if level == 0 => {
+                    self.tlb[line] = Some(Cached { page, entry });
                     if !entry.user || !entry.permits(access) {
                         return Err(self.trap(cause::PAGE_FAULT, address));
                     }
@@ -304,6 +353,19 @@ impl Machine {
 
     pub fn read_tryte(&mut self, addr: i64) -> Result<i64, Trap> {
         self.load_tryte(addr, Access::Read)
+    }
+
+    /// A run of physical memory, borrowed whole.
+    ///
+    /// For a front end presenting the screen: nearly two million trytes a
+    /// frame, and reading them one at a time through the ordinary path -- with
+    /// its translation, its bounds check and its Result -- cost a quarter of a
+    /// second a frame and made the machine feel broken. Nothing else should
+    /// use this; the guest's own accesses go through the MMU, which is the
+    /// point of having one.
+    pub fn physical_window(&self, start: i64, trytes: usize) -> Option<&[i16]> {
+        let start = usize::try_from(start).ok()?;
+        self.ram.get(start..start.checked_add(trytes)?)
     }
 
     fn load_tryte(&mut self, addr: i64, access: Access) -> Result<i64, Trap> {
@@ -359,11 +421,22 @@ impl Machine {
             }
             return self.device_write(addr, value);
         }
-        let trits = t27_core::to_trits(value, isa::TRITS_PER_WORD as usize);
-        for i in 0..isa::TRYTES_PER_WORD as usize {
-            let lo = i * isa::TRITS_PER_TRYTE as usize;
-            let tryte = t27_core::from_trits(&trits[lo..lo + isa::TRITS_PER_TRYTE as usize]);
-            self.write_tryte(addr + i as i64, tryte)?;
+        // Split arithmetically rather than through a trit vector. `to_trits`
+        // allocates, and this is the hot path of the whole emulator: a Vec per
+        // word stored held the machine to about a million instructions a
+        // second, which is twenty times slower than the number this project
+        // used to justify building a blitter at all.
+        let modulus = t27_core::POW3[isa::TRITS_PER_TRYTE as usize];
+        let mut rest = t27_core::wrap_word(value);
+        for i in 0..isa::TRYTES_PER_WORD {
+            let mut tryte = rest % modulus;
+            if tryte > (modulus - 1) / 2 {
+                tryte -= modulus;
+            } else if tryte < -((modulus - 1) / 2) {
+                tryte += modulus;
+            }
+            self.write_tryte(addr + i, tryte)?;
+            rest = (rest - tryte) / modulus;
         }
         Ok(())
     }
@@ -407,6 +480,18 @@ impl Machine {
             .write(index, value);
         if accepted.is_none() {
             return Err(self.trap(cause::DEVICE_FAULT, addr));
+        }
+        {
+            let device = self.slots[slot].as_mut().expect("checked above");
+            if device.take_idle() {
+                self.idle = true;
+            }
+            // A device can only ask to stop the machine as part of a write to
+            // it, so this is the one place worth looking.
+            if let Some(status) = device.exit_request() {
+                self.exit_status = Some(status);
+                self.halted = true;
+            }
         }
         self.run_transfer(slot)?;
         self.run_blit(slot)
@@ -476,16 +561,24 @@ impl Machine {
     }
 
     /// One trit per slot, +1 where that slot is asserting.
+    ///
+    /// Summed rather than built as a trit vector: this is consulted on the way
+    /// round every instruction, and a Vec here is an allocation per step.
+    #[cfg(test)]
+    pub fn pending_word_for_test(&self) -> i64 {
+        self.pending_word()
+    }
+
     fn pending_word(&self) -> i64 {
-        let trits: Vec<i8> = (0..t27_core::WORD_TRITS)
-            .map(|slot| {
+        (0..t27_core::WORD_TRITS)
+            .filter(|&slot| {
                 self.slots
                     .get(slot)
                     .and_then(|d| d.as_ref())
-                    .is_some_and(|d| d.asserting()) as i8
+                    .is_some_and(|d| d.asserting())
             })
-            .collect();
-        t27_core::from_trits(&trits)
+            .map(|slot| t27_core::POW3[slot])
+            .sum()
     }
 
     fn lowest_asserting(&self) -> Option<i64> {
@@ -537,16 +630,26 @@ impl Machine {
         // the host clock: determinism matters more than realism here, or the
         // same program would not produce the same trace twice.
         self.now_ns += NANOSECONDS_PER_STEP;
-        for device in self.slots.iter_mut().flatten() {
-            device.tick(self.now_ns);
+        // Only the devices that keep time. This used to walk every slot and
+        // make a virtual call into each, on every instruction, along with two
+        // more sweeps below -- about thirty calls to run one instruction, and
+        // most of what the emulator was actually doing.
+        for i in 0..self.ticking.len() {
+            let slot = self.ticking[i];
+            if let Some(device) = self.slots[slot].as_mut() {
+                device.tick(self.now_ns);
+            }
         }
-        self.sys[sysreg::IP as usize] = self.pending_word();
 
         // An interrupt is taken *before* the instruction it interrupts, so
         // resuming means running that instruction, not skipping past it.
+        //
+        // Nothing asks the devices what they are asserting unless interrupts
+        // are on. IP is worked out when somebody reads it instead.
         if self.sys[sysreg::IE as usize] == 1
             && let Some(slot) = self.lowest_asserting()
         {
+            self.sys[sysreg::IP as usize] = self.pending_word();
             let trap = Trap {
                 cause: cause::INTERRUPT,
                 tval: slot,
@@ -558,16 +661,6 @@ impl Machine {
 
         let outcome = self.execute();
         self.steps += 1;
-
-        if let Some(status) = self
-            .slots
-            .iter()
-            .flatten()
-            .find_map(|device| device.exit_request())
-        {
-            self.exit_status = Some(status);
-            self.halted = true;
-        }
 
         match outcome {
             Ok(next) => {
@@ -734,7 +827,13 @@ impl Machine {
             }
             op::RDSYS => {
                 self.require_kernel(word)?;
-                let value = self.sys[self.sysreg_index(o.imm, word)?];
+                let index = self.sysreg_index(o.imm, word)?;
+                // What the devices are asserting is worked out when somebody
+                // asks, rather than on the way round every instruction.
+                if index == sysreg::IP as usize {
+                    self.sys[index] = self.pending_word();
+                }
+                let value = self.sys[index];
                 self.set(o.rd, value);
             }
             op::WRSYS => {
@@ -745,6 +844,12 @@ impl Machine {
                 // lie, so the write is accepted and discarded.
                 if index != sysreg::IP as usize {
                     self.sys[index] = self.get(o.rs2);
+                    // Changing which tables are in force retires what was
+                    // remembered about the old ones. spec/mmu.toml: writing
+                    // PTROOT is the flush, and it is the only one.
+                    if index == sysreg::PTROOT as usize {
+                        self.flush_tlb();
+                    }
                 }
             }
 
@@ -769,12 +874,21 @@ impl Machine {
     }
 
     /// Run until HALT, an unhandled trap, or `max_steps`.
+    /// Run until it halts, faults, spends `max_steps`, or has nothing to do.
+    ///
+    /// The last of those returns `Ok(())` with `idle` still set: the guest has
+    /// asked to be left alone until something arrives, and how long to wait is
+    /// the front end's decision, not the machine's.
     pub fn run(&mut self, max_steps: u64) -> Result<(), Fault> {
+        self.idle = false;
         while !self.halted {
             if self.steps >= max_steps {
                 return Err(Fault::StepLimit { steps: self.steps });
             }
             self.step()?;
+            if self.idle {
+                return Ok(());
+            }
         }
         Ok(())
     }

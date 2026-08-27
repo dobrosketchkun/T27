@@ -22,6 +22,11 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, NamedKey};
 use winit::window::{Window, WindowId};
 
+/// How long to wait before looking again when the guest has nothing to do.
+/// Short enough that a keypress feels immediate, long enough that an idle
+/// machine costs nothing.
+const FRAME: std::time::Duration = std::time::Duration::from_millis(8);
+
 const USAGE: &str = "\
 usage: t27-gui [options]
 
@@ -29,8 +34,8 @@ usage: t27-gui [options]
     --disk <file>         .timg attached to the block device
     --load <file>         load a flat image at 0 and start there, no ROM
     --ram <trytes>        RAM size (default 3^16 = 43046721)
-    --steps <n>           instructions to run between frames (default 2000000)
-    --frames <n>          quit after this many presented frames
+    --steps <n>           instructions to run between frames (default 500000)
+    --frames <n>          quit after this many turns of the loop
     --screenshot <file>   write the last presented frame as a PPM and quit
     --disk-out <file>     write the disk back out when the machine stops
     --mouse <script>      x,y,buttons;... one step a frame, for driving it
@@ -129,6 +134,10 @@ struct App {
     /// that something as physical as dragging over text can be tested at all.
     mouse_script: Vec<(i64, i64, String)>,
     mouse_step: usize,
+    /// Whether a script is driving the mouse. When one is, the real one is
+    /// ignored: a test that moves depending on where somebody left the pointer
+    /// is not a test.
+    mouse_scripted: bool,
     stopped: bool,
 }
 
@@ -138,26 +147,32 @@ impl App {
     /// Returns false if the guest has not turned the screen on, so a blank
     /// window is distinguishable from a broken one.
     fn capture(&mut self) -> bool {
-        let (base, format) = match self.machine.device_as::<Framebuffer>(5) {
+        let (base, format, dirty) = match self.machine.device_as::<Framebuffer>(5) {
             Some(fb) => {
+                let dirty = fb.dirty;
                 fb.dirty = false;
-                (fb.base, fb.format)
+                (fb.base, fb.format, dirty)
             }
             None => return false,
         };
         if format != 1 || base == 0 {
             return false;
         }
-        let per_pixel = isa::pixel::TRYTES_PER_PIXEL;
-        for y in 0..self.height as i64 {
-            for x in 0..self.width as i64 {
-                let at = base + (y * self.width as i64 + x) * per_pixel;
-                let low = self.machine.read_tryte(at).unwrap_or(0) as i16;
-                let high = self.machine.read_tryte(at + 1).unwrap_or(0) as i16;
-                let (r, g, b) = screen::to_rgb(screen::pixel_value(low, high));
-                self.pixels[(y * self.width as i64 + x) as usize] =
-                    ((r as u32) << 16) | ((g as u32) << 8) | b as u32;
-            }
+        // Nearly a million pixels converted one at a time. Doing it when
+        // nothing has changed is most of the cost of a screen that is sitting
+        // still, which is what a screen mostly does.
+        if !dirty {
+            return false;
+        }
+        let per_pixel = isa::pixel::TRYTES_PER_PIXEL as usize;
+        let count = (self.width as usize) * (self.height as usize);
+        let Some(screen) = self.machine.physical_window(base, count * per_pixel) else {
+            return false;
+        };
+        for (i, pixel) in self.pixels.iter_mut().enumerate() {
+            let (low, high) = (screen[i * per_pixel], screen[i * per_pixel + 1]);
+            let (r, g, b) = screen::to_rgb(screen::pixel_value(low, high));
+            *pixel = ((r as u32) << 16) | ((g as u32) << 8) | b as u32;
         }
         true
     }
@@ -169,7 +184,6 @@ impl App {
             buffer.copy_from_slice(&self.pixels);
             let _ = buffer.present();
         }
-        self.frames += 1;
     }
 
     fn write_screenshot(&self, path: &str) -> std::io::Result<()> {
@@ -297,12 +311,18 @@ impl ApplicationHandler for App {
             }
 
             WindowEvent::CursorMoved { position, .. } => {
+                if self.mouse_scripted {
+                    return;
+                }
                 if let Some(mouse) = self.machine.device_as::<Mouse>(8) {
                     mouse.move_to(position.x as i64, position.y as i64);
                 }
             }
 
             WindowEvent::MouseInput { state, button, .. } => {
+                if self.mouse_scripted {
+                    return;
+                }
                 if let Some(mouse) = self.machine.device_as::<Mouse>(8) {
                     let trit = match button {
                         MouseButton::Left => 0,
@@ -321,6 +341,8 @@ impl ApplicationHandler for App {
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         self.play_mouse();
+        self.frames += 1;
+        let mut idle = false;
         if !self.stopped {
             let budget = self.machine.steps + self.steps_per_frame;
             if let Err(fault) = self.machine.run(budget) {
@@ -330,6 +352,7 @@ impl ApplicationHandler for App {
                     self.stopped = true;
                 }
             }
+            idle = self.machine.idle;
             if self.machine.halted {
                 self.stopped = true;
             }
@@ -338,6 +361,16 @@ impl ApplicationHandler for App {
         if self.capture() {
             self.present();
         }
+
+        // The guest is waiting for somebody to do something. Come back soon
+        // enough to feel immediate and rarely enough not to spin a core: this
+        // is the moment a keystroke arrives, and the machine gave it up on
+        // purpose so that it could.
+        event_loop.set_control_flow(if idle {
+            ControlFlow::WaitUntil(std::time::Instant::now() + FRAME)
+        } else {
+            ControlFlow::Poll
+        });
         if let Some(limit) = self.frame_limit
             && (self.frames >= limit || (self.stopped && self.frames > 0))
         {
@@ -414,13 +447,14 @@ fn main() -> Result<(), String> {
         pixels: vec![0; (width * height) as usize],
         width,
         height,
-        steps_per_frame: options.steps.unwrap_or(2_000_000),
+        steps_per_frame: options.steps.unwrap_or(500_000),
         frames: 0,
         frame_limit: options.frames,
         screenshot: options.screenshot,
         disk_out: options.disk_out,
         mouse_script: parse_mouse(options.mouse.as_deref())?,
         mouse_step: 0,
+        mouse_scripted: options.mouse.is_some(),
         stopped: false,
     };
 

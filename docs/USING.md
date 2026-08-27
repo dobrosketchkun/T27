@@ -53,6 +53,10 @@ rectangle can become something you can paste.
 Files written in a window are there in the terminal and the other way round.
 It is one disk.
 
+Both `boot` and `boot --screen` run the optimised emulator, because somebody is
+sitting at them. `do.py run` uses the debug build, which is slower and says
+more when something goes wrong.
+
 ## The prompt
 
 Type a program's name and it runs. `ls` shows what is here:

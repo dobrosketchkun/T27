@@ -200,7 +200,7 @@ fn run() -> Result<ExitCode, String> {
     let outcome = if options.trace {
         run_traced(&mut machine, max_steps, &symbols)
     } else {
-        machine.run(max_steps)
+        run_waiting(&mut machine, max_steps)
     };
 
     if options.stats {
@@ -272,6 +272,22 @@ fn run() -> Result<ExitCode, String> {
             eprintln!("  {}", machine.disassemble(machine.pc));
             Ok(ExitCode::FAILURE)
         }
+    }
+}
+
+/// Run, and wait when the guest has nothing to do.
+///
+/// `run` stops the moment the guest idles rather than sleeping inside its own
+/// step loop. Here there is nothing else to get on with, so this sleeps and
+/// carries on -- but it is this side's decision, which is what lets the window
+/// front end spend the same moment reading the keyboard instead.
+fn run_waiting(machine: &mut Machine, max_steps: u64) -> Result<(), Fault> {
+    loop {
+        machine.run(max_steps)?;
+        if machine.halted || !machine.idle {
+            return Ok(());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
     }
 }
 

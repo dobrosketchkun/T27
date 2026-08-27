@@ -12,6 +12,7 @@
 [[case]]
 name   = "prompt"
 frames = 3
+mouse  = ""      # scripted, which means the real mouse is ignored
 screen = """
 T27. `help` for what there is.
 / $
@@ -23,6 +24,7 @@ T27. `help` for what there is.
 [[case]]
 name   = "typing"
 frames = 6
+mouse  = ""      # scripted, which means the real mouse is ignored
 type   = "echo hello there\n"
 screen = """
 T27. `help` for what there is.
@@ -40,8 +42,12 @@ hello there
 # and never show one.
 [[case]]
 name   = "selection"
-frames = 8
-mouse  = "400,400,-;72,10,l;114,10,l;114,10,-;114,10,m;114,10,-;400,400,-;400,400,-"
+frames = 18
+# Every action held for three turns of the loop. A press that lasts one frame
+# is a press the guest may never look at: it polls the mouse when it has
+# nothing else to do, and whether that falls inside any particular frame
+# depends on what it was busy with. A hand holds a button for longer than that.
+mouse  = "400,400,-;400,400,-;400,400,-;72,10,l;72,10,l;72,10,l;114,10,l;114,10,l;114,10,l;114,10,-;114,10,-;114,10,m;114,10,m;114,10,-;114,10,-;400,400,-;400,400,-;400,400,-"
 screen = """
 T27. `help` for what there is.
 / $ help

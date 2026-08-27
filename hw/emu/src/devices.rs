@@ -33,6 +33,13 @@ pub trait Device: std::any::Any {
     /// Called once per instruction, so time-based devices can advance.
     fn tick(&mut self, _now_ns: i128) {}
 
+    /// Whether this device wants `tick`. Asked once, when it is attached: the
+    /// step loop is run once per instruction and cannot afford to ask nine
+    /// devices anything.
+    fn keeps_time(&self) -> bool {
+        false
+    }
+
     /// A device may ask the machine to stop, with an exit status.
     fn exit_request(&self) -> Option<i64> {
         None
@@ -43,6 +50,12 @@ pub trait Device: std::any::Any {
     /// moved leaves the request here and the machine performs it.
     fn take_transfer(&mut self) -> Option<Transfer> {
         None
+    }
+
+    /// Whether this device has asked the machine to stop and let the host
+    /// have a turn. Only the host bridge does.
+    fn take_idle(&mut self) -> bool {
+        false
     }
 
     /// The trytes the machine read out of RAM for an outbound transfer.
@@ -275,6 +288,10 @@ impl Device for Timer {
             _ => return None,
         }
         Some(())
+    }
+
+    fn keeps_time(&self) -> bool {
+        true
     }
 
     fn tick(&mut self, now_ns: i128) {
@@ -514,6 +531,10 @@ impl Device for Rtc {
         None
     }
 
+    fn keeps_time(&self) -> bool {
+        true
+    }
+
     fn tick(&mut self, now_ns: i128) {
         self.now_ns = now_ns;
     }
@@ -540,6 +561,9 @@ pub struct HostBridge {
     pub exit: Option<i64>,
     pub log: String,
     pub breakpoint_requested: bool,
+    /// The guest has nothing to run. Raised by a write to IDLE and taken by the
+    /// machine, which stops the run so the front end gets a turn.
+    pub idle: bool,
 }
 
 impl Device for HostBridge {
@@ -564,14 +588,15 @@ impl Device for HostBridge {
                 }
             }
             2 => self.breakpoint_requested = true,
-            3 => {
-                // Nothing to run. A real machine waits for an interrupt here;
-                // this one gives the host thread a moment to deliver a
-                // keystroke instead of spinning a core to find out there is
-                // still nothing.
-                #[cfg(not(target_arch = "wasm32"))]
-                std::thread::sleep(std::time::Duration::from_millis(1));
-            }
+            // Nothing to run. This used to sleep a millisecond here, inside
+            // the machine's own step loop -- which meant a front end could not
+            // look at the keyboard until the guest had spent its whole budget
+            // of steps, and at a prompt the guest spends that budget entirely
+            // on idling. A second of it, every frame.
+            //
+            // Idling is a yield, not a sleep. The machine stops, the front end
+            // deals with whatever has arrived, and waiting is its business.
+            3 => self.idle = true,
             _ => return None,
         }
         Some(())
@@ -579,5 +604,9 @@ impl Device for HostBridge {
 
     fn exit_request(&self) -> Option<i64> {
         self.exit
+    }
+
+    fn take_idle(&mut self) -> bool {
+        std::mem::take(&mut self.idle)
     }
 }

@@ -627,6 +627,20 @@ descriptors, and no program in `sw/user` contains the word console.
   takes an address, so an unclipped fill from user code would be a way to write
   anywhere in physical memory. The MMU protects processes from each other and
   does nothing about a device handed bad numbers.
+- **The machine was five times slower than anyone had measured.** A window
+  makes that impossible to ignore -- a terminal prints a line and waits, while
+  a screen redraws. `field()`, which pulls a run of trits out of a word, built
+  a 27-element vector to do it, and decoding one instruction calls it five or
+  six times: about a million instructions a second, on a project that had
+  justified building a blitter with the figure of twenty million. It is
+  arithmetic now, the MMU has a TLB, and the step loop no longer asks nine
+  devices for their opinion on every instruction. 1.4M/s to 6.7M/s.
+- **Idling is a yield, not a sleep.** `HOST_IDLE` slept a millisecond inside
+  the machine's own step loop, so a front end could not look at the keyboard
+  until the guest had spent its whole budget of steps -- and at a prompt the
+  guest spends that budget entirely on idling. A second a frame, which is what
+  "extremely unresponsive" turned out to mean. The machine stops instead, and
+  how long to wait is the front end's business.
 - **The screen is read back to test it.** `tools/tfont/reader.py` matches each
   cell against the glyph that would have drawn it, so a graphical case says
   what the machine *said*. Checking a screen by looking at it is not checking

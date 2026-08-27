@@ -98,16 +98,28 @@ pub fn from_trits(trits: &[i8]) -> i64 {
 
 /// Read the `width` trits starting at position `lo`, as a balanced value.
 pub fn field(word: i64, lo: u32, width: u32) -> i64 {
-    let trits = to_trits(word, WORD_TRITS);
-    from_trits(&trits[lo as usize..(lo + width) as usize])
+    // Arithmetic rather than a trit vector, because this is the hottest
+    // function in the emulator: decoding one instruction asks for the opcode
+    // and then every operand, and a Vec allocated for each of them held the
+    // machine to about a million instructions a second.
+    //
+    // The low `lo` trits of a balanced number *are* its centred remainder
+    // modulo 3^lo, so removing them is an exact division and no trit is ever
+    // written down.
+    let low = wrap(word, lo);
+    wrap((word - low) / POW3[lo as usize], width)
 }
 
 /// Return `word` with the `width` trits at `lo` replaced by `value`.
 pub fn with_field(word: i64, lo: u32, width: u32, value: i64) -> i64 {
-    let mut trits = to_trits(word, WORD_TRITS);
-    let replacement = to_trits(value, width as usize);
-    trits[lo as usize..(lo + width) as usize].copy_from_slice(&replacement);
-    from_trits(&trits)
+    // The same three pieces as `field`, put back together: what is below the
+    // field, the field itself, and what is above it.
+    let below = wrap(word, lo);
+    let rest = (word - below) / POW3[lo as usize];
+    let here = wrap(rest, width);
+    let above = (rest - here) / POW3[width as usize];
+    let replaced = above * POW3[width as usize] + wrap(value, width);
+    wrap(replaced * POW3[lo as usize] + below, WORD_TRITS as u32)
 }
 
 /// `0t` followed by digits, most significant first: `format_trits(5, 3)` is

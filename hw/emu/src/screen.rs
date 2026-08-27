@@ -373,11 +373,23 @@ impl Device for Mouse {
 
 /// One pixel's worth of trytes, packed the way memory holds them.
 pub fn pixel_trytes(value: i64) -> [i16; 2] {
-    let trits = t27_core::to_trits(value, isa::TRITS_PER_TRYTE as usize * 2);
-    [
-        t27_core::from_trits(&trits[..isa::TRITS_PER_TRYTE as usize]) as i16,
-        t27_core::from_trits(&trits[isa::TRITS_PER_TRYTE as usize..]) as i16,
-    ]
+    // Arithmetic, not a trit vector: the blitter calls this once a pixel, and
+    // filling the screen is nearly a million of them.
+    let modulus = t27_core::POW3[isa::TRITS_PER_TRYTE as usize];
+    let half = (modulus - 1) / 2;
+    let mut rest = t27_core::wrap(value, isa::TRITS_PER_TRYTE as u32 * 2);
+    let mut out = [0i16; 2];
+    for slot in out.iter_mut() {
+        let mut tryte = rest % modulus;
+        if tryte > half {
+            tryte -= modulus;
+        } else if tryte < -half {
+            tryte += modulus;
+        }
+        *slot = tryte as i16;
+        rest = (rest - tryte) / modulus;
+    }
+    out
 }
 
 /// The value a pair of trytes represents.
