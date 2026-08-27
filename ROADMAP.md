@@ -799,6 +799,16 @@ retired. What remains is about building a system rather than a showcase.
    designs, cycle accuracy. → `PROJECT.md` anti-goals exist for this.
 7. **Ternary decoration mistaken for progress.** → `PROJECT.md` §1.
 
+**Open, and not understood.** Some guest code miscompiles in a way that depends
+on where it lands. The known instance was a call passed as an argument to
+another call, in `history_add`; hoisting it into a local fixed it, and a
+minimal program doing the same thing compiles correctly, so the real trigger is
+narrower and still unknown. It shows up as a pointer that is nearly zero,
+reached from code that never computed one. Anything that behaves differently
+after unrelated code is added nearby is probably this. `tcomp` and `tas` have
+no test that assembles a program and checks what it *does*, only that it
+assembles -- which is the gap this fell through.
+
 ---
 
 ## What happens next
