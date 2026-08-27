@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["core", "emu", "debug", "frontend-cli", "frontend-gui"]
+members = ["core", "emu", "debug", "frontend-cli", "frontend-gui", "frontend-wasm"]
 
 [workspace.package]
 version = "0.1.0"

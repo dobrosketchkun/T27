@@ -53,6 +53,14 @@ pub trait Device: std::any::Any {
     fn take_blit(&mut self) -> Option<crate::screen::BlitRequest> {
         None
     }
+
+    /// Whatever this device would need to be itself again after a snapshot.
+    /// A device with no state of its own says nothing, and means it.
+    fn save(&self) -> Vec<i64> {
+        Vec::new()
+    }
+
+    fn load(&mut self, _state: &[i64]) {}
 }
 
 /// One block move between a device and RAM.
@@ -112,6 +120,11 @@ impl BufferConsole {
 
     pub fn text(&self) -> String {
         self.buffer.borrow().clone()
+    }
+
+    /// Everything written since the last call, and clears it.
+    pub fn take(&self) -> String {
+        std::mem::take(&mut *self.buffer.borrow_mut())
     }
 
     /// Queue characters for the guest to read back.
@@ -257,6 +270,31 @@ impl Device for Timer {
         }
     }
 
+    fn save(&self) -> Vec<i64> {
+        vec![
+            (self.now_ns >> 64) as i64,
+            self.now_ns as u64 as i64,
+            self.latched_high,
+            self.period_ns,
+            (self.next_deadline >> 64) as i64,
+            self.next_deadline as u64 as i64,
+            self.irq_enable as i64,
+            self.pending as i64,
+        ]
+    }
+
+    fn load(&mut self, state: &[i64]) {
+        if state.len() < 8 {
+            return;
+        }
+        self.now_ns = ((state[0] as i128) << 64) | state[1] as u64 as i128;
+        self.latched_high = state[2];
+        self.period_ns = state[3];
+        self.next_deadline = ((state[4] as i128) << 64) | state[5] as u64 as i128;
+        self.irq_enable = state[6] != 0;
+        self.pending = state[7] != 0;
+    }
+
     fn asserting(&self) -> bool {
         self.irq_enable && self.pending
     }
@@ -375,6 +413,34 @@ impl Device for Block {
         } else {
             self.status = -1;
         }
+    }
+
+    fn save(&self) -> Vec<i64> {
+        // The image goes too: a machine restored against a different disk is
+        // a different machine, and would fail in ways nothing could explain.
+        let mut state = vec![
+            self.sector_trytes,
+            self.sector,
+            self.address,
+            self.status,
+            self.irq_enable as i64,
+            self.pending as i64,
+        ];
+        state.extend(self.sectors.iter().map(|&t| t as i64));
+        state
+    }
+
+    fn load(&mut self, state: &[i64]) {
+        if state.len() < 6 {
+            return;
+        }
+        self.sector_trytes = state[0];
+        self.sector = state[1];
+        self.address = state[2];
+        self.status = state[3];
+        self.irq_enable = state[4] != 0;
+        self.pending = state[5] != 0;
+        self.sectors = state[6..].iter().map(|&v| v as i16).collect();
     }
 }
 

@@ -1383,6 +1383,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "t27-wasm"
+version = "0.1.0"
+dependencies = [
+ "t27-core",
+ "t27-emu",
+]
+
+[[package]]
 name = "thiserror"
 version = "1.0.69"
 source = "registry+https://github.com/rust-lang/crates.io-index"

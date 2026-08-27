@@ -1024,3 +1024,92 @@ fn a_blit_too_large_to_undo_invalidates_the_history() {
     }
     assert_eq!(m.history().unwrap().len(), 0, "the log was abandoned, not half-applied");
 }
+
+// ─── snapshots ────────────────────────────────────────────────────────────
+
+#[test]
+fn a_snapshot_restores_a_machine_that_continues_identically() {
+    // Run halfway, snapshot, run to the end. Then restore into a fresh machine
+    // and run to the end again: the two must agree about everything.
+    let program = asm(&[
+        ("LDI", Operands { rd: reg(1), imm: 1, ..Default::default() }),
+        ("LDI", Operands { rd: reg(2), imm: 300, ..Default::default() }),
+        // r3 accumulates, and memory changes too, so this is not only registers
+        ("ADD", Operands { rd: reg(3), rs1: reg(3), rs2: reg(1), ..Default::default() }),
+        ("STW", Operands { rs2: reg(3), rs1: reg(0), imm: 2000, ..Default::default() }),
+        ("ADDI", Operands { rd: reg(1), rs1: reg(1), imm: 1, ..Default::default() }),
+        ("SUB", Operands { rd: reg(2), rs1: reg(2), rs2: reg(1), ..Default::default() }),
+        ("BR3", Operands { rs1: reg(2), off_neg: 0, off_zero: 0, off_pos: -5, ..Default::default() }),
+        ("HALT", Operands::default()),
+    ]);
+
+    let mut original = Machine::standard(8192, Box::new(NullConsole), Block::empty());
+    original.load(&program, 0).unwrap();
+    // A step limit is the budget ending, not a failure.
+    assert!(matches!(original.run(40), Err(Fault::StepLimit { .. })));
+
+    let bytes = original.snapshot();
+
+    original.run(10_000).expect("to the end");
+    let (regs, pc, steps) = (original.regs, original.pc, original.steps);
+    let memory = original.read_word(2000).unwrap();
+
+    let mut restored = Machine::standard(8192, Box::new(NullConsole), Block::empty());
+    restored.restore(&bytes).expect("the snapshot loads");
+    restored.run(10_000).expect("to the end again");
+
+    assert_eq!(restored.regs, regs, "registers agree");
+    assert_eq!(restored.pc, pc, "and the program counter");
+    assert_eq!(restored.steps, steps, "and the instruction count");
+    assert_eq!(restored.read_word(2000).unwrap(), memory, "and memory");
+}
+
+#[test]
+fn a_snapshot_keeps_the_disk_and_the_timer() {
+    let sector_trytes = isa::format::SECTOR_TRYTES;
+    let mut image = vec![0i16; sector_trytes as usize * 2];
+    image[sector_trytes as usize] = 77;
+
+    let mut m = Machine::standard(8192, Box::new(NullConsole), Block::new(image, sector_trytes));
+    m.write_word(isa::dev::TIMER_PERIOD, 12345).unwrap();
+    let bytes = m.snapshot();
+
+    let mut restored = Machine::standard(8192, Box::new(NullConsole), Block::empty());
+    restored.restore(&bytes).unwrap();
+
+    assert_eq!(restored.read_word(isa::dev::TIMER_PERIOD).unwrap(), 12345);
+    assert_eq!(
+        restored.read_word(isa::dev::BLOCK_SECTOR_COUNT).unwrap(),
+        2,
+        "the disk came with it — a machine restored against a different one is a different machine"
+    );
+}
+
+#[test]
+fn a_snapshot_is_small_because_memory_is_mostly_nothing() {
+    let mut m = Machine::standard(1_000_000, Box::new(NullConsole), Block::empty());
+    m.write_word(500, 42).unwrap();
+    let bytes = m.snapshot();
+    assert!(
+        bytes.len() < 4096,
+        "a megatryte of zeros should not make a megabyte of file: {} bytes",
+        bytes.len()
+    );
+}
+
+#[test]
+fn a_damaged_snapshot_is_refused_rather_than_half_applied() {
+    let mut m = Machine::standard(4096, Box::new(NullConsole), Block::empty());
+    m.regs[1] = 99;
+    let good = m.snapshot();
+
+    for bad in [
+        vec![0u8; 8],                       // wrong magic
+        good[..good.len() / 2].to_vec(),    // truncated
+    ] {
+        let mut victim = Machine::standard(4096, Box::new(NullConsole), Block::empty());
+        victim.regs[1] = 7;
+        assert!(victim.restore(&bad).is_err());
+        assert_eq!(victim.regs[1], 7, "the machine was left exactly as it was");
+    }
+}

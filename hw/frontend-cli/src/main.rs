@@ -107,6 +107,8 @@ struct Options {
     trace: bool,
     symbols: Option<String>,
     lines: Option<String>,
+    snapshot: Option<String>,
+    restore: Option<String>,
     debug: bool,
     history: Option<usize>,
 }
@@ -128,6 +130,8 @@ fn parse_options() -> Result<Options, String> {
             "--load" => options.load = Some(value("--load")?),
             "--symbols" => options.symbols = Some(value("--symbols")?),
             "--lines" => options.lines = Some(value("--lines")?),
+            "--snapshot" => options.snapshot = Some(value("--snapshot")?),
+            "--restore" => options.restore = Some(value("--restore")?),
             "--ram" => {
                 options.ram = Some(value("--ram")?.parse().map_err(|_| "--ram needs a number")?)
             }
@@ -176,21 +180,27 @@ fn run() -> Result<ExitCode, String> {
     };
     let mut machine = Machine::standard(ram, console, disk);
 
-    match (&options.rom, &options.load) {
-        (Some(rom), _) => {
+    match (&options.rom, &options.load, &options.restore) {
+        // A snapshot is the whole machine, including which disk was in the
+        // drive, so it replaces a ROM rather than joining one.
+        (_, _, Some(path)) => {
+            let bytes = std::fs::read(path).map_err(|e| format!("cannot read {path}: {e}"))?;
+            machine.restore(&bytes)?;
+        }
+        (Some(rom), _, None) => {
             let image = read_trytes(rom)?;
             machine
                 .load(&image, isa::format::ROM_BASE as usize)
                 .map_err(|e| format!("cannot load {rom}: {e}"))?;
             machine.pc = isa::format::ROM_BASE;
         }
-        (None, Some(path)) => {
+        (None, Some(path), None) => {
             let image = read_trytes(path)?;
             machine
                 .load(&image, 0)
                 .map_err(|e| format!("cannot load {path}: {e}"))?;
         }
-        (None, None) => return Err(format!("nothing to run\n\n{USAGE}")),
+        (None, None, None) => return Err(format!("nothing to run\n\n{USAGE}")),
     }
 
     let symbols = match &options.symbols {
@@ -247,6 +257,12 @@ fn run() -> Result<ExitCode, String> {
         } else {
             eprintln!("  never ran: {}", missed.join(" "));
         }
+    }
+
+    if let Some(path) = &options.snapshot
+        && let Err(error) = std::fs::write(path, machine.snapshot())
+    {
+        eprintln!("t27: cannot write {path}: {error}");
     }
 
     match outcome {

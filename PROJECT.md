@@ -323,11 +323,34 @@ each ending in something runnable. E0 to E4 are done.
 
 ---
 
-## 9. Open decisions
+## 9. Decisions, and where they were made
 
-- [ ] Exact opcode assignment and mnemonics → `ISA.md`
-- [ ] Trap/interrupt model: vectored, or a single entry point
-- [ ] MMU page size — 3⁶ = 729 or 3⁹ = 19,683 trytes per page
-- [ ] Calling convention and register roles
-- [ ] Compiler backend language: Zig vs. a small purpose-built one
-- [ ] Float support: ternary floating point, fixed point, or none at all
+Every question this section opened is now closed. They are kept rather than
+deleted, because what was decided matters less than what it was decided
+*instead of*.
+
+| Question | Answer | Where |
+|---|---|---|
+| Opcode assignment and mnemonics | 35 instructions, three formats | E1, `spec/isa.toml` |
+| Trap model | one entry point and a cause register, not a vector table | E1, `spec/traps.toml` |
+| MMU page size | 3⁹ = 19,683 trytes; three levels of 729 | E4, `spec/mmu.toml` |
+| Calling convention | six arguments in registers, frame on the stack | E1, `spec/abi.toml` |
+| Compiler backend | a small language of our own, not a retarget | E3, `docs/LANGUAGE.md` |
+| Floating point | **none** | E5, below |
+
+### No floating point
+
+Nothing between here and a desktop needs it. Coordinates, colours, timings and
+layout are integers; where a fraction turns up — a scale factor, a ratio — a
+27-trit word holds ±3.8 × 10¹², which leaves room for a fixed point wherever
+one is wanted.
+
+Against that: balanced-ternary floating point would need its own normalisation
+and rounding rules, with no prior art to check them against and nothing for the
+differential fuzzer to check them *with* — the two things that made the integer
+arithmetic trustworthy both fail here. It would also be a library with no
+callers, since the language has no float type and giving it one was work E3
+deliberately did not do.
+
+The opcode block stays reserved, so this is reversible the day something needs
+it. Nothing has.

@@ -30,6 +30,7 @@ usage: t27-gui [options]
     --steps <n>           instructions to run between frames (default 2000000)
     --frames <n>          quit after this many presented frames
     --screenshot <file>   write the last presented frame as a PPM and quit
+    --restore <file>      start from a snapshot taken by any front end
 ";
 
 #[derive(Default)]
@@ -41,6 +42,7 @@ struct Options {
     steps: Option<u64>,
     frames: Option<u64>,
     screenshot: Option<String>,
+    restore: Option<String>,
 }
 
 fn parse_options() -> Result<Options, String> {
@@ -59,6 +61,7 @@ fn parse_options() -> Result<Options, String> {
             "--disk" => options.disk = Some(value("--disk")?),
             "--load" => options.load = Some(value("--load")?),
             "--screenshot" => options.screenshot = Some(value("--screenshot")?),
+            "--restore" => options.restore = Some(value("--restore")?),
             "--ram" => options.ram = Some(parse(value("--ram")?, "--ram")?),
             "--steps" => options.steps = Some(parse(value("--steps")?, "--steps")?),
             "--frames" => options.frames = Some(parse(value("--frames")?, "--frames")?),
@@ -296,17 +299,23 @@ fn main() -> Result<(), String> {
     };
     let mut machine = Machine::standard(ram, Box::new(NullConsole), disk);
 
-    match (&options.rom, &options.load) {
-        (Some(rom), _) => {
+    match (&options.rom, &options.load, &options.restore) {
+        // A snapshot is the whole machine, wherever it was taken — the point
+        // of the format is that a front end is not part of the state.
+        (_, _, Some(path)) => {
+            let bytes = std::fs::read(path).map_err(|e| format!("cannot read {path}: {e}"))?;
+            machine.restore(&bytes)?;
+        }
+        (Some(rom), _, None) => {
             machine
                 .load(&read_trytes(rom)?, isa::format::ROM_BASE as usize)
                 .map_err(|e| format!("cannot load {rom}: {e}"))?;
             machine.pc = isa::format::ROM_BASE;
         }
-        (None, Some(path)) => machine
+        (None, Some(path), None) => machine
             .load(&read_trytes(path)?, 0)
             .map_err(|e| format!("cannot load {path}: {e}"))?,
-        (None, None) => return Err(format!("nothing to run\n\n{USAGE}")),
+        (None, None, None) => return Err(format!("nothing to run\n\n{USAGE}")),
     }
 
     let (width, height) = match machine.device_as::<Framebuffer>(5) {

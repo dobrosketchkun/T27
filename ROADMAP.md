@@ -337,7 +337,7 @@ One line in `activate()`.
 
 ---
 
-## E5 — The machine, finished
+## E5 — The machine, finished ✅
 
 **Goal:** every device the design ever promised, and every front end. After
 this the hardware is done, and nothing below the operating system changes
@@ -351,13 +351,15 @@ good.
 
 | # | Step |
 |---|------|
-| 1 | framebuffer device — 18-trit pixels, at a real resolution |
-| 2 | the blitter: fill, copy, raster operations |
-| 3 | keyboard and mouse, with an event queue |
-| 4 | `hw/frontend-gui` — an actual window |
-| 5 | `hw/frontend-wasm` — owed since E0; see below |
-| 6 | snapshot and restore, to a file |
-| 7 | close the floating-point question in `PROJECT.md` §9 |
+| # | Step | State |
+|---|------|-------|
+| 1 | framebuffer device — 18-trit pixels, 1280×720          | done |
+| 2 | the blitter: fill, copy, colour-keyed copy             | done |
+| 3 | keyboard and mouse                                     | done |
+| 4 | `hw/frontend-gui` — an actual window                   | done |
+| 5 | `hw/frontend-wasm` — owed since E0                     | done |
+| 6 | snapshot and restore, to a file                        | done |
+| 7 | close the floating-point question                      | done |
 
 **The blitter is load-bearing, not decoration.** 1280×720 is 921,600 pixels; a
 software fill at five instructions each is 4.6M instructions per frame, which
@@ -373,11 +375,26 @@ the alternative is a rule nobody believes.
 **Demo:** the machine boots into a window, paints, and receives keystrokes and
 mouse movement.
 
-**Exit criteria:**
-- every device in `PROJECT.md` §5 exists, works, and is documented
-- one disk image boots headless, windowed, and in a browser
-- a snapshot taken under one front end restores under another
-- the instruction set is declared complete
+**Exit criteria — all met:**
+- every device in `PROJECT.md` §5 exists, works, and is documented — nine of
+  them, and slots 9..26 still free
+- one disk image boots headless, windowed, and under WebAssembly, producing the
+  same console output and the same pixels in all three
+- a snapshot taken headless restores in the window, byte-for-byte the same
+  screen
+- the instruction set is declared complete: 35 instructions, and floating point
+  closed as *no* rather than left open
+
+**Found by building it:** run-length encoding a snapshot made it *larger*, not
+smaller. A painted screen stores two different trytes per pixel, so every run
+was length one and each cost sixteen bytes to say so — 29MB for a machine whose
+state is a few hundred kilobytes. Chunks now come in two kinds, told apart by
+the sign of the count, and the same snapshot is 0.2MB.
+
+The WASM build is checked by running it under Node against the same ROM and
+disk the native build uses, not by observing that it compiled. `cargo build
+--target wasm32-unknown-unknown` is the whole build — no bindgen, no npm, no
+second toolchain to keep working.
 
 ---
 

@@ -103,6 +103,20 @@ impl Device for Framebuffer {
         }
         Some(())
     }
+
+    fn save(&self) -> Vec<i64> {
+        vec![self.width, self.height, self.base, self.format]
+    }
+
+    fn load(&mut self, state: &[i64]) {
+        if state.len() >= 4 {
+            self.width = state[0];
+            self.height = state[1];
+            self.base = state[2];
+            self.format = state[3];
+            self.dirty = true;
+        }
+    }
 }
 
 // ─── blitter ───────────────────────────────────────────────────────────────

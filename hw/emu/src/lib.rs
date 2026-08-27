@@ -11,6 +11,7 @@ pub mod devices;
 pub mod history;
 pub mod paging;
 pub mod screen;
+pub mod snapshot;
 
 use devices::{Device, NANOSECONDS_PER_STEP};
 use t27_core::isa::{self, cause, op, sysreg};
@@ -134,6 +135,39 @@ impl Machine {
 
     pub fn now_ns(&self) -> i128 {
         self.now_ns
+    }
+
+    // ─── what a snapshot needs to reach ────────────────────────────────────
+
+    pub(crate) fn ram_slice(&self) -> &[i16] {
+        &self.ram
+    }
+
+    pub(crate) fn replace_ram(&mut self, ram: Vec<i16>) {
+        self.ram = ram;
+    }
+
+    pub(crate) fn set_now_ns(&mut self, now_ns: i128) {
+        self.now_ns = now_ns;
+    }
+
+    pub(crate) fn device_states(&self) -> Vec<(i64, Vec<i64>)> {
+        self.slots
+            .iter()
+            .flatten()
+            .map(|device| (device.slot(), device.save()))
+            .filter(|(_, state)| !state.is_empty())
+            .collect()
+    }
+
+    pub(crate) fn load_device_states(&mut self, states: &[(i64, Vec<i64>)]) {
+        for (slot, state) in states {
+            if let Ok(index) = usize::try_from(*slot)
+                && let Some(Some(device)) = self.slots.get_mut(index)
+            {
+                device.load(state);
+            }
+        }
     }
 
     /// Start remembering what each instruction changes, so `step_back` works.

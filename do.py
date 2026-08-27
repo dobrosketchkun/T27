@@ -310,6 +310,43 @@ def cmd_gui(argv: list[str]) -> int:
     return subprocess.call([str(GUI), "--rom", str(rom), "--disk", str(image), *rest])
 
 
+def cmd_wasm(argv: list[str]) -> int:
+    """Build for WebAssembly, check it under node, and lay out a page."""
+    target = argv[0] if argv else "sw/paint"
+    if cargo("build", "-p", "t27-wasm", "--target", "wasm32-unknown-unknown", "--release"):
+        sys.exit("the wasm build failed — is the target installed?")
+
+    module = BUILD / "rust" / "wasm32-unknown-unknown" / "release" / "t27_wasm.wasm"
+    rom = build_rom()
+    image, _ = assemble(target)
+
+    web = BUILD / "web"
+    web.mkdir(parents=True, exist_ok=True)
+    source = ROOT / "hw" / "frontend-wasm" / "web"
+    for name in ("index.html", "t27.js"):
+        shutil.copy(source / name, web / name)
+    shutil.copy(module, web / "t27_wasm.wasm")
+    shutil.copy(rom, web / "rom.bin")
+    shutil.copy(image, web / "disk.timg")
+    print(f"  {web.relative_to(ROOT).as_posix()}/ — serve it and open index.html")
+
+    if not shutil.which("node"):
+        print("  node is not on PATH, so the module was built but not run")
+        return 0
+
+    # Compiling for wasm32 is not evidence that it works. Run it.
+    return subprocess.call(
+        [
+            "node",
+            str(ROOT / "tests" / "wasm" / "run.mjs"),
+            str(module),
+            str(rom),
+            str(image),
+        ],
+        stdin=subprocess.DEVNULL,
+    )
+
+
 def cmd_conformance(argv: list[str]) -> int:
     """Run every conformance case and compare output exactly."""
     manifest = ROOT / "tests" / "conformance" / "cases.toml"
@@ -429,6 +466,7 @@ COMMANDS = {
     "asm": cmd_asm,
     "run": cmd_run,
     "gui": cmd_gui,
+    "wasm": cmd_wasm,
     "conformance": cmd_conformance,
     "test": cmd_test,
     "fuzz": cmd_fuzz,

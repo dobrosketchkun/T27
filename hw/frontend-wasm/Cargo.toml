@@ -1,0 +1,13 @@
+[package]
+name = "t27-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The T27 in a browser tab, or anywhere else that runs WebAssembly."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+t27-core.workspace = true
+t27-emu.workspace = true
