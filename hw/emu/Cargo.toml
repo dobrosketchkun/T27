@@ -1,0 +1,9 @@
+[package]
+name = "t27-emu"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "T27 machine: registers, memory, device bus, fetch-execute."
+
+[dependencies]
+t27-core.workspace = true

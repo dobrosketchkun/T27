@@ -9,6 +9,13 @@ pub const TRITS_PER_TRYTE: u32 = 9;
 pub const TRITS_PER_WORD: u32 = 27;
 pub const TRYTES_PER_WORD: i64 = 3;
 pub const REGISTERS: usize = 27;
+pub const TRYTE_ORDER: &str = "little";
+pub const REGISTER_BIAS: i64 = 13;
+
+/// Every format places the opcode here; a decoder reads it before it
+/// knows the format.
+pub const OPCODE_LO: u32 = 21;
+pub const OPCODE_WIDTH: u32 = 6;
 
 /// Instruction formats.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]

@@ -82,6 +82,36 @@ def validate(isa: dict, devices: dict) -> None:
                 else:
                     occupied[trit] = f["name"]
 
+    # Every format must place the opcode identically, so a decoder can read it
+    # before it knows which format it is looking at.
+    placements = {
+        fname: next(
+            (f["lo"], f["width"]) for f in fmt["fields"] if f["kind"] == "opcode"
+        )
+        for fname, fmt in isa["formats"].items()
+    }
+    if len(set(placements.values())) > 1:
+        errors.append(f"formats disagree on where the opcode sits: {placements}")
+
+    bias = isa["sizes"]["register_bias"]
+    count = isa["sizes"]["registers"]
+    reg_width = next(
+        (f["width"] for fmt in isa["formats"].values() for f in fmt["fields"] if f["kind"] == "reg"),
+        None,
+    )
+    if reg_width is not None:
+        span = 2 * balanced_range(reg_width) + 1
+        if span != count:
+            errors.append(
+                f"a {reg_width}-trit register field holds {span} values "
+                f"but sizes.registers is {count}"
+            )
+        if bias != balanced_range(reg_width):
+            errors.append(
+                f"register_bias {bias} should be {balanced_range(reg_width)} so that "
+                f"r0..r{count - 1} maps onto the field range exactly"
+            )
+
     seen_op: dict[int, str] = {}
     seen_mn: set[str] = set()
     for insn in isa["instructions"]:
@@ -133,8 +163,15 @@ def validate(isa: dict, devices: dict) -> None:
 # ─── Rust, for hw/ ─────────────────────────────────────────────────────────
 
 
+def opcode_placement(isa: dict) -> tuple[int, int]:
+    fmt = next(iter(isa["formats"].values()))
+    f = next(f for f in fmt["fields"] if f["kind"] == "opcode")
+    return f["lo"], f["width"]
+
+
 def gen_rust(isa: dict, devices: dict) -> str:
     meta, sizes = isa["meta"], isa["sizes"]
+    opcode_lo, opcode_width = opcode_placement(isa)
     out: list[str] = [
         f"// {BANNER.format(source='spec/isa.toml + spec/devices.toml')}",
         "",
@@ -147,6 +184,13 @@ def gen_rust(isa: dict, devices: dict) -> str:
         f"pub const TRITS_PER_WORD: u32 = {sizes['trits_per_word']};",
         f"pub const TRYTES_PER_WORD: i64 = {sizes['trytes_per_word']};",
         f"pub const REGISTERS: usize = {sizes['registers']};",
+        f'pub const TRYTE_ORDER: &str = "{sizes["tryte_order"]}";',
+        f"pub const REGISTER_BIAS: i64 = {sizes['register_bias']};",
+        "",
+        "/// Every format places the opcode here; a decoder reads it before it",
+        "/// knows the format.",
+        f"pub const OPCODE_LO: u32 = {opcode_lo};",
+        f"pub const OPCODE_WIDTH: u32 = {opcode_width};",
         "",
         "/// Instruction formats.",
         "#[derive(Copy, Clone, Debug, PartialEq, Eq)]",
@@ -234,6 +278,7 @@ def gen_rust(isa: dict, devices: dict) -> str:
 
 def gen_python(isa: dict, devices: dict) -> str:
     meta, sizes = isa["meta"], isa["sizes"]
+    opcode_lo, opcode_width = opcode_placement(isa)
     out: list[str] = [
         f'"""{BANNER.format(source="spec/isa.toml + spec/devices.toml")}"""',
         "",
@@ -246,6 +291,12 @@ def gen_python(isa: dict, devices: dict) -> str:
         f"TRITS_PER_WORD = {sizes['trits_per_word']}",
         f"TRYTES_PER_WORD = {sizes['trytes_per_word']}",
         "REGISTERS = " + str(sizes["registers"]),
+        f'TRYTE_ORDER = "{sizes["tryte_order"]}"',
+        f"REGISTER_BIAS = {sizes['register_bias']}",
+        "",
+        "# Every format places the opcode here.",
+        f"OPCODE_LO = {opcode_lo}",
+        f"OPCODE_WIDTH = {opcode_width}",
         "",
         "# format name -> list of {name, lo, width, kind}",
         "FORMATS = {",
@@ -301,6 +352,8 @@ def gen_docs(isa: dict, devices: dict) -> str:
         f"| trits per word | {sizes['trits_per_word']} |",
         f"| trytes per word | {sizes['trytes_per_word']} |",
         f"| registers | {sizes['registers']} (`r0` reads zero, writes discarded) |",
+        f"| register encoding | `r<n>` stores balanced `n - {sizes['register_bias']}` |",
+        f"| tryte order | {sizes['tryte_order']}-endian: `word = m[a] + m[a+1]*3^9 + m[a+2]*3^18` |",
         "",
         "Trit positions count from the least significant end: trit 0 is low, "
         "trit 26 high.",

@@ -1,0 +1,6 @@
+[package]
+name = "t27-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Balanced-ternary values and T27 instruction encoding. No I/O, no devices."

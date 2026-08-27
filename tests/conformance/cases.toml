@@ -1,0 +1,12 @@
+# Conformance cases: guest programs and exactly what they must produce.
+#
+# This list only ever grows (ROADMAP.md, cross-cutting rules). It is the
+# accumulated definition of what "correct" means for this machine, and every
+# epoch's demo stays in it forever — `do.py run sw/hello` should still print
+# Hello, world during E6.
+
+[[case]]
+name    = "hello"
+program = "sw/hello"
+stdout  = "Hello, world\n"
+exit    = 0

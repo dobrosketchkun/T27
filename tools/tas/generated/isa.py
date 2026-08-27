@@ -9,6 +9,12 @@ TRITS_PER_TRYTE = 9
 TRITS_PER_WORD = 27
 TRYTES_PER_WORD = 3
 REGISTERS = 27
+TRYTE_ORDER = "little"
+REGISTER_BIAS = 13
+
+# Every format places the opcode here.
+OPCODE_LO = 21
+OPCODE_WIDTH = 6
 
 # format name -> list of {name, lo, width, kind}
 FORMATS = {

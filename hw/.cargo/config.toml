@@ -1,0 +1,4 @@
+# LAYOUT.md §5: nothing is ever written beside its source. Cargo's default
+# would be hw/target/; send it to build/ with everything else.
+[build]
+target-dir = "../build/rust"

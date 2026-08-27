@@ -10,6 +10,8 @@
 | trits per word | 27 |
 | trytes per word | 3 |
 | registers | 27 (`r0` reads zero, writes discarded) |
+| register encoding | `r<n>` stores balanced `n - 13` |
+| tryte order | little-endian: `word = m[a] + m[a+1]*3^9 + m[a+2]*3^18` |
 
 Trit positions count from the least significant end: trit 0 is low, trit 26 high.
 

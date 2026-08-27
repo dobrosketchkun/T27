@@ -1,0 +1,14 @@
+[package]
+name = "t27-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Headless T27: run an image, serial console to stdout."
+
+[[bin]]
+name = "t27"
+path = "src/main.rs"
+
+[dependencies]
+t27-core.workspace = true
+t27-emu.workspace = true

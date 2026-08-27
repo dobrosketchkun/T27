@@ -18,6 +18,16 @@ trits_per_word  = 27
 trytes_per_word = 3
 registers       = 27        # r0..r26; r0 reads zero, writes discarded
 
+# A register field is 3 trits, so it holds a balanced value in -13..+13 — not
+# 0..26. Source names them r0..r26 and the encoding stores n - register_bias.
+register_bias = 13
+
+# A word at address a occupies trytes a, a+1, a+2, least significant first:
+#     word = m[a] + m[a+1] * 3^9 + m[a+2] * 3^18
+# Each tryte is itself balanced, so the sum lands in word range exactly and
+# never needs wrapping.
+tryte_order = "little"
+
 
 # ─── Instruction formats ───────────────────────────────────────────────────
 #

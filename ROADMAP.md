@@ -63,7 +63,7 @@ unrewarding while you're in them — see the risk register.
 
 ---
 
-## E0 — Vertical slice
+## E0 — Vertical slice ✅
 
 **Goal:** prove the entire pipeline end to end with the smallest possible
 version of every part. This is not a prototype to be thrown away; it is the
@@ -73,9 +73,19 @@ skeleton everything else grows on.
 27-trit layouts). Repository layout. `do.py`. Nothing else — the instruction
 *set* stays wide open.
 
-**Build:** `spec/isa.toml` with ~12 opcodes → the generator → `hw/core` types
-and decode → a minimal `hw/emu` fetch-execute loop → a serial device →
-`tools/tas` → `hw/frontend-cli`. One hand-written `sw/hello/hello.tasm`.
+**Build**, in order:
+
+| # | Step | State |
+|---|------|-------|
+| 1 | `git init`, `.gitignore`, `.gitattributes`            | done |
+| 2 | name the architecture — **T27**                      | done |
+| 3 | `spec/isa.toml`, `spec/devices.toml`                  | done |
+| 4 | `spec/generate.py` + `do.py` with the conda guard     | done |
+| 5 | `hw/core` — word type, balanced arithmetic, encode/decode | done |
+| 6 | `hw/emu` — fetch-execute loop, flat memory            | done |
+| 7 | serial device + `hw/frontend-cli`                     | done |
+| 8 | `tools/tas` — minimal assembler                       | done |
+| 9 | `sw/hello/hello.tasm` → run it                        | done |
 
 **Demo:** `python do.py run sw/hello` prints `Hello, world`.
 
@@ -288,21 +298,6 @@ Ordered by how much damage each does, worst first.
 
 ---
 
-## What happens next, concretely
+## What happens next
 
-Before any E0 code:
-
-1. **`git init`** — three design docs is already worth history.
-2. **Name the architecture.** Everything currently uses a bare `t` prefix
-   (`tas`, `tld`, `.tasm`). It touches every filename, so it is cheap now and
-   irritating later. Plain and descriptive, per `CLAUDE.md`.
-
-Then E0, in order:
-
-3. `spec/isa.toml` — ~12 opcodes, both instruction formats
-4. `spec/generate.py` + `do.py` with the conda-environment guard
-5. `hw/core` — word type, balanced arithmetic, encode/decode, round-trip tests
-6. `hw/emu` — fetch-execute loop, flat memory
-7. serial device + `hw/frontend-cli`
-8. `tools/tas` — minimal assembler
-9. `sw/hello/hello.tasm` → run it
+E0, step by step, with progress — see the table in the E0 section above.
