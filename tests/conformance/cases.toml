@@ -10,3 +10,13 @@ name    = "hello"
 program = "sw/hello"
 stdout  = "Hello, world\n"
 exit    = 0
+
+[[case]]
+name    = "selftest"
+program = "sw/selftest"
+stdout  = """
+0 12345 -6789
+4 -1 14 2
+8 11 -8 243
+"""
+exit    = 0

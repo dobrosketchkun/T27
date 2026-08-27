@@ -9,8 +9,8 @@
 
 [meta]
 architecture = "T27"
-version      = "0.1.0"
-status       = "unfrozen"   # E1 stamps 1.0 and this becomes "frozen"
+version      = "0.9.0"
+status       = "unfrozen"   # E1 stamps 1.0 when the differential fuzzer is clean
 
 [sizes]
 trits_per_tryte = 9
@@ -20,6 +20,10 @@ registers       = 27        # r0..r26; r0 reads zero, writes discarded
 
 # A register field is 3 trits, so it holds a balanced value in -13..+13 — not
 # 0..26. Source names them r0..r26 and the encoding stores n - register_bias.
+#
+# The field width and the register count match exactly, which has a pleasant
+# consequence: every possible register encoding names a real register, so
+# "illegal register" is not a fault this machine can raise.
 register_bias = 13
 
 # A word at address a occupies trytes a, a+1, a+2, least significant first:
@@ -27,6 +31,29 @@ register_bias = 13
 # Each tryte is itself balanced, so the sum lands in word range exactly and
 # never needs wrapping.
 tryte_order = "little"
+
+
+# ─── Arithmetic model ──────────────────────────────────────────────────────
+
+[arithmetic]
+# Results wrap modulo 3^27 back into balanced range. No overflow trap, no
+# status flag: language runtimes expect modular arithmetic, and a flag would
+# reintroduce exactly the status register PROJECT.md §1 is pleased to be
+# without. Opcodes are reserved for trapping variants should E3's compiler
+# want them.
+overflow = "wrap"
+
+# Division rounds the quotient to nearest, ties away from zero, and the
+# remainder satisfies |rem| <= |divisor| / 2 with a = q*b + r exactly.
+#
+# Rounding to nearest is not a choice so much as what balanced ternary does:
+# truncating a balanced-ternary expansion *is* rounding to nearest, because no
+# digit can push a value more than half a place. There is no floor/trunc/round
+# distinction to get wrong, and no sign-dependent behaviour.
+division = "round-to-nearest, ties away from zero"
+
+# Division or remainder by zero traps. It is the only arithmetic fault.
+divide_by_zero = "trap"
 
 
 # ─── Instruction formats ───────────────────────────────────────────────────
@@ -72,18 +99,45 @@ fields = [
 ]
 
 
-# ─── Instructions ──────────────────────────────────────────────────────────
+# ─── Opcode space ──────────────────────────────────────────────────────────
 #
-# E0 set: the minimum that can print a string. Notably absent, and absent on
-# purpose: any compare instruction and any flags register. SUB followed by BR3
-# is comparison. See PROJECT.md §1.
+# Six trits, so opcodes run -364..+364 — 729 of them, of which 1.0 uses 35.
+# Negative opcodes are entirely unused and left for whatever wants them.
+
+[[opcode_blocks]]
+range   = "0..99"
+purpose = "user mode — frozen at 1.0"
+
+[[opcode_blocks]]
+range   = "100..199"
+purpose = "reserved: interrupts and device control (E2)"
+
+[[opcode_blocks]]
+range   = "200..299"
+purpose = "reserved: privileged and MMU (E4)"
+
+[[opcode_blocks]]
+range   = "300..364"
+purpose = "reserved: spare"
+
+[[opcode_blocks]]
+range   = "-364..-1"
+purpose = "reserved: unused, available for extensions"
+
+
+# ─── Instructions ──────────────────────────────────────────────────────────
+
+# ── core ──
 
 [[instructions]]
 mnemonic = "NOP"
 opcode   = 0
 format   = "L"
 operands = []
-summary  = "do nothing (an all-zero word, so blank memory executes harmlessly)"
+summary  = "do nothing"
+semantics = """
+The all-zero word, so blank memory executes harmlessly rather than faulting.
+"""
 
 [[instructions]]
 mnemonic = "HALT"
@@ -92,86 +146,317 @@ format   = "L"
 operands = []
 summary  = "stop the machine"
 
+# ── arithmetic ──
+
 [[instructions]]
 mnemonic = "LDI"
-opcode   = 2
+opcode   = 10
 format   = "L"
 operands = ["rd", "imm"]
-summary  = "rd = imm — any address-sized constant in one instruction"
+summary  = "rd = imm"
+semantics = """
+The 18-trit immediate reaches ±193,710,244, so any address-sized constant
+loads in one instruction. There is no need for the two-instruction
+high-part/low-part dance a binary machine requires.
+"""
 
 [[instructions]]
 mnemonic = "ADD"
-opcode   = 3
+opcode   = 11
 format   = "R"
 operands = ["rd", "rs1", "rs2"]
 summary  = "rd = rs1 + rs2"
 
 [[instructions]]
 mnemonic = "SUB"
-opcode   = 4
+opcode   = 12
 format   = "R"
 operands = ["rd", "rs1", "rs2"]
-summary  = "rd = rs1 - rs2 — the comparison instruction, paired with BR3"
+summary  = "rd = rs1 - rs2"
 
 [[instructions]]
 mnemonic = "ADDI"
-opcode   = 5
+opcode   = 13
 format   = "R"
 operands = ["rd", "rs1", "imm"]
 summary  = "rd = rs1 + imm"
 
 [[instructions]]
 mnemonic = "NEG"
-opcode   = 6
+opcode   = 14
 format   = "R"
 operands = ["rd", "rs1"]
-summary  = "rd = -rs1 — free in balanced ternary: invert every trit"
+summary  = "rd = -rs1"
+semantics = """
+Free in balanced ternary: negation inverts every trit and carries nothing.
+It is also the tritwise NOT — Kleene negation on true/unknown/false — so there
+is no separate invert instruction.
+"""
+
+[[instructions]]
+mnemonic = "MUL"
+opcode   = 15
+format   = "R"
+operands = ["rd", "rs1", "rs2"]
+summary  = "rd = low word of rs1 * rs2"
+
+[[instructions]]
+mnemonic = "MULH"
+opcode   = 16
+format   = "R"
+operands = ["rd", "rs1", "rs2"]
+summary  = "rd = high word of rs1 * rs2"
+semantics = """
+The full product of two words is 54 trits. MUL gives the low 27, MULH the high
+27, so `MULH; MUL` yields the exact product in two registers. The host needs
+i128 intermediates to compute it, which is the one real cost of a 27-trit word
+over Setun's 18.
+"""
+
+[[instructions]]
+mnemonic = "DIV"
+opcode   = 17
+format   = "R"
+operands = ["rd", "rs1", "rs2"]
+summary  = "rd = rs1 / rs2, rounded to nearest"
+semantics = """
+Ties round away from zero. Traps DIVIDE_BY_ZERO if rs2 is zero.
+
+Rounding to nearest is what balanced ternary does naturally: truncating a
+balanced expansion is rounding, because no remaining digit can move the value
+by more than half a place. There is no floor/trunc/round family here and no
+sign-dependent behaviour to get wrong.
+"""
+
+[[instructions]]
+mnemonic = "REM"
+opcode   = 18
+format   = "R"
+operands = ["rd", "rs1", "rs2"]
+summary  = "rd = rs1 - (rs1 / rs2) * rs2"
+semantics = """
+The remainder that matches DIV, so `rs1 == DIV*rs2 + REM` exactly. Because the
+quotient rounds to nearest, |REM| <= |rs2| / 2 — the remainder is centred on
+zero rather than sharing the sign of one operand. Traps DIVIDE_BY_ZERO if rs2
+is zero.
+"""
+
+[[instructions]]
+mnemonic = "CMP"
+opcode   = 19
+format   = "R"
+operands = ["rd", "rs1", "rs2"]
+summary  = "rd = sign of (rs1 - rs2), computed without overflow"
+semantics = """
+`SUB` then `BR3` is the fast comparison idiom and is correct whenever the
+difference fits in a word. CMP is the one that is *always* correct: it yields
+-1, 0 or +1 directly, so no subtraction can wrap and report the wrong order.
+
+Note this does not reintroduce a flags register. CMP writes an ordinary
+general register that BR3 then reads; there is still no condition code
+anywhere in the machine.
+"""
+
+[[instructions]]
+mnemonic = "SIGN"
+opcode   = 20
+format   = "R"
+operands = ["rd", "rs1"]
+summary  = "rd = -1, 0 or +1, the sign of rs1"
+
+# ── tritwise and shifts ──
+
+[[instructions]]
+mnemonic = "TMIN"
+opcode   = 30
+format   = "R"
+operands = ["rd", "rs1", "rs2"]
+summary  = "tritwise minimum — Kleene AND"
+
+[[instructions]]
+mnemonic = "TMAX"
+opcode   = 31
+format   = "R"
+operands = ["rd", "rs1", "rs2"]
+summary  = "tritwise maximum — Kleene OR"
+
+[[instructions]]
+mnemonic = "TCONS"
+opcode   = 32
+format   = "R"
+operands = ["rd", "rs1", "rs2"]
+summary  = "tritwise consensus: the trit where both agree, else 0"
+semantics = """
+Where the operands agree, that trit; where they differ, unknown. The natural
+"what do these two sources both assert" operation, with no binary counterpart.
+"""
+
+[[instructions]]
+mnemonic = "TANY"
+opcode   = 33
+format   = "R"
+operands = ["rd", "rs1", "rs2"]
+summary  = "tritwise accept-anything: 0 only where the trits oppose"
+semantics = """
+Takes whichever operand has an opinion: if one trit is 0, the other wins; if
+they agree, that value; if they oppose (+1 against -1), the result is 0. The
+dual of TCONS.
+"""
+
+[[instructions]]
+mnemonic = "TMUL"
+opcode   = 34
+format   = "R"
+operands = ["rd", "rs1", "rs2"]
+summary  = "tritwise product — Kleene XNOR / equivalence"
+
+[[instructions]]
+mnemonic = "SHF"
+opcode   = 35
+format   = "R"
+operands = ["rd", "rs1", "rs2"]
+summary  = "shift rs1 by rs2 trits; the sign of rs2 picks the direction"
+semantics = """
+One instruction, not two, because the shift amount is signed: positive shifts
+toward the high end (multiplying by a power of three), negative toward the low
+end (dividing, rounding to nearest, matching DIV). Trits shifted past either
+end are lost; vacated trits are 0. An amount of 27 or more clears the register.
+"""
+
+[[instructions]]
+mnemonic = "SHFI"
+opcode   = 36
+format   = "R"
+operands = ["rd", "rs1", "imm"]
+summary  = "shift rs1 by imm trits; the sign of imm picks the direction"
+
+[[instructions]]
+mnemonic = "ROT"
+opcode   = 37
+format   = "R"
+operands = ["rd", "rs1", "rs2"]
+summary  = "rotate rs1 by rs2 trits within the word; sign picks the direction"
+
+[[instructions]]
+mnemonic = "ROTI"
+opcode   = 38
+format   = "R"
+operands = ["rd", "rs1", "imm"]
+summary  = "rotate rs1 by imm trits within the word; sign picks the direction"
+
+# ── memory ──
+#
+# Opcodes 54..57 are left free for indexed addressing, which base plus
+# displacement plus one ADD covers for now.
 
 [[instructions]]
 mnemonic = "LDW"
-opcode   = 7
+opcode   = 50
 format   = "R"
 operands = ["rd", "rs1", "imm"]
 summary  = "rd = word at [rs1 + imm]"
 
 [[instructions]]
 mnemonic = "STW"
-opcode   = 8
+opcode   = 51
 format   = "R"
 operands = ["rs2", "rs1", "imm"]
 summary  = "word at [rs1 + imm] = rs2"
 
 [[instructions]]
 mnemonic = "LDT"
-opcode   = 9
+opcode   = 52
 format   = "R"
 operands = ["rd", "rs1", "imm"]
-summary  = "rd = tryte at [rs1 + imm], widened (no sign extension needed)"
+summary  = "rd = tryte at [rs1 + imm]"
+semantics = """
+No sign extension, because there is nothing to extend: a balanced tryte is
+already a signed value in ±9,841 and widening it to a word changes nothing.
+The whole sign-extend/zero-extend distinction does not arise.
+"""
 
 [[instructions]]
 mnemonic = "STT"
-opcode   = 10
+opcode   = 53
 format   = "R"
 operands = ["rs2", "rs1", "imm"]
-summary  = "tryte at [rs1 + imm] = low tryte of rs2"
+summary  = "tryte at [rs1 + imm] = rs2, wrapped into tryte range"
+
+# ── control ──
 
 [[instructions]]
 mnemonic = "JMP"
-opcode   = 11
+opcode   = 70
 format   = "L"
 operands = ["imm"]
-summary  = "PC = imm (absolute, in trytes)"
+summary  = "PC = imm"
 
 [[instructions]]
 mnemonic = "JAL"
-opcode   = 12
+opcode   = 71
 format   = "L"
 operands = ["rd", "imm"]
-summary  = "rd = address of next instruction; PC = imm"
+summary  = "rd = address of the next instruction; PC = imm"
+
+[[instructions]]
+mnemonic = "JR"
+opcode   = 72
+format   = "R"
+operands = ["rs1", "imm"]
+summary  = "PC = rs1 + imm"
+
+[[instructions]]
+mnemonic = "JALR"
+opcode   = 73
+format   = "R"
+operands = ["rd", "rs1", "imm"]
+summary  = "rd = address of the next instruction; PC = rs1 + imm"
 
 [[instructions]]
 mnemonic = "BR3"
-opcode   = 13
+opcode   = 74
 format   = "B"
 operands = ["rs1", "off_neg", "off_zero", "off_pos"]
-summary  = "branch on sign of rs1 to one of three targets — no flags register"
+summary  = "branch on the sign of rs1 to one of three targets"
+semantics = """
+The reason this machine has no flags register. A comparison produces -1, 0 or
++1 in an ordinary register and BR3 dispatches on it directly: no carry, no zero
+flag, no sign flag, no overflow flag, and no condition-code hazard.
+
+Displacements are in words, relative to the following instruction, and reach
+±364 instructions. Anything further is a JMP.
+"""
+
+# ── system ──
+
+[[instructions]]
+mnemonic = "TRAP"
+opcode   = 90
+format   = "L"
+operands = ["imm"]
+summary  = "enter the trap handler deliberately, with imm as the code"
+semantics = """
+The syscall instruction. CAUSE is set to SYSCALL, TVAL to imm, EPC to the
+address of the *following* instruction, and PC to TVEC.
+"""
+
+[[instructions]]
+mnemonic = "TRET"
+opcode   = 91
+format   = "L"
+operands = []
+summary  = "PC = EPC — return from a trap handler"
+
+[[instructions]]
+mnemonic = "RDSYS"
+opcode   = 92
+format   = "R"
+operands = ["rd", "imm"]
+summary  = "rd = system register imm (see spec/traps.toml)"
+
+[[instructions]]
+mnemonic = "WRSYS"
+opcode   = 93
+format   = "R"
+operands = ["rs2", "imm"]
+summary  = "system register imm = rs2"

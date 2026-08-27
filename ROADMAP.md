@@ -117,6 +117,19 @@ consensus, trap-on-what. A slow, obviously-correct reference implementation of
 each operation. A differential fuzzer running fast path against reference. A
 conformance suite of guest programs with expected final states.
 
+| # | Step | State |
+|---|------|-------|
+| 1 | decide overflow, trap model, 1.0 scope        | done |
+| 2 | `spec/isa.toml` — 35 instructions, 3 formats  | done |
+| 3 | `spec/traps.toml`, `spec/abi.toml`            | done |
+| 4 | `hw/core/reference` — the trit-vector oracle  | done |
+| 5 | `hw/emu/alu` + all 35 instructions, traps     | done |
+| 6 | differential fuzzer, `do.py fuzz`             | done |
+| 7 | `tas`: ABI names, pseudo-instructions         | done |
+| 8 | conformance coverage of every opcode          | |
+| 9 | symbol-annotated trace a human can read       | |
+| 10 | soak clean, then stamp ISA 1.0               | |
+
 **Demo:** a non-trivial pure-computation program — a ternary-native
 arbitrary-precision routine, or a small interpreter — running correctly and
 provably.

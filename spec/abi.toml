@@ -1,0 +1,79 @@
+# T27 calling convention — the contract.
+#
+# Hardware imposes none of this; it is agreement between the assembler, the
+# compiler backend and hand-written assembly. Frozen with ISA 1.0.
+
+[stack]
+# Downward, like almost everything, so a frame's locals sit above the pointer
+# and pushing is a subtraction.
+direction = "down"
+
+# Aligned to a word — 3 trytes. The machine permits unaligned access (there is
+# no hardware to simplify), so this is convention for the compiler's benefit,
+# not a rule the MMU enforces.
+alignment_trytes = 3
+
+# The caller reserves argument space beyond the sixth argument; arguments are
+# pushed right to left so the callee reads them in order upward from sp.
+overflow_args = "on the stack, right to left"
+
+
+# ─── Register roles ────────────────────────────────────────────────────────
+#
+# 27 registers exactly fill a 3-trit field, so every role below is reachable
+# and none is wasted.
+
+[[roles]]
+registers = "r0"
+name      = "zero"
+saved     = "n/a"
+summary   = "reads zero, writes discarded"
+
+[[roles]]
+registers = "r1"
+name      = "ra"
+saved     = "caller"
+summary   = "return address, written by JAL and JALR"
+
+[[roles]]
+registers = "r2"
+name      = "sp"
+saved     = "callee"
+summary   = "stack pointer"
+
+[[roles]]
+registers = "r3"
+name      = "fp"
+saved     = "callee"
+summary   = "frame pointer"
+
+[[roles]]
+registers = "r4"
+name      = "gp"
+saved     = "n/a"
+summary   = "globals base, set once at startup"
+
+[[roles]]
+registers = "r5..r10"
+name      = "a0..a5"
+saved     = "caller"
+summary   = "arguments; a0 and a1 also carry return values"
+
+[[roles]]
+registers = "r11..r18"
+name      = "t0..t7"
+saved     = "caller"
+summary   = "temporaries, free for the callee to destroy"
+
+[[roles]]
+registers = "r19..r26"
+name      = "s0..s7"
+saved     = "callee"
+summary   = "preserved across calls"
+
+
+[calls]
+# JAL/JALR put the return address in an explicit register rather than a fixed
+# one, so a leaf function can use any register and skip the save entirely.
+sequence = "JAL ra, target — then JR ra, 0 to return"
+returns  = "a0, and a1 for a second word"

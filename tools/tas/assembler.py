@@ -12,9 +12,14 @@ Syntax:
             .org  0
             .word 42, 0t+--, 'A'
             .string "Hello\\n"        one word per character, zero-terminated
+            .space 16                 that many zero words
 
-Device addresses are predefined symbols taken from spec/devices.toml, so guest
-code never spells out an MMIO address (CLAUDE.md, zone separation).
+Registers may be named r0..r26 or by their ABI role — ra, sp, fp, gp, a0..a5,
+t0..t7, s0..s7 — from spec/abi.toml. Device addresses, system register numbers
+and trap causes are predefined symbols from spec/, so guest code never spells
+out an MMIO address or a cause code (CLAUDE.md, zone separation).
+
+A few pseudo-instructions expand to real ones; see PSEUDO below.
 """
 
 from __future__ import annotations
@@ -35,11 +40,19 @@ IDENTIFIER = re.compile(r"^[A-Za-z_.][\w.]*$")
 
 ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "0": "\0", "\\": "\\", '"': '"', "'": "'"}
 
-# Symbols every program gets for free, sourced from spec/devices.toml.
-BUILTIN_SYMBOLS = {
-    name: value
-    for name, value in vars(isa).items()
-    if name.isupper() and name.endswith("_DATA")
+# Device addresses, system register numbers and cause codes, from spec/.
+BUILTIN_SYMBOLS = dict(isa.BUILTIN_SYMBOLS)
+
+# Sugar. Each entry is (real mnemonic, arity, rewrite).
+PSEUDO = {
+    "RET":  ("JR",  0, lambda ops: ["ra", "0"]),
+    "CALL": ("JAL", 1, lambda ops: ["ra", ops[0]]),
+    "J":    ("JMP", 1, lambda ops: ops),
+    "LI":   ("LDI", 2, lambda ops: ops),
+    "MOV":  ("ADD", 2, lambda ops: [ops[0], ops[1], "r0"]),
+    # Negation *is* tritwise inversion in balanced ternary, so NOT and NEG are
+    # one instruction under two names.
+    "NOT":  ("NEG", 2, lambda ops: ops),
 }
 
 
@@ -170,6 +183,14 @@ class Assembler:
             if head.startswith("."):
                 address = self._layout_directive(where, head, operands, address)
             else:
+                if (pseudo := PSEUDO.get(head.upper())) is not None:
+                    real, arity, rewrite = pseudo
+                    if len(operands) != arity:
+                        raise AsmError(
+                            where,
+                            f"{head.lower()} takes {arity} operand(s), got {len(operands)}",
+                        )
+                    head, operands = real, rewrite(operands)
                 if isa.INSNS.get(head.upper()) is None:
                     raise AsmError(where, f"unknown instruction {head}")
                 self.items.append(
@@ -190,6 +211,15 @@ class Assembler:
                 Item(where, address, WORD_TRYTES * len(operands), data=operands)
             )
             return address + WORD_TRYTES * len(operands)
+
+        if name == ".space":
+            if len(operands) != 1:
+                raise AsmError(where, ".space takes a word count")
+            words = self._literal(where, operands[0])
+            if words < 0:
+                raise AsmError(where, ".space needs a non-negative count")
+            self.items.append(Item(where, address, WORD_TRYTES * words, data=["0"] * words))
+            return address + WORD_TRYTES * words
 
         if name == ".string":
             if len(operands) != 1:
@@ -252,6 +282,8 @@ class Assembler:
 
     def _operand(self, item: Item, f: dict, text: str) -> int:
         if f["kind"] == "reg":
+            if (alias := isa.REGISTER_ALIASES.get(text.lower())) is not None:
+                return alias - isa.REGISTER_BIAS
             match = REGISTER.match(text)
             if not match:
                 raise AsmError(item.where, f"expected a register, got {text}")

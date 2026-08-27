@@ -10,6 +10,7 @@ pub mod generated {
 pub use generated::isa;
 
 mod insn;
+pub mod reference;
 mod ternary;
 
 pub use insn::*;

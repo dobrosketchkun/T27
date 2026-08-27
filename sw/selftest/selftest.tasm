@@ -1,0 +1,134 @@
+; selftest.tasm — E1 conformance.
+;
+; Prints computed values in decimal, which is a more interesting exercise here
+; than on a binary machine. DIV rounds to nearest and REM is centred on zero,
+; so `7 / 2` is 4 and `7 % 2` is *minus one* — the remainder can be negative,
+; and the digit loop has to correct for it. That correction is the point.
+;
+; Also exercises: the three-way branch, CMP, calls through ra, the stack,
+; tritwise operations, and shifts.
+
+        .org  0
+
+start:  li    sp, stack_top
+
+        ; ── plain numbers ──
+        li    a0, 0
+        call  putnum
+        call  space
+        li    a0, 12345
+        call  putnum
+        call  space
+        li    a0, -6789
+        call  putnum
+        call  newline
+
+        ; ── division: 7/2 is an exact tie, and ties round away from zero ──
+        li    s0, 7
+        li    s1, 2
+        div   a0, s0, s1              ; 4, not 3
+        call  putnum
+        call  space
+        rem   a0, s0, s1              ; -1, because 7 = 4*2 + (-1)
+        call  putnum
+        call  space
+        li    s0, 100
+        li    s1, 7
+        div   a0, s0, s1              ; 14
+        call  putnum
+        call  space
+        rem   a0, s0, s1              ; 2
+        call  putnum
+        call  newline
+
+        ; ── tritwise and shifts ──
+        li    s0, 0t+0-               ; 8
+        li    s1, 0t++-               ; 11
+        tmin  a0, s0, s1
+        call  putnum
+        call  space
+        tmax  a0, s0, s1
+        call  putnum
+        call  space
+        not   a0, s0                  ; negation *is* tritwise inversion
+        call  putnum
+        call  space
+        li    s0, 1
+        shfi  a0, s0, 5               ; shifting left is multiplying by 3^5
+        call  putnum
+        call  newline
+
+        halt
+
+
+; ── putnum: print a0 as signed decimal ────────────────────────────────────
+;
+; Saves ra on the stack even though it calls nothing, to exercise the frame
+; convention from spec/abi.toml.
+
+putnum: addi  sp, sp, -3
+        stw   ra, sp, 0
+        br3   a0, pn_neg, pn_zero, pn_pos
+
+pn_zero:
+        li    t0, '0'
+        stw   t0, r0, SERIAL_DATA
+        j     pn_done
+
+pn_neg: li    t0, '-'
+        stw   t0, r0, SERIAL_DATA
+        neg   a0, a0                  ; free: no overflow, the range is symmetric
+
+pn_pos: li    t1, digits_end          ; write pointer, filling backwards
+        li    t2, 10
+
+pn_loop:
+        rem   t3, a0, t2              ; centred, so possibly negative
+        div   t4, a0, t2              ; rounded to nearest, so possibly one too many
+        br3   t3, pn_fix, pn_store, pn_store
+
+pn_fix: addi  t3, t3, 10              ; borrow one from the quotient to make
+        addi  t4, t4, -1              ; the digit non-negative again
+
+pn_store:
+        addi  t1, t1, -3
+        addi  t5, t3, 48              ; '0'
+        stw   t5, t1, 0
+        mov   a0, t4
+        br3   a0, pn_loop, pn_emit, pn_loop
+
+pn_emit:
+        li    t6, digits_end
+pn_next:
+        cmp   t7, t1, t6              ; CMP, not SUB: always right
+        br3   t7, pn_put, pn_done, pn_done
+pn_put: ldw   t5, t1, 0
+        stw   t5, r0, SERIAL_DATA
+        addi  t1, t1, 3
+        j     pn_next
+
+pn_done:
+        ldw   ra, sp, 0
+        addi  sp, sp, 3
+        ret
+
+
+; ── tiny helpers ──────────────────────────────────────────────────────────
+
+space:  li    t0, ' '
+        stw   t0, r0, SERIAL_DATA
+        ret
+
+newline:
+        li    t0, '\n'
+        stw   t0, r0, SERIAL_DATA
+        ret
+
+
+; ── data ──────────────────────────────────────────────────────────────────
+
+digits: .space 16                     ; 13 digits is the most a word can need
+digits_end:
+
+        .space 64
+stack_top:

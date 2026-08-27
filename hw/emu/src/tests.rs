@@ -1,0 +1,444 @@
+//! Instruction behaviour, plus the differential fuzzer E1 exists for.
+
+use super::*;
+use t27_core::isa::REGISTER_BIAS;
+use t27_core::{
+    Operands, POW3, WORD_MAX, WORD_MIN, WORD_TRITS, def_by_mnemonic, encode, from_trits, reference,
+    to_trits,
+};
+
+// ─── helpers ───────────────────────────────────────────────────────────────
+
+fn asm(program: &[(&str, Operands)]) -> Vec<i16> {
+    let mut image = Vec::new();
+    for (mnemonic, ops) in program {
+        let def = def_by_mnemonic(mnemonic).expect("known mnemonic");
+        let word = encode(def, ops).expect("in-range operands");
+        let trits = to_trits(word, WORD_TRITS);
+        for i in 0..3 {
+            image.push(from_trits(&trits[i * 9..i * 9 + 9]) as i16);
+        }
+    }
+    image
+}
+
+fn reg(n: usize) -> i64 {
+    n as i64 - REGISTER_BIAS
+}
+
+fn machine(program: &[(&str, Operands)]) -> (Machine, BufferConsole) {
+    let console = BufferConsole::new();
+    let mut m = Machine::new(4096, Box::new(console.clone()));
+    m.load(&asm(program), 0).expect("image should fit");
+    (m, console)
+}
+
+fn run(program: &[(&str, Operands)]) -> (Machine, String) {
+    let (mut m, console) = machine(program);
+    m.run(10_000).expect("program should not fault");
+    (m, console.text())
+}
+
+/// Deterministic xorshift64. No dependency, and the same sequence every run,
+/// so a failure is always reproducible.
+struct Rng(i64);
+
+impl Rng {
+    fn new(seed: i64) -> Self {
+        Self(seed)
+    }
+
+    fn next_word(&mut self) -> i64 {
+        let mut x = self.0;
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.0 = x;
+        t27_core::wrap_word(x)
+    }
+}
+
+/// Values that break things: the range ends, the identities, the powers of the
+/// radix, and the tryte boundaries.
+fn edge_cases() -> Vec<i64> {
+    let mut values = vec![0, 1, -1, 2, -2, 3, -3, WORD_MAX, WORD_MIN, 9_841, -9_841, 9_842];
+    for n in 0..WORD_TRITS {
+        values.push(POW3[n]);
+        values.push(-POW3[n]);
+        values.push(POW3[n] - 1);
+    }
+    values
+}
+
+// ─── instruction behaviour ────────────────────────────────────────────────
+
+#[test]
+fn arithmetic_and_halt() {
+    let (m, _) = run(&[
+        ("LDI", Operands { rd: reg(1), imm: 100, ..Default::default() }),
+        ("LDI", Operands { rd: reg(2), imm: 42, ..Default::default() }),
+        ("SUB", Operands { rd: reg(3), rs1: reg(1), rs2: reg(2), ..Default::default() }),
+        ("NEG", Operands { rd: reg(4), rs1: reg(3), ..Default::default() }),
+        ("HALT", Operands::default()),
+    ]);
+    assert_eq!(m.regs[3], 58);
+    assert_eq!(m.regs[4], -58);
+    assert!(m.halted);
+}
+
+#[test]
+fn r0_reads_zero_and_discards_writes() {
+    let (m, _) = run(&[
+        ("LDI", Operands { rd: reg(0), imm: 999, ..Default::default() }),
+        ("ADD", Operands { rd: reg(1), rs1: reg(0), rs2: reg(0), ..Default::default() }),
+        ("HALT", Operands::default()),
+    ]);
+    assert_eq!(m.regs[0], 0);
+    assert_eq!(m.regs[1], 0);
+}
+
+#[test]
+fn three_way_branch_picks_by_sign() {
+    for (value, expected) in [(-7i64, 10i64), (0, 20), (7, 30)] {
+        let (m, _) = run(&[
+            ("LDI", Operands { rd: reg(1), imm: value, ..Default::default() }),
+            ("BR3", Operands { rs1: reg(1), off_neg: 0, off_zero: 2, off_pos: 4, ..Default::default() }),
+            ("LDI", Operands { rd: reg(2), imm: 10, ..Default::default() }),
+            ("HALT", Operands::default()),
+            ("LDI", Operands { rd: reg(2), imm: 20, ..Default::default() }),
+            ("HALT", Operands::default()),
+            ("LDI", Operands { rd: reg(2), imm: 30, ..Default::default() }),
+            ("HALT", Operands::default()),
+        ]);
+        assert_eq!(m.regs[2], expected, "sign {value}");
+    }
+}
+
+#[test]
+fn cmp_is_correct_where_sub_would_wrap() {
+    // SUB then BR3 is the fast idiom but overflows on extreme operands; CMP is
+    // the one that is always right. This is the case that motivates it.
+    let mut m = Machine::new(4096, Box::new(NullConsole));
+    m.regs[1] = WORD_MAX;
+    m.regs[2] = WORD_MIN;
+    m.load(
+        &asm(&[
+            ("SUB", Operands { rd: reg(3), rs1: reg(1), rs2: reg(2), ..Default::default() }),
+            ("CMP", Operands { rd: reg(4), rs1: reg(1), rs2: reg(2), ..Default::default() }),
+            ("HALT", Operands::default()),
+        ]),
+        0,
+    )
+    .unwrap();
+    m.run(100).unwrap();
+
+    // WORD_MAX - WORD_MIN needs 28 trits, so SUB wraps and reports the wrong
+    // sign; CMP still says "greater".
+    assert_eq!(m.regs[3], -1, "SUB is expected to wrap here");
+    assert_eq!(m.regs[4], 1, "CMP must not");
+}
+
+#[test]
+fn mul_high_and_low_reconstruct_the_exact_product() {
+    for (a, b) in [(WORD_MAX, WORD_MAX), (WORD_MIN, WORD_MAX), (123_456_789, -987_654_321)] {
+        let (low, high) = alu::mul(a, b);
+        let rebuilt = high as i128 * POW3[WORD_TRITS] as i128 + low as i128;
+        assert_eq!(rebuilt, a as i128 * b as i128, "{a} * {b}");
+    }
+}
+
+#[test]
+fn division_by_zero_traps() {
+    let (mut m, _) = machine(&[
+        ("LDI", Operands { rd: reg(1), imm: 10, ..Default::default() }),
+        ("DIV", Operands { rd: reg(2), rs1: reg(1), rs2: reg(0), ..Default::default() }),
+        ("HALT", Operands::default()),
+    ]);
+    let fault = m.run(100).expect_err("dividing by zero must trap");
+    assert!(matches!(fault, Fault::Unhandled { cause, .. } if cause == cause::DIVIDE_BY_ZERO));
+}
+
+#[test]
+fn extreme_division_does_not_overflow() {
+    // The two's-complement `abs(INT_MIN)` bug has no analogue here: the range
+    // is symmetric, so WORD_MIN / -1 is an ordinary result.
+    assert_eq!(alu::div_rem(WORD_MIN, -1), Some((WORD_MAX, 0)));
+    assert_eq!(alu::neg(WORD_MIN), WORD_MAX);
+}
+
+#[test]
+fn a_trap_handler_receives_cause_and_value() {
+    // Install a handler, syscall into it, read CAUSE and TVAL, return.
+    let handler = 8 * isa::TRYTES_PER_WORD;
+    let (mut m, _) = machine(&[
+        ("LDI", Operands { rd: reg(1), imm: handler, ..Default::default() }),
+        ("WRSYS", Operands { rs2: reg(1), imm: sysreg::TVEC, ..Default::default() }),
+        ("TRAP", Operands { imm: 77, ..Default::default() }),
+        ("LDI", Operands { rd: reg(5), imm: 999, ..Default::default() }), // resumed here
+        ("HALT", Operands::default()),
+        ("NOP", Operands::default()),
+        ("NOP", Operands::default()),
+        ("NOP", Operands::default()),
+        // handler at word 8:
+        ("RDSYS", Operands { rd: reg(2), imm: sysreg::CAUSE, ..Default::default() }),
+        ("RDSYS", Operands { rd: reg(3), imm: sysreg::TVAL, ..Default::default() }),
+        ("TRET", Operands::default()),
+    ]);
+    m.run(100).expect("the handler should return cleanly");
+
+    assert_eq!(m.regs[2], cause::SYSCALL);
+    assert_eq!(m.regs[3], 77);
+    assert_eq!(m.regs[5], 999, "TRET must resume after the TRAP, not on it");
+}
+
+#[test]
+fn an_unhandled_trap_reaches_the_host() {
+    let mut m = Machine::new(4096, Box::new(NullConsole));
+    m.load(&asm(&[("HALT", Operands::default())]), 0).unwrap();
+    m.pc = m.ram_trytes() as i64 - 1; // a word starting here runs off the end
+    let fault = m.run(10).expect_err("reading past RAM must fault");
+    assert!(matches!(fault, Fault::Unhandled { cause, .. } if cause == cause::ADDRESS_FAULT));
+}
+
+#[test]
+fn words_round_trip_through_memory() {
+    let mut m = Machine::new(4096, Box::new(NullConsole));
+    for v in edge_cases() {
+        m.write_word(300, v).unwrap();
+        assert_eq!(m.read_word(300).unwrap(), v, "{v}");
+    }
+}
+
+#[test]
+fn storing_to_a_negative_address_is_device_io() {
+    let (_, text) = run(&[
+        ("LDI", Operands { rd: reg(1), imm: 'h' as i64, ..Default::default() }),
+        ("STW", Operands { rs2: reg(1), rs1: reg(0), imm: isa::dev::SERIAL_DATA, ..Default::default() }),
+        ("HALT", Operands::default()),
+    ]);
+    assert_eq!(text, "h");
+}
+
+#[test]
+fn calls_return_through_the_link_register() {
+    let (m, _) = run(&[
+        ("JAL", Operands { rd: reg(1), imm: 3 * isa::TRYTES_PER_WORD, ..Default::default() }),
+        ("LDI", Operands { rd: reg(5), imm: 7, ..Default::default() }), // returned here
+        ("HALT", Operands::default()),
+        ("LDI", Operands { rd: reg(6), imm: 42, ..Default::default() }), // the callee
+        ("JR", Operands { rs1: reg(1), imm: 0, ..Default::default() }),
+    ]);
+    assert_eq!(m.regs[6], 42, "the callee ran");
+    assert_eq!(m.regs[5], 7, "and control came back");
+}
+
+#[test]
+fn runaway_programs_hit_the_step_limit() {
+    let mut m = Machine::new(4096, Box::new(NullConsole));
+    m.load(&asm(&[("JMP", Operands { imm: 0, ..Default::default() })]), 0).unwrap();
+    assert!(matches!(m.run(1_000), Err(Fault::StepLimit { .. })));
+}
+
+// ─── differential fuzzing ─────────────────────────────────────────────────
+//
+// The emulator's ALU works on host i64/i128; t27_core::reference does the same
+// arithmetic on trit vectors with hand-propagated carries. Two algorithms that
+// different are unlikely to be wrong in the same way.
+
+fn check_against_reference(a: i64, b: i64, ops: &mut u64) -> Result<(), String> {
+    // 4 arithmetic + 12 shift amounts x 2 + 5 tritwise + div + cmp
+    *ops += 4 + 12 * 2 + 5 + 2;
+    if alu::add(a, b) != reference::add(a, b) {
+        return Err(format!("ADD {a} {b}: {} vs {}", alu::add(a, b), reference::add(a, b)));
+    }
+    if alu::sub(a, b) != reference::sub(a, b) {
+        return Err(format!("SUB {a} {b}"));
+    }
+    if alu::neg(a) != reference::neg(a) {
+        return Err(format!("NEG {a}"));
+    }
+    if alu::mul(a, b) != reference::mul_full(a, b) {
+        return Err(format!(
+            "MUL {a} {b}: {:?} vs {:?}",
+            alu::mul(a, b),
+            reference::mul_full(a, b)
+        ));
+    }
+    for amount in [-40i64, -27, -26, -13, -1, 0, 1, 13, 26, 27, 40, b] {
+        if alu::shift(a, amount) != reference::shift(a, amount) {
+            return Err(format!(
+                "SHF {a} by {amount}: {} vs {}",
+                alu::shift(a, amount),
+                reference::shift(a, amount)
+            ));
+        }
+        if alu::rotate(a, amount) != reference::rotate(a, amount) {
+            return Err(format!(
+                "ROT {a} by {amount}: {} vs {}",
+                alu::rotate(a, amount),
+                reference::rotate(a, amount)
+            ));
+        }
+    }
+
+    let tritwise: [(&str, fn(i64, i64) -> i64, fn(i8, i8) -> i8); 5] = [
+        ("TMIN", alu::trit_min, reference::trit_min),
+        ("TMAX", alu::trit_max, reference::trit_max),
+        ("TCONS", alu::trit_consensus, reference::trit_consensus),
+        ("TANY", alu::trit_any, reference::trit_any),
+        ("TMUL", alu::trit_mul, reference::trit_mul),
+    ];
+    for (name, fast, slow) in tritwise {
+        if fast(a, b) != reference::tritwise(a, b, slow) {
+            return Err(format!("{name} {a} {b}"));
+        }
+    }
+
+    // Division has no meaningfully independent formulation, so it is checked
+    // against its defining properties instead — a stronger test, because it
+    // validates the specification rather than a second coding of it.
+    if b != 0 {
+        let (q, r) = alu::div_rem(a, b).expect("non-zero divisor");
+        reference::divrem_is_correct(a, b, q, r).map_err(|e| format!("DIV {a} {b}: {e}"))?;
+    }
+    if alu::div_rem(a, 0).is_some() {
+        return Err(format!("DIV {a} 0 should have no answer"));
+    }
+
+    // CMP must agree with ordering even where SUB wraps.
+    let expected = match a.cmp(&b) {
+        std::cmp::Ordering::Less => -1,
+        std::cmp::Ordering::Equal => 0,
+        std::cmp::Ordering::Greater => 1,
+    };
+    if alu::compare(a, b) != expected {
+        return Err(format!("CMP {a} {b}"));
+    }
+    Ok(())
+}
+
+fn fuzz(rounds: u64, seed: i64) -> u64 {
+    let mut rng = Rng::new(seed);
+    let edges = edge_cases();
+    let mut ops = 0u64;
+
+    // Every edge case against every other, first.
+    for &a in &edges {
+        for &b in &edges {
+            check_against_reference(a, b, &mut ops).unwrap_or_else(|e| panic!("edge case: {e}"));
+        }
+    }
+
+    for round in 0..rounds {
+        let (a, b) = (rng.next_word(), rng.next_word());
+        check_against_reference(a, b, &mut ops).unwrap_or_else(|e| panic!("round {round}: {e}"));
+        // Mix random against extreme, which is where wrapping bugs hide.
+        let edge = edges[(round as usize) % edges.len()];
+        check_against_reference(a, edge, &mut ops)
+            .unwrap_or_else(|e| panic!("round {round} edge: {e}"));
+        check_against_reference(edge, a, &mut ops)
+            .unwrap_or_else(|e| panic!("round {round} edge: {e}"));
+    }
+    ops
+}
+
+#[test]
+fn differential_fuzz() {
+    fuzz(2_000, 0x2545_F491_4F6C_DD1D);
+}
+
+/// Guards the guard: if the oracle and the fast path were accidentally the
+/// same code, the fuzzer would prove nothing. A deliberately wrong answer must
+/// be caught.
+#[test]
+fn the_fuzzer_can_fail() {
+    let mut ops = 0;
+    assert!(
+        reference::divrem_is_correct(7, 2, 3, 1).is_err(),
+        "7/2 is 4 with ties away from zero, not 3"
+    );
+    assert!(reference::divrem_is_correct(7, 2, 4, -1).is_ok());
+    assert!(check_against_reference(12_345, 67, &mut ops).is_ok());
+}
+
+/// The long run. `do.py fuzz` sets the round count; ROADMAP.md wants roughly
+/// 10^9 operations clean before the ISA is stamped 1.0.
+#[test]
+#[ignore = "long-running; use `do.py fuzz`"]
+fn differential_soak() {
+    let rounds = std::env::var("T27_FUZZ_ROUNDS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(1_000_000);
+    let seed = std::env::var("T27_FUZZ_SEED")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0x2545_F491_4F6C_DD1D);
+    println!("soaking {rounds} rounds from seed {seed}");
+    let ops = fuzz(rounds, seed);
+    println!("{ops} operations checked against the reference, all agreeing");
+}
+
+// ─── algebraic identities ─────────────────────────────────────────────────
+//
+// Where the fast path and the reference share an approach — the tritwise
+// operations are defined trit by trit, so both implementations look alike —
+// agreement proves less. These check the laws instead.
+
+#[test]
+fn tritwise_operations_obey_their_laws() {
+    let mut rng = Rng::new(99);
+    for _ in 0..2_000 {
+        let (a, b) = (rng.next_word(), rng.next_word());
+
+        assert_eq!(alu::trit_min(a, b), alu::trit_min(b, a), "TMIN commutes");
+        assert_eq!(alu::trit_max(a, b), alu::trit_max(b, a), "TMAX commutes");
+        assert_eq!(alu::trit_min(a, a), a, "TMIN is idempotent");
+        assert_eq!(alu::trit_max(a, a), a, "TMAX is idempotent");
+        assert_eq!(alu::trit_consensus(a, a), a, "everything agrees with itself");
+        assert_eq!(
+            alu::trit_consensus(a, alu::neg(a)),
+            0,
+            "nothing agrees with its own negation"
+        );
+
+        // De Morgan, with NEG as Kleene negation.
+        assert_eq!(
+            alu::neg(alu::trit_min(a, b)),
+            alu::trit_max(alu::neg(a), alu::neg(b)),
+            "De Morgan"
+        );
+
+        assert_eq!(alu::trit_max(a, WORD_MIN), a, "all-minus is the identity for TMAX");
+        assert_eq!(alu::trit_min(a, WORD_MAX), a, "all-plus is the identity for TMIN");
+        assert_eq!(alu::trit_mul(a, WORD_MAX), a, "all-plus is the identity for TMUL");
+        assert_eq!(alu::trit_mul(a, WORD_MIN), alu::neg(a), "all-minus negates");
+    }
+}
+
+#[test]
+fn rotation_is_reversible_and_periodic() {
+    let mut rng = Rng::new(1234);
+    for _ in 0..2_000 {
+        let a = rng.next_word();
+        for by in [1i64, 5, 13, 26] {
+            assert_eq!(alu::rotate(alu::rotate(a, by), -by), a, "rotate {by} then back");
+        }
+        assert_eq!(alu::rotate(a, WORD_TRITS as i64), a, "a full turn is identity");
+        assert_eq!(alu::rotate(a, 0), a);
+    }
+}
+
+#[test]
+fn shifting_left_multiplies_by_a_power_of_three() {
+    let mut rng = Rng::new(4321);
+    for _ in 0..2_000 {
+        let a = rng.next_word();
+        for n in 0..WORD_TRITS as i64 {
+            assert_eq!(alu::shift(a, n), alu::mul(a, POW3[n as usize]).0, "shift {a} by {n}");
+            // And shifting right is division, with no tie possible because
+            // every power of three is odd.
+            assert_eq!(alu::shift(a, -n), alu::div_rem(a, POW3[n as usize]).unwrap().0);
+        }
+    }
+}

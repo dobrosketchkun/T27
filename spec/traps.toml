@@ -1,0 +1,93 @@
+# T27 traps and system registers — the contract.
+#
+# Frozen with ISA 1.0 at the end of E1. Interrupts arrive in E2 and privilege
+# levels in E4; both have reserved space here rather than a design, because
+# neither is knowable yet (CLAUDE.md, "Build late, specify early").
+
+[model]
+# One handler address, not a vector table. The machine writes a cause code and
+# the relevant value into system registers, and the handler dispatches in
+# software.
+#
+# Chosen over a vectored table because the table layout would have to be frozen
+# now, before E4 knows what causes exist — and because dispatch cost is
+# irrelevant on an emulator.
+entry = "single"
+
+# On any trap:
+#     EPC   = address to resume at
+#     CAUSE = why
+#     TVAL  = the offending address, or the TRAP code
+#     PC    = TVEC
+#
+# TRET restores PC from EPC. Nothing is pushed anywhere: there is no stack
+# discipline in the hardware, which is E4's business.
+on_trap = "EPC, CAUSE and TVAL are written, then PC = TVEC"
+
+
+# ─── System registers ──────────────────────────────────────────────────────
+#
+# Read with RDSYS, written with WRSYS. Numbers 0..99 are 1.0; 100..199 are
+# reserved for E2 interrupts, 200..299 for E4 privilege and the MMU.
+
+[[registers]]
+name    = "TVEC"
+number  = 0
+access  = "rw"
+summary = "trap handler address"
+
+[[registers]]
+name    = "EPC"
+number  = 1
+access  = "rw"
+summary = "address to resume at after TRET"
+
+[[registers]]
+name    = "CAUSE"
+number  = 2
+access  = "rw"
+summary = "why the last trap happened"
+
+[[registers]]
+name    = "TVAL"
+number  = 3
+access  = "rw"
+summary = "the offending address, or the TRAP instruction's code"
+
+
+# ─── Causes ────────────────────────────────────────────────────────────────
+#
+# Note which fault is absent: there is no "illegal register". A register field
+# is 3 trits and there are 27 registers, so every possible encoding names a
+# real one. The field width and the register count matching exactly means that
+# entire fault class does not exist.
+
+[[causes]]
+name    = "ILLEGAL_INSTRUCTION"
+number  = 0
+tval    = "the instruction word"
+summary = "the opcode is not assigned"
+
+[[causes]]
+name    = "DIVIDE_BY_ZERO"
+number  = 1
+tval    = "the dividend"
+summary = "DIV or REM with a zero divisor — the only arithmetic fault"
+
+[[causes]]
+name    = "ADDRESS_FAULT"
+number  = 2
+tval    = "the address"
+summary = "a non-negative address beyond the end of RAM"
+
+[[causes]]
+name    = "DEVICE_FAULT"
+number  = 3
+tval    = "the address"
+summary = "a negative address with no device behind it"
+
+[[causes]]
+name    = "SYSCALL"
+number  = 4
+tval    = "the TRAP instruction's immediate"
+summary = "a deliberate TRAP"

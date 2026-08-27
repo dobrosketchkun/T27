@@ -98,7 +98,7 @@ def assemble(target: str) -> Path:
     return out
 
 
-def cargo(*args: str) -> int:
+def cargo(*args: str, env: dict | None = None) -> int:
     """Run cargo from hw/.
 
     The working directory matters: cargo reads .cargo/config.toml relative to
@@ -107,7 +107,7 @@ def cargo(*args: str) -> int:
     """
     if not shutil.which("cargo"):
         sys.exit("cargo is not on PATH")
-    return subprocess.call(["cargo", *args], cwd=CARGO.parent)
+    return subprocess.call(["cargo", *args], cwd=CARGO.parent, env=env)
 
 
 def cargo_build() -> None:
@@ -214,6 +214,20 @@ def cmd_test(argv: list[str]) -> int:
     return 1 if failed else 0
 
 
+def cmd_fuzz(argv: list[str]) -> int:
+    """Soak the differential fuzzer: do.py fuzz [rounds] [seed]."""
+    env = dict(os.environ)
+    if argv:
+        env["T27_FUZZ_ROUNDS"] = argv[0]
+    if len(argv) > 1:
+        env["T27_FUZZ_SEED"] = argv[1]
+    return cargo(
+        "test", "--release", "differential_soak",
+        "--", "--ignored", "--nocapture",
+        env=env,
+    )
+
+
 def cmd_clean(argv: list[str]) -> int:
     """Remove build/. Generated files under hw/ and tools/ are committed and stay."""
     if BUILD.exists():
@@ -231,6 +245,7 @@ COMMANDS = {
     "run": cmd_run,
     "conformance": cmd_conformance,
     "test": cmd_test,
+    "fuzz": cmd_fuzz,
     "clean": cmd_clean,
 }
 
