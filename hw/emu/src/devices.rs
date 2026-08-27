@@ -11,9 +11,13 @@
 use t27_core::isa::dev;
 
 /// What a device can do when the guest touches one of its registers.
-pub trait Device {
+pub trait Device: std::any::Any {
     /// Which slot this device answers on.
     fn slot(&self) -> i64;
+
+    /// So a front end can reach the concrete device it has to feed events to
+    /// or read pixels from, without the bus knowing which is which.
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any;
 
     /// Read register `index`. `None` means the register does not exist.
     fn read(&mut self, index: i64) -> Option<i64>;
@@ -43,6 +47,12 @@ pub trait Device {
 
     /// The trytes the machine read out of RAM for an outbound transfer.
     fn deliver(&mut self, _sector: i64, _data: &[i16]) {}
+
+    /// A rectangle the machine must fill or copy. Same reason as
+    /// `take_transfer`: only the machine owns memory.
+    fn take_blit(&mut self) -> Option<crate::screen::BlitRequest> {
+        None
+    }
 }
 
 /// One block move between a device and RAM.
@@ -145,6 +155,10 @@ impl Device for Serial {
         0
     }
 
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+        self
+    }
+
     fn read(&mut self, index: i64) -> Option<i64> {
         match index {
             0 => Some(self.console.receive().unwrap_or(0)),
@@ -192,6 +206,10 @@ pub struct Timer {
 impl Device for Timer {
     fn slot(&self) -> i64 {
         1
+    }
+
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+        self
     }
 
     fn read(&mut self, index: i64) -> Option<i64> {
@@ -293,6 +311,10 @@ impl Device for Block {
         2
     }
 
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+        self
+    }
+
     fn read(&mut self, index: i64) -> Option<i64> {
         match index {
             0 => Some(self.sector_count()),
@@ -379,6 +401,10 @@ impl Device for Rtc {
         3
     }
 
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+        self
+    }
+
     fn read(&mut self, index: i64) -> Option<i64> {
         let modulus = t27_core::POW3[t27_core::WORD_TRITS] as i128;
         match index {
@@ -412,6 +438,10 @@ pub struct HostBridge {
 impl Device for HostBridge {
     fn slot(&self) -> i64 {
         4
+    }
+
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+        self
     }
 
     fn read(&mut self, _index: i64) -> Option<i64> {

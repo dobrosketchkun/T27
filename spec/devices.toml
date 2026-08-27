@@ -244,5 +244,367 @@ summary = "debug only. Nothing a real machine would have; nothing an OS may rely
   summary = "drop into the debugger, if one is attached"
 
 
-# Slots 5..8 are reserved for E5: framebuffer, blitter, keyboard, mouse.
+# ─── slot 5: framebuffer ───────────────────────────────────────────────────
+
+[[devices]]
+name    = "fb"
+slot    = 5
+summary = "the screen. The guest paints into its own RAM; FLUSH presents it."
+
+  [[devices.registers]]
+  name    = "WIDTH"
+  index   = 0
+  address = -3646
+  width   = "word"
+  access  = "r"
+  summary = "pixels across"
+
+  [[devices.registers]]
+  name    = "HEIGHT"
+  index   = 1
+  address = -3647
+  width   = "word"
+  access  = "r"
+  summary = "pixels down"
+
+  [[devices.registers]]
+  name    = "BASE"
+  index   = 2
+  address = -3648
+  width   = "word"
+  access  = "rw"
+  summary = "address of the first pixel; the guest chooses where its screen lives"
+
+  [[devices.registers]]
+  name    = "FORMAT"
+  index   = 3
+  address = -3649
+  width   = "word"
+  access  = "rw"
+  summary = "+1 direct colour, 0 off, -1 reserved for an indexed mode"
+
+  [[devices.registers]]
+  name    = "TRYTES_PER_PIXEL"
+  index   = 4
+  address = -3650
+  width   = "word"
+  access  = "r"
+  summary = "2 in direct colour — read it rather than assuming"
+
+  [[devices.registers]]
+  name    = "FLUSH"
+  index   = 5
+  address = -3651
+  width   = "word"
+  access  = "w"
+  summary = "write anything to put the current contents on the screen"
+
+
+# ─── slot 6: blitter ───────────────────────────────────────────────────────
+
+[[devices]]
+name    = "blit"
+slot    = 6
+summary = "rectangle fill and copy, done by the host at host speed"
+
+  [[devices.registers]]
+  name    = "DST"
+  index   = 0
+  address = -4375
+  width   = "word"
+  access  = "rw"
+  summary = "address of the destination rectangle's first pixel"
+
+  [[devices.registers]]
+  name    = "SRC"
+  index   = 1
+  address = -4376
+  width   = "word"
+  access  = "rw"
+  summary = "address of the source rectangle's first pixel, for a copy"
+
+  [[devices.registers]]
+  name    = "WIDTH"
+  index   = 2
+  address = -4377
+  width   = "word"
+  access  = "rw"
+  summary = "pixels across"
+
+  [[devices.registers]]
+  name    = "HEIGHT"
+  index   = 3
+  address = -4378
+  width   = "word"
+  access  = "rw"
+  summary = "pixels down"
+
+  [[devices.registers]]
+  name    = "DST_STRIDE"
+  index   = 4
+  address = -4379
+  width   = "word"
+  access  = "rw"
+  summary = "trytes from one destination row to the next"
+
+  [[devices.registers]]
+  name    = "SRC_STRIDE"
+  index   = 5
+  address = -4380
+  width   = "word"
+  access  = "rw"
+  summary = "trytes from one source row to the next"
+
+  [[devices.registers]]
+  name    = "VALUE"
+  index   = 6
+  address = -4381
+  width   = "word"
+  access  = "rw"
+  summary = "the pixel a fill writes"
+
+  [[devices.registers]]
+  name    = "KEY"
+  index   = 7
+  address = -4382
+  width   = "word"
+  access  = "rw"
+  summary = "source pixels equal to this are skipped while KEYED is +1"
+
+  [[devices.registers]]
+  name    = "KEYED"
+  index   = 8
+  address = -4383
+  width   = "word"
+  access  = "rw"
+  summary = "+1 to honour KEY, so a glyph can have a transparent background"
+
+  [[devices.registers]]
+  name    = "OP"
+  index   = 9
+  address = -4384
+  width   = "word"
+  access  = "w"
+  summary = "+1 copies, -1 fills with VALUE, 0 does nothing"
+
+
+# ─── slot 7: keyboard ──────────────────────────────────────────────────────
+
+[[devices]]
+name    = "kbd"
+slot    = 7
+summary = "keys, as characters where there is one and as codes where there is not"
+
+  [[devices.registers]]
+  name    = "EVENT"
+  index   = 0
+  address = -5104
+  width   = "word"
+  access  = "r"
+  summary = "pops one: >0 a Unicode scalar, <0 a special key, 0 nothing waiting"
+
+  [[devices.registers]]
+  name    = "READY"
+  index   = 1
+  address = -5105
+  width   = "word"
+  access  = "r"
+  summary = "+1 when an event is waiting"
+
+  [[devices.registers]]
+  name    = "MODIFIERS"
+  index   = 2
+  address = -5106
+  width   = "word"
+  access  = "r"
+  summary = "trit 0 shift, trit 1 control, trit 2 alt — each +1 while held"
+
+  [[devices.registers]]
+  name    = "IRQ_ENABLE"
+  index   = 3
+  address = -5107
+  width   = "word"
+  access  = "rw"
+  summary = "+1 to assert slot 7 while READY is +1"
+
+  [[devices.registers]]
+  name    = "IRQ_ACK"
+  index   = 4
+  address = -5108
+  width   = "word"
+  access  = "w"
+  summary = "write anything to lower slot 7"
+
+
+# ─── slot 8: mouse ─────────────────────────────────────────────────────────
+
+[[devices]]
+name    = "mouse"
+slot    = 8
+summary = "absolute position and buttons, polled"
+
+  [[devices.registers]]
+  name    = "X"
+  index   = 0
+  address = -5833
+  width   = "word"
+  access  = "r"
+  summary = "pixels from the left"
+
+  [[devices.registers]]
+  name    = "Y"
+  index   = 1
+  address = -5834
+  width   = "word"
+  access  = "r"
+  summary = "pixels from the top"
+
+  [[devices.registers]]
+  name    = "BUTTONS"
+  index   = 2
+  address = -5835
+  width   = "word"
+  access  = "r"
+  summary = "trit 0 left, trit 1 middle, trit 2 right — each +1 while down"
+
+  [[devices.registers]]
+  name    = "MOVED"
+  index   = 3
+  address = -5836
+  width   = "word"
+  access  = "r"
+  summary = "+1 if anything changed since this was last read; reading clears it"
+
+  [[devices.registers]]
+  name    = "IRQ_ENABLE"
+  index   = 4
+  address = -5837
+  width   = "word"
+  access  = "rw"
+  summary = "+1 to assert slot 8 when something changes"
+
+  [[devices.registers]]
+  name    = "IRQ_ACK"
+  index   = 5
+  address = -5838
+  width   = "word"
+  access  = "w"
+  summary = "write anything to lower slot 8"
+
+
+# ─── the pixel ─────────────────────────────────────────────────────────────
+
+[pixel]
+# Six trits a channel: 729 levels each, 387 million colours, finer than
+# 24-bit RGB. Two trytes a pixel, which is what "we do not economise" buys
+# (PROJECT.md §5) — three trits a channel would have worked and looked worse.
+#
+# A channel is balanced like everything else, so it runs -364..+364 and the
+# host scales it to 0..255 on the way out. Black is the most negative value in
+# every channel, not zero.
+trits_per_channel = 6
+trytes_per_pixel  = 2
+channels          = "blue at trit 0, green at 6, red at 12"
+black             = -364
+white             = 364
+
+# ─── special keys ──────────────────────────────────────────────────────────
+#
+# Delivered as negative values, because a key with a character has one and a
+# key without needs somewhere else to live. The sign trit separates them, so
+# no escape sequence is needed and no character is stolen.
+
+[[keys]]
+name = "ESCAPE"
+code = -1
+
+[[keys]]
+name = "UP"
+code = -2
+
+[[keys]]
+name = "DOWN"
+code = -3
+
+[[keys]]
+name = "LEFT"
+code = -4
+
+[[keys]]
+name = "RIGHT"
+code = -5
+
+[[keys]]
+name = "HOME"
+code = -6
+
+[[keys]]
+name = "END"
+code = -7
+
+[[keys]]
+name = "PAGE_UP"
+code = -8
+
+[[keys]]
+name = "PAGE_DOWN"
+code = -9
+
+[[keys]]
+name = "DELETE"
+code = -10
+
+[[keys]]
+name = "INSERT"
+code = -11
+
+[[keys]]
+name = "F1"
+code = -21
+
+[[keys]]
+name = "F2"
+code = -22
+
+[[keys]]
+name = "F3"
+code = -23
+
+[[keys]]
+name = "F4"
+code = -24
+
+[[keys]]
+name = "F5"
+code = -25
+
+[[keys]]
+name = "F6"
+code = -26
+
+[[keys]]
+name = "F7"
+code = -27
+
+[[keys]]
+name = "F8"
+code = -28
+
+[[keys]]
+name = "F9"
+code = -29
+
+[[keys]]
+name = "F10"
+code = -30
+
+[[keys]]
+name = "F11"
+code = -31
+
+[[keys]]
+name = "F12"
+code = -32
+
+
 # Slots 9..26 are unclaimed. Reserving costs nothing, which is the point.

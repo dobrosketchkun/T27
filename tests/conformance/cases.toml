@@ -95,3 +95,21 @@ kernel: counter exited
 kernel: ticker exited
 """
 exit    = 0
+
+# E5: the blitter fills and copies, and the guest reads back what it painted.
+# The values are the packed pixels themselves — six-trit channels, balanced,
+# so black is -364 and these are the numbers rgb() actually produces.
+[[case]]
+name    = "paint"
+program = "sw/paint"
+stdout  = """
+width 1280
+height 720
+background -193710080
+red band 193178804
+green band -193179532
+blue band -193709516
+the copy -193179532
+outside -193710080
+"""
+exit    = 0

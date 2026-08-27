@@ -25,7 +25,17 @@ pub struct Change {
     /// Address and previous value of every tryte written. Empty for the great
     /// majority of instructions, and an empty `Vec` does not allocate.
     pub mem: Vec<(i64, i16)>,
+    /// This instruction changed too much memory to remember, so stepping back
+    /// across it is refused rather than done wrongly.
+    pub too_large: bool,
 }
+
+/// How many trytes one instruction may change before its undo record is
+/// abandoned. A full-screen blit writes about 1.8 million, and remembering
+/// every one of them for every step would exhaust memory in a few frames.
+/// Refusing to record is honest; recording a partial change and pretending
+/// otherwise would not be.
+pub const MAX_TRYTES_PER_STEP: usize = 4096;
 
 pub struct History {
     depth: usize,
@@ -72,13 +82,21 @@ impl History {
             regs,
             sys,
             mem: Vec::new(),
+            too_large: false,
         });
     }
 
     /// Note a tryte's value *before* it is overwritten.
     pub fn note_tryte(&mut self, address: i64, previous: i16) {
         if let Some(change) = &mut self.building {
-            change.mem.push((address, previous));
+            if change.mem.len() >= MAX_TRYTES_PER_STEP {
+                change.too_large = true;
+                change.mem.clear();
+                return;
+            }
+            if !change.too_large {
+                change.mem.push((address, previous));
+            }
         }
     }
 
@@ -93,6 +111,13 @@ impl History {
 
     pub fn pop(&mut self) -> Option<Change> {
         self.entries.pop_back()
+    }
+
+    /// Everything older is unreliable once one step could not be recorded, so
+    /// the whole log goes rather than half of it.
+    pub fn abandon(&mut self) {
+        self.entries.clear();
+        self.building = None;
     }
 
     /// The oldest instruction still remembered, or `None` if nothing is.

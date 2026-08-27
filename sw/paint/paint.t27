@@ -1,0 +1,96 @@
+// paint.t27 — the first program to draw.
+//
+// Channels are balanced, like everything else on this machine: a level runs
+// -364 to +364, black is the most negative value and zero is mid grey. There
+// is no 0..255 here and pretending otherwise would only add a conversion.
+//
+// Every rectangle goes through the blitter. The same work in guest code is
+// about five instructions a pixel, which at 1280x720 is 4.6 million
+// instructions for one screen — not a slow display but an unusable one.
+
+const LEVELS = 729                 // 3^6, one channel
+const LEVELS2 = 531441             // 3^12, two channels
+const BLACK = -364
+const WHITE = 364
+
+var fb_base = 4000000
+var fb_width = 0
+var fb_height = 0
+var fb_stride = 0
+
+func rgb(r, g, b) -> word {
+    // Each channel is already a balanced six-trit value, so scaling and adding
+    // places them without any carry between channels.
+    return b + g * LEVELS + r * LEVELS2
+}
+
+func at(x, y) -> word {
+    return fb_base + (y * fb_width + x) * PIXEL_TRYTES
+}
+
+func fill(x, y, w, h, colour) {
+    @BLIT_DST = at(x, y)
+    @BLIT_WIDTH = w
+    @BLIT_HEIGHT = h
+    @BLIT_DST_STRIDE = fb_stride
+    @BLIT_VALUE = colour
+    @BLIT_OP = -1                  // -1 fills, +1 copies
+}
+
+func copy(sx, sy, dx, dy, w, h) {
+    @BLIT_SRC = at(sx, sy)
+    @BLIT_DST = at(dx, dy)
+    @BLIT_WIDTH = w
+    @BLIT_HEIGHT = h
+    @BLIT_SRC_STRIDE = fb_stride
+    @BLIT_DST_STRIDE = fb_stride
+    @BLIT_KEYED = 0
+    @BLIT_OP = 1
+}
+
+// A pixel is 18 trits and a word is 27, so reading one picks up a tryte of the
+// pixel next door. REM is centred, so taking the value modulo 3^18 is exactly
+// "the low eighteen trits" with no mask and no shift.
+const PIXEL_RANGE = 387420489      // 3^18
+
+func pixel(x, y) -> word {
+    return @at(x, y) % PIXEL_RANGE
+}
+
+func setup() {
+    fb_width = @FB_WIDTH
+    fb_height = @FB_HEIGHT
+    fb_stride = fb_width * PIXEL_TRYTES
+    @FB_BASE = fb_base
+    @FB_FORMAT = 1                 // +1 direct colour
+}
+
+func show(name, value) {
+    puts(name)
+    putnum(value)
+    newline()
+}
+
+func main() {
+    setup()
+    show("width ", fb_width)
+    show("height ", fb_height)
+
+    // A dark background, then three bands, then a copy of the middle one.
+    fill(0, 0, fb_width, fb_height, rgb(BLACK, BLACK, -200))
+    fill(100, 100, 300, 200, rgb(WHITE, BLACK, BLACK))
+    fill(450, 100, 300, 200, rgb(BLACK, WHITE, BLACK))
+    fill(800, 100, 300, 200, rgb(BLACK, BLACK, WHITE))
+    copy(450, 100, 450, 400, 300, 200)
+
+    @FB_FLUSH = 0
+
+    // Read back what the blitter wrote, so this is checked and not just
+    // believed. A pixel is two trytes, so the whole value is one word.
+    show("background ", pixel(10, 10))
+    show("red band ", pixel(150, 150))
+    show("green band ", pixel(500, 150))
+    show("blue band ", pixel(850, 150))
+    show("the copy ", pixel(500, 450))
+    show("outside ", pixel(500, 700))
+}

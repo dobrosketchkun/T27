@@ -10,6 +10,7 @@ pub mod alu;
 pub mod devices;
 pub mod history;
 pub mod paging;
+pub mod screen;
 
 use devices::{Device, NANOSECONDS_PER_STEP};
 use t27_core::isa::{self, cause, op, sysreg};
@@ -18,6 +19,7 @@ use t27_core::{Operands, decode, format_trits, register_index, sign, wrap_tryte}
 pub use devices::{Block, BufferConsole, Console, HostBridge, NullConsole, Rtc, Serial, Timer};
 pub use history::{Change, History};
 pub use paging::{Access, Entry};
+pub use screen::{Blitter, Framebuffer, Keyboard, Mouse};
 
 pub const DEFAULT_RAM_TRYTES: usize = 43_046_721; // 3^16, ≈82 MiB of host memory
 
@@ -101,7 +103,24 @@ impl Machine {
         machine.attach(Box::new(disk));
         machine.attach(Box::new(Rtc::new(0)));
         machine.attach(Box::new(HostBridge::default()));
+        machine.attach(Box::new(Framebuffer::new(
+            screen::DEFAULT_WIDTH,
+            screen::DEFAULT_HEIGHT,
+        )));
+        machine.attach(Box::new(Blitter::default()));
+        machine.attach(Box::new(Keyboard::default()));
+        machine.attach(Box::new(Mouse::default()));
         machine
+    }
+
+    /// Borrow an attached device as its concrete type — for a front end that
+    /// has to feed it events or read what the guest painted.
+    pub fn device_as<T: 'static>(&mut self, slot: usize) -> Option<&mut T> {
+        self.slots
+            .get_mut(slot)?
+            .as_mut()?
+            .as_any_mut()
+            .downcast_mut::<T>()
     }
 
     pub fn attach(&mut self, device: Box<dyn Device>) {
@@ -133,6 +152,15 @@ impl Machine {
     /// rewind a device — see the note in `history`.
     pub fn step_back(&mut self) -> Option<Change> {
         let change = self.history.as_mut()?.pop()?;
+        if change.too_large {
+            // One instruction changed more memory than the log will hold — a
+            // full-screen blit, most likely. Everything older is unreliable
+            // now that this one cannot be undone, so the log goes with it.
+            if let Some(history) = &mut self.history {
+                history.abandon();
+            }
+            return None;
+        }
         // Memory is undone newest first, in case one instruction wrote the
         // same tryte twice.
         for (address, previous) in change.mem.iter().rev() {
@@ -346,7 +374,46 @@ impl Machine {
         if accepted.is_none() {
             return Err(self.trap(cause::DEVICE_FAULT, addr));
         }
-        self.run_transfer(slot)
+        self.run_transfer(slot)?;
+        self.run_blit(slot)
+    }
+
+    /// Fill or copy a rectangle. Everything the system ever draws comes
+    /// through here, which is why it exists: the same work in guest code is
+    /// about four frames a second.
+    fn run_blit(&mut self, slot: usize) -> Result<(), Trap> {
+        let Some(blit) = self.slots[slot].as_mut().and_then(|d| d.take_blit()) else {
+            return Ok(());
+        };
+        let per_pixel = t27_core::isa::pixel::TRYTES_PER_PIXEL;
+        for row in 0..blit.height {
+            let to = blit.destination + row * blit.destination_stride;
+            let from = blit.source + row * blit.source_stride;
+            for column in 0..blit.width {
+                let at = to + column * per_pixel;
+                if blit.fill {
+                    self.write_pixel(at, blit.value)?;
+                } else {
+                    let value = self.read_pixel(from + column * per_pixel)?;
+                    if !(blit.keyed && value == blit.key) {
+                        self.write_pixel(at, value)?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn read_pixel(&mut self, at: i64) -> Result<i64, Trap> {
+        let low = self.read_tryte(at)? as i16;
+        let high = self.read_tryte(at + 1)? as i16;
+        Ok(screen::pixel_value(low, high))
+    }
+
+    fn write_pixel(&mut self, at: i64, value: i64) -> Result<(), Trap> {
+        let [low, high] = screen::pixel_trytes(value);
+        self.write_tryte(at, low as i64)?;
+        self.write_tryte(at + 1, high as i64)
     }
 
     /// Carry out a block move a device asked for. Devices cannot touch RAM —

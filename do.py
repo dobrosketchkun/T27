@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parent
 BUILD = ROOT / "build"
 CARGO = ROOT / "hw" / "Cargo.toml"
 CLI = BUILD / "rust" / "debug" / ("t27.exe" if os.name == "nt" else "t27")
+GUI = BUILD / "rust" / "debug" / ("t27-gui.exe" if os.name == "nt" else "t27-gui")
 LIB = ROOT / "sw" / "lib"
 ULIB = ROOT / "sw" / "ulib"
 BOOT = ROOT / "sw" / "boot"
@@ -296,6 +297,19 @@ def cmd_run(argv: list[str]) -> int:
     return subprocess.call([str(CLI), *args, *rest])
 
 
+def cmd_gui(argv: list[str]) -> int:
+    """Boot a guest program in a window."""
+    if not argv:
+        sys.exit("usage: do.py gui <sw/program> [-- emulator args]")
+    target, rest = argv[0], argv[1:]
+    if rest and rest[0] == "--":
+        rest = rest[1:]
+    rom = build_rom()
+    image, _ = assemble(target)
+    cargo_build()
+    return subprocess.call([str(GUI), "--rom", str(rom), "--disk", str(image), *rest])
+
+
 def cmd_conformance(argv: list[str]) -> int:
     """Run every conformance case and compare output exactly."""
     manifest = ROOT / "tests" / "conformance" / "cases.toml"
@@ -414,6 +428,7 @@ COMMANDS = {
     "check": cmd_check,
     "asm": cmd_asm,
     "run": cmd_run,
+    "gui": cmd_gui,
     "conformance": cmd_conformance,
     "test": cmd_test,
     "fuzz": cmd_fuzz,

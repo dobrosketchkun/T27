@@ -242,6 +242,60 @@ pub mod dev {
     pub const HOST_LOG: i64 = -2918;
     /// drop into the debugger, if one is attached
     pub const HOST_BREAK: i64 = -2919;
+    /// pixels across
+    pub const FB_WIDTH: i64 = -3646;
+    /// pixels down
+    pub const FB_HEIGHT: i64 = -3647;
+    /// address of the first pixel; the guest chooses where its screen lives
+    pub const FB_BASE: i64 = -3648;
+    /// +1 direct colour, 0 off, -1 reserved for an indexed mode
+    pub const FB_FORMAT: i64 = -3649;
+    /// 2 in direct colour — read it rather than assuming
+    pub const FB_TRYTES_PER_PIXEL: i64 = -3650;
+    /// write anything to put the current contents on the screen
+    pub const FB_FLUSH: i64 = -3651;
+    /// address of the destination rectangle's first pixel
+    pub const BLIT_DST: i64 = -4375;
+    /// address of the source rectangle's first pixel, for a copy
+    pub const BLIT_SRC: i64 = -4376;
+    /// pixels across
+    pub const BLIT_WIDTH: i64 = -4377;
+    /// pixels down
+    pub const BLIT_HEIGHT: i64 = -4378;
+    /// trytes from one destination row to the next
+    pub const BLIT_DST_STRIDE: i64 = -4379;
+    /// trytes from one source row to the next
+    pub const BLIT_SRC_STRIDE: i64 = -4380;
+    /// the pixel a fill writes
+    pub const BLIT_VALUE: i64 = -4381;
+    /// source pixels equal to this are skipped while KEYED is +1
+    pub const BLIT_KEY: i64 = -4382;
+    /// +1 to honour KEY, so a glyph can have a transparent background
+    pub const BLIT_KEYED: i64 = -4383;
+    /// +1 copies, -1 fills with VALUE, 0 does nothing
+    pub const BLIT_OP: i64 = -4384;
+    /// pops one: >0 a Unicode scalar, <0 a special key, 0 nothing waiting
+    pub const KBD_EVENT: i64 = -5104;
+    /// +1 when an event is waiting
+    pub const KBD_READY: i64 = -5105;
+    /// trit 0 shift, trit 1 control, trit 2 alt — each +1 while held
+    pub const KBD_MODIFIERS: i64 = -5106;
+    /// +1 to assert slot 7 while READY is +1
+    pub const KBD_IRQ_ENABLE: i64 = -5107;
+    /// write anything to lower slot 7
+    pub const KBD_IRQ_ACK: i64 = -5108;
+    /// pixels from the left
+    pub const MOUSE_X: i64 = -5833;
+    /// pixels from the top
+    pub const MOUSE_Y: i64 = -5834;
+    /// trit 0 left, trit 1 middle, trit 2 right — each +1 while down
+    pub const MOUSE_BUTTONS: i64 = -5835;
+    /// +1 if anything changed since this was last read; reading clears it
+    pub const MOUSE_MOVED: i64 = -5836;
+    /// +1 to assert slot 8 when something changes
+    pub const MOUSE_IRQ_ENABLE: i64 = -5837;
+    /// write anything to lower slot 8
+    pub const MOUSE_IRQ_ACK: i64 = -5838;
 }
 
 /// System registers, read by RDSYS and written by WRSYS.
@@ -270,6 +324,46 @@ pub mod sysreg {
     pub const SCRATCH: i64 = 10;
     /// One past the highest assigned number.
     pub const COUNT: usize = 11;
+}
+
+/// How a pixel is laid out. A channel is balanced like everything
+/// else, so black is the most negative value, not zero.
+pub mod pixel {
+    pub const TRITS_PER_CHANNEL: u32 = 6;
+    pub const TRYTES_PER_PIXEL: i64 = 2;
+    pub const BLACK: i64 = -364;
+    pub const WHITE: i64 = 364;
+    /// blue at trit 0, green at 6, red at 12
+    pub const BLUE_LO: u32 = 0;
+    pub const GREEN_LO: u32 = 6;
+    pub const RED_LO: u32 = 12;
+}
+
+/// Keys with no character of their own, delivered as negatives.
+pub mod key {
+    pub const ESCAPE: i64 = -1;
+    pub const UP: i64 = -2;
+    pub const DOWN: i64 = -3;
+    pub const LEFT: i64 = -4;
+    pub const RIGHT: i64 = -5;
+    pub const HOME: i64 = -6;
+    pub const END: i64 = -7;
+    pub const PAGE_UP: i64 = -8;
+    pub const PAGE_DOWN: i64 = -9;
+    pub const DELETE: i64 = -10;
+    pub const INSERT: i64 = -11;
+    pub const F1: i64 = -21;
+    pub const F2: i64 = -22;
+    pub const F3: i64 = -23;
+    pub const F4: i64 = -24;
+    pub const F5: i64 = -25;
+    pub const F6: i64 = -26;
+    pub const F7: i64 = -27;
+    pub const F8: i64 = -28;
+    pub const F9: i64 = -29;
+    pub const F10: i64 = -30;
+    pub const F11: i64 = -31;
+    pub const F12: i64 = -32;
 }
 
 /// Trap causes.

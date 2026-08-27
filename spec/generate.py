@@ -463,6 +463,33 @@ def gen_rust(
     out.append(f"    pub const COUNT: usize = {max(r['number'] for r in traps['registers']) + 1};")
     out += ["}", ""]
 
+    if "pixel" in devices:
+        pixel = devices["pixel"]
+        out += [
+            "/// How a pixel is laid out. A channel is balanced like everything",
+            "/// else, so black is the most negative value, not zero.",
+            "pub mod pixel {",
+            f"    pub const TRITS_PER_CHANNEL: u32 = {pixel['trits_per_channel']};",
+            f"    pub const TRYTES_PER_PIXEL: i64 = {pixel['trytes_per_pixel']};",
+            f"    pub const BLACK: i64 = {pixel['black']};",
+            f"    pub const WHITE: i64 = {pixel['white']};",
+            f"    /// {pixel['channels']}",
+            "    pub const BLUE_LO: u32 = 0;",
+            f"    pub const GREEN_LO: u32 = {pixel['trits_per_channel']};",
+            f"    pub const RED_LO: u32 = {2 * pixel['trits_per_channel']};",
+            "}",
+            "",
+        ]
+
+    if "keys" in devices:
+        out += [
+            "/// Keys with no character of their own, delivered as negatives.",
+            "pub mod key {",
+        ]
+        for k in devices["keys"]:
+            out.append(f"    pub const {k['name']}: i64 = {k['code']};")
+        out += ["}", ""]
+
     out += ["/// Trap causes.", "pub mod cause {"]
     for c in traps["causes"]:
         out.append(f"    /// {c['summary']}")
@@ -647,6 +674,32 @@ def gen_python(
         "",
     ]
 
+    pixel_names = []
+    if "pixel" in devices:
+        pixel = devices["pixel"]
+        out.append("# How a pixel is laid out, from spec/devices.toml.")
+        for name, value in (
+            ("PIXEL_TRITS_PER_CHANNEL", pixel["trits_per_channel"]),
+            ("PIXEL_TRYTES", pixel["trytes_per_pixel"]),
+            ("PIXEL_BLACK", pixel["black"]),
+            ("PIXEL_WHITE", pixel["white"]),
+            ("PIXEL_BLUE_LO", 0),
+            ("PIXEL_GREEN_LO", pixel["trits_per_channel"]),
+            ("PIXEL_RED_LO", 2 * pixel["trits_per_channel"]),
+        ):
+            pixel_names.append(name)
+            out.append(f"{name} = {value}")
+        out.append("")
+
+    key_names = []
+    if "keys" in devices:
+        out.append("# Keys with no character of their own, delivered as negatives.")
+        for k in devices["keys"]:
+            name = f"KEY_{k['name']}"
+            key_names.append(name)
+            out.append(f"{name} = {k['code']}")
+        out.append("")
+
     out.append("# ABI register names, from spec/abi.toml. The hardware knows nothing")
     out.append("# of these; they are convention the assembler accepts as sugar.")
     out.append("REGISTER_ALIASES = {")
@@ -729,6 +782,8 @@ def gen_python(
         + syscall_names
         + fs_names
         + mmu_names
+        + pixel_names
+        + key_names
     )
     out += [
         "# Symbols every guest program gets for free, so that no opcode number,",

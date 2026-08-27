@@ -34,6 +34,33 @@ owning 729 tryte addresses.
 | host | 4 | `EXIT` | `-2917` | w | stop the machine and make this the process exit status |
 | host | 4 | `LOG` | `-2918` | w | write one Unicode scalar to the host's stderr, bypassing the console |
 | host | 4 | `BREAK` | `-2919` | w | drop into the debugger, if one is attached |
+| fb | 5 | `WIDTH` | `-3646` | r | pixels across |
+| fb | 5 | `HEIGHT` | `-3647` | r | pixels down |
+| fb | 5 | `BASE` | `-3648` | rw | address of the first pixel; the guest chooses where its screen lives |
+| fb | 5 | `FORMAT` | `-3649` | rw | +1 direct colour, 0 off, -1 reserved for an indexed mode |
+| fb | 5 | `TRYTES_PER_PIXEL` | `-3650` | r | 2 in direct colour — read it rather than assuming |
+| fb | 5 | `FLUSH` | `-3651` | w | write anything to put the current contents on the screen |
+| blit | 6 | `DST` | `-4375` | rw | address of the destination rectangle's first pixel |
+| blit | 6 | `SRC` | `-4376` | rw | address of the source rectangle's first pixel, for a copy |
+| blit | 6 | `WIDTH` | `-4377` | rw | pixels across |
+| blit | 6 | `HEIGHT` | `-4378` | rw | pixels down |
+| blit | 6 | `DST_STRIDE` | `-4379` | rw | trytes from one destination row to the next |
+| blit | 6 | `SRC_STRIDE` | `-4380` | rw | trytes from one source row to the next |
+| blit | 6 | `VALUE` | `-4381` | rw | the pixel a fill writes |
+| blit | 6 | `KEY` | `-4382` | rw | source pixels equal to this are skipped while KEYED is +1 |
+| blit | 6 | `KEYED` | `-4383` | rw | +1 to honour KEY, so a glyph can have a transparent background |
+| blit | 6 | `OP` | `-4384` | w | +1 copies, -1 fills with VALUE, 0 does nothing |
+| kbd | 7 | `EVENT` | `-5104` | r | pops one: >0 a Unicode scalar, <0 a special key, 0 nothing waiting |
+| kbd | 7 | `READY` | `-5105` | r | +1 when an event is waiting |
+| kbd | 7 | `MODIFIERS` | `-5106` | r | trit 0 shift, trit 1 control, trit 2 alt — each +1 while held |
+| kbd | 7 | `IRQ_ENABLE` | `-5107` | rw | +1 to assert slot 7 while READY is +1 |
+| kbd | 7 | `IRQ_ACK` | `-5108` | w | write anything to lower slot 7 |
+| mouse | 8 | `X` | `-5833` | r | pixels from the left |
+| mouse | 8 | `Y` | `-5834` | r | pixels from the top |
+| mouse | 8 | `BUTTONS` | `-5835` | r | trit 0 left, trit 1 middle, trit 2 right — each +1 while down |
+| mouse | 8 | `MOVED` | `-5836` | r | +1 if anything changed since this was last read; reading clears it |
+| mouse | 8 | `IRQ_ENABLE` | `-5837` | rw | +1 to assert slot 8 when something changes |
+| mouse | 8 | `IRQ_ACK` | `-5838` | w | write anything to lower slot 8 |
 
 ## Interrupts
 

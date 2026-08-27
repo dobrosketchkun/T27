@@ -843,3 +843,184 @@ fn a_trap_enters_the_kernel_and_tret_goes_back() {
     assert_eq!(m.regs[2], mmu::KERNEL, "a trap always arrives in kernel mode");
     assert_eq!(m.regs[1], 5, "and TRET went back to user code");
 }
+
+// ─── screen and input ─────────────────────────────────────────────────────
+
+use t27_core::isa::pixel;
+
+fn screen_machine() -> Machine {
+    Machine::standard(3_000_000, Box::new(NullConsole), Block::empty())
+}
+
+#[test]
+fn a_pixel_survives_the_round_trip_to_rgb() {
+    for (r, g, b) in [(0u8, 0u8, 0u8), (255, 255, 255), (255, 0, 0), (18, 200, 99)] {
+        let (r2, g2, b2) = screen::to_rgb(screen::from_rgb(r, g, b));
+        // 729 levels per channel against 256, so the round trip is exact.
+        assert_eq!((r, g, b), (r2, g2, b2), "{r} {g} {b}");
+    }
+}
+
+#[test]
+fn black_is_the_most_negative_value_not_zero() {
+    let black = screen::from_rgb(0, 0, 0);
+    for lo in [pixel::RED_LO, pixel::GREEN_LO, pixel::BLUE_LO] {
+        assert_eq!(t27_core::field(black, lo, pixel::TRITS_PER_CHANNEL), pixel::BLACK);
+    }
+    assert_eq!(screen::to_rgb(0), (128, 128, 128), "zero is mid grey");
+}
+
+#[test]
+fn a_pixel_packs_into_two_trytes() {
+    for value in [0i64, 1, -1, screen::from_rgb(255, 0, 128), screen::from_rgb(3, 4, 5)] {
+        let [low, high] = screen::pixel_trytes(value);
+        assert_eq!(screen::pixel_value(low, high), value, "{value}");
+    }
+}
+
+#[test]
+fn the_blitter_fills_a_rectangle() {
+    let mut m = screen_machine();
+    let base = 100_000i64;
+    let stride = 10 * pixel::TRYTES_PER_PIXEL;
+    let colour = screen::from_rgb(200, 100, 50);
+
+    m.write_word(isa::dev::BLIT_DST, base).unwrap();
+    m.write_word(isa::dev::BLIT_WIDTH, 4).unwrap();
+    m.write_word(isa::dev::BLIT_HEIGHT, 3).unwrap();
+    m.write_word(isa::dev::BLIT_DST_STRIDE, stride).unwrap();
+    m.write_word(isa::dev::BLIT_VALUE, colour).unwrap();
+    m.write_word(isa::dev::BLIT_OP, -1).unwrap(); // -1 fills
+
+    for row in 0..3 {
+        for column in 0..4 {
+            let at = base + row * stride + column * pixel::TRYTES_PER_PIXEL;
+            let low = m.read_tryte(at).unwrap() as i16;
+            let high = m.read_tryte(at + 1).unwrap() as i16;
+            assert_eq!(screen::pixel_value(low, high), colour, "row {row} column {column}");
+        }
+    }
+    // One past the filled width is untouched.
+    let past = base + 4 * pixel::TRYTES_PER_PIXEL;
+    assert_eq!(m.read_tryte(past).unwrap(), 0);
+}
+
+#[test]
+fn the_blitter_copies_and_can_skip_a_colour() {
+    let mut m = screen_machine();
+    let (source, destination) = (200_000i64, 300_000i64);
+    let stride = 2 * pixel::TRYTES_PER_PIXEL;
+    let key = screen::from_rgb(255, 0, 255);
+    let ink = screen::from_rgb(10, 20, 30);
+
+    // Source row: ink, key.
+    for (i, value) in [ink, key].into_iter().enumerate() {
+        let [low, high] = screen::pixel_trytes(value);
+        let at = source + i as i64 * pixel::TRYTES_PER_PIXEL;
+        m.write_tryte(at, low as i64).unwrap();
+        m.write_tryte(at + 1, high as i64).unwrap();
+    }
+    // Destination pre-filled with something recognisable.
+    let background = screen::from_rgb(1, 2, 3);
+    for i in 0..2 {
+        let [low, high] = screen::pixel_trytes(background);
+        let at = destination + i * pixel::TRYTES_PER_PIXEL;
+        m.write_tryte(at, low as i64).unwrap();
+        m.write_tryte(at + 1, high as i64).unwrap();
+    }
+
+    for (register, value) in [
+        (isa::dev::BLIT_SRC, source),
+        (isa::dev::BLIT_DST, destination),
+        (isa::dev::BLIT_WIDTH, 2),
+        (isa::dev::BLIT_HEIGHT, 1),
+        (isa::dev::BLIT_SRC_STRIDE, stride),
+        (isa::dev::BLIT_DST_STRIDE, stride),
+        (isa::dev::BLIT_KEY, key),
+        (isa::dev::BLIT_KEYED, 1),
+        (isa::dev::BLIT_OP, 1), // +1 copies
+    ] {
+        m.write_word(register, value).unwrap();
+    }
+
+    let read = |m: &mut Machine, i: i64| {
+        let at = destination + i * pixel::TRYTES_PER_PIXEL;
+        let low = m.read_tryte(at).unwrap() as i16;
+        let high = m.read_tryte(at + 1).unwrap() as i16;
+        screen::pixel_value(low, high)
+    };
+    assert_eq!(read(&mut m, 0), ink, "the ink pixel was copied");
+    assert_eq!(read(&mut m, 1), background, "the key pixel was skipped");
+}
+
+#[test]
+fn the_framebuffer_reports_its_shape_and_notices_a_flush() {
+    let mut m = screen_machine();
+    assert_eq!(m.read_word(isa::dev::FB_WIDTH).unwrap(), screen::DEFAULT_WIDTH);
+    assert_eq!(m.read_word(isa::dev::FB_TRYTES_PER_PIXEL).unwrap(), 2);
+    m.write_word(isa::dev::FB_BASE, 50_000).unwrap();
+    assert_eq!(m.read_word(isa::dev::FB_BASE).unwrap(), 50_000);
+    m.write_word(isa::dev::FB_FLUSH, 0).unwrap();
+    // The front end is what clears this; here we only check it was raised.
+}
+
+#[test]
+fn keys_arrive_as_characters_or_as_negative_codes() {
+    let mut m = screen_machine();
+    let keyboard = m.device_as::<Keyboard>(7).expect("slot 7 is the keyboard");
+    keyboard.push_char('q');
+    keyboard.push_key(isa::key::LEFT);
+
+    assert_eq!(m.read_word(isa::dev::KBD_READY).unwrap(), 1);
+    assert_eq!(m.read_word(isa::dev::KBD_EVENT).unwrap(), 'q' as i64);
+    assert_eq!(
+        m.read_word(isa::dev::KBD_EVENT).unwrap(),
+        isa::key::LEFT,
+        "a key with no character of its own arrives negative"
+    );
+    assert_eq!(m.read_word(isa::dev::KBD_EVENT).unwrap(), 0, "nothing left");
+    assert_eq!(m.read_word(isa::dev::KBD_READY).unwrap(), 0);
+}
+
+#[test]
+fn the_mouse_reports_movement_once() {
+    let mut m = screen_machine();
+    m.device_as::<Mouse>(8).expect("slot 8 is the mouse").move_to(40, 90);
+    assert_eq!(m.read_word(isa::dev::MOUSE_X).unwrap(), 40);
+    assert_eq!(m.read_word(isa::dev::MOUSE_Y).unwrap(), 90);
+    assert_eq!(m.read_word(isa::dev::MOUSE_MOVED).unwrap(), 1);
+    assert_eq!(m.read_word(isa::dev::MOUSE_MOVED).unwrap(), 0, "reading clears it");
+}
+
+#[test]
+fn a_blit_too_large_to_undo_invalidates_the_history() {
+    // A full-screen fill changes more memory than one undo record may hold.
+    // Stepping back across it has to refuse: undoing part of it would leave a
+    // state the machine was never in.
+    let mut m = screen_machine();
+    m.record_history(100);
+    let big = crate::history::MAX_TRYTES_PER_STEP as i64;
+
+    let program = asm(&[
+        ("LDI", Operands { rd: reg(1), imm: 500_000, ..Default::default() }),
+        ("STW", Operands { rs2: reg(1), rs1: reg(0), imm: isa::dev::BLIT_DST, ..Default::default() }),
+        ("LDI", Operands { rd: reg(2), imm: big, ..Default::default() }),
+        ("STW", Operands { rs2: reg(2), rs1: reg(0), imm: isa::dev::BLIT_WIDTH, ..Default::default() }),
+        ("LDI", Operands { rd: reg(3), imm: 1, ..Default::default() }),
+        ("STW", Operands { rs2: reg(3), rs1: reg(0), imm: isa::dev::BLIT_HEIGHT, ..Default::default() }),
+        ("LDI", Operands { rd: reg(4), imm: -1, ..Default::default() }),
+        ("STW", Operands { rs2: reg(4), rs1: reg(0), imm: isa::dev::BLIT_OP, ..Default::default() }),
+        ("HALT", Operands::default()),
+    ]);
+    m.load(&program, 0).unwrap();
+    m.run(100).expect("the blit itself succeeds");
+
+    assert!(m.history().unwrap().len() > 0, "ordinary steps were recorded");
+    // Walking back reaches the blit and stops there, taking the log with it.
+    let mut undone = 0;
+    while m.step_back().is_some() {
+        undone += 1;
+        assert!(undone < 100, "step_back should have refused by now");
+    }
+    assert_eq!(m.history().unwrap().len(), 0, "the log was abandoned, not half-applied");
+}

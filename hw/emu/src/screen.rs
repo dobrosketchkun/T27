@@ -1,0 +1,359 @@
+//! The screen and the things that point at it: framebuffer, blitter,
+//! keyboard, mouse.
+//!
+//! The guest paints into its own RAM and the framebuffer only says *where*, so
+//! nothing here owns pixels. That keeps the ownership rule the rest of the
+//! device layer already follows — the machine owns memory, devices ask.
+//!
+//! The blitter is not a convenience. Filling 1280×720 in guest code is about
+//! 4.6M instructions a frame, roughly four frames a second on a plain
+//! interpreter: not a slow screen but an unusable one. Every rectangle the
+//! system ever fills or copies goes through here and costs nothing.
+
+use crate::devices::Device;
+use t27_core::isa::{self, pixel};
+use t27_core::{field, wrap};
+
+pub const DEFAULT_WIDTH: i64 = 1280;
+pub const DEFAULT_HEIGHT: i64 = 720;
+
+/// A pixel as the host wants it: three bytes, 0..255 each.
+///
+/// A channel is balanced, so it runs −364..+364 and black is the most negative
+/// value rather than zero. Shifting by half the range is the whole conversion.
+pub fn to_rgb(value: i64) -> (u8, u8, u8) {
+    // Rounded, not truncated. 729 levels map onto 256 and back, and
+    // truncating in both directions compounds into a visible off-by-one.
+    let span = pixel::WHITE - pixel::BLACK;
+    let channel = |lo: u32| {
+        let level = field(value, lo, pixel::TRITS_PER_CHANNEL) - pixel::BLACK;
+        ((level * 255 + span / 2) / span).clamp(0, 255) as u8
+    };
+    (
+        channel(pixel::RED_LO),
+        channel(pixel::GREEN_LO),
+        channel(pixel::BLUE_LO),
+    )
+}
+
+/// The inverse, for a host that wants to hand the guest a colour.
+pub fn from_rgb(red: u8, green: u8, blue: u8) -> i64 {
+    let span = pixel::WHITE - pixel::BLACK;
+    let level = |v: u8| (v as i64 * span + 127) / 255 + pixel::BLACK;
+    let mut word = 0;
+    word = t27_core::with_field(word, pixel::RED_LO, pixel::TRITS_PER_CHANNEL, level(red));
+    word = t27_core::with_field(word, pixel::GREEN_LO, pixel::TRITS_PER_CHANNEL, level(green));
+    t27_core::with_field(word, pixel::BLUE_LO, pixel::TRITS_PER_CHANNEL, level(blue))
+}
+
+// ─── framebuffer ───────────────────────────────────────────────────────────
+
+pub struct Framebuffer {
+    pub width: i64,
+    pub height: i64,
+    pub base: i64,
+    pub format: i64,
+    /// Raised when the guest writes FLUSH; a front end clears it once it has
+    /// presented what the guest painted.
+    pub dirty: bool,
+}
+
+impl Framebuffer {
+    pub fn new(width: i64, height: i64) -> Self {
+        Self {
+            width,
+            height,
+            base: 0,
+            format: 0,
+            dirty: false,
+        }
+    }
+
+    pub fn trytes(&self) -> i64 {
+        self.width * self.height * pixel::TRYTES_PER_PIXEL
+    }
+}
+
+impl Device for Framebuffer {
+    fn slot(&self) -> i64 {
+        5
+    }
+
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+        self
+    }
+
+    fn read(&mut self, index: i64) -> Option<i64> {
+        match index {
+            0 => Some(self.width),
+            1 => Some(self.height),
+            2 => Some(self.base),
+            3 => Some(self.format),
+            4 => Some(pixel::TRYTES_PER_PIXEL),
+            _ => None,
+        }
+    }
+
+    fn write(&mut self, index: i64, value: i64) -> Option<()> {
+        match index {
+            2 => self.base = value,
+            3 => self.format = value,
+            5 => self.dirty = true,
+            _ => return None,
+        }
+        Some(())
+    }
+}
+
+// ─── blitter ───────────────────────────────────────────────────────────────
+
+/// What the blitter wants done, once the guest writes OP.
+pub struct BlitRequest {
+    pub destination: i64,
+    pub source: i64,
+    pub width: i64,
+    pub height: i64,
+    pub destination_stride: i64,
+    pub source_stride: i64,
+    pub value: i64,
+    pub key: i64,
+    pub keyed: bool,
+    /// `true` fills with `value`, `false` copies from `source`.
+    pub fill: bool,
+}
+
+#[derive(Default)]
+pub struct Blitter {
+    destination: i64,
+    source: i64,
+    width: i64,
+    height: i64,
+    destination_stride: i64,
+    source_stride: i64,
+    value: i64,
+    key: i64,
+    keyed: bool,
+    pending: Option<BlitRequest>,
+}
+
+impl Blitter {
+    pub fn take_request(&mut self) -> Option<BlitRequest> {
+        self.pending.take()
+    }
+}
+
+impl Device for Blitter {
+    fn slot(&self) -> i64 {
+        6
+    }
+
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+        self
+    }
+
+    fn read(&mut self, index: i64) -> Option<i64> {
+        match index {
+            0 => Some(self.destination),
+            1 => Some(self.source),
+            2 => Some(self.width),
+            3 => Some(self.height),
+            4 => Some(self.destination_stride),
+            5 => Some(self.source_stride),
+            6 => Some(self.value),
+            7 => Some(self.key),
+            8 => Some(self.keyed as i64),
+            _ => None,
+        }
+    }
+
+    fn write(&mut self, index: i64, value: i64) -> Option<()> {
+        match index {
+            0 => self.destination = value,
+            1 => self.source = value,
+            2 => self.width = value,
+            3 => self.height = value,
+            4 => self.destination_stride = value,
+            5 => self.source_stride = value,
+            6 => self.value = value,
+            7 => self.key = value,
+            8 => self.keyed = value == 1,
+            9 => {
+                // The sign picks the operation, as it does for the block
+                // device's COMMAND and for SHF's amount.
+                if value != 0 && self.width > 0 && self.height > 0 {
+                    self.pending = Some(BlitRequest {
+                        destination: self.destination,
+                        source: self.source,
+                        width: self.width,
+                        height: self.height,
+                        destination_stride: self.destination_stride,
+                        source_stride: self.source_stride,
+                        value: self.value,
+                        key: self.key,
+                        keyed: self.keyed,
+                        fill: value < 0,
+                    });
+                }
+            }
+            _ => return None,
+        }
+        Some(())
+    }
+
+    fn take_blit(&mut self) -> Option<BlitRequest> {
+        self.pending.take()
+    }
+}
+
+// ─── keyboard ──────────────────────────────────────────────────────────────
+
+/// Modifier trits, as the guest reads them.
+pub const SHIFT: u32 = 0;
+pub const CONTROL: u32 = 1;
+pub const ALT: u32 = 2;
+
+#[derive(Default)]
+pub struct Keyboard {
+    events: std::collections::VecDeque<i64>,
+    modifiers: i64,
+    irq_enable: bool,
+}
+
+impl Keyboard {
+    /// A key with a character of its own.
+    pub fn push_char(&mut self, c: char) {
+        self.events.push_back(c as i64);
+    }
+
+    /// A key without one — arrows, function keys. Codes are negative, so the
+    /// sign trit separates the two kinds and no character has to be stolen.
+    pub fn push_key(&mut self, code: i64) {
+        self.events.push_back(code);
+    }
+
+    pub fn set_modifier(&mut self, trit: u32, held: bool) {
+        self.modifiers = t27_core::with_field(self.modifiers, trit, 1, held as i64);
+    }
+
+    pub fn pending(&self) -> usize {
+        self.events.len()
+    }
+}
+
+impl Device for Keyboard {
+    fn slot(&self) -> i64 {
+        7
+    }
+
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+        self
+    }
+
+    fn read(&mut self, index: i64) -> Option<i64> {
+        match index {
+            0 => Some(self.events.pop_front().unwrap_or(0)),
+            1 => Some(!self.events.is_empty() as i64),
+            2 => Some(self.modifiers),
+            3 => Some(self.irq_enable as i64),
+            _ => None,
+        }
+    }
+
+    fn write(&mut self, index: i64, value: i64) -> Option<()> {
+        match index {
+            3 => self.irq_enable = value == 1,
+            4 => {}
+            _ => return None,
+        }
+        Some(())
+    }
+
+    fn asserting(&self) -> bool {
+        self.irq_enable && !self.events.is_empty()
+    }
+}
+
+// ─── mouse ─────────────────────────────────────────────────────────────────
+
+#[derive(Default)]
+pub struct Mouse {
+    pub x: i64,
+    pub y: i64,
+    buttons: i64,
+    moved: bool,
+    irq_enable: bool,
+}
+
+impl Mouse {
+    pub fn move_to(&mut self, x: i64, y: i64) {
+        if (x, y) != (self.x, self.y) {
+            self.x = x;
+            self.y = y;
+            self.moved = true;
+        }
+    }
+
+    pub fn set_button(&mut self, trit: u32, down: bool) {
+        let now = t27_core::with_field(self.buttons, trit, 1, down as i64);
+        if now != self.buttons {
+            self.buttons = now;
+            self.moved = true;
+        }
+    }
+}
+
+impl Device for Mouse {
+    fn slot(&self) -> i64 {
+        8
+    }
+
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+        self
+    }
+
+    fn read(&mut self, index: i64) -> Option<i64> {
+        match index {
+            0 => Some(self.x),
+            1 => Some(self.y),
+            2 => Some(self.buttons),
+            3 => {
+                // Reading clears it, so a poll loop sees each change once.
+                let moved = self.moved;
+                self.moved = false;
+                Some(moved as i64)
+            }
+            4 => Some(self.irq_enable as i64),
+            _ => None,
+        }
+    }
+
+    fn write(&mut self, index: i64, value: i64) -> Option<()> {
+        match index {
+            4 => self.irq_enable = value == 1,
+            5 => self.moved = false,
+            _ => return None,
+        }
+        Some(())
+    }
+
+    fn asserting(&self) -> bool {
+        self.irq_enable && self.moved
+    }
+}
+
+/// One pixel's worth of trytes, packed the way memory holds them.
+pub fn pixel_trytes(value: i64) -> [i16; 2] {
+    let trits = t27_core::to_trits(value, isa::TRITS_PER_TRYTE as usize * 2);
+    [
+        t27_core::from_trits(&trits[..isa::TRITS_PER_TRYTE as usize]) as i16,
+        t27_core::from_trits(&trits[isa::TRITS_PER_TRYTE as usize..]) as i16,
+    ]
+}
+
+/// The value a pair of trytes represents.
+pub fn pixel_value(low: i16, high: i16) -> i64 {
+    wrap(
+        low as i64 + high as i64 * t27_core::POW3[isa::TRITS_PER_TRYTE as usize],
+        isa::TRITS_PER_TRYTE * 2,
+    )
+}
