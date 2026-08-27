@@ -211,6 +211,36 @@ bye
 """
 exit    = 0
 
+# E8: a program that draws, run headless. There is no window here and `draw`
+# never asks for one: it fills rectangles, copies one, and reads pixels back,
+# and the numbers are the same whether or not anybody is looking. The rectangle
+# that runs off the corner is clipped by the kernel -- the blitter takes an
+# address, so an unclipped fill from a user program would be a way to write
+# anywhere in physical memory.
+[[case]]
+name    = "drawing"
+program = "sw/kernel"
+steps   = 40000000
+stdin   = """
+draw
+exit
+"""
+stdout  = """
+T27. `help` for what there is.
+/ $ draw
+width 1280
+height 720
+background -193710180
+red band 180470940
+green band -159184740
+the copy 180470940
+clipped corner 180470940
+past the edge -1
+/ $ exit
+bye
+"""
+exit    = 0
+
 # E5: the blitter fills and copies, and the guest reads back what it painted.
 # The values are the packed pixels themselves — six-trit channels, balanced,
 # so black is -364 and these are the numbers rgb() actually produces.

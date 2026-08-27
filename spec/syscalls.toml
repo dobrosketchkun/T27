@@ -205,4 +205,45 @@ number  = 115
 args    = "a0 = a buffer of four words, a1 = +1 to repair, 0 to only look"
 summary = "check the sector table against the directory tree: lost sectors, shared sectors, bad chains, entries repaired"
 
-# Numbers 9, 11..99 and 116.. are unassigned.
+# ── drawing ────────────────────────────────────────────────────────────────
+#
+# A program that draws does not learn whether anybody is looking. The screen
+# exists on every machine; whether a front end is showing it is the kernel's
+# business, and a headless run paints into memory nobody presents -- which is
+# what lets a drawing program be a conformance case at all.
+#
+# Every rectangle is clipped to the screen by the kernel. The blitter takes raw
+# addresses, so an unclipped fill from a user program would be a way to write
+# anywhere in physical memory.
+
+[[calls]]
+name    = "SCREEN"
+number  = 120
+args    = "a0 = a buffer of four words"
+summary = "width, height, trytes a pixel, then +1 if something is showing it. Returns 0, or -1 if there is no screen"
+
+[[calls]]
+name    = "FILL"
+number  = 121
+args    = "a0 = x, a1 = y, a2 = width, a3 = height, a4 = colour"
+summary = "fill a rectangle; returns 0, or -1 if there is no screen"
+
+[[calls]]
+name    = "COPY"
+number  = 122
+args    = "a0 = from x, a1 = from y, a2 = to x, a3 = to y, a4 = width, a5 = height"
+summary = "copy a rectangle within the screen; returns 0, or -1"
+
+[[calls]]
+name    = "PIXEL"
+number  = 123
+args    = "a0 = x, a1 = y"
+summary = "the colour at a point, or -1 outside the screen"
+
+[[calls]]
+name    = "PRESENT"
+number  = 124
+args    = "none"
+summary = "put what has been drawn on the screen. Returns 0"
+
+# Numbers 9, 11..99 and 125.. are unassigned.

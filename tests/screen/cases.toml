@@ -1,0 +1,67 @@
+# What the machine looks like with a monitor plugged into it.
+#
+# Every one of these boots the same disk image the terminal cases boot. The
+# kernel comes up on the screen because a front end is showing it, and on the
+# serial line when nothing is -- that is the whole of the difference, and it is
+# why the shell and every utility are the same programs in both.
+#
+# The expected text is read back *off the screen*, by matching each cell
+# against the glyph that would have drawn it. Checking a screen by looking at
+# it is not checking it.
+
+[[case]]
+name   = "prompt"
+frames = 3
+screen = """
+T27. `help` for what there is.
+/ $
+"""
+
+# The same shell, taking the same line, printing the same answer -- with the
+# characters drawn by the guest into a framebuffer instead of handed to a
+# terminal. Nothing in `echo` or in `sh` knows which happened.
+[[case]]
+name   = "typing"
+frames = 6
+type   = "echo hello there\n"
+screen = """
+T27. `help` for what there is.
+/ $ echo hello there
+hello there
+/ $
+"""
+
+# Drag across `help` in the banner, let go, and click the middle button. The
+# characters come back as though they had been typed, which is the point of
+# keeping a grid of what is on the screen: pixels are not text.
+#
+# The `+` on the last line is the pointer, matched to the glyph it looks most
+# like. It is there because the mouse moved; the two cases above never touch it
+# and never show one.
+[[case]]
+name   = "selection"
+frames = 8
+mouse  = "400,400,-;72,10,l;114,10,l;114,10,-;114,10,m;114,10,-;400,400,-;400,400,-"
+screen = """
+T27. `help` for what there is.
+/ $ help
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                 +
+"""

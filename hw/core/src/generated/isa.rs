@@ -254,6 +254,8 @@ pub mod dev {
     pub const FB_FORMAT: i64 = -3649;
     /// 2 in direct colour — read it rather than assuming
     pub const FB_TRYTES_PER_PIXEL: i64 = -3650;
+    /// +1 when something is actually showing the screen, 0 when nothing is
+    pub const FB_ATTACHED: i64 = -3652;
     /// write anything to put the current contents on the screen
     pub const FB_FLUSH: i64 = -3651;
     /// address of the destination rectangle's first pixel

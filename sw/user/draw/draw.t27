@@ -1,0 +1,62 @@
+// draw.t27 — a program that paints, and does not know whether anybody sees it.
+//
+// The point of this one is the thing it never asks. There is no test for a
+// window and no branch on a mode: it fills rectangles, copies one, reads a few
+// pixels back, and says what it found. In a window the bands appear; headless
+// the same pixels are painted into memory nobody presents, and the numbers it
+// prints are the same either way.
+
+var info[4]
+
+func main() {
+    if screen(info) < 0 {
+        warn("draw: this machine has no screen at all\n")
+        exit(1)
+    }
+    let width = info[0]
+    let height = info[1]
+
+    let background = rgb(-364, -364, -300)
+    let red = rgb(340, -300, -300)
+    let green = rgb(-300, 340, -300)
+    let blue = rgb(-300, -300, 340)
+
+    fill(0, 0, width, height, background)
+    let band = (height - height % 6) / 6
+    fill(0, band, width, band, red)
+    fill(0, band * 2, width, band, green)
+    fill(0, band * 3, width, band, blue)
+
+    // Somewhere off the edge on purpose: the kernel clips it, and the pixel
+    // just inside the corner is still the background rather than a colour that
+    // leaked in from a rectangle nobody could see.
+    fill(width - 20, height - 20, 200, 200, red)
+    copy_rect(0, band, 0, band * 4, width, band)
+
+    puts("width ")
+    putnum(width)
+    newline()
+    puts("height ")
+    putnum(height)
+    newline()
+    puts("background ")
+    putnum(pixel(2, 2))
+    newline()
+    puts("red band ")
+    putnum(pixel(2, band + 2))
+    newline()
+    puts("green band ")
+    putnum(pixel(2, band * 2 + 2))
+    newline()
+    puts("the copy ")
+    putnum(pixel(2, band * 4 + 2))
+    newline()
+    puts("clipped corner ")
+    putnum(pixel(width - 1, height - 1))
+    newline()
+    puts("past the edge ")
+    putnum(pixel(width, 0))
+    newline()
+    present()
+    exit(0)
+}

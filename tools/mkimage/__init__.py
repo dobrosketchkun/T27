@@ -255,9 +255,19 @@ def build_tree(kernel: bytes, tree: dict) -> bytes:
     return disk.render(kernel, root)
 
 
-def build(kernel: bytes, programs: list[tuple[str, bytes]]) -> bytes:
-    """A .timg: the kernel, a superblock, a sector table, then the programs."""
+def build(
+    kernel: bytes,
+    programs: list[tuple[str, bytes]],
+    files: list[tuple[str, bytes]] | None = None,
+) -> bytes:
+    """A .timg: the kernel, a superblock, a sector table, then what goes on it.
+
+    `files` are the ones the build produces that are not programs -- the font
+    is one -- so they arrive without the run trit and read like anything else.
+    """
     tree: dict = {}
+    for name, data in files or []:
+        tree[name] = ("file", data, False)
     for name, data in programs:
         tree[name] = ("file", _sectored(data), True)
     return build_tree(kernel, tree)
@@ -371,7 +381,12 @@ def _keep_written(tree: dict) -> dict:
     return out
 
 
-def reinstall(kernel: bytes, programs: list[tuple[str, bytes]], old: bytes) -> bytes:
+def reinstall(
+    kernel: bytes,
+    programs: list[tuple[str, bytes]],
+    old: bytes,
+    files: list[tuple[str, bytes]] | None = None,
+) -> bytes:
     """A freshly built system on a disk somebody has been using.
 
     The kernel and every program come from the build, because in this project
@@ -382,6 +397,8 @@ def reinstall(kernel: bytes, programs: list[tuple[str, bytes]], old: bytes) -> b
     Everything anybody wrote stays.
     """
     tree = _keep_written(_Reader(old).tree())
+    for name, data in files or []:
+        tree[name] = ("file", data, False)
     for name, data in programs:
         tree[name] = ("file", _sectored(data), True)
     return build_tree(kernel, tree)

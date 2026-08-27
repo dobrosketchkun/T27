@@ -56,6 +56,11 @@ pub struct Framebuffer {
     /// Raised when the guest writes FLUSH; a front end clears it once it has
     /// presented what the guest painted.
     pub dirty: bool,
+    /// Whether anything is actually showing it. Every machine has the device;
+    /// only a front end with a window has a monitor plugged into it, and the
+    /// guest has to be able to tell -- that is what decides whether the system
+    /// comes up on the screen or on the serial line.
+    pub attached: bool,
 }
 
 impl Framebuffer {
@@ -66,6 +71,7 @@ impl Framebuffer {
             base: 0,
             format: 0,
             dirty: false,
+            attached: false,
         }
     }
 
@@ -90,6 +96,7 @@ impl Device for Framebuffer {
             2 => Some(self.base),
             3 => Some(self.format),
             4 => Some(pixel::TRYTES_PER_PIXEL),
+            6 => Some(self.attached as i64),
             _ => None,
         }
     }
@@ -105,7 +112,13 @@ impl Device for Framebuffer {
     }
 
     fn save(&self) -> Vec<i64> {
-        vec![self.width, self.height, self.base, self.format]
+        vec![
+            self.width,
+            self.height,
+            self.base,
+            self.format,
+            self.attached as i64,
+        ]
     }
 
     fn load(&mut self, state: &[i64]) {
@@ -114,6 +127,9 @@ impl Device for Framebuffer {
             self.height = state[1];
             self.base = state[2];
             self.format = state[3];
+            if state.len() >= 5 {
+                self.attached = state[4] != 0;
+            }
             self.dirty = true;
         }
     }

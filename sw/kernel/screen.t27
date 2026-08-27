@@ -1,0 +1,721 @@
+// screen.t27 — the console, when there is a screen.
+//
+// The other side of the abstraction in kernel.t27: console_put and friends
+// branch on console_kind, and everything below here is what the screen arm
+// does. Nothing above that branch knows a screen exists, which is why the
+// shell and every utility are the same programs in both modes.
+//
+// The guest does the drawing. The emulator is asked to move rectangles -- that
+// is what a blitter is -- and never to render a glyph, because a system whose
+// text is drawn by its host does not have text.
+
+const CELL_SCALE = 2               // 5x8 is crisp and far too small to read
+
+const LEVELS  = 729                // 3^6, one channel
+const LEVELS2 = 531441             // 3^12, two channels
+
+var screen_base = 0
+var screen_width = 0
+var screen_height = 0
+var screen_stride = 0
+var screen_dirty = 0
+
+var atlas_base = 0
+var atlas_stride = 0
+
+var font_width = 0
+var font_height = 0
+var font_advance = 0
+var font_line = 0
+var font_first = 0
+var font_count = 0
+var font_data[1200]
+
+var cell_w = 0
+var cell_h = 0
+var columns = 0
+var lines = 0
+var cursor_x = 0
+var cursor_y = 0
+
+const POINTER_W = 8
+const POINTER_H = 12
+
+var cells[6144]                        // the character in each cell
+var pointer_base = 0                   // the arrow, drawn once
+var pointer_save = 0                   // what was under it
+var pointer_x = -1
+var pointer_y = -1
+var pointer_shown = 0
+var pointer_live = 0                   // has anybody touched the mouse yet
+var buttons_were = 0
+
+var select_from = -1                   // cell numbers, or -1
+var select_to = -1
+
+var paste_buffer[1024]
+var paste_count = 0
+var paste_next = 0
+
+var paper = 0
+var ink = 0
+var cursor_colour = 0
+
+func rgb(r, g, b) -> word {
+    // Each channel is a balanced six-trit value, so scaling and adding places
+    // them without any carry between channels.
+    return b + g * LEVELS + r * LEVELS2
+}
+
+// ── the blitter ──────────────────────────────────────────────────────────
+
+func blit_fill(destination, w, h, stride, colour) {
+    @BLIT_DST = destination
+    @BLIT_WIDTH = w
+    @BLIT_HEIGHT = h
+    @BLIT_DST_STRIDE = stride
+    @BLIT_VALUE = colour
+    @BLIT_OP = -1                  // -1 fills, +1 copies
+}
+
+func blit_copy(source, source_stride, destination, destination_stride, w, h) {
+    @BLIT_SRC = source
+    @BLIT_DST = destination
+    @BLIT_WIDTH = w
+    @BLIT_HEIGHT = h
+    @BLIT_SRC_STRIDE = source_stride
+    @BLIT_DST_STRIDE = destination_stride
+    @BLIT_KEYED = 0
+    @BLIT_OP = 1
+}
+
+func screen_at(x, y) -> word {
+    return screen_base + y * screen_stride + x * PIXEL_TRYTES
+}
+
+func atlas_at(x, y) -> word {
+    return atlas_base + y * atlas_stride + x * PIXEL_TRYTES
+}
+
+// ── the font ─────────────────────────────────────────────────────────────
+
+func font_row(glyph, y) -> word {
+    return font_data[TFONT_OFF_ROWS / 3 + glyph * font_height + y]
+}
+
+func load_font() -> word {
+    let ref = path_lookup(fs_root, "screen")
+    if ref < 0 {
+        return -1
+    }
+    let s = stream_open_file(ref, OPEN_READ)
+    if s < 0 {
+        return -1
+    }
+    stream_refs[s] = 1
+    let got = read_into_kernel(s, font_data, 1200)
+    stream_release(s)
+    if got < TFONT_OFF_ROWS / 3 {
+        return -1
+    }
+    if font_data[TFONT_OFF_MAGIC / 3] != TFONT_MAGIC {
+        return -1
+    }
+    if font_data[TFONT_OFF_VERSION / 3] != TFONT_VERSION {
+        return -1
+    }
+    font_width = font_data[TFONT_OFF_WIDTH / 3]
+    font_height = font_data[TFONT_OFF_HEIGHT / 3]
+    font_advance = font_data[TFONT_OFF_ADVANCE / 3]
+    font_line = font_data[TFONT_OFF_LINE / 3]
+    font_first = font_data[TFONT_OFF_FIRST / 3]
+    font_count = font_data[TFONT_OFF_COUNT / 3]
+    if got < TFONT_OFF_ROWS / 3 + font_count * font_height {
+        return -1
+    }
+    return 0
+}
+
+// Draw every glyph once, at the size it will be used, into a strip off screen.
+// After this a character is one rectangle copy, which is what a glyph cache is
+// for: the trit-by-trit work happens 95 times at boot and never again.
+func render_atlas() {
+    // Two rows: the glyphs, and the same glyphs with ink and paper swapped.
+    // Selected text is then one copy from a different row, and highlighting
+    // needs no second way of drawing a character.
+    blit_fill(atlas_base, font_count * cell_w, cell_h, atlas_stride, paper)
+    blit_fill(atlas_at(0, cell_h), font_count * cell_w, cell_h, atlas_stride, ink)
+    var glyph = 0
+    while glyph < font_count {
+        var y = 0
+        while y < font_height {
+            let row = font_row(glyph, y)
+            var x = 0
+            while x < font_width {
+                if (row >> x) % 3 > 0 {
+                    blit_fill(
+                        atlas_at(glyph * cell_w + x * CELL_SCALE, y * CELL_SCALE),
+                        CELL_SCALE, CELL_SCALE, atlas_stride, ink
+                    )
+                    blit_fill(
+                        atlas_at(glyph * cell_w + x * CELL_SCALE, cell_h + y * CELL_SCALE),
+                        CELL_SCALE, CELL_SCALE, atlas_stride, paper
+                    )
+                }
+                x = x + 1
+            }
+            y = y + 1
+        }
+        glyph = glyph + 1
+    }
+}
+
+// ── the text console ─────────────────────────────────────────────────────
+
+func hide_cursor() {
+    blit_fill(screen_at(cursor_x * cell_w, cursor_y * cell_h), cell_w, cell_h,
+              screen_stride, paper)
+}
+
+func show_cursor() {
+    blit_fill(screen_at(cursor_x * cell_w, cursor_y * cell_h), cell_w, cell_h,
+              screen_stride, cursor_colour)
+}
+
+func draw_cell(c, col, line, inverted) {
+    var glyph = c - font_first
+    if glyph < 0 {
+        glyph = 0
+    }
+    if glyph >= font_count {
+        glyph = 0
+    }
+    blit_copy(atlas_at(glyph * cell_w, inverted * cell_h), atlas_stride,
+              screen_at(col * cell_w, line * cell_h), screen_stride,
+              cell_w, cell_h)
+}
+
+// Everything moves up one line and the last one is cleared. One rectangle
+// copy: doing it in guest code would be five instructions a pixel, which at
+// this size is four million for one scroll.
+func scroll() {
+    blit_copy(screen_at(0, cell_h), screen_stride, screen_base, screen_stride,
+              screen_width, screen_height - cell_h)
+    blit_fill(screen_at(0, (lines - 1) * cell_h), screen_width, cell_h,
+              screen_stride, paper)
+    var i = 0
+    while i < (lines - 1) * columns {
+        cells[i] = cells[i + columns]
+        i = i + 1
+    }
+    while i < lines * columns {
+        cells[i] = 32
+        i = i + 1
+    }
+    // Whatever was selected has moved or gone; keeping the marks would leave a
+    // highlight over text that is no longer the text somebody chose.
+    select_from = -1
+    select_to = -1
+}
+
+func cell_at(col, line) -> word {
+    return line * columns + col
+}
+
+func clear_cells() {
+    var i = 0
+    while i < columns * lines {
+        cells[i] = 32
+        i = i + 1
+    }
+}
+
+func screen_newline() {
+    cursor_x = 0
+    cursor_y = cursor_y + 1
+    if cursor_y >= lines {
+        cursor_y = lines - 1
+        scroll()
+    }
+}
+
+func screen_put(c) {
+    hide_pointer()
+    hide_cursor()
+    if c == 10 {
+        screen_newline()
+    }
+    if c == 13 {
+        cursor_x = 0
+    }
+    if c == 8 {
+        if cursor_x > 0 {
+            cursor_x = cursor_x - 1
+        }
+        blit_fill(screen_at(cursor_x * cell_w, cursor_y * cell_h), cell_w, cell_h,
+                  screen_stride, paper)
+        cells[cell_at(cursor_x, cursor_y)] = 32
+    }
+    if c >= 32 {
+        draw_cell(c, cursor_x, cursor_y, 0)
+        cells[cell_at(cursor_x, cursor_y)] = c
+        cursor_x = cursor_x + 1
+        if cursor_x >= columns {
+            screen_newline()
+        }
+    }
+    show_cursor()
+    show_pointer()
+    screen_dirty = 1
+}
+
+// Presenting costs the host a whole screen, so it happens when the guest has
+// stopped having things to say -- at a time slice or when nothing can run --
+// rather than after every character.
+func screen_flush() {
+    if screen_dirty != 0 {
+        @FB_FLUSH = 0
+        screen_dirty = 0
+    }
+}
+
+// ── starting up ──────────────────────────────────────────────────────────
+
+// Whole pages, taken before any process exists, so the screen is memory the
+// kernel owns exactly like everything else it owns.
+func reserve_trytes(trytes) -> word {
+    let pages = floor_div(trytes + PAGE_TRYTES - 1, PAGE_TRYTES)
+    let first = alloc_page()
+    var i = 1
+    while i < pages {
+        alloc_page()
+        i = i + 1
+    }
+    // A page is centred on its address, so the run starts half a page below.
+    return page_address(first) - (PAGE_TRYTES - 1) / 2
+}
+
+// The screen is set up whether or not anybody is looking: a program that draws
+// should not behave differently because the machine is headless, and a
+// conformance case that draws would otherwise have nothing to draw into.
+//
+// Returns 0 only if it is fit to be the *console*, which needs a font and
+// needs somebody watching.
+func screen_start() -> word {
+    screen_width = @FB_WIDTH
+    screen_height = @FB_HEIGHT
+    if screen_width <= 0 {
+        return -1
+    }
+    paper = rgb(-330, -324, -300)
+    ink = rgb(292, 316, 292)
+    cursor_colour = rgb(-120, 220, 60)
+
+    screen_stride = screen_width * PIXEL_TRYTES
+    screen_base = reserve_trytes(screen_width * screen_height * PIXEL_TRYTES)
+    @FB_BASE = screen_base
+    @FB_FORMAT = 1                 // +1 direct colour
+    blit_fill(screen_base, screen_width, screen_height, screen_stride, paper)
+
+    if load_font() < 0 {
+        return -1                  // drawable, but there is nothing to write with
+    }
+    cell_w = font_advance * CELL_SCALE
+    cell_h = font_line * CELL_SCALE
+    columns = floor_div(screen_width, cell_w)
+    lines = floor_div(screen_height, cell_h)
+    if columns > 128 {
+        columns = 128              // cells[] is what bounds the screen, not the screen
+    }
+    if lines > 48 {
+        lines = 48
+    }
+    atlas_stride = font_count * cell_w * PIXEL_TRYTES
+    atlas_base = reserve_trytes(atlas_stride * cell_h * 2)
+    pointer_base = reserve_trytes(POINTER_W * POINTER_H * PIXEL_TRYTES * 2)
+    pointer_save = pointer_base + POINTER_W * POINTER_H * PIXEL_TRYTES
+    render_atlas()
+    render_pointer()
+    clear_cells()
+
+    if @FB_ATTACHED <= 0 {
+        return -1                  // nothing is showing it, so this is a terminal
+    }
+    cursor_x = 0
+    cursor_y = 0
+    show_cursor()
+    screen_dirty = 1
+    screen_flush()
+    return 0
+}
+
+// ── what a program may do to it ──────────────────────────────────────────
+//
+// Every rectangle is clipped here. The blitter takes an address, so a fill a
+// user program chose the size of would otherwise be a way to write anywhere in
+// physical memory -- the MMU protects processes from each other and does
+// nothing about a device given bad numbers.
+
+var clip_x = 0
+var clip_y = 0
+var clip_w = 0
+var clip_h = 0
+
+func clip(x, y, w, h) -> word {
+    clip_x = x
+    clip_y = y
+    clip_w = w
+    clip_h = h
+    if clip_x < 0 {
+        clip_w = clip_w + clip_x
+        clip_x = 0
+    }
+    if clip_y < 0 {
+        clip_h = clip_h + clip_y
+        clip_y = 0
+    }
+    if clip_x + clip_w > screen_width {
+        clip_w = screen_width - clip_x
+    }
+    if clip_y + clip_h > screen_height {
+        clip_h = screen_height - clip_y
+    }
+    if clip_w <= 0 {
+        return -1
+    }
+    if clip_h <= 0 {
+        return -1
+    }
+    return 0
+}
+
+func sys_screen(slot, into) -> word {
+    if screen_base == 0 {
+        return -1
+    }
+    let root = proc_root[slot]
+    user_write(root, into, screen_width)
+    user_write(root, into + 3, screen_height)
+    user_write(root, into + 6, PIXEL_TRYTES)
+    user_write(root, into + 9, @FB_ATTACHED)
+    return 0
+}
+
+func sys_fill(x, y, w, h, colour) -> word {
+    if screen_base == 0 {
+        return -1
+    }
+    if clip(x, y, w, h) < 0 {
+        return 0
+    }
+    blit_fill(screen_at(clip_x, clip_y), clip_w, clip_h, screen_stride, colour)
+    screen_dirty = 1
+    return 0
+}
+
+func sys_copy(sx, sy, dx, dy, w, h) -> word {
+    if screen_base == 0 {
+        return -1
+    }
+    // Clip the source, then the destination, and move by however much both
+    // survive -- a copy that ran off either edge would read or write outside
+    // the screen just as surely as a fill would.
+    if clip(sx, sy, w, h) < 0 {
+        return 0
+    }
+    let from_x = clip_x
+    let from_y = clip_y
+    var width = clip_w
+    var height = clip_h
+    if clip(dx + (from_x - sx), dy + (from_y - sy), width, height) < 0 {
+        return 0
+    }
+    blit_copy(screen_at(from_x, from_y), screen_stride,
+              screen_at(clip_x, clip_y), screen_stride, clip_w, clip_h)
+    screen_dirty = 1
+    return 0
+}
+
+// A pixel is 18 trits and a word is 27, so reading one picks up a tryte of the
+// pixel next door. REM is centred, so taking the value modulo 3^18 is exactly
+// "the low eighteen trits", with no mask and no shift.
+const PIXEL_RANGE = 387420489      // 3^18
+
+func sys_pixel(x, y) -> word {
+    if screen_base == 0 {
+        return -1
+    }
+    if x < 0 {
+        return -1
+    }
+    if y < 0 {
+        return -1
+    }
+    if x >= screen_width {
+        return -1
+    }
+    if y >= screen_height {
+        return -1
+    }
+    return @screen_at(x, y) % PIXEL_RANGE
+}
+
+// ── the pointer ──────────────────────────────────────────────────────────
+//
+// Drawn once into a block of its own with a key colour where it is meant to be
+// see-through, and then moved with two rectangle copies: one to remember what
+// was underneath, one to put the arrow down. The blitter's KEY is exactly the
+// feature this needs, and it has been there since E5 with nothing using it.
+
+const POINTER_KEY = 191318         // rgb(364, -364, 364): a magenta nothing draws
+
+// Each word is one row, one trit a pixel: +1 arrow, 0 see-through.
+var pointer_shape[12]
+
+func pointer_at(x, y) -> word {
+    return pointer_base + y * POINTER_W * PIXEL_TRYTES + x * PIXEL_TRYTES
+}
+
+func render_pointer() {
+    pointer_shape[0]  = 1
+    pointer_shape[1]  = 1 + 3
+    pointer_shape[2]  = 1 + 3 + 9
+    pointer_shape[3]  = 1 + 3 + 9 + 27
+    pointer_shape[4]  = 1 + 3 + 9 + 27 + 81
+    pointer_shape[5]  = 1 + 3 + 9 + 27 + 81 + 243
+    pointer_shape[6]  = 1 + 3 + 9 + 27 + 81 + 243 + 729
+    pointer_shape[7]  = 1 + 3 + 9 + 27 + 81 + 243
+    pointer_shape[8]  = 1 + 3 + 9 + 81 + 243
+    pointer_shape[9]  = 1 + 3 + 243 + 729
+    pointer_shape[10] = 1 + 729 + 2187
+    pointer_shape[11] = 0
+
+    let stride = POINTER_W * PIXEL_TRYTES
+    blit_fill(pointer_base, POINTER_W, POINTER_H, stride, POINTER_KEY)
+    var y = 0
+    while y < POINTER_H {
+        var x = 0
+        while x < POINTER_W {
+            if (pointer_shape[y] >> x) % 3 > 0 {
+                blit_fill(pointer_at(x, y), 1, 1, stride, ink)
+            }
+            x = x + 1
+        }
+        y = y + 1
+    }
+}
+
+func hide_pointer() {
+    if pointer_shown == 0 {
+        return
+    }
+    blit_copy(pointer_save, POINTER_W * PIXEL_TRYTES,
+              screen_at(pointer_x, pointer_y), screen_stride, POINTER_W, POINTER_H)
+    pointer_shown = 0
+}
+
+func show_pointer() {
+    // Nothing is drawn until somebody moves the mouse. A pointer parked in the
+    // corner of a screen nobody has touched is an arrow sitting on top of the
+    // first thing the system said.
+    if pointer_live == 0 {
+        return
+    }
+    if pointer_x < 0 {
+        return
+    }
+    if pointer_shown != 0 {
+        return
+    }
+    blit_copy(screen_at(pointer_x, pointer_y), screen_stride,
+              pointer_save, POINTER_W * PIXEL_TRYTES, POINTER_W, POINTER_H)
+    @BLIT_SRC = pointer_base
+    @BLIT_DST = screen_at(pointer_x, pointer_y)
+    @BLIT_WIDTH = POINTER_W
+    @BLIT_HEIGHT = POINTER_H
+    @BLIT_SRC_STRIDE = POINTER_W * PIXEL_TRYTES
+    @BLIT_DST_STRIDE = screen_stride
+    @BLIT_KEY = POINTER_KEY
+    @BLIT_KEYED = 1                // skip the see-through pixels
+    @BLIT_OP = 1
+    @BLIT_KEYED = 0
+    pointer_shown = 1
+}
+
+// ── selecting text ───────────────────────────────────────────────────────
+//
+// The grid is what makes this possible: the screen is pixels, and pixels are
+// not text. Knowing which character is in which cell is what turns a dragged
+// rectangle into something that can be typed back in.
+
+func selected(cell) -> word {
+    if select_from < 0 {
+        return 0
+    }
+    var low = select_from
+    var high = select_to
+    if low > high {
+        low = select_to
+        high = select_from
+    }
+    if cell < low {
+        return 0
+    }
+    if cell > high {
+        return 0
+    }
+    return 1
+}
+
+func repaint(low, high) {
+    var cell = low
+    while cell <= high {
+        if cell >= 0 {
+            if cell < columns * lines {
+                let line = floor_div(cell, columns)
+                draw_cell(cells[cell], cell - line * columns, line, selected(cell))
+            }
+        }
+        cell = cell + 1
+    }
+    screen_dirty = 1
+}
+
+func repaint_range(from, to) {
+    if from < 0 {
+        return
+    }
+    if from <= to {
+        repaint(from, to)
+        return
+    }
+    repaint(to, from)
+}
+
+// Everything between the two marks, as it would have been typed.
+// Held, not delivered. Letting go of the mouse means "this is the text I
+// mean", not "type it now" -- the middle click is what says that, and setting
+// the read position to the end here is the difference between the two.
+func take_selection() {
+    paste_count = 0
+    if select_from < 0 {
+        paste_next = 0
+        return
+    }
+    var low = select_from
+    var high = select_to
+    if low > high {
+        low = select_to
+        high = select_from
+    }
+    var cell = low
+    while cell <= high {
+        if paste_count >= 1024 {
+            return
+        }
+        paste_buffer[paste_count] = cells[cell]
+        paste_count = paste_count + 1
+        // The end of a line is a newline, not a run of spaces nobody typed.
+        if floor_rem(cell + 1, columns) == 0 {
+            if cell < high {
+                paste_buffer[paste_count] = 10
+                paste_count = paste_count + 1
+            }
+        }
+        cell = cell + 1
+    }
+    paste_next = paste_count
+}
+
+// Polled once a time slice, which is often enough to feel immediate and rare
+// enough to cost nothing. The mouse device has an interrupt; nothing needs it
+// while the kernel is already woken this often.
+func screen_mouse() {
+    if screen_base == 0 {
+        return
+    }
+    if @MOUSE_MOVED > 0 {
+        pointer_live = 1
+    }
+    let x = @MOUSE_X
+    let y = @MOUSE_Y
+    let buttons = @MOUSE_BUTTONS
+    let left = buttons % 3
+    let middle = (buttons >> 1) % 3
+    let was_left = buttons_were % 3
+    let was_middle = (buttons_were >> 1) % 3
+    buttons_were = buttons
+
+    if x != pointer_x {
+        hide_pointer()
+    }
+    if y != pointer_y {
+        hide_pointer()
+    }
+    pointer_x = x
+    pointer_y = y
+
+    let column = floor_div(x, cell_w)
+    let line = floor_div(y, cell_h)
+    var cell = -1
+    if column >= 0 {
+        if line >= 0 {
+            if column < columns {
+                if line < lines {
+                    cell = cell_at(column, line)
+                }
+            }
+        }
+    }
+
+    if left > 0 {
+        if cell >= 0 {
+            if was_left <= 0 {
+                hide_pointer()
+                let old_from = select_from
+                let old_to = select_to
+                select_from = cell
+                select_to = cell
+                repaint_range(old_from, old_to)
+                repaint(cell, cell)
+            } else {
+                if cell != select_to {
+                    hide_pointer()
+                    let previous = select_to
+                    select_to = cell
+                    repaint_range(select_from, previous)
+                    repaint_range(select_from, cell)
+                }
+            }
+        }
+    } else {
+        if was_left > 0 {
+            take_selection()
+        }
+    }
+
+    // Middle click types the selection back in, which is the whole reason for
+    // keeping it: text that can be selected and not used is decoration.
+    if middle > 0 {
+        if was_middle <= 0 {
+            paste_next = 0         // hand the selection to whoever is reading
+        }
+    }
+
+    show_pointer()
+    screen_dirty = 1
+}
+
+// What the console reads before it asks the keyboard.
+func paste_waiting() -> word {
+    if paste_next < paste_count {
+        return 1
+    }
+    return 0
+}
+
+func paste_take() -> word {
+    let c = paste_buffer[paste_next]
+    paste_next = paste_next + 1
+    return c
+}

@@ -540,6 +540,41 @@ func is_runnable(entry) -> word {
     return (mode >> PERM_EXECUTE) % 3
 }
 
+// ── drawing ──────────────────────────────────────────────────────────────
+//
+// A program that draws never learns whether anybody is looking. On a headless
+// machine the screen is still there and still painted; it is simply not shown.
+
+const LEVELS  = 729                // 3^6, one channel
+const LEVELS2 = 531441             // 3^12, two channels
+
+// Channels are balanced like everything else here: a level runs -364 to +364,
+// black is the most negative and zero is mid grey. There is no 0..255.
+func rgb(r, g, b) -> word {
+    return b + g * LEVELS + r * LEVELS2
+}
+
+// width, height, trytes a pixel, then +1 if something is showing it.
+func screen(into) -> word {
+    return syscall(SYS_SCREEN, into)
+}
+
+func fill(x, y, w, h, colour) -> word {
+    return syscall(SYS_FILL, x, y, w, h, colour)
+}
+
+func copy_rect(sx, sy, dx, dy, w, h) -> word {
+    return syscall(SYS_COPY, sx, sy, dx, dy, w, h)
+}
+
+func pixel(x, y) -> word {
+    return syscall(SYS_PIXEL, x, y)
+}
+
+func present() -> word {
+    return syscall(SYS_PRESENT)
+}
+
 // ── dates ────────────────────────────────────────────────────────────────
 //
 // The RTC gives seconds since 1970 and nothing else. Turning that into a date

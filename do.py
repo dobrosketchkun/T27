@@ -23,6 +23,8 @@ CARGO = ROOT / "hw" / "Cargo.toml"
 EXE = "t27.exe" if os.name == "nt" else "t27"
 CLI = BUILD / "rust" / "debug" / EXE
 FAST_CLI = BUILD / "rust" / "release" / EXE
+GUI_EXE = "t27-gui.exe" if os.name == "nt" else "t27-gui"
+FAST_GUI = BUILD / "rust" / "release" / GUI_EXE
 GUI = BUILD / "rust" / "debug" / ("t27-gui.exe" if os.name == "nt" else "t27-gui")
 LIB = ROOT / "sw" / "lib"
 ULIB = ROOT / "sw" / "ulib"
@@ -193,6 +195,24 @@ def user_programs() -> list[tuple[str, bytes]]:
     return out
 
 
+def system_files() -> list[tuple[str, bytes]]:
+    """What the build produces that is not a program.
+
+    The font, so far. It goes on the disk as an ordinary file rather than into
+    the kernel, because a font is data and the whole point of E7 was that data
+    lives in files.
+    """
+    out = []
+    fonts = ROOT / "sw" / "font"
+    if fonts.is_dir():
+        sys.path.insert(0, str(ROOT / "tools"))
+        import tfont  # noqa: PLC0415
+
+        for source in sorted(fonts.glob("*.tfont")):
+            out.append((source.stem, tfont.compile_path(source)))
+    return out
+
+
 def assemble(target: str) -> tuple[Path, Path]:
     """Build a bootable disk image and its symbol file.
 
@@ -211,7 +231,7 @@ def assemble(target: str) -> tuple[Path, Path]:
         import mkimage  # noqa: PLC0415
 
         try:
-            image.write_bytes(mkimage.build(texe, user_programs()))
+            image.write_bytes(mkimage.build(texe, user_programs(), system_files()))
         except mkimage.ImageError as error:
             sys.exit(f"mkimage: {error}")
     else:
@@ -314,6 +334,10 @@ def cmd_run(argv: list[str]) -> int:
 def cmd_boot(argv: list[str]) -> int:
     """Turn the machine on, with a disk that keeps your files.
 
+    `--screen` opens a window and runs the same system in it. Nothing about the
+    image changes: the kernel asks whether anything is showing the screen and
+    comes up on it if so, on this terminal if not.
+
     `run` starts a freshly built image every time, which is what a test wants.
     This keeps one disk in the drive and writes it back when the machine stops,
     so a file written in one session is there in the next.
@@ -325,7 +349,8 @@ def cmd_boot(argv: list[str]) -> int:
     fixed bug came back. `--fresh` throws the files away too.
     """
     fresh = "--fresh" in argv
-    rest = [a for a in argv if a != "--fresh"]
+    screen = "--screen" in argv
+    rest = [a for a in argv if a not in ("--fresh", "--screen")]
     if rest and rest[0] == "--":
         rest = rest[1:]
 
@@ -341,7 +366,9 @@ def cmd_boot(argv: list[str]) -> int:
 
         _, kernel_texe, _ = build_texe("sw/kernel")
         try:
-            image = mkimage.reinstall(kernel_texe, user_programs(), disk.read_bytes())
+            image = mkimage.reinstall(
+                kernel_texe, user_programs(), disk.read_bytes(), system_files()
+            )
         except mkimage.ImageError as error:
             print(f"do.py: {disk.name} cannot be read ({error}); starting fresh")
             image = built.read_bytes()
@@ -351,10 +378,26 @@ def cmd_boot(argv: list[str]) -> int:
 
     cargo_build()
     # A person's session starts now, so the dates on the files they write mean
-    # something; a test run starts at the epoch and stays reproducible. And no
-    # step limit: a budget is a way of noticing a test has wedged, and somebody
-    # sitting at a prompt has not wedged.
+    # something; a test run starts at the epoch and stays reproducible.
     now = str(int(time.time()))
+    if screen:
+        # The same disk, the same kernel, a window instead of this terminal.
+        # The kernel decides which by asking whether anything is showing the
+        # screen, so nothing about the image changes.
+        # The window has no debugger to give symbols to.
+        windowed = []
+        skip = False
+        for arg in args:
+            if skip:
+                skip = False
+                continue
+            if arg in ("--symbols", "--lines"):
+                skip = True
+                continue
+            windowed.append(arg)
+        return subprocess.call([str(GUI), *windowed, "--disk-out", str(disk), *rest])
+    # No step limit: a budget is a way of noticing a test has wedged, and
+    # somebody sitting at a prompt has not wedged.
     return subprocess.call(
         [str(CLI), *args, "--disk-out", str(disk), "--time", now, "--max-steps", "0", *rest]
     )
@@ -478,6 +521,65 @@ def cmd_conformance(argv: list[str]) -> int:
     return 1 if failures else 0
 
 
+def cmd_screen(argv: list[str]) -> int:
+    """Run every graphical case and compare what is on the screen.
+
+    The text is read back off the screenshot by matching each cell against the
+    glyph that would have drawn it, so a case says what the machine *said* and
+    not what its pixels happened to be. Checking a screen by looking at it is
+    not checking it.
+    """
+    manifest = ROOT / "tests" / "screen" / "cases.toml"
+    if not manifest.exists():
+        print("  no screen cases yet")
+        return 0
+
+    sys.path.insert(0, str(ROOT / "tools"))
+    from tfont.reader import read as read_screen  # noqa: PLC0415
+
+    # The optimised build: a frame is nearly a million pixels converted one at
+    # a time, and the debug one turns a three-second check into a minute.
+    cargo_build_fast()
+    rom = build_rom()
+    image, _ = assemble("sw/kernel")
+    font = ROOT / "sw" / "font" / "screen.tfont"
+    shot = BUILD / "screen-case.ppm"
+
+    failures = 0
+    for case in load_toml(manifest)["case"]:
+        name = case["name"]
+        command = [
+            str(FAST_GUI), "--rom", str(rom), "--disk", str(image),
+            "--frames", str(case.get("frames", 4)), "--screenshot", str(shot),
+        ]
+        if "mouse" in case:
+            command += ["--mouse", case["mouse"]]
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            input=case.get("type", "").encode("utf-8"),
+            timeout=180,
+        )
+        if not shot.exists():
+            print(f"  FAIL {name}")
+            print(f"       nothing was presented: {result.stderr.decode('utf-8', 'replace').strip()}")
+            failures += 1
+            continue
+        got = "\n".join(read_screen(shot, font))
+        want = case["screen"].rstrip("\n")
+        want = "\n".join(line.rstrip() for line in want.split("\n"))
+        if got != want:
+            print(f"  FAIL {name}")
+            print(f"       screen {got!r}")
+            print(f"       wanted {want!r}")
+            failures += 1
+        else:
+            print(f"  ok   {name}")
+        shot.unlink()
+
+    return 1 if failures else 0
+
+
 def cmd_test(argv: list[str]) -> int:
     """Spec check, Rust and Python unit tests, then conformance."""
     stages = []
@@ -502,6 +604,9 @@ def cmd_test(argv: list[str]) -> int:
 
     print("\nconformance")
     stages.append(("conformance", cmd_conformance([])))
+
+    print("\nscreen")
+    stages.append(("screen", cmd_screen([])))
 
     failed = [name for name, rc in stages if rc]
     print("\nFAILED: " + ", ".join(failed) if failed else "\nok")
@@ -545,6 +650,7 @@ COMMANDS = {
     "gui": cmd_gui,
     "wasm": cmd_wasm,
     "conformance": cmd_conformance,
+    "screen": cmd_screen,
     "test": cmd_test,
     "fuzz": cmd_fuzz,
     "clean": cmd_clean,

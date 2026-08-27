@@ -673,6 +673,17 @@ def gen_python(
         f"ROM_BASE = {layout['rom_base']}",
         f"PROGRAM_BASE = {layout['program_base']}",
         f"ARGS_BASE = {layout['args_base']}",
+    ]
+    font = formats["tfont"]
+    out += [
+        f"TFONT_MAGIC = {font['magic']}",
+        f"TFONT_VERSION = {font['version']}",
+    ]
+    out += [f"TFONT_OFF_{f['name']} = {f['word'] * sizes['trytes_per_word']}" for f in font["fields"]]
+    out += [
+        f"TFONT_INK = {font['pixel']['ink']}",
+        f"TFONT_PAPER = {font['pixel']['paper']}",
+        f"TFONT_TRANSPARENT = {font['pixel']['transparent']}",
         "",
     ]
 
@@ -724,7 +735,13 @@ def gen_python(
         "PROGRAM_BASE",
         "ROM_BASE",
         "ARGS_BASE",
+        "TFONT_MAGIC",
+        "TFONT_VERSION",
+        "TFONT_INK",
+        "TFONT_PAPER",
+        "TFONT_TRANSPARENT",
     ]
+    format_names += [f"TFONT_OFF_{f['name']}" for f in formats["tfont"]["fields"]]
     field_names = []
     for f in texe["fields"]:
         if not f["name"].startswith("RESERVED"):

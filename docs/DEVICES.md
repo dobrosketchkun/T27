@@ -40,6 +40,7 @@ owning 729 tryte addresses.
 | fb | 5 | `BASE` | `-3648` | rw | address of the first pixel; the guest chooses where its screen lives |
 | fb | 5 | `FORMAT` | `-3649` | rw | +1 direct colour, 0 off, -1 reserved for an indexed mode |
 | fb | 5 | `TRYTES_PER_PIXEL` | `-3650` | r | 2 in direct colour — read it rather than assuming |
+| fb | 5 | `ATTACHED` | `-3652` | r | +1 when something is actually showing the screen, 0 when nothing is |
 | fb | 5 | `FLUSH` | `-3651` | w | write anything to put the current contents on the screen |
 | blit | 6 | `DST` | `-4375` | rw | address of the destination rectangle's first pixel |
 | blit | 6 | `SRC` | `-4376` | rw | address of the source rectangle's first pixel, for a copy |

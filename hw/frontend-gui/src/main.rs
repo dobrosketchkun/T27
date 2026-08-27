@@ -12,6 +12,8 @@ use std::num::NonZeroU32;
 use std::rc::Rc;
 
 use t27_core::isa;
+use std::io::IsTerminal;
+
 use t27_emu::screen::{self, Framebuffer, Keyboard, Mouse};
 use t27_emu::{Block, DEFAULT_RAM_TRYTES, Machine, NullConsole};
 use winit::application::ApplicationHandler;
@@ -30,6 +32,9 @@ usage: t27-gui [options]
     --steps <n>           instructions to run between frames (default 2000000)
     --frames <n>          quit after this many presented frames
     --screenshot <file>   write the last presented frame as a PPM and quit
+    --disk-out <file>     write the disk back out when the machine stops
+    --mouse <script>      x,y,buttons;... one step a frame, for driving it
+                          without a hand. buttons: l, m, r, or - for none
     --restore <file>      start from a snapshot taken by any front end
 ";
 
@@ -37,6 +42,8 @@ usage: t27-gui [options]
 struct Options {
     rom: Option<String>,
     disk: Option<String>,
+    disk_out: Option<String>,
+    mouse: Option<String>,
     load: Option<String>,
     ram: Option<usize>,
     steps: Option<u64>,
@@ -59,6 +66,8 @@ fn parse_options() -> Result<Options, String> {
             }
             "--rom" => options.rom = Some(value("--rom")?),
             "--disk" => options.disk = Some(value("--disk")?),
+            "--disk-out" => options.disk_out = Some(value("--disk-out")?),
+            "--mouse" => options.mouse = Some(value("--mouse")?),
             "--load" => options.load = Some(value("--load")?),
             "--screenshot" => options.screenshot = Some(value("--screenshot")?),
             "--restore" => options.restore = Some(value("--restore")?),
@@ -69,6 +78,23 @@ fn parse_options() -> Result<Options, String> {
         }
     }
     Ok(options)
+}
+
+fn parse_mouse(script: Option<&str>) -> Result<Vec<(i64, i64, String)>, String> {
+    let Some(script) = script else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    for step in script.split(';').filter(|s| !s.is_empty()) {
+        let parts: Vec<&str> = step.split(',').collect();
+        if parts.len() != 3 {
+            return Err(format!("--mouse step {step:?} is not x,y,buttons"));
+        }
+        let x = parts[0].trim().parse().map_err(|_| format!("{step:?}: bad x"))?;
+        let y = parts[1].trim().parse().map_err(|_| format!("{step:?}: bad y"))?;
+        out.push((x, y, parts[2].trim().to_string()));
+    }
+    Ok(out)
 }
 
 fn parse<T: std::str::FromStr>(text: String, flag: &str) -> Result<T, String> {
@@ -97,6 +123,12 @@ struct App {
     frames: u64,
     frame_limit: Option<u64>,
     screenshot: Option<String>,
+    disk_out: Option<String>,
+    /// Mouse positions to play back, one a frame. The same idea as piping
+    /// input at the keyboard: a way to drive the machine without a person, so
+    /// that something as physical as dragging over text can be tested at all.
+    mouse_script: Vec<(i64, i64, String)>,
+    mouse_step: usize,
     stopped: bool,
 }
 
@@ -150,11 +182,39 @@ impl App {
         Ok(())
     }
 
+    fn play_mouse(&mut self) {
+        if self.mouse_step >= self.mouse_script.len() {
+            return;
+        }
+        let (x, y, buttons) = self.mouse_script[self.mouse_step].clone();
+        self.mouse_step += 1;
+        if let Some(mouse) = self.machine.device_as::<Mouse>(8) {
+            mouse.move_to(x, y);
+            for (trit, name) in [(0u32, 'l'), (1, 'm'), (2, 'r')] {
+                mouse.set_button(trit, buttons.contains(name));
+            }
+        }
+    }
+
     fn finish(&mut self, event_loop: &ActiveEventLoop) {
         if let Some(path) = self.screenshot.clone()
             && let Err(error) = self.write_screenshot(&path)
         {
             eprintln!("t27-gui: cannot write {path}: {error}");
+        }
+        // A session at the window keeps its files the same way a session at
+        // the terminal does. Losing them because the machine was graphical
+        // would be exactly the kind of second-class mode E8 exists to avoid.
+        if let Some(path) = self.disk_out.clone()
+            && let Some(block) = self.machine.device_as::<Block>(2)
+        {
+            let mut bytes = Vec::with_capacity(block.image().len() * 2);
+            for tryte in block.image() {
+                bytes.extend_from_slice(&tryte.to_le_bytes());
+            }
+            if let Err(error) = std::fs::write(&path, bytes) {
+                eprintln!("t27-gui: cannot write {path}: {error}");
+            }
         }
         event_loop.exit();
     }
@@ -260,6 +320,7 @@ impl ApplicationHandler for App {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        self.play_mouse();
         if !self.stopped {
             let budget = self.machine.steps + self.steps_per_frame;
             if let Err(fault) = self.machine.run(budget) {
@@ -318,8 +379,31 @@ fn main() -> Result<(), String> {
         (None, None, None) => return Err(format!("nothing to run\n\n{USAGE}")),
     }
 
+    // Anything piped in is typed at the machine, exactly as it is for the
+    // terminal front end -- the difference being that here it goes to the
+    // keyboard, because that is what a person at a window would use. It makes
+    // a graphical session scriptable without inventing a way to script it.
+    if !std::io::stdin().is_terminal()
+        && let Some(keyboard) = machine.device_as::<Keyboard>(7)
+    {
+        let mut typed = String::new();
+        if std::io::Read::read_to_string(&mut std::io::stdin(), &mut typed).is_ok() {
+            for c in typed.chars() {
+                // A terminal sends a carriage return when somebody presses
+                // enter, and the guest's line discipline expects one.
+                keyboard.push_char(if c == '\n' { '\r' } else { c });
+            }
+        }
+    }
+
+    // There is a window, so there is a monitor. The guest reads this to decide
+    // whether to come up on the screen or on the serial line -- every machine
+    // has the device, and only this front end has somewhere to show it.
     let (width, height) = match machine.device_as::<Framebuffer>(5) {
-        Some(fb) => (fb.width as u32, fb.height as u32),
+        Some(fb) => {
+            fb.attached = true;
+            (fb.width as u32, fb.height as u32)
+        }
         None => (screen::DEFAULT_WIDTH as u32, screen::DEFAULT_HEIGHT as u32),
     };
 
@@ -334,6 +418,9 @@ fn main() -> Result<(), String> {
         frames: 0,
         frame_limit: options.frames,
         screenshot: options.screenshot,
+        disk_out: options.disk_out,
+        mouse_script: parse_mouse(options.mouse.as_deref())?,
+        mouse_step: 0,
         stopped: false,
     };
 

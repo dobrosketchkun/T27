@@ -28,6 +28,31 @@ files away too.
 time, no writing back, and a clock that starts at the epoch. That is what the
 tests use.
 
+## On a screen
+
+```
+python do.py boot --screen
+```
+
+opens a window with the same system in it. Not a different build and not a
+different disk: the kernel asks whether anything is showing the screen, comes
+up on it if so and on this terminal if not, and every program above that
+question is the same program. `sh`, `ls`, `ed` — the bytes on the disk are the
+bytes that run either way.
+
+The text is drawn by the machine. The font is a file on the disk (`screen`),
+the glyphs are painted into an off-screen strip once at boot, and each
+character is one rectangle copy by the blitter. Nothing about the letters on
+that screen happens outside the machine.
+
+Drag across text with the left button to select it, and click the middle button
+to type it back in — the same gesture as an X terminal, and for the same reason:
+the system keeps a grid of which character is in which cell, so a dragged
+rectangle can become something you can paste.
+
+Files written in a window are there in the terminal and the other way round.
+It is one disk.
+
 ## The prompt
 
 Type a program's name and it runs. `ls` shows what is here:
@@ -227,4 +252,8 @@ exactly the way it does when a person is at the keyboard.
 - no users, so the permission trits on every file are set and nothing reads
   them
 - no links, so `LINKS` in a directory entry is always 1
-- nothing graphical. `do.py gui` opens a window, but the shell is not in it yet
+- one screen and no windows: a program that draws draws over the console, the
+  way it would on a machine with one framebuffer and no window system
+- no scrollback: what has scrolled off the top is gone
+- the pointer is an arrow and nothing else; it never changes shape
+- the font is one size, and `screen` is the only one on the disk

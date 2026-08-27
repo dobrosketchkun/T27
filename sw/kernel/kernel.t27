@@ -221,13 +221,19 @@ func console_put(c) {
         @SERIAL_DATA = c
         return
     }
-    // CONSOLE_SCREEN arrives in E8.
+    screen_put(c)
 }
 
 // +1 a character is waiting, 0 none yet, -1 the input has ended.
 func console_ready() -> word {
     if console_kind == CONSOLE_SERIAL {
         return @SERIAL_RX_READY
+    }
+    // A keyboard has no end: nobody unplugs one to mean "that is all". So the
+    // screen console never reports -1, and a shell in a window never reaches
+    // the end of its input the way a piped one does.
+    if paste_waiting() != 0 {
+        return 1
     }
     return @KBD_READY
 }
@@ -236,7 +242,16 @@ func console_get() -> word {
     if console_kind == CONSOLE_SERIAL {
         return @SERIAL_DATA
     }
-    return @KBD_EVENT
+    // A key that is not a character comes back negative. Nothing above this
+    // reads keys yet, so they are swallowed rather than delivered as rubbish.
+    if paste_waiting() != 0 {
+        return paste_take()
+    }
+    let event = @KBD_EVENT
+    if event < 0 {
+        return 0
+    }
+    return event
 }
 
 func console_write(s) {
@@ -575,6 +590,15 @@ func schedule() {
             fs_sync()
             @HOST_EXIT = 0
             return
+        }
+        // Nothing to say and nothing to run: this is exactly when what has
+        // been drawn should be on the screen -- and exactly when somebody is
+        // most likely to be moving the mouse. The timer only interrupts a
+        // *process*, so waiting at a prompt is precisely the state in which
+        // nothing else would ever look at the mouse again.
+        if console_kind == CONSOLE_SCREEN {
+            screen_mouse()
+            screen_flush()
         }
         // Everyone is waiting for something. A real machine waits for an
         // interrupt here rather than spinning a core to discover there is
@@ -1115,6 +1139,27 @@ func handle_syscall(slot, number) {
         saved[base + SLOT_A0] = 0
         return
     }
+    if number == SYS_SCREEN {
+        saved[base + SLOT_A0] = sys_screen(slot, a0)
+        return
+    }
+    if number == SYS_FILL {
+        saved[base + SLOT_A0] = sys_fill(a0, a1, a2, a3, a4)
+        return
+    }
+    if number == SYS_COPY {
+        saved[base + SLOT_A0] = sys_copy(a0, a1, a2, a3, a4, saved[base + SLOT_A0 + 5])
+        return
+    }
+    if number == SYS_PIXEL {
+        saved[base + SLOT_A0] = sys_pixel(a0, a1)
+        return
+    }
+    if number == SYS_PRESENT {
+        screen_flush()
+        saved[base + SLOT_A0] = 0
+        return
+    }
     if number == SYS_CHECK {
         saved[base + SLOT_A0] = sys_check(slot, a0, a1)
         return
@@ -1137,6 +1182,10 @@ func kernel_trap() {
         return
     }
     if cause == CAUSE_INTERRUPT {
+        if console_kind == CONSOLE_SCREEN {
+            screen_mouse()
+            screen_flush()
+        }
         schedule()
         if value == 1 {
             // Acked last. The ack arms the next period, so doing it first
@@ -1173,6 +1222,13 @@ func kernel_main() {
     if mount() < 0 {
         console_write("kernel: this disk is not one of ours\n")
         return
+    }
+
+    // A screen if one is plugged in, the serial line otherwise. This is the
+    // whole of the choice: everything above console_put is the same either way,
+    // which is what "graphical mode is a peer of terminal mode" has to mean.
+    if screen_start() == 0 {
+        console_kind = CONSOLE_SCREEN
     }
 
     // The console is stream zero and never goes away, which is why closing it

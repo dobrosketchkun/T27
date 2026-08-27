@@ -107,6 +107,80 @@ args_base     = 98415
 summary       = "ROM at 0, guest programs from 3^9 upward, arguments on page 5"
 
 
+# ─── .tfont — a bitmap font ────────────────────────────────────────────────
+#
+# Frozen at E8. A glyph is a small grid of trits, one per pixel, and the trit
+# is the whole reason this is not a bitmap:
+#
+#     +1  ink
+#     -1  paper
+#      0  nothing here — leave what was underneath
+#
+# A binary font has ink and no-ink and needs a second plane, or a colour key,
+# to say "draw this over something". Here the third value was already there.
+# Nothing draws transparent glyphs yet; the field exists so that the day
+# something does, the format does not move.
+#
+# One row is one word, because a word is 27 trits and no glyph in a font meant
+# for a screen is 27 pixels across.
+
+[tfont]
+magic   = 6561
+version = 1
+summary = "a header, then count x height words, one word to a row"
+
+  [[tfont.fields]]
+  name    = "MAGIC"
+  word    = 0
+  summary = "6561, or this is not a font"
+
+  [[tfont.fields]]
+  name    = "VERSION"
+  word    = 1
+  summary = "1"
+
+  [[tfont.fields]]
+  name    = "WIDTH"
+  word    = 2
+  summary = "pixels across a glyph"
+
+  [[tfont.fields]]
+  name    = "HEIGHT"
+  word    = 3
+  summary = "pixels down a glyph"
+
+  [[tfont.fields]]
+  name    = "ADVANCE"
+  word    = 4
+  summary = "pixels from one character to the next, so glyphs do not touch"
+
+  [[tfont.fields]]
+  name    = "LINE"
+  word    = 5
+  summary = "pixels from one line of text to the next"
+
+  [[tfont.fields]]
+  name    = "FIRST"
+  word    = 6
+  summary = "the codepoint of the first glyph"
+
+  [[tfont.fields]]
+  name    = "COUNT"
+  word    = 7
+  summary = "how many glyphs follow"
+
+  [[tfont.fields]]
+  name    = "ROWS"
+  word    = 8
+  summary = "count x height words; trit i of a row is the pixel at x = i"
+
+[tfont.pixel]
+ink         = 1
+paper       = -1
+transparent = 0
+summary     = "one trit a pixel"
+
+
 # ─── .tobj — relocatable objects ───────────────────────────────────────────
 
 [tobj]

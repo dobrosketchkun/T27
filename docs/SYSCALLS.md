@@ -33,3 +33,8 @@ Arguments in `a0..a5`, result in `a0`.
 | `SPACE` | 113 | a0 = a buffer of two words | sectors in total, then sectors free. Returns 0 |
 | `SYNC` | 114 | none | put everything buffered on the disk and mark it clean. Returns 0 |
 | `CHECK` | 115 | a0 = a buffer of four words, a1 = +1 to repair, 0 to only look | check the sector table against the directory tree: lost sectors, shared sectors, bad chains, entries repaired |
+| `SCREEN` | 120 | a0 = a buffer of four words | width, height, trytes a pixel, then +1 if something is showing it. Returns 0, or -1 if there is no screen |
+| `FILL` | 121 | a0 = x, a1 = y, a2 = width, a3 = height, a4 = colour | fill a rectangle; returns 0, or -1 if there is no screen |
+| `COPY` | 122 | a0 = from x, a1 = from y, a2 = to x, a3 = to y, a4 = width, a5 = height | copy a rectangle within the screen; returns 0, or -1 |
+| `PIXEL` | 123 | a0 = x, a1 = y | the colour at a point, or -1 outside the screen |
+| `PRESENT` | 124 | none | put what has been drawn on the screen. Returns 0 |

@@ -188,6 +188,34 @@ func read_file(root, s, address, count) -> word {
     return done
 }
 
+// The same, into the kernel's own memory. The kernel reads exactly one file --
+// the font -- and it cannot go through read_file, whose whole job is to cross
+// into a process that in this case does not exist.
+func read_into_kernel(s, into, count) -> word {
+    var done = 0
+    while done < count {
+        if stream_pos[s] >= stream_length[s] {
+            break
+        }
+        if stream_at(s, floor_div(stream_pos[s], SECTOR_WORDS), 0) < 0 {
+            break
+        }
+        let offset = floor_rem(stream_pos[s], SECTOR_WORDS)
+        var room = SECTOR_WORDS - offset
+        let left = stream_length[s] - stream_pos[s]
+        if room > left {
+            room = left
+        }
+        if room > count - done {
+            room = count - done
+        }
+        copy_words(into + done * 3, stream_buffer(s) + offset * 3, room)
+        done = done + room
+        stream_pos[s] = stream_pos[s] + room
+    }
+    return done
+}
+
 func stream_read(slot, s, address, count) -> word {
     if count <= 0 {
         return 0

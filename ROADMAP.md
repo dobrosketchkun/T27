@@ -585,7 +585,7 @@ descriptors, and no program in `sw/user` contains the word console.
 
 ---
 
-## E8 — The same system, on a screen
+## E8 — The same system, on a screen ✅
 
 **Goal:** graphical mode as a peer of terminal mode, not a layer over it.
 
@@ -601,12 +601,46 @@ descriptors, and no program in `sw/user` contains the word console.
 | 4 | mouse cursor and text selection |
 | 5 | a drawing API for programs that want pixels |
 
+**What it turned out to rest on**, none of which was in the plan:
+
+- **The font is a file, drawn rather than tabulated.** `sw/font/screen.tfont`
+  is 95 glyphs as pictures, five by seven in a cell of six by ten, compiled by
+  `tools/tfont` into a `.tfont` on the disk. A pixel is a *trit*: ink, paper,
+  or nothing-here. Nothing uses the third value yet; a binary font would have
+  needed a second plane or a colour key the day something did.
+- **The glyph cache is the atlas.** Every glyph is painted once at boot into an
+  off-screen strip, at the size it will be used, and a character is then one
+  rectangle copy. A second row holds the same glyphs with ink and paper
+  swapped, which is the whole of how selected text is drawn.
+- **A monitor is a thing that can be unplugged.** Every machine has the
+  framebuffer device; only a front end with a window sets `ATTACHED`. That one
+  register is what chooses between the screen and the serial line, and it is
+  why one disk image serves both.
+- **The mouse is polled while idle, not only on a timer.** The timer interrupts
+  a *process*; waiting at a prompt is exactly the state where nothing else
+  would ever look at the mouse again. It was written the obvious way first and
+  the pointer did not move.
+- **Letting go of the mouse is not "type this now".** Taking a selection and
+  delivering it are different events, and conflating them pasted everything
+  twice -- once on release and once on the middle click.
+- **Every rectangle a program asks for is clipped by the kernel.** The blitter
+  takes an address, so an unclipped fill from user code would be a way to write
+  anywhere in physical memory. The MMU protects processes from each other and
+  does nothing about a device handed bad numbers.
+- **The screen is read back to test it.** `tools/tfont/reader.py` matches each
+  cell against the glyph that would have drawn it, so a graphical case says
+  what the machine *said*. Checking a screen by looking at it is not checking
+  it, and `--mouse` scripts a drag the way piped input scripts typing.
+
 **Demo:** one disk image. `--graphical` gives a windowed console running the
 shell; headless gives the same shell on stdout; neither is the special case.
 
 **Exit criteria:**
 - the shell binary is byte-identical in both modes, and so is every utility
-- a program can draw without knowing which mode it is in
+  — it is one disk image, and `boot` and `boot --screen` differ only in which
+  front end opens it
+- a program can draw without knowing which mode it is in — `sw/user/draw`
+  contains no test for a window, and its conformance case runs headless
 - terminal mode loses nothing — no feature exists only on the screen
 
 ---
@@ -755,7 +789,7 @@ retired. What remains is about building a system rather than a showcase.
 
 ## What happens next
 
-E8. The machine has been finished since E5 and there is a prompt to sit down at,
+E9. The machine has been finished since E5 and there is a prompt to sit down at,
 so what is left is entirely software — and the filesystem underneath it has to
 be real before anything is built on top of it. See the table in the E7 section
 above.

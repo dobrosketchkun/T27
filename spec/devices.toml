@@ -300,6 +300,14 @@ summary = "the screen. The guest paints into its own RAM; FLUSH presents it."
   summary = "2 in direct colour — read it rather than assuming"
 
   [[devices.registers]]
+  name    = "ATTACHED"
+  index   = 6
+  address = -3652
+  width   = "word"
+  access  = "r"
+  summary = "+1 when something is actually showing the screen, 0 when nothing is"
+
+  [[devices.registers]]
   name    = "FLUSH"
   index   = 5
   address = -3651
