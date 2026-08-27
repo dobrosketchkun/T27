@@ -16,8 +16,13 @@ T27. `help` for what there is.
 ```
 
 The disk stays in the drive between sessions: a file you write now is there
-next time, with the date you wrote it on. `python do.py boot --fresh` throws
-that away and starts again from the image the build produced.
+next time, with the date you wrote it on.
+
+The *system* does not stay. Every boot reinstalls the kernel and every program
+from the build, because in this project all of them are rebuilt from source and
+a disk keeping its own copy is a disk quietly running last week's kernel. Your
+files are what persists; `ls` is not. `python do.py boot --fresh` throws the
+files away too.
 
 `python do.py run sw/kernel` also boots the system, but with a fresh disk every
 time, no writing back, and a clock that starts at the epoch. That is what the

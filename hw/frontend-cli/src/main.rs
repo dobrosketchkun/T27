@@ -28,7 +28,7 @@ usage: t27 [options]
     --time <seconds>      what the clock starts at (default 0, the epoch)
     --load <file>         load a flat image at 0 and start there, no ROM
     --ram <trytes>        RAM size (default 3^16 = 43046721)
-    --max-steps <n>       give up after n instructions (default 10000000)
+    --max-steps <n>       give up after n instructions (default 10000000, 0 for no limit)
     --stats               instruction count and final registers, to stderr
     --coverage            list which instructions ran, and which never did
     --trace               print every instruction as it runs, to stderr
@@ -127,7 +127,13 @@ fn parse_options() -> Result<Options, String> {
 fn run() -> Result<ExitCode, String> {
     let options = parse_options()?;
     let ram = options.ram.unwrap_or(DEFAULT_RAM_TRYTES);
-    let max_steps = options.max_steps.unwrap_or(10_000_000);
+    // 0 means no limit. A step budget is a way of noticing that a test has
+    // wedged; a person sitting at a prompt has not wedged, and the kernel
+    // spends a couple of thousand instructions every millisecond it waits.
+    let max_steps = match options.max_steps.unwrap_or(10_000_000) {
+        0 => u64::MAX,
+        n => n,
+    };
 
     let disk = match &options.disk {
         Some(path) => Block::new(read_trytes(path)?, isa::format::SECTOR_TRYTES),

@@ -312,12 +312,17 @@ def cmd_run(argv: list[str]) -> int:
 
 
 def cmd_boot(argv: list[str]) -> int:
-    """Turn the machine on, with a disk that remembers.
+    """Turn the machine on, with a disk that keeps your files.
 
     `run` starts a freshly built image every time, which is what a test wants.
     This keeps one disk in the drive and writes it back when the machine stops,
-    so a file written in one session is there in the next. Delete it, or pass
-    --fresh, to start over from what the build produced.
+    so a file written in one session is there in the next.
+
+    The kernel and the programs are *not* kept: they are reinstalled from the
+    build on every boot. In this project every line of guest code is rebuilt
+    from source, so a disk that kept its own copy would be a disk quietly
+    running last week's kernel -- which is exactly what happened, and how a
+    fixed bug came back. `--fresh` throws the files away too.
     """
     fresh = "--fresh" in argv
     rest = [a for a in argv if a != "--fresh"]
@@ -327,16 +332,31 @@ def cmd_boot(argv: list[str]) -> int:
     args = emulator_args("sw/kernel")
     built = Path(args[args.index("--disk") + 1])
     disk = BUILD / "disk.timg"
+
     if fresh or not disk.exists():
         disk.write_bytes(built.read_bytes())
+    else:
+        sys.path.insert(0, str(ROOT / "tools"))
+        import mkimage  # noqa: PLC0415
+
+        _, kernel_texe, _ = build_texe("sw/kernel")
+        try:
+            image = mkimage.reinstall(kernel_texe, user_programs(), disk.read_bytes())
+        except mkimage.ImageError as error:
+            print(f"do.py: {disk.name} cannot be read ({error}); starting fresh")
+            image = built.read_bytes()
+        disk.write_bytes(image)
+
     args[args.index("--disk") + 1] = str(disk)
 
     cargo_build()
     # A person's session starts now, so the dates on the files they write mean
-    # something. A test run starts at the epoch and stays reproducible.
+    # something; a test run starts at the epoch and stays reproducible. And no
+    # step limit: a budget is a way of noticing a test has wedged, and somebody
+    # sitting at a prompt has not wedged.
     now = str(int(time.time()))
     return subprocess.call(
-        [str(CLI), *args, "--disk-out", str(disk), "--time", now, *rest]
+        [str(CLI), *args, "--disk-out", str(disk), "--time", now, "--max-steps", "0", *rest]
     )
 
 
@@ -474,7 +494,7 @@ def cmd_test(argv: list[str]) -> int:
         (
             "python",
             subprocess.call(
-                [sys.executable, "-m", "pytest", "-q", "--no-header", "tas", "tcomp"],
+                [sys.executable, "-m", "pytest", "-q", "--no-header", "tas", "tcomp", "mkimage"],
                 cwd=ROOT / "tools",
             ),
         )

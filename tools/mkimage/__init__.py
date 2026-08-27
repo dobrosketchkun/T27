@@ -1,13 +1,16 @@
-"""mkimage — build a bootable disk from a kernel and a set of programs.
+"""mkimage — build a bootable disk, and read one back.
 
-The layout is spec/filesystem.toml version 2: the kernel where the ROM expects
-a .texe payload, a superblock, a sector table, and then data. Nothing after the
-superblock is at a fixed place — the kernel reads where everything is from it,
-so this file and the kernel agree on one sector number and no more.
+The layout is spec/filesystem.toml version 3: the kernel where the ROM expects
+a .texe payload, a superblock, a sector table, and then a tree of directories.
+Nothing after the superblock is at a fixed place — the kernel reads where
+everything is from it, so this file and the kernel agree on one sector number
+and no more.
 
-Files are chains through the sector table, so what mkimage lays out here is the
-same shape the kernel creates at run time. A disk built by this tool and a disk
-grown by the running system are not two formats.
+Files are chains through the sector table and directories are files, so what
+this lays out is the same shape the kernel makes at run time. A disk built here
+and a disk grown by the running system are not two formats, which is what lets
+`reinstall` below take a disk somebody has been using, put a freshly built
+kernel and freshly built programs on it, and leave their files alone.
 """
 
 from __future__ import annotations
@@ -19,6 +22,11 @@ from tas.generated import isa
 
 class ImageError(Exception):
     pass
+
+
+# A tree is a dict of name -> node.
+#   ("dir", {...})            a directory
+#   ("file", bytes, runnable) a file, as raw trytes
 
 
 def _sector_bytes() -> int:
@@ -48,9 +56,32 @@ def _words(values: list[int]) -> bytes:
     return b"".join(_word_bytes(v) for v in values)
 
 
+def _word_at(data: bytes, index: int) -> int:
+    """Read word `index` of a run of trytes."""
+    at = index * isa.TRYTES_PER_WORD * 2
+    total = 0
+    for j in range(isa.TRYTES_PER_WORD):
+        tryte = int.from_bytes(data[at + j * 2 : at + j * 2 + 2], "little", signed=True)
+        total += tryte * (3 ** (isa.TRITS_PER_TRYTE * j))
+    return total
+
+
 def _trit(word: int, index: int, value: int) -> int:
-    """Set one trit of a word, the way MODE is built."""
     return word + value * 3**index
+
+
+def _trit_of(word: int, index: int) -> int:
+    shifted = word
+    for _ in range(index):
+        shifted = (shifted - _centred(shifted, 3)) // 3
+    return _centred(shifted, 3)
+
+
+def _centred(value: int, modulus: int) -> int:
+    r = value % modulus
+    if r > (modulus - 1) // 2:
+        r -= modulus
+    return r
 
 
 def directory_entry(
@@ -113,20 +144,26 @@ class _Disk:
             raise ImageError(f"sector {sector} is {len(data)} bytes, not {_sector_bytes()}")
         self.sectors[sector] = data
 
-    def chain(self, data: bytes) -> int:
-        """Write data as a chain of sectors. Returns the first one."""
-        padded = _pad_to_sector(data) or b"\0" * _sector_bytes()
-        count = len(padded) // _sector_bytes()
+    def reserve(self, count: int) -> int:
+        """A chain of `count` sectors, whose contents are written later."""
         first = self.next_free
         if first + count > isa.SECTORS:
             raise ImageError("the disk is full")
         for i in range(count):
             sector = first + i
-            self.put(sector, padded[i * _sector_bytes() : (i + 1) * _sector_bytes()])
             # The sign of the entry says whether the file goes on, so the last
             # sector needs no separate end marker anywhere else.
             self.table[sector] = isa.TABLE_LAST if i == count - 1 else sector + 1
         self.next_free = first + count
+        return first
+
+    def chain(self, data: bytes) -> int:
+        """Write data as a chain of sectors. Returns the first one."""
+        padded = _pad_to_sector(data) or b"\0" * _sector_bytes()
+        count = len(padded) // _sector_bytes()
+        first = self.reserve(count)
+        for i in range(count):
+            self.put(first + i, padded[i * _sector_bytes() : (i + 1) * _sector_bytes()])
         return first
 
     def render(self, kernel: bytes, root: int) -> bytes:
@@ -168,44 +205,62 @@ class _Disk:
         return b"".join(self.sectors.get(s, blank) for s in range(isa.SECTORS))
 
 
-def build(kernel: bytes, programs: list[tuple[str, bytes]]) -> bytes:
-    """A .timg: the kernel, a superblock, a sector table, then files."""
+def _write_dir(disk: _Disk, tree: dict, parent: int) -> int:
+    """Lay a directory out, and everything under it. Returns its first sector.
+
+    Its own sectors are reserved before the children are written, because a
+    child's `..` has to name it and its own entries have to name the children.
+    """
+    per = isa.DIR_ENTRIES_PER_SECTOR
+    wanted = 2 + len(tree)  # "." and ".." are ordinary entries
+    sectors = max(1, -(-wanted // per))
+    first = disk.reserve(sectors)
+
+    rows = [
+        directory_entry(".", first, 0, isa.KIND_DIRECTORY),
+        directory_entry("..", parent, 0, isa.KIND_DIRECTORY),
+    ]
+    for name in sorted(tree):
+        node = tree[name]
+        if node[0] == "dir":
+            rows.append(
+                directory_entry(name, _write_dir(disk, node[1], first), 0, isa.KIND_DIRECTORY)
+            )
+        else:
+            _, data, runnable = node
+            words = len(data) // 2 // isa.TRYTES_PER_WORD
+            rows.append(
+                directory_entry(name, disk.chain(data), words, isa.KIND_FILE, runnable)
+            )
+    rows += [_free_entry()] * (sectors * per - len(rows))
+
+    blob = b"".join(rows)
+    for i in range(sectors):
+        disk.put(first + i, blob[i * _sector_bytes() : (i + 1) * _sector_bytes()])
+    return first
+
+
+def build_tree(kernel: bytes, tree: dict) -> bytes:
     disk = _Disk()
-
-    # The root directory is a file, so it needs its size before anything can go
-    # in it -- but the files have to be placed before the directory can name
-    # where they landed. Reserve its sectors first, fill them in after.
-    per_sector = isa.DIR_ENTRIES_PER_SECTOR
-    dir_sectors = max(1, -(-(len(programs) + 2) // per_sector))   # + "." and ".."
-    root = disk.next_free
-    disk.next_free += dir_sectors
-    for i in range(dir_sectors):
-        sector = root + i
-        disk.table[sector] = isa.TABLE_LAST if i == dir_sectors - 1 else sector + 1
-
-    # "." and ".." come first and are ordinary entries. The root's parent is
-    # the root, so walking up from anywhere terminates, and getcwd is a walk
-    # up through them rather than a string the kernel has to remember.
-    entries = bytearray()
-    entries += directory_entry(".", root, 0, isa.KIND_DIRECTORY)
-    entries += directory_entry("..", root, 0, isa.KIND_DIRECTORY)
-    for name, data in programs:
-        padded = _sectored(data)
-        start = disk.chain(padded)
-        entries += directory_entry(
-            name,
-            start,
-            len(padded) // 2 // isa.TRYTES_PER_WORD,
-            isa.KIND_FILE,
-            runnable=True,
-        )
-    for _ in range(dir_sectors * per_sector - len(programs) - 2):
-        entries += _free_entry()
-
-    for i in range(dir_sectors):
-        disk.put(root + i, bytes(entries)[i * _sector_bytes() : (i + 1) * _sector_bytes()])
-
+    root = _write_dir(disk, tree, isa.FIRST_DATA_SECTOR)
+    # The root's parent is the root, which is what makes walking up from
+    # anywhere terminate -- but its own first sector is only known once it has
+    # been laid out, so the entry is corrected here rather than guessed at.
+    sector = disk.sectors[root]
+    fixed = bytearray(sector)
+    entry = directory_entry("..", root, 0, isa.KIND_DIRECTORY)
+    at = isa.DIR_ENTRY_WORDS * isa.TRYTES_PER_WORD * 2
+    fixed[at : at + len(entry)] = entry
+    disk.put(root, bytes(fixed))
     return disk.render(kernel, root)
+
+
+def build(kernel: bytes, programs: list[tuple[str, bytes]]) -> bytes:
+    """A .timg: the kernel, a superblock, a sector table, then the programs."""
+    tree: dict = {}
+    for name, data in programs:
+        tree[name] = ("file", _sectored(data), True)
+    return build_tree(kernel, tree)
 
 
 def build_from_paths(kernel: Path, programs: list[tuple[str, Path]]) -> bytes:
@@ -213,3 +268,120 @@ def build_from_paths(kernel: Path, programs: list[tuple[str, Path]]) -> bytes:
         kernel.read_bytes(),
         [(name, path.read_bytes()) for name, path in programs],
     )
+
+
+# ─── reading one back ──────────────────────────────────────────────────────
+
+
+class _Reader:
+    """A disk image, read the way the kernel reads one."""
+
+    def __init__(self, image: bytes) -> None:
+        self.image = image
+        if len(image) < (isa.SUPERBLOCK_SECTOR + 1) * _sector_bytes():
+            raise ImageError("too short to hold a superblock")
+        sb = self.sector(isa.SUPERBLOCK_SECTOR)
+        if _word_at(sb, isa.SUPER_OFF_MAGIC // 3) != isa.SUPER_MAGIC:
+            raise ImageError("not a T27 disk")
+        version = _word_at(sb, isa.SUPER_OFF_VERSION // 3)
+        if version != isa.SUPER_VERSION:
+            raise ImageError(f"version {version}, and this tool speaks {isa.SUPER_VERSION}")
+        self.total = _word_at(sb, isa.SUPER_OFF_SECTORS // 3)
+        self.table = _word_at(sb, isa.SUPER_OFF_TABLE // 3)
+        self.root = _word_at(sb, isa.SUPER_OFF_ROOT // 3)
+
+    def sector(self, n: int) -> bytes:
+        at = n * _sector_bytes()
+        block = self.image[at : at + _sector_bytes()]
+        if len(block) != _sector_bytes():
+            raise ImageError(f"sector {n} is past the end of the image")
+        return block
+
+    def next_of(self, sector: int) -> int:
+        holder = self.table + sector // isa.SECTOR_WORDS
+        return _word_at(self.sector(holder), sector % isa.SECTOR_WORDS)
+
+    def chain(self, first: int) -> bytes:
+        out = bytearray()
+        sector, seen = first, set()
+        while sector > 0:
+            if sector in seen:
+                raise ImageError(f"sector {sector} appears twice in one chain")
+            seen.add(sector)
+            out += self.sector(sector)
+            following = self.next_of(sector)
+            if following < 0:
+                break
+            sector = following
+        return bytes(out)
+
+    def entries(self, start: int):
+        blob = self.chain(start)
+        stride = isa.DIR_ENTRY_WORDS * isa.TRYTES_PER_WORD * 2
+        for at in range(0, len(blob), stride):
+            entry = blob[at : at + stride]
+            if len(entry) < stride:
+                return
+            kind = _word_at(entry, isa.DIR_OFF_KIND // 3)
+            if kind == isa.KIND_FREE:
+                continue
+            name = ""
+            for i in range(isa.DIR_NAME_WORDS):
+                c = _word_at(entry, i)
+                if c == 0:
+                    break
+                name += chr(c)
+            yield name, kind, entry
+
+    def tree(self, start: int | None = None) -> dict:
+        out: dict = {}
+        for name, kind, entry in self.entries(self.root if start is None else start):
+            if name in (".", ".."):
+                continue
+            first = _word_at(entry, isa.DIR_OFF_START // 3)
+            if kind == isa.KIND_DIRECTORY:
+                out[name] = ("dir", self.tree(first))
+            else:
+                length = _word_at(entry, isa.DIR_OFF_LENGTH // 3)
+                mode = _word_at(entry, isa.DIR_OFF_MODE // 3)
+                runnable = _trit_of(mode, isa.PERM_EXECUTE) > 0
+                data = self.chain(first)[: length * isa.TRYTES_PER_WORD * 2]
+                out[name] = ("file", data, runnable)
+        return out
+
+
+def read_tree(image: bytes) -> dict:
+    """Everything on a disk, as a tree."""
+    return _Reader(image).tree()
+
+
+def _keep_written(tree: dict) -> dict:
+    """The parts of a tree that somebody wrote, rather than the build.
+
+    A program came from the image and will be replaced by a newer one; a file
+    without the run trit is somebody's work and is the only thing worth
+    carrying across.
+    """
+    out: dict = {}
+    for name, node in tree.items():
+        if node[0] == "dir":
+            out[name] = ("dir", _keep_written(node[1]))
+        elif not node[2]:
+            out[name] = node
+    return out
+
+
+def reinstall(kernel: bytes, programs: list[tuple[str, bytes]], old: bytes) -> bytes:
+    """A freshly built system on a disk somebody has been using.
+
+    The kernel and every program come from the build, because in this project
+    they are rebuilt from source on every run and a disk that keeps its own
+    copy is a disk running last week's kernel -- which is exactly how `boot`
+    came to be running a kernel from before a bug in it was fixed.
+
+    Everything anybody wrote stays.
+    """
+    tree = _keep_written(_Reader(old).tree())
+    for name, data in programs:
+        tree[name] = ("file", _sectored(data), True)
+    return build_tree(kernel, tree)
