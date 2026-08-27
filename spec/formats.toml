@@ -1,0 +1,104 @@
+# T27 file formats — the contract between the toolchain and the machine.
+#
+# Frozen at the end of E2.
+
+[versioning]
+# Every .texe records the ISA version it was built against. The machine loads
+# it only if the major versions match and the image's minor is no higher than
+# the machine's — additions are backward compatible, encoding changes are not.
+#
+# This costs about twenty lines and prevents the worst debugging session this
+# project can produce: a stale binary executing under a changed opcode table,
+# failing thousands of instructions later for reasons that make no sense.
+rule = "major must match; image minor must be <= machine minor"
+
+
+# ─── .texe — a linked executable ───────────────────────────────────────────
+
+[texe]
+summary       = "header then payload, both in trytes, little-endian i16 on disk"
+header_words  = 9
+header_trytes = 27
+
+# The magic is not arbitrary: as three 9-trit trytes it spells T, 2, 7 in
+# ASCII, so a hex dump of the first six bytes reads as the architecture name.
+magic = 21309111129
+
+[[texe.fields]]
+name    = "MAGIC"
+word    = 0
+summary = "21309111129 — 'T', '2', '7' as three trytes"
+
+[[texe.fields]]
+name    = "VERSION_MAJOR"
+word    = 1
+summary = "ISA major version this was assembled against"
+
+[[texe.fields]]
+name    = "VERSION_MINOR"
+word    = 2
+summary = "ISA minor version"
+
+[[texe.fields]]
+name    = "LOAD"
+word    = 3
+summary = "address the payload is copied to"
+
+[[texe.fields]]
+name    = "ENTRY"
+word    = 4
+summary = "address to jump to once loaded"
+
+[[texe.fields]]
+name    = "LENGTH"
+word    = 5
+summary = "payload length in trytes"
+
+[[texe.fields]]
+name    = "RESERVED_6"
+word    = 6
+summary = "reserved — zero"
+
+[[texe.fields]]
+name    = "RESERVED_7"
+word    = 7
+summary = "reserved — zero"
+
+[[texe.fields]]
+name    = "RESERVED_8"
+word    = 8
+summary = "reserved — zero"
+
+
+# ─── .timg — a bootable disk image ─────────────────────────────────────────
+
+[timg]
+# Sector 0 holds the header and nothing else. That wastes 702 trytes and makes
+# the boot ROM almost trivial: read one sector, read six words out of it, then
+# copy whole sectors to where they belong. Wasting most of a sector to keep the
+# only code that runs before anything else is debuggable is a good trade.
+summary        = "sector 0 is the .texe header; the payload starts at sector 1"
+sector_trytes  = 729
+header_sector  = 0
+payload_sector = 1
+
+
+# ─── memory layout ─────────────────────────────────────────────────────────
+
+[layout]
+# The ROM is ordinary guest code the emulator places at address 0 and starts.
+# Programs are linked above it. 3^9 trytes is far more than the ROM needs,
+# which is the point — the boundary should never have to move.
+rom_base      = 0
+program_base  = 19683
+summary       = "ROM at 0, guest programs from 3^9 upward"
+
+
+# ─── .tobj — relocatable objects ───────────────────────────────────────────
+
+[tobj]
+# Deliberately not designed. tas assembles several .tasm files together and
+# resolves labels across them, which covers a shared guest library without
+# anyone having to guess what relocation kinds a compiler will want. E3 knows;
+# we do not (CLAUDE.md, "Build late, specify early").
+status = "reserved"

@@ -28,9 +28,15 @@ fn reg(n: usize) -> i64 {
 
 fn machine(program: &[(&str, Operands)]) -> (Machine, BufferConsole) {
     let console = BufferConsole::new();
-    let mut m = Machine::new(4096, Box::new(console.clone()));
+    let mut m = Machine::standard(4096, Box::new(console.clone()), Block::empty());
     m.load(&asm(program), 0).expect("image should fit");
     (m, console)
+}
+
+fn bare(ram: usize) -> Machine {
+    let mut m = Machine::new(ram);
+    m.attach(Box::new(Serial::new(Box::new(NullConsole))));
+    m
 }
 
 fn run(program: &[(&str, Operands)]) -> (Machine, String) {
@@ -118,7 +124,7 @@ fn three_way_branch_picks_by_sign() {
 fn cmp_is_correct_where_sub_would_wrap() {
     // SUB then BR3 is the fast idiom but overflows on extreme operands; CMP is
     // the one that is always right. This is the case that motivates it.
-    let mut m = Machine::new(4096, Box::new(NullConsole));
+    let mut m = bare(4096);
     m.regs[1] = WORD_MAX;
     m.regs[2] = WORD_MIN;
     m.load(
@@ -193,7 +199,7 @@ fn a_trap_handler_receives_cause_and_value() {
 
 #[test]
 fn an_unhandled_trap_reaches_the_host() {
-    let mut m = Machine::new(4096, Box::new(NullConsole));
+    let mut m = bare(4096);
     m.load(&asm(&[("HALT", Operands::default())]), 0).unwrap();
     m.pc = m.ram_trytes() as i64 - 1; // a word starting here runs off the end
     let fault = m.run(10).expect_err("reading past RAM must fault");
@@ -202,7 +208,7 @@ fn an_unhandled_trap_reaches_the_host() {
 
 #[test]
 fn words_round_trip_through_memory() {
-    let mut m = Machine::new(4096, Box::new(NullConsole));
+    let mut m = bare(4096);
     for v in edge_cases() {
         m.write_word(300, v).unwrap();
         assert_eq!(m.read_word(300).unwrap(), v, "{v}");
@@ -234,7 +240,7 @@ fn calls_return_through_the_link_register() {
 
 #[test]
 fn runaway_programs_hit_the_step_limit() {
-    let mut m = Machine::new(4096, Box::new(NullConsole));
+    let mut m = bare(4096);
     m.load(&asm(&[("JMP", Operands { imm: 0, ..Default::default() })]), 0).unwrap();
     assert!(matches!(m.run(1_000), Err(Fault::StepLimit { .. })));
 }
@@ -441,4 +447,167 @@ fn shifting_left_multiplies_by_a_power_of_three() {
             assert_eq!(alu::shift(a, -n), alu::div_rem(a, POW3[n as usize]).unwrap().0);
         }
     }
+}
+
+// ─── devices and interrupts ───────────────────────────────────────────────
+
+use t27_core::isa::dev;
+
+#[test]
+fn a_disk_read_lands_in_ram() {
+    let sector_trytes = isa::format::SECTOR_TRYTES as usize;
+    let mut image = vec![0i16; sector_trytes * 2];
+    image[sector_trytes] = 42; // first tryte of sector 1
+    image[sector_trytes + 1] = -7;
+
+    let mut m = Machine::standard(
+        8192,
+        Box::new(NullConsole),
+        Block::new(image, isa::format::SECTOR_TRYTES),
+    );
+    m.load(
+        &asm(&[
+            ("LDI", Operands { rd: reg(1), imm: 1, ..Default::default() }),
+            ("STW", Operands { rs2: reg(1), rs1: reg(0), imm: dev::BLOCK_SECTOR, ..Default::default() }),
+            ("LDI", Operands { rd: reg(2), imm: 4000, ..Default::default() }),
+            ("STW", Operands { rs2: reg(2), rs1: reg(0), imm: dev::BLOCK_ADDRESS, ..Default::default() }),
+            ("LDI", Operands { rd: reg(3), imm: 1, ..Default::default() }), // +1 reads
+            ("STW", Operands { rs2: reg(3), rs1: reg(0), imm: dev::BLOCK_COMMAND, ..Default::default() }),
+            ("HALT", Operands::default()),
+        ]),
+        0,
+    )
+    .unwrap();
+    m.run(1000).expect("no fault");
+
+    assert_eq!(m.read_tryte(4000).unwrap(), 42);
+    assert_eq!(m.read_tryte(4001).unwrap(), -7);
+}
+
+#[test]
+fn a_disk_write_takes_ram_back_out() {
+    let sector_trytes = isa::format::SECTOR_TRYTES;
+    let mut m = Machine::standard(
+        8192,
+        Box::new(NullConsole),
+        Block::new(vec![0i16; sector_trytes as usize * 2], sector_trytes),
+    );
+    m.write_tryte(4000, 123).unwrap();
+    m.load(
+        &asm(&[
+            ("LDI", Operands { rd: reg(1), imm: 1, ..Default::default() }),
+            ("STW", Operands { rs2: reg(1), rs1: reg(0), imm: dev::BLOCK_SECTOR, ..Default::default() }),
+            ("LDI", Operands { rd: reg(2), imm: 4000, ..Default::default() }),
+            ("STW", Operands { rs2: reg(2), rs1: reg(0), imm: dev::BLOCK_ADDRESS, ..Default::default() }),
+            ("LDI", Operands { rd: reg(3), imm: -1, ..Default::default() }), // -1 writes
+            ("STW", Operands { rs2: reg(3), rs1: reg(0), imm: dev::BLOCK_COMMAND, ..Default::default() }),
+            // read it back into a different place
+            ("LDI", Operands { rd: reg(4), imm: 5000, ..Default::default() }),
+            ("STW", Operands { rs2: reg(4), rs1: reg(0), imm: dev::BLOCK_ADDRESS, ..Default::default() }),
+            ("LDI", Operands { rd: reg(5), imm: 1, ..Default::default() }),
+            ("STW", Operands { rs2: reg(5), rs1: reg(0), imm: dev::BLOCK_COMMAND, ..Default::default() }),
+            ("HALT", Operands::default()),
+        ]),
+        0,
+    )
+    .unwrap();
+    m.run(1000).expect("no fault");
+    assert_eq!(m.read_tryte(5000).unwrap(), 123, "the sector round-tripped");
+}
+
+#[test]
+fn the_pending_register_has_one_trit_per_slot() {
+    let mut m = Machine::standard(4096, Box::new(NullConsole), Block::empty());
+    // Enable the timer and let its period elapse.
+    m.write_word(dev::TIMER_PERIOD, 500).unwrap();
+    m.write_word(dev::TIMER_IRQ_ENABLE, 1).unwrap();
+    m.load(&asm(&[("NOP", Operands::default()); 20]), 0).unwrap();
+    for _ in 0..20 {
+        m.step().unwrap();
+    }
+    let ip = m.sys[isa::sysreg::IP as usize];
+    let trits = t27_core::to_trits(ip, WORD_TRITS);
+    assert_eq!(trits[1], 1, "slot 1 is the timer, so trit 1 is the one raised");
+    assert!(
+        trits.iter().enumerate().all(|(i, &t)| i == 1 || t == 0),
+        "nothing else should be asserting: {ip}"
+    );
+}
+
+#[test]
+fn an_interrupt_clears_ie_and_tret_puts_it_back() {
+    let handler = 30 * isa::TRYTES_PER_WORD;
+    let mut m = Machine::standard(4096, Box::new(NullConsole), Block::empty());
+    let mut program = vec![
+        ("LDI", Operands { rd: reg(1), imm: handler, ..Default::default() }),
+        ("WRSYS", Operands { rs2: reg(1), imm: isa::sysreg::TVEC, ..Default::default() }),
+        ("LDI", Operands { rd: reg(2), imm: 500, ..Default::default() }),
+        ("STW", Operands { rs2: reg(2), rs1: reg(0), imm: dev::TIMER_PERIOD, ..Default::default() }),
+        ("LDI", Operands { rd: reg(3), imm: 1, ..Default::default() }),
+        ("STW", Operands { rs2: reg(3), rs1: reg(0), imm: dev::TIMER_IRQ_ENABLE, ..Default::default() }),
+        ("WRSYS", Operands { rs2: reg(3), imm: isa::sysreg::IE, ..Default::default() }),
+    ];
+    while program.len() < 30 {
+        program.push(("NOP", Operands::default()));
+    }
+    // handler at word 30: record that IE is clear, ack, and return
+    program.push(("RDSYS", Operands { rd: reg(4), imm: isa::sysreg::IE, ..Default::default() }));
+    program.push(("RDSYS", Operands { rd: reg(5), imm: isa::sysreg::CAUSE, ..Default::default() }));
+    program.push(("RDSYS", Operands { rd: reg(6), imm: isa::sysreg::TVAL, ..Default::default() }));
+    program.push(("STW", Operands { rs2: reg(0), rs1: reg(0), imm: dev::TIMER_IRQ_ACK, ..Default::default() }));
+    program.push(("HALT", Operands::default()));
+
+    m.load(&asm(&program), 0).unwrap();
+    m.run(200).expect("no fault");
+
+    assert_eq!(m.regs[5], cause::INTERRUPT, "cause is INTERRUPT");
+    assert_eq!(m.regs[6], 1, "TVAL is the timer's slot");
+    assert_eq!(m.regs[4], 0, "IE is cleared on entry, so a handler is not re-entered");
+    assert_eq!(m.sys[isa::sysreg::PIE as usize], 1, "PIE remembers what to restore");
+}
+
+#[test]
+fn the_host_bridge_can_stop_the_machine() {
+    let mut m = Machine::standard(4096, Box::new(NullConsole), Block::empty());
+    m.load(
+        &asm(&[
+            ("LDI", Operands { rd: reg(1), imm: 7, ..Default::default() }),
+            ("STW", Operands { rs2: reg(1), rs1: reg(0), imm: dev::HOST_EXIT, ..Default::default() }),
+            ("LDI", Operands { rd: reg(2), imm: 99, ..Default::default() }),
+        ]),
+        0,
+    )
+    .unwrap();
+    m.run(100).expect("no fault");
+    assert_eq!(m.exit_status, Some(7));
+    assert_eq!(m.regs[2], 0, "nothing ran after the exit");
+}
+
+#[test]
+fn the_console_can_be_read_back() {
+    let console = BufferConsole::new();
+    console.feed("hi");
+    let mut m = Machine::standard(4096, Box::new(console.clone()), Block::empty());
+    m.load(
+        &asm(&[
+            ("LDW", Operands { rd: reg(1), rs1: reg(0), imm: dev::SERIAL_RX_READY, ..Default::default() }),
+            ("LDW", Operands { rd: reg(2), rs1: reg(0), imm: dev::SERIAL_DATA, ..Default::default() }),
+            ("STW", Operands { rs2: reg(2), rs1: reg(0), imm: dev::SERIAL_DATA, ..Default::default() }),
+            ("HALT", Operands::default()),
+        ]),
+        0,
+    )
+    .unwrap();
+    m.run(100).expect("no fault");
+    assert_eq!(m.regs[1], 1, "RX_READY said a character was waiting");
+    assert_eq!(m.regs[2], 'h' as i64);
+    assert_eq!(console.text(), "h", "and it echoed back out");
+}
+
+#[test]
+fn an_empty_slot_faults() {
+    let mut m = Machine::standard(4096, Box::new(NullConsole), Block::empty());
+    // Slot 9 is reserved and unpopulated.
+    let address = -(dev::TRYTES_PER_SLOT * 9 + 1);
+    assert!(matches!(m.read_word(address), Err(t) if t.cause == cause::DEVICE_FAULT));
 }

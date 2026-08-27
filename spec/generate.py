@@ -108,9 +108,10 @@ def prose(text: str) -> str:
 # ─── validation ────────────────────────────────────────────────────────────
 
 
-def validate(isa: dict, devices: dict, traps: dict, abi: dict) -> None:
+def validate(isa: dict, devices: dict, traps: dict, abi: dict, formats: dict) -> None:
     errors: list[str] = []
     word = isa["sizes"]["trits_per_word"]
+    tryte = isa["sizes"]["trits_per_tryte"]
 
     # formats: fields must tile the word exactly
     for fname, fmt in isa["formats"].items():
@@ -252,6 +253,45 @@ def validate(isa: dict, devices: dict, traps: dict, abi: dict) -> None:
     if extra:
         errors.append(f"the ABI names registers that do not exist: {extra}")
 
+    # devices: the pending register has one trit per slot, so the two counts
+    # must agree exactly or some slot could never report an interrupt
+    if devices["address_space"].get("slots") not in (None, count):
+        errors.append(
+            f"the device map declares {devices['address_space']['slots']} slots "
+            f"but IP has {word} trits and there are {count} registers"
+        )
+    for dev in devices["devices"]:
+        if not 0 <= dev["slot"] < devices["address_space"].get("slots", word):
+            errors.append(f"device {dev['name']}: slot {dev['slot']} is out of range")
+
+    # formats: the header must be contiguous, and the magic must be what it
+    # claims to be
+    texe = formats["texe"]
+    if texe["header_trytes"] != texe["header_words"] * isa["sizes"]["trytes_per_word"]:
+        errors.append("texe header_trytes does not match header_words")
+    for i, field in enumerate(texe["fields"]):
+        if field["word"] != i:
+            errors.append(f"texe field {field['name']} sits at word {field['word']}, expected {i}")
+    if len(texe["fields"]) != texe["header_words"]:
+        errors.append(
+            f"texe declares {texe['header_words']} header words "
+            f"but names {len(texe['fields'])}"
+        )
+    spelled = sum(ord(c) * 3 ** (tryte * i) for i, c in enumerate(isa["meta"]["architecture"]))
+    if texe["magic"] != spelled:
+        errors.append(
+            f"texe magic {texe['magic']} does not spell "
+            f"{isa['meta']['architecture']} in trytes (that would be {spelled})"
+        )
+
+    sector = formats["timg"]["sector_trytes"]
+    if sector % isa["sizes"]["trytes_per_word"]:
+        errors.append(f"a sector of {sector} trytes is not a whole number of words")
+    if formats["timg"]["payload_sector"] <= formats["timg"]["header_sector"]:
+        errors.append("the timg payload must follow its header sector")
+    if formats["layout"]["program_base"] <= formats["layout"]["rom_base"]:
+        errors.append("programs must be linked above the ROM")
+
     if errors:
         for e in errors:
             print(f"  spec error: {e}", file=sys.stderr)
@@ -261,7 +301,12 @@ def validate(isa: dict, devices: dict, traps: dict, abi: dict) -> None:
 # ─── Rust, for hw/ ─────────────────────────────────────────────────────────
 
 
-def gen_rust(isa: dict, devices: dict, traps: dict, abi: dict) -> str:
+def version_parts(version: str) -> tuple[int, int, int]:
+    major, minor, patch = (int(p) for p in version.split("."))
+    return major, minor, patch
+
+
+def gen_rust(isa: dict, devices: dict, traps: dict, abi: dict, formats: dict) -> str:
     meta, sizes = isa["meta"], isa["sizes"]
     opcode_lo, opcode_width = opcode_placement(isa)
     out: list[str] = [
@@ -396,13 +441,50 @@ def gen_rust(isa: dict, devices: dict, traps: dict, abi: dict) -> str:
         out.append(f'        cause::{c["name"]} => "{c["name"]}",')
     out += ['        _ => "UNKNOWN",', "    }", "}", ""]
 
+    major, minor, _ = version_parts(isa["meta"]["version"])
+    texe, timg, layout = formats["texe"], formats["timg"], formats["layout"]
+    out += [
+        "/// File formats and the memory map. See spec/formats.toml.",
+        "pub mod format {",
+        f"    pub const VERSION_MAJOR: i64 = {major};",
+        f"    pub const VERSION_MINOR: i64 = {minor};",
+        "",
+        f"    /// {texe['magic']} spells the architecture name as three trytes.",
+        f"    pub const TEXE_MAGIC: i64 = {texe['magic']};",
+        f"    pub const TEXE_HEADER_WORDS: usize = {texe['header_words']};",
+        f"    pub const TEXE_HEADER_TRYTES: i64 = {texe['header_trytes']};",
+        "",
+        "    /// Word offsets within the header.",
+        "    pub mod field {",
+    ]
+    for f in texe["fields"]:
+        out.append(f"        /// {f['summary']}")
+        out.append(f"        pub const {f['name']}: usize = {f['word']};")
+    out += [
+        "    }",
+        "",
+        f"    pub const SECTOR_TRYTES: i64 = {timg['sector_trytes']};",
+        f"    pub const HEADER_SECTOR: i64 = {timg['header_sector']};",
+        f"    pub const PAYLOAD_SECTOR: i64 = {timg['payload_sector']};",
+        "",
+        f"    pub const ROM_BASE: i64 = {layout['rom_base']};",
+        f"    pub const PROGRAM_BASE: i64 = {layout['program_base']};",
+        "",
+        "    /// Additions are backward compatible; encoding changes are not.",
+        "    pub fn accepts(image_major: i64, image_minor: i64) -> bool {",
+        "        image_major == VERSION_MAJOR && image_minor <= VERSION_MINOR",
+        "    }",
+        "}",
+        "",
+    ]
+
     return "\n".join(out)
 
 
 # ─── Python, for tools/ ────────────────────────────────────────────────────
 
 
-def gen_python(isa: dict, devices: dict, traps: dict, abi: dict) -> str:
+def gen_python(isa: dict, devices: dict, traps: dict, abi: dict, formats: dict) -> str:
     meta, sizes = isa["meta"], isa["sizes"]
     opcode_lo, opcode_width = opcode_placement(isa)
     out: list[str] = [
@@ -471,6 +553,29 @@ def gen_python(isa: dict, devices: dict, traps: dict, abi: dict) -> str:
         out.append(f"CAUSE_{c['name']} = {c['number']}")
     out.append("")
 
+    major, minor, _ = version_parts(isa["meta"]["version"])
+    texe, timg, layout = formats["texe"], formats["timg"], formats["layout"]
+    out += [
+        "# File formats and the memory map, from spec/formats.toml.",
+        f"VERSION_MAJOR = {major}",
+        f"VERSION_MINOR = {minor}",
+        f"TEXE_MAGIC = {texe['magic']}",
+        f"TEXE_HEADER_WORDS = {texe['header_words']}",
+        f"TEXE_HEADER_TRYTES = {texe['header_trytes']}",
+        "# word offsets within the header",
+        "TEXE_FIELDS = {",
+    ]
+    out += [f'    "{f["name"]}": {f["word"]},' for f in texe["fields"]]
+    out += [
+        "}",
+        f"SECTOR_TRYTES = {timg['sector_trytes']}",
+        f"HEADER_SECTOR = {timg['header_sector']}",
+        f"PAYLOAD_SECTOR = {timg['payload_sector']}",
+        f"ROM_BASE = {layout['rom_base']}",
+        f"PROGRAM_BASE = {layout['program_base']}",
+        "",
+    ]
+
     out.append("# ABI register names, from spec/abi.toml. The hardware knows nothing")
     out.append("# of these; they are convention the assembler accepts as sugar.")
     out.append("REGISTER_ALIASES = {")
@@ -478,10 +583,33 @@ def gen_python(isa: dict, devices: dict, traps: dict, abi: dict) -> str:
         out.append(f'    "{name}": {index},')
     out += ["}", ""]
 
+    out += [
+        "# Header field offsets in *trytes*, which is what an LDW offset wants,",
+        "# so that even the first code to run spells out no magic numbers.",
+    ]
+    format_names = [
+        "TEXE_MAGIC",
+        "TEXE_HEADER_TRYTES",
+        "SECTOR_TRYTES",
+        "HEADER_SECTOR",
+        "PAYLOAD_SECTOR",
+        "PROGRAM_BASE",
+        "ROM_BASE",
+    ]
+    field_names = []
+    for f in texe["fields"]:
+        if not f["name"].startswith("RESERVED"):
+            name = f"TEXE_OFF_{f['name']}"
+            field_names.append(name)
+            out.append(f"{name} = {f['word'] * isa['sizes']['trytes_per_word']}")
+    out.append("")
+
     symbols = (
         device_names
         + [r["name"] for r in traps["registers"]]
         + [f"CAUSE_{c['name']}" for c in traps["causes"]]
+        + format_names
+        + field_names
     )
     out += [
         "# Symbols every guest program gets for free, so that no opcode number,",
@@ -691,15 +819,29 @@ def gen_devices_doc(devices: dict) -> str:
         f"Register `k` of device `N` lives at `{space['slot_address']}`, each device",
         f"owning {space['trytes_per_slot']} tryte addresses.",
         "",
-        "| device | slot | register | address | width | |",
+        "| device | slot | register | address | access | |",
         "|---|---|---|---|---|---|",
     ]
     for d in devices["devices"]:
         for r in d.get("registers", []):
             out.append(
                 f"| {d['name']} | {d['slot']} | `{r['name']}` | `{r['address']}` "
-                f"| {r['width']} | {r['summary']} |"
+                f"| {r['access']} | {r['summary']} |"
             )
+
+    if "interrupts" in devices:
+        out += [
+            "",
+            "## Interrupts",
+            "",
+            f"- {devices['interrupts']['pending'].capitalize()}.",
+            f"- {devices['interrupts']['priority'].capitalize()}.",
+            "",
+            f"There are {devices['address_space']['slots']} device slots, which is not a",
+            "coincidence: `IP` is one word, and trit *k* of it says whether slot *k* is",
+            "asserting. Slots and trits ran out at the same number, so the map is exactly",
+            "as wide as the register that reports it.",
+        ]
     out.append("")
     return "\n".join(out)
 
@@ -707,20 +849,83 @@ def gen_devices_doc(devices: dict) -> str:
 # ─── entry point ───────────────────────────────────────────────────────────
 
 
+def gen_formats_doc(isa: dict, formats: dict) -> str:
+    texe, timg, layout = formats["texe"], formats["timg"], formats["layout"]
+    out = [
+        f"<!-- {BANNER.format(source='spec/formats.toml')} -->",
+        "",
+        "# T27 File Formats",
+        "",
+        "## Versioning",
+        "",
+        f"{formats['versioning']['rule'].capitalize()}.",
+        "",
+        f"Everything built now records **{isa['meta']['version']}**.",
+        "",
+        "## `.texe`",
+        "",
+        f"{texe['summary'].capitalize()}. "
+        f"The header is {texe['header_words']} words "
+        f"({texe['header_trytes']} trytes).",
+        "",
+        "| word | field | |",
+        "|---|---|---|",
+    ]
+    for f in texe["fields"]:
+        out.append(f"| {f['word']} | `{f['name']}` | {f['summary']} |")
+
+    out += [
+        "",
+        "## `.timg`",
+        "",
+        timg["summary"].capitalize() + ".",
+        "",
+        "| | |",
+        "|---|---|",
+        f"| sector size | {timg['sector_trytes']} trytes |",
+        f"| header sector | {timg['header_sector']} |",
+        f"| first payload sector | {timg['payload_sector']} |",
+        "",
+        "## Memory layout",
+        "",
+        "| | |",
+        "|---|---|",
+        f"| ROM base | `{layout['rom_base']}` |",
+        f"| program base | `{layout['program_base']}` |",
+        "",
+        layout["summary"].capitalize() + ".",
+        "",
+        "## `.tobj`",
+        "",
+        f"**{formats['tobj']['status'].capitalize()}.** tas assembles several `.tasm`",
+        "files together and resolves labels across them, which covers a shared guest",
+        "library without anyone having to guess what relocation kinds a compiler will",
+        "want.",
+        "",
+    ]
+    return "\n".join(out)
+
+
 def main(check_only: bool = False) -> int:
     isa = load("isa.toml")
     devices = load("devices.toml")
     traps = load("traps.toml")
     abi = load("abi.toml")
-    validate(isa, devices, traps, abi)
+    formats = load("formats.toml")
+    validate(isa, devices, traps, abi, formats)
 
     outputs = {
-        ROOT / "hw" / "core" / "src" / "generated" / "isa.rs": gen_rust(isa, devices, traps, abi),
-        ROOT / "tools" / "tas" / "generated" / "isa.py": gen_python(isa, devices, traps, abi),
+        ROOT / "hw" / "core" / "src" / "generated" / "isa.rs": gen_rust(
+            isa, devices, traps, abi, formats
+        ),
+        ROOT / "tools" / "tas" / "generated" / "isa.py": gen_python(
+            isa, devices, traps, abi, formats
+        ),
         ROOT / "docs" / "ISA.md": gen_isa_doc(isa),
         ROOT / "docs" / "TRAPS.md": gen_traps_doc(traps),
         ROOT / "docs" / "ABI.md": gen_abi_doc(abi),
         ROOT / "docs" / "DEVICES.md": gen_devices_doc(devices),
+        ROOT / "docs" / "FORMATS.md": gen_formats_doc(isa, formats),
     }
 
     changed = []

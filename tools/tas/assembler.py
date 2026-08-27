@@ -145,25 +145,42 @@ def unquote(text: str, where: str) -> str:
 
 
 class Assembler:
-    def __init__(self, source: str, name: str = "<input>") -> None:
-        self.source = source
-        self.name = name
+    """Files are laid out in the order they are added, sharing one address
+    counter and one symbol table, so a label defined in any of them is visible
+    to all. That is what makes a guest library possible without a linker."""
+
+    def __init__(self, source: str = "", name: str = "<input>", origin: int = 0) -> None:
         self.symbols: dict[str, int] = dict(BUILTIN_SYMBOLS)
         # Labels only — the builtins are constants, not addresses, so they do
         # not belong in a symbol file a debugger will use to name locations.
         self.labels: dict[str, int] = {}
         self.items: list[Item] = []
+        self.origin = origin
+        self.address = origin
+        self._pending: list[tuple[str, str]] = [(name, source)] if source else []
+
+    def add(self, name: str, text: str) -> None:
+        self._layout(name, text)
+
+    def finish(self) -> dict[int, int]:
+        return self._emit()
 
     def assemble(self) -> dict[int, int]:
-        self._layout()
-        return self._emit()
+        for name, text in self._pending:
+            self._layout(name, text)
+        self._pending = []
+        return self.finish()
+
+    def entry(self) -> int:
+        """Where execution starts: `_start` if it exists, else the origin."""
+        return self.labels.get("_start", self.origin)
 
     # pass 1 — addresses and labels
 
-    def _layout(self) -> None:
-        address = 0
-        for number, raw in enumerate(self.source.splitlines(), start=1):
-            where = f"{self.name}:{number}"
+    def _layout(self, name: str, text: str) -> None:
+        address = self.address
+        for number, raw in enumerate(text.splitlines(), start=1):
+            where = f"{name}:{number}"
             line = strip_comment(raw)
             if not line:
                 continue
@@ -201,12 +218,23 @@ class Assembler:
                     Item(where, address, WORD_TRYTES, mnemonic=head.upper(), operands=operands)
                 )
                 address += WORD_TRYTES
+        self.address = address
+
+    def _const(self, where: str, text: str) -> int:
+        """A value that must be known during layout: a literal, or a symbol
+        from spec/. Not a forward label, whose address is not fixed yet."""
+        literal = self._literal(where, text, soft=True)
+        if literal is not None:
+            return literal
+        if text in self.symbols:
+            return self.symbols[text]
+        raise AsmError(where, f"{text} is not a constant known at this point")
 
     def _layout_directive(self, where: str, name: str, operands: list[str], address: int) -> int:
         if name == ".org":
             if len(operands) != 1:
                 raise AsmError(where, ".org takes one address")
-            return self._literal(where, operands[0])
+            return self._const(where, operands[0])
 
         if name == ".word":
             if not operands:
@@ -219,7 +247,7 @@ class Assembler:
         if name == ".space":
             if len(operands) != 1:
                 raise AsmError(where, ".space takes a word count")
-            words = self._literal(where, operands[0])
+            words = self._const(where, operands[0])
             if words < 0:
                 raise AsmError(where, ".space needs a non-negative count")
             self.items.append(Item(where, address, WORD_TRYTES * words, data=["0"] * words))
@@ -335,23 +363,27 @@ class Assembler:
             raise AsmError(where, f"expected a number, got {text}") from None
 
 
-# ─── image ─────────────────────────────────────────────────────────────────
+# ─── entry points ──────────────────────────────────────────────────────────
 
 
-def to_image(memory: dict[int, int]) -> bytes:
-    """A flat image, little-endian i16 per tryte, starting at address 0.
+def assemble_sources(sources: list[tuple[str, str]], origin: int = 0) -> tuple[Assembler, dict]:
+    """Assemble several files as one unit, with labels shared across them.
 
-    No header. E2 designs the executable format; until then `do.py run`
-    reassembles from source every time, so a stale image cannot exist.
+    Not a linker: no relocations, no separate compilation. That is deliberate
+    (spec/formats.toml, `[tobj]`) — this is the smallest thing that lets a
+    guest library exist, and E3's compiler can say what a real object format
+    needs once it knows.
     """
-    if not memory:
-        return b""
-    if min(memory) < 0:
-        raise AsmError("<image>", "code was placed at a negative address (device space)")
-    out = bytearray()
-    for address in range(max(memory) + 1):
-        out += int(memory.get(address, 0)).to_bytes(2, "little", signed=True)
-    return bytes(out)
+    assembler = Assembler(origin=origin)
+    for name, text in sources:
+        assembler.add(name, text)
+    return assembler, assembler.finish()
+
+
+def assemble_files(paths: list[Path], origin: int = 0) -> tuple[Assembler, dict]:
+    return assemble_sources(
+        [(path.as_posix(), path.read_text(encoding="utf-8")) for path in paths], origin
+    )
 
 
 def format_symbols(labels: dict[str, int]) -> str:
@@ -362,11 +394,3 @@ def format_symbols(labels: dict[str, int]) -> str:
     """
     lines = [f"{address} {name}" for name, address in sorted(labels.items(), key=lambda kv: kv[1])]
     return "\n".join(lines) + "\n"
-
-
-def assemble_file(path: Path) -> tuple[bytes, str]:
-    """Returns the flat image and its symbol file."""
-    source = path.read_text(encoding="utf-8")
-    assembler = Assembler(source, path.as_posix())
-    memory = assembler.assemble()
-    return to_image(memory), format_symbols(assembler.labels)

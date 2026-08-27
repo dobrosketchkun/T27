@@ -7,58 +7,17 @@
 //! clever dispatch until a profile says otherwise (PROJECT.md §4).
 
 pub mod alu;
+pub mod devices;
 
+use devices::{Device, NANOSECONDS_PER_STEP};
 use t27_core::isa::{self, cause, op, sysreg};
 use t27_core::{Operands, decode, format_trits, register_index, sign, wrap_tryte};
 
+pub use devices::{Block, BufferConsole, Console, HostBridge, NullConsole, Rtc, Serial, Timer};
+
 pub const DEFAULT_RAM_TRYTES: usize = 43_046_721; // 3^16, ≈82 MiB of host memory
 
-/// Anything the machine can talk to through the console device.
-pub trait Console {
-    /// One Unicode scalar. PROJECT.md §2: text is one word per character, so
-    /// there is no encoding layer between here and the guest.
-    fn transmit(&mut self, scalar: i64);
-    fn receive(&mut self) -> i64 {
-        0
-    }
-}
-
-/// Discards output. For tests that only care about final state.
-pub struct NullConsole;
-
-impl Console for NullConsole {
-    fn transmit(&mut self, _scalar: i64) {}
-}
-
-/// Collects output. Clones share one buffer, so a caller can keep a handle
-/// after giving the console away to the machine.
-#[derive(Clone, Default)]
-pub struct BufferConsole {
-    buffer: std::rc::Rc<std::cell::RefCell<String>>,
-}
-
-impl BufferConsole {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn text(&self) -> String {
-        self.buffer.borrow().clone()
-    }
-}
-
-impl Console for BufferConsole {
-    fn transmit(&mut self, scalar: i64) {
-        if let Some(c) = u32::try_from(scalar).ok().and_then(char::from_u32) {
-            self.buffer.borrow_mut().push(c);
-        }
-    }
-}
-
 /// A trap the guest may handle: a cause, a value, and where to resume.
-///
-/// Public because it appears in the signatures of the memory accessors, which
-/// a debugger front end will want.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Trap {
     pub cause: i64,
@@ -95,30 +54,55 @@ pub struct Machine {
     pub pc: i64,
     pub halted: bool,
     pub steps: u64,
+    /// Set when the host bridge asks the machine to stop.
+    pub exit_status: Option<i64>,
     /// How many times each instruction has run, indexed by `InsnDef::index`.
-    /// E1 requires the conformance suite to reach every opcode, and a claim
-    /// like that is worth measuring rather than asserting.
     pub executed: [u64; isa::INSNS.len()],
     ram: Vec<i16>, // one tryte per slot; ±9,841 fits comfortably
-    console: Box<dyn Console>,
+    /// One entry per device slot. `IP` has exactly one trit per entry, which
+    /// is why the slot count and the word width are the same number.
+    slots: Vec<Option<Box<dyn Device>>>,
+    now_ns: i128,
 }
 
 impl Machine {
-    pub fn new(ram_trytes: usize, console: Box<dyn Console>) -> Self {
+    pub fn new(ram_trytes: usize) -> Self {
         Self {
             regs: [0; isa::REGISTERS],
             sys: [0; sysreg::COUNT],
             pc: 0,
             halted: false,
             steps: 0,
+            exit_status: None,
             executed: [0; isa::INSNS.len()],
             ram: vec![0; ram_trytes],
-            console,
+            slots: (0..t27_core::WORD_TRITS).map(|_| None).collect(),
+            now_ns: 0,
         }
+    }
+
+    /// The usual set: console, timer, disk, clock, host bridge.
+    pub fn standard(ram_trytes: usize, console: Box<dyn Console>, disk: Block) -> Self {
+        let mut machine = Self::new(ram_trytes);
+        machine.attach(Box::new(Serial::new(console)));
+        machine.attach(Box::new(Timer::default()));
+        machine.attach(Box::new(disk));
+        machine.attach(Box::new(Rtc::new(0)));
+        machine.attach(Box::new(HostBridge::default()));
+        machine
+    }
+
+    pub fn attach(&mut self, device: Box<dyn Device>) {
+        let slot = device.slot() as usize;
+        self.slots[slot] = Some(device);
     }
 
     pub fn ram_trytes(&self) -> usize {
         self.ram.len()
+    }
+
+    pub fn now_ns(&self) -> i128 {
+        self.now_ns
     }
 
     /// Copy a flat image into RAM at `at`. A host-side error, not a guest trap.
@@ -180,7 +164,8 @@ impl Machine {
         }
         let mut value = 0i64;
         for i in (0..isa::TRYTES_PER_WORD).rev() {
-            value = value * t27_core::POW3[isa::TRITS_PER_TRYTE as usize] + self.read_tryte(addr + i)?;
+            value =
+                value * t27_core::POW3[isa::TRITS_PER_TRYTE as usize] + self.read_tryte(addr + i)?;
         }
         Ok(value)
     }
@@ -198,21 +183,82 @@ impl Machine {
         Ok(())
     }
 
-    fn device_read(&mut self, addr: i64) -> Result<i64, Trap> {
-        match addr {
-            isa::dev::SERIAL_DATA => Ok(self.console.receive()),
+    // ─── devices ───────────────────────────────────────────────────────────
+
+    fn device_at(&mut self, addr: i64) -> Result<(usize, i64), Trap> {
+        let (slot, index) = devices::decode_address(addr);
+        match usize::try_from(slot) {
+            Ok(s) if s < self.slots.len() && self.slots[s].is_some() => Ok((s, index)),
             _ => Err(self.trap(cause::DEVICE_FAULT, addr)),
         }
     }
 
-    fn device_write(&mut self, addr: i64, value: i64) -> Result<(), Trap> {
-        match addr {
-            isa::dev::SERIAL_DATA => {
-                self.console.transmit(value);
-                Ok(())
-            }
-            _ => Err(self.trap(cause::DEVICE_FAULT, addr)),
+    fn device_read(&mut self, addr: i64) -> Result<i64, Trap> {
+        let (slot, index) = self.device_at(addr)?;
+        match self.slots[slot].as_mut().expect("checked above").read(index) {
+            Some(value) => Ok(value),
+            None => Err(self.trap(cause::DEVICE_FAULT, addr)),
         }
+    }
+
+    fn device_write(&mut self, addr: i64, value: i64) -> Result<(), Trap> {
+        let (slot, index) = self.device_at(addr)?;
+        let accepted = self.slots[slot]
+            .as_mut()
+            .expect("checked above")
+            .write(index, value);
+        if accepted.is_none() {
+            return Err(self.trap(cause::DEVICE_FAULT, addr));
+        }
+        self.run_transfer(slot)
+    }
+
+    /// Carry out a block move a device asked for. Devices cannot touch RAM —
+    /// the machine owns it — so this is where a disk read actually lands.
+    fn run_transfer(&mut self, slot: usize) -> Result<(), Trap> {
+        let Some(transfer) = self.slots[slot].as_mut().and_then(|d| d.take_transfer()) else {
+            return Ok(());
+        };
+        match transfer.into_ram {
+            Some(data) => {
+                for (i, tryte) in data.iter().enumerate() {
+                    self.write_tryte(transfer.address + i as i64, *tryte as i64)?;
+                }
+            }
+            None => {
+                let mut data = Vec::with_capacity(transfer.trytes as usize);
+                for i in 0..transfer.trytes {
+                    data.push(self.read_tryte(transfer.address + i)? as i16);
+                }
+                if let Some(device) = self.slots[slot].as_mut() {
+                    device.deliver(transfer.sector, &data);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// One trit per slot, +1 where that slot is asserting.
+    fn pending_word(&self) -> i64 {
+        let trits: Vec<i8> = (0..t27_core::WORD_TRITS)
+            .map(|slot| {
+                self.slots
+                    .get(slot)
+                    .and_then(|d| d.as_ref())
+                    .is_some_and(|d| d.asserting()) as i8
+            })
+            .collect();
+        t27_core::from_trits(&trits)
+    }
+
+    fn lowest_asserting(&self) -> Option<i64> {
+        (0..self.slots.len())
+            .find(|&slot| {
+                self.slots[slot]
+                    .as_ref()
+                    .is_some_and(|device| device.asserting())
+            })
+            .map(|slot| slot as i64)
     }
 
     // ─── registers ─────────────────────────────────────────────────────────
@@ -239,8 +285,42 @@ impl Machine {
     // ─── execution ─────────────────────────────────────────────────────────
 
     pub fn step(&mut self) -> Result<(), Fault> {
+        // Time advances by a fixed amount per instruction rather than tracking
+        // the host clock: determinism matters more than realism here, or the
+        // same program would not produce the same trace twice.
+        self.now_ns += NANOSECONDS_PER_STEP;
+        for device in self.slots.iter_mut().flatten() {
+            device.tick(self.now_ns);
+        }
+        self.sys[sysreg::IP as usize] = self.pending_word();
+
+        // An interrupt is taken *before* the instruction it interrupts, so
+        // resuming means running that instruction, not skipping past it.
+        if self.sys[sysreg::IE as usize] == 1
+            && let Some(slot) = self.lowest_asserting()
+        {
+            let trap = Trap {
+                cause: cause::INTERRUPT,
+                tval: slot,
+                resume: self.pc,
+            };
+            self.steps += 1;
+            return self.take_trap(trap);
+        }
+
         let outcome = self.execute();
         self.steps += 1;
+
+        if let Some(status) = self
+            .slots
+            .iter()
+            .flatten()
+            .find_map(|device| device.exit_request())
+        {
+            self.exit_status = Some(status);
+            self.halted = true;
+        }
+
         match outcome {
             Ok(next) => {
                 self.pc = next;
@@ -262,6 +342,10 @@ impl Machine {
         self.sys[sysreg::EPC as usize] = trap.resume;
         self.sys[sysreg::CAUSE as usize] = trap.cause;
         self.sys[sysreg::TVAL as usize] = trap.tval;
+        // Clearing IE is what stops a handler being interrupted by the very
+        // device it is servicing. PIE remembers what to put back.
+        self.sys[sysreg::PIE as usize] = self.sys[sysreg::IE as usize];
+        self.sys[sysreg::IE as usize] = 0;
         self.pc = handler;
         Ok(())
     }
@@ -305,7 +389,10 @@ impl Machine {
                 let Some((quotient, remainder)) = alu::div_rem(a, b) else {
                     return Err(self.trap(cause::DIVIDE_BY_ZERO, a));
                 };
-                self.set(o.rd, if def.opcode == op::DIV { quotient } else { remainder });
+                self.set(
+                    o.rd,
+                    if def.opcode == op::DIV { quotient } else { remainder },
+                );
             }
             op::CMP => binary!(alu::compare),
             op::SIGN => {
@@ -383,14 +470,22 @@ impl Machine {
                     resume: next, // a syscall resumes *after* the TRAP
                 });
             }
-            op::TRET => return Ok(self.sys[sysreg::EPC as usize]),
+            op::TRET => {
+                self.sys[sysreg::IE as usize] = self.sys[sysreg::PIE as usize];
+                return Ok(self.sys[sysreg::EPC as usize]);
+            }
             op::RDSYS => {
                 let value = self.sys[self.sysreg_index(o.imm, word)?];
                 self.set(o.rd, value);
             }
             op::WRSYS => {
                 let index = self.sysreg_index(o.imm, word)?;
-                self.sys[index] = self.get(o.rs2);
+                // IP is the machine's own account of what the devices are
+                // asserting; letting the guest write it could only ever be a
+                // lie, so the write is accepted and discarded.
+                if index != sysreg::IP as usize {
+                    self.sys[index] = self.get(o.rs2);
+                }
             }
 
             _ => return Err(self.trap(cause::ILLEGAL_INSTRUCTION, word)),

@@ -1,0 +1,67 @@
+; timer.tasm — interrupt-driven counting.
+;
+; Installs a handler, starts the periodic timer, and waits. The main loop does
+; nothing but compare two registers; every tick that appears comes from the
+; device interrupting it.
+;
+; The handler saves and restores every register it touches, because it can
+; arrive between any two instructions and the code it interrupted has no idea
+; it happened. That discipline is the whole difference between an interrupt
+; and a subroutine call.
+
+_start: li    sp, stack_top
+
+        li    t0, handler
+        wrsys t0, TVEC
+
+        li    t0, 5000                ; nanoseconds between ticks
+        stw   t0, zero, TIMER_PERIOD
+        li    t0, 1
+        stw   t0, zero, TIMER_IRQ_ENABLE
+        wrsys t0, IE                  ; and let them through
+
+        li    s0, 0                   ; ticks seen
+        li    s1, 3                   ; ticks wanted
+
+wait:   cmp   t0, s0, s1
+        br3   t0, wait, finished, finished
+
+finished:
+        wrsys zero, IE                ; interrupts off before we stop
+        li    a0, message
+        call  puts
+        halt
+
+message:
+        .string "three ticks\n"
+
+
+; ── the handler ───────────────────────────────────────────────────────────
+
+handler:
+        addi  sp, sp, -15
+        stw   ra, sp, 0
+        stw   a0, sp, 3
+        stw   t0, sp, 6
+        stw   t1, sp, 9
+        stw   t2, sp, 12
+
+        rdsys t0, CAUSE
+        li    t1, CAUSE_INTERRUPT
+        cmp   t2, t0, t1
+        br3   t2, restore, tick, restore
+
+tick:   stw   zero, zero, TIMER_IRQ_ACK   ; lower it and arm the next period
+        addi  s0, s0, 1
+        mov   a0, s0
+        call  putnum
+        call  newline
+
+restore:
+        ldw   t2, sp, 12
+        ldw   t1, sp, 9
+        ldw   t0, sp, 6
+        ldw   a0, sp, 3
+        ldw   ra, sp, 0
+        addi  sp, sp, 15
+        tret                          ; restores PC from EPC and IE from PIE

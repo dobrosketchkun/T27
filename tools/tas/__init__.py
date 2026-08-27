@@ -1,5 +1,23 @@
 """tas — the T27 assembler."""
 
-from .assembler import AsmError, Assembler, assemble_file, format_symbols, to_image
+from .assembler import (
+    AsmError,
+    Assembler,
+    assemble_files,
+    assemble_sources,
+    format_symbols,
+)
+from .image import ImageError, read_texe_header, to_image, to_texe, to_timg
 
-__all__ = ["AsmError", "Assembler", "assemble_file", "format_symbols", "to_image"]
+__all__ = [
+    "AsmError",
+    "Assembler",
+    "ImageError",
+    "assemble_files",
+    "assemble_sources",
+    "format_symbols",
+    "read_texe_header",
+    "to_image",
+    "to_texe",
+    "to_timg",
+]

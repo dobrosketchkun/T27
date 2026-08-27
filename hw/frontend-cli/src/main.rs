@@ -1,29 +1,56 @@
-//! Headless T27. Loads a flat image at address 0 and runs it, with the serial
-//! console on stdout.
+//! Headless T27.
+//!
+//! Boots the way the machine is meant to: a ROM at address 0, written in guest
+//! assembly, which reads the disk. `--load` bypasses that for tests that do not
+//! care how the code got there.
 //!
 //! stdout carries guest output and nothing else, so a conformance test can
 //! compare it byte for byte. Diagnostics go to stderr.
 
-use std::io::{Write, stdout};
+use std::io::{IsTerminal, Read, Write, stdout};
 use std::process::ExitCode;
 
 use t27_core::{format_trits, isa};
-use t27_emu::{Console, DEFAULT_RAM_TRYTES, Fault, Machine};
+use t27_emu::{Block, Console, DEFAULT_RAM_TRYTES, Fault, Machine};
 
 const USAGE: &str = "\
-usage: t27 <image.timg> [options]
+usage: t27 [options]
 
+    --rom <file>          boot ROM, loaded at address 0 and started there
+    --disk <file>         .timg attached to the block device
+    --load <file>         load a flat image at 0 and start there, no ROM
     --ram <trytes>        RAM size (default 3^16 = 43046721)
     --max-steps <n>       give up after n instructions (default 10000000)
-    --stats               print instruction count and final registers to stderr
+    --stats               instruction count and final registers, to stderr
     --coverage            list which instructions ran, and which never did
     --trace               print every instruction as it runs, to stderr
     --symbols <file>      .tsym file, so the trace can name addresses
 ";
 
-struct Stdout;
+/// The console.
+///
+/// stdin is drained once at startup rather than polled: the machine advances
+/// time deterministically, and input arriving at an unpredictable moment would
+/// make runs unreproducible. The cost is that a redirected stdin must reach
+/// EOF — anything driving the emulator with a pipe it holds open should give
+/// it /dev/null instead.
+struct Terminal {
+    input: std::collections::VecDeque<i64>,
+}
 
-impl Console for Stdout {
+impl Terminal {
+    fn new() -> Self {
+        let mut text = String::new();
+        if !std::io::stdin().is_terminal() {
+            let _ = std::io::stdin().read_to_string(&mut text);
+        }
+        Self {
+            input: text.chars().map(|c| c as i64).collect(),
+        }
+    }
+}
+
+impl Console for Terminal {
     fn transmit(&mut self, scalar: i64) {
         match u32::try_from(scalar).ok().and_then(char::from_u32) {
             Some(c) => {
@@ -34,6 +61,14 @@ impl Console for Stdout {
             }
             None => eprintln!("t27: guest sent {scalar}, which is not a Unicode scalar"),
         }
+    }
+
+    fn receive(&mut self) -> Option<i64> {
+        self.input.pop_front()
+    }
+
+    fn ready(&self) -> bool {
+        !self.input.is_empty()
     }
 }
 
@@ -47,60 +82,103 @@ fn main() -> ExitCode {
     }
 }
 
-fn run() -> Result<ExitCode, String> {
-    let mut args = std::env::args().skip(1);
-    let mut path = None;
-    let mut ram = DEFAULT_RAM_TRYTES;
-    let mut max_steps = 10_000_000u64;
-    let mut stats = false;
-    let mut coverage = false;
-    let mut trace = false;
-    let mut symbols = Symbols::default();
+#[derive(Default)]
+struct Options {
+    rom: Option<String>,
+    disk: Option<String>,
+    load: Option<String>,
+    ram: Option<usize>,
+    max_steps: Option<u64>,
+    stats: bool,
+    coverage: bool,
+    trace: bool,
+    symbols: Option<String>,
+}
 
+fn parse_options() -> Result<Options, String> {
+    let mut options = Options::default();
+    let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
+        let mut value = |flag: &str| -> Result<String, String> {
+            args.next().ok_or_else(|| format!("{flag} needs a value"))
+        };
         match arg.as_str() {
             "-h" | "--help" => {
                 print!("{USAGE}");
-                return Ok(ExitCode::SUCCESS);
+                std::process::exit(0);
             }
-            "--stats" => stats = true,
-            "--coverage" => coverage = true,
-            "--trace" => trace = true,
-            "--symbols" => {
-                let file = args.next().ok_or("--symbols needs a file")?;
-                symbols = Symbols::load(&file)?;
-            }
+            "--rom" => options.rom = Some(value("--rom")?),
+            "--disk" => options.disk = Some(value("--disk")?),
+            "--load" => options.load = Some(value("--load")?),
+            "--symbols" => options.symbols = Some(value("--symbols")?),
             "--ram" => {
-                ram = parse_next(&mut args, "--ram")?;
+                options.ram = Some(value("--ram")?.parse().map_err(|_| "--ram needs a number")?)
             }
             "--max-steps" => {
-                max_steps = parse_next(&mut args, "--max-steps")?;
+                options.max_steps = Some(
+                    value("--max-steps")?
+                        .parse()
+                        .map_err(|_| "--max-steps needs a number")?,
+                )
             }
+            "--stats" => options.stats = true,
+            "--coverage" => options.coverage = true,
+            "--trace" => options.trace = true,
             other if other.starts_with('-') => return Err(format!("unknown option {other}")),
-            other => path = Some(other.to_string()),
+            // A bare path is an image to load, as it was before there was a ROM.
+            other => options.load = Some(other.to_string()),
         }
     }
+    Ok(options)
+}
 
-    let path = path.ok_or_else(|| format!("no image given\n\n{USAGE}"))?;
-    let image = read_image(&path)?;
+fn run() -> Result<ExitCode, String> {
+    let options = parse_options()?;
+    let ram = options.ram.unwrap_or(DEFAULT_RAM_TRYTES);
+    let max_steps = options.max_steps.unwrap_or(10_000_000);
 
-    let mut machine = Machine::new(ram, Box::new(Stdout));
-    machine
-        .load(&image, 0)
-        .map_err(|e| format!("cannot load {path}: {e}"))?;
+    let disk = match &options.disk {
+        Some(path) => Block::new(read_trytes(path)?, isa::format::SECTOR_TRYTES),
+        None => Block::empty(),
+    };
 
-    let outcome = if trace {
+    let mut machine = Machine::standard(ram, Box::new(Terminal::new()), disk);
+
+    match (&options.rom, &options.load) {
+        (Some(rom), _) => {
+            let image = read_trytes(rom)?;
+            machine
+                .load(&image, isa::format::ROM_BASE as usize)
+                .map_err(|e| format!("cannot load {rom}: {e}"))?;
+            machine.pc = isa::format::ROM_BASE;
+        }
+        (None, Some(path)) => {
+            let image = read_trytes(path)?;
+            machine
+                .load(&image, 0)
+                .map_err(|e| format!("cannot load {path}: {e}"))?;
+        }
+        (None, None) => return Err(format!("nothing to run\n\n{USAGE}")),
+    }
+
+    let symbols = match &options.symbols {
+        Some(path) => Symbols::load(path)?,
+        None => Symbols::default(),
+    };
+
+    let outcome = if options.trace {
         run_traced(&mut machine, max_steps, &symbols)
     } else {
         machine.run(max_steps)
     };
 
-    if stats {
+    if options.stats {
         eprintln!(
-            "\n{} {} — {} instructions, pc {}",
+            "\n{} {} — {} instructions, {} ns, pc {}",
             isa::ARCHITECTURE,
             isa::ISA_VERSION,
             machine.steps,
+            machine.now_ns(),
             machine.pc
         );
         for (i, value) in machine.regs.iter().enumerate() {
@@ -114,7 +192,7 @@ fn run() -> Result<ExitCode, String> {
         }
     }
 
-    if coverage {
+    if options.coverage {
         eprintln!("\ninstruction coverage:");
         for def in isa::INSNS {
             eprintln!("  {:<6} {}", def.mnemonic, machine.executed[def.index]);
@@ -128,7 +206,10 @@ fn run() -> Result<ExitCode, String> {
     }
 
     match outcome {
-        Ok(()) => Ok(ExitCode::SUCCESS),
+        Ok(()) => Ok(match machine.exit_status {
+            Some(status) => ExitCode::from(status.clamp(0, 255) as u8),
+            None => ExitCode::SUCCESS,
+        }),
         Err(fault) => {
             let _ = stdout().flush();
             eprintln!("\nt27: {fault}");
@@ -181,8 +262,7 @@ impl Symbols {
 /// Step the machine one instruction at a time, printing what each one did.
 ///
 /// A trace is only worth having if a human can read it, so each line names its
-/// location, shows the disassembly, and reports the single register or memory
-/// effect — which is all an instruction on this machine can have.
+/// location, shows the disassembly, and reports the register that changed.
 fn run_traced(machine: &mut Machine, max_steps: u64, symbols: &Symbols) -> Result<(), Fault> {
     while !machine.halted {
         if machine.steps >= max_steps {
@@ -219,7 +299,7 @@ fn run_traced(machine: &mut Machine, max_steps: u64, symbols: &Symbols) -> Resul
             changed
         );
 
-        if machine.pc != pc + t27_core::isa::TRYTES_PER_WORD && !machine.halted {
+        if machine.pc != pc + isa::TRYTES_PER_WORD && !machine.halted {
             eprintln!("{:>8} {:<18} -> {}", "", "", symbols.name(machine.pc));
         }
         outcome?;
@@ -227,20 +307,8 @@ fn run_traced(machine: &mut Machine, max_steps: u64, symbols: &Symbols) -> Resul
     Ok(())
 }
 
-fn parse_next<T: std::str::FromStr>(
-    args: &mut impl Iterator<Item = String>,
-    flag: &str,
-) -> Result<T, String> {
-    args.next()
-        .ok_or_else(|| format!("{flag} needs a value"))?
-        .parse()
-        .map_err(|_| format!("{flag} needs a number"))
-}
-
-/// A flat image: little-endian `i16` per tryte, loaded at address 0. No header
-/// — E2 designs the real executable format, and until then `do.py run`
-/// reassembles from source every time, so a stale image cannot exist.
-fn read_image(path: &str) -> Result<Vec<i16>, String> {
+/// A flat image: little-endian `i16` per tryte.
+fn read_trytes(path: &str) -> Result<Vec<i16>, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("cannot read {path}: {e}"))?;
     if bytes.len() % 2 != 0 {
         return Err(format!("{path} has an odd byte count, so it is not trytes"));

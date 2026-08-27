@@ -9,8 +9,13 @@
 
 [meta]
 architecture = "T27"
-version      = "1.0.0"
+version      = "1.1.0"
 status       = "frozen"
+# 1.1.0 (E2) adds interrupts: three system registers and one cause appended in
+# spec/traps.toml. No encoding moved and no instruction changed, so every 1.0
+# binary still runs — which is exactly what a minor version is meant to mean.
+# The rule the loader enforces lives in spec/formats.toml.
+#
 # Frozen at the end of E1, on the four criteria in ROADMAP.md: every
 # instruction exercised by the conformance suite, 1,050,605,430 operations
 # checked against the trit-vector reference across two seeds with no

@@ -1,0 +1,438 @@
+//! Memory-mapped devices.
+//!
+//! Every device occupies one slot and answers to register numbers within it;
+//! the bus does the slot arithmetic, so no device knows its own address. Slot
+//! numbers and register numbers both come from `spec/devices.toml` through the
+//! generated tables, so nothing here spells out an address.
+//!
+//! A device asserts an interrupt by returning `true` from `asserting()`. The
+//! machine gathers those into `IP`, one trit per slot.
+
+use t27_core::isa::dev;
+
+/// What a device can do when the guest touches one of its registers.
+pub trait Device {
+    /// Which slot this device answers on.
+    fn slot(&self) -> i64;
+
+    /// Read register `index`. `None` means the register does not exist.
+    fn read(&mut self, index: i64) -> Option<i64>;
+
+    /// Write register `index`. `None` means the register does not exist.
+    fn write(&mut self, index: i64, value: i64) -> Option<()>;
+
+    /// Whether this device is currently asserting its interrupt.
+    fn asserting(&self) -> bool {
+        false
+    }
+
+    /// Called once per instruction, so time-based devices can advance.
+    fn tick(&mut self, _now_ns: i128) {}
+
+    /// A device may ask the machine to stop, with an exit status.
+    fn exit_request(&self) -> Option<i64> {
+        None
+    }
+
+    /// A transfer the machine must carry out. Devices cannot reach RAM
+    /// themselves — only the machine owns it — so a device that wants a block
+    /// moved leaves the request here and the machine performs it.
+    fn take_transfer(&mut self) -> Option<Transfer> {
+        None
+    }
+
+    /// The trytes the machine read out of RAM for an outbound transfer.
+    fn deliver(&mut self, _sector: i64, _data: &[i16]) {}
+}
+
+/// One block move between a device and RAM.
+pub struct Transfer {
+    pub address: i64,
+    pub sector: i64,
+    pub trytes: i64,
+    /// `Some` to copy these trytes into RAM; `None` to read RAM and hand the
+    /// result back through [`Device::deliver`].
+    pub into_ram: Option<Vec<i16>>,
+}
+
+/// Split an address into (slot, register). Only valid for negative addresses.
+pub fn decode_address(addr: i64) -> (i64, i64) {
+    let offset = -addr - 1; // address -1 is slot 0, register 0
+    (offset / dev::TRYTES_PER_SLOT, offset % dev::TRYTES_PER_SLOT)
+}
+
+// ─── serial ────────────────────────────────────────────────────────────────
+
+/// Anything the machine can talk to through the console.
+pub trait Console {
+    /// One Unicode scalar. PROJECT.md §2: text is one word per character, so
+    /// there is no encoding layer between here and the guest.
+    fn transmit(&mut self, scalar: i64);
+
+    /// The next waiting scalar, or `None`.
+    fn receive(&mut self) -> Option<i64> {
+        None
+    }
+
+    /// Whether `receive` would return something.
+    fn ready(&self) -> bool {
+        false
+    }
+}
+
+/// Discards output. For tests that only care about final state.
+pub struct NullConsole;
+
+impl Console for NullConsole {
+    fn transmit(&mut self, _scalar: i64) {}
+}
+
+/// Collects output. Clones share one buffer, so a caller can keep a handle
+/// after giving the console away to the machine.
+#[derive(Clone, Default)]
+pub struct BufferConsole {
+    buffer: std::rc::Rc<std::cell::RefCell<String>>,
+    input: std::rc::Rc<std::cell::RefCell<std::collections::VecDeque<i64>>>,
+}
+
+impl BufferConsole {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn text(&self) -> String {
+        self.buffer.borrow().clone()
+    }
+
+    /// Queue characters for the guest to read back.
+    pub fn feed(&self, text: &str) {
+        self.input.borrow_mut().extend(text.chars().map(|c| c as i64));
+    }
+}
+
+impl Console for BufferConsole {
+    fn transmit(&mut self, scalar: i64) {
+        if let Some(c) = u32::try_from(scalar).ok().and_then(char::from_u32) {
+            self.buffer.borrow_mut().push(c);
+        }
+    }
+
+    fn receive(&mut self) -> Option<i64> {
+        self.input.borrow_mut().pop_front()
+    }
+
+    fn ready(&self) -> bool {
+        !self.input.borrow().is_empty()
+    }
+}
+
+pub struct Serial {
+    console: Box<dyn Console>,
+    irq_enable: bool,
+}
+
+impl Serial {
+    pub fn new(console: Box<dyn Console>) -> Self {
+        Self {
+            console,
+            irq_enable: false,
+        }
+    }
+}
+
+impl Device for Serial {
+    fn slot(&self) -> i64 {
+        0
+    }
+
+    fn read(&mut self, index: i64) -> Option<i64> {
+        match index {
+            0 => Some(self.console.receive().unwrap_or(0)),
+            1 => Some(self.console.ready() as i64),
+            2 => Some(self.irq_enable as i64),
+            _ => None,
+        }
+    }
+
+    fn write(&mut self, index: i64, value: i64) -> Option<()> {
+        match index {
+            0 => self.console.transmit(value),
+            1 => return None, // read-only
+            2 => self.irq_enable = value == 1,
+            _ => return None,
+        }
+        Some(())
+    }
+
+    fn asserting(&self) -> bool {
+        self.irq_enable && self.console.ready()
+    }
+}
+
+// ─── timer ─────────────────────────────────────────────────────────────────
+
+/// Nanoseconds, 54 trits wide, so it never wraps in any run anyone will have.
+///
+/// Time advances by a fixed amount per instruction rather than tracking the
+/// host clock. Determinism matters more here than realism: the same program
+/// must produce the same trace every run, or reverse execution and conformance
+/// both become unreliable.
+pub const NANOSECONDS_PER_STEP: i128 = 100;
+
+#[derive(Default)]
+pub struct Timer {
+    now_ns: i128,
+    latched_high: i64,
+    period_ns: i64,
+    next_deadline: i128,
+    irq_enable: bool,
+    pending: bool,
+}
+
+impl Device for Timer {
+    fn slot(&self) -> i64 {
+        1
+    }
+
+    fn read(&mut self, index: i64) -> Option<i64> {
+        let modulus = t27_core::POW3[t27_core::WORD_TRITS] as i128;
+        match index {
+            0 => {
+                // Latch the high word so a two-register read cannot tear.
+                let low = t27_core::wrap_word((self.now_ns % modulus) as i64);
+                self.latched_high = ((self.now_ns - low as i128) / modulus) as i64;
+                Some(low)
+            }
+            1 => Some(self.latched_high),
+            2 => Some(self.period_ns),
+            3 => Some(self.irq_enable as i64),
+            _ => None,
+        }
+    }
+
+    fn write(&mut self, index: i64, value: i64) -> Option<()> {
+        match index {
+            2 => {
+                self.period_ns = value.max(0);
+                self.next_deadline = if self.period_ns > 0 {
+                    self.now_ns + self.period_ns as i128
+                } else {
+                    0
+                };
+            }
+            3 => self.irq_enable = value == 1,
+            4 => {
+                self.pending = false;
+                if self.period_ns > 0 {
+                    self.next_deadline = self.now_ns + self.period_ns as i128;
+                }
+            }
+            _ => return None,
+        }
+        Some(())
+    }
+
+    fn tick(&mut self, now_ns: i128) {
+        self.now_ns = now_ns;
+        if self.period_ns > 0 && now_ns >= self.next_deadline {
+            self.pending = true;
+        }
+    }
+
+    fn asserting(&self) -> bool {
+        self.irq_enable && self.pending
+    }
+}
+
+// ─── block device ──────────────────────────────────────────────────────────
+
+/// A disk image, in sectors. Transfers happen instantly — there is no rotation
+/// to wait for and no reason to pretend otherwise — but the busy/idle protocol
+/// is real, so guest code written against it will still work if a later device
+/// takes time.
+pub struct Block {
+    sectors: Vec<i16>,
+    sector_trytes: i64,
+    sector: i64,
+    address: i64,
+    status: i64,
+    irq_enable: bool,
+    pending: bool,
+    transfer: Option<Transfer>,
+}
+
+impl Block {
+    pub fn new(image: Vec<i16>, sector_trytes: i64) -> Self {
+        Self {
+            sectors: image,
+            sector_trytes,
+            sector: 0,
+            address: 0,
+            status: 0,
+            irq_enable: false,
+            pending: false,
+            transfer: None,
+        }
+    }
+
+    pub fn empty() -> Self {
+        Self::new(Vec::new(), t27_core::isa::format::SECTOR_TRYTES)
+    }
+
+    pub fn sector_count(&self) -> i64 {
+        self.sectors.len() as i64 / self.sector_trytes
+    }
+
+    pub fn image(&self) -> &[i16] {
+        &self.sectors
+    }
+}
+
+impl Device for Block {
+    fn slot(&self) -> i64 {
+        2
+    }
+
+    fn read(&mut self, index: i64) -> Option<i64> {
+        match index {
+            0 => Some(self.sector_count()),
+            1 => Some(self.sector_trytes),
+            2 => Some(self.sector),
+            3 => Some(self.address),
+            5 => Some(self.status),
+            6 => Some(self.irq_enable as i64),
+            _ => None,
+        }
+    }
+
+    fn write(&mut self, index: i64, value: i64) -> Option<()> {
+        match index {
+            2 => self.sector = value,
+            3 => self.address = value,
+            4 => {
+                // The sign of the command picks its direction, the way SHF's
+                // amount picks its own: +1 reads in, -1 writes out, 0 idles.
+                if value == 0 {
+                    return Some(());
+                }
+                if self.sector < 0 || self.sector >= self.sector_count() {
+                    self.status = -1;
+                    self.pending = true;
+                    return Some(());
+                }
+                let start = (self.sector * self.sector_trytes) as usize;
+                let end = start + self.sector_trytes as usize;
+                self.transfer = Some(Transfer {
+                    address: self.address,
+                    sector: self.sector,
+                    trytes: self.sector_trytes,
+                    into_ram: (value > 0).then(|| self.sectors[start..end].to_vec()),
+                });
+                self.status = 0;
+                self.pending = true;
+            }
+            6 => self.irq_enable = value == 1,
+            7 => self.pending = false,
+            _ => return None,
+        }
+        Some(())
+    }
+
+    fn asserting(&self) -> bool {
+        self.irq_enable && self.pending
+    }
+
+    fn take_transfer(&mut self) -> Option<Transfer> {
+        self.transfer.take()
+    }
+
+    fn deliver(&mut self, sector: i64, data: &[i16]) {
+        let start = (sector * self.sector_trytes) as usize;
+        if start + data.len() <= self.sectors.len() {
+            self.sectors[start..start + data.len()].copy_from_slice(data);
+        } else {
+            self.status = -1;
+        }
+    }
+}
+
+// ─── real-time clock ───────────────────────────────────────────────────────
+
+pub struct Rtc {
+    seconds: i128,
+    latched_high: i64,
+}
+
+impl Rtc {
+    /// Takes the time rather than reading the host clock, so a run stays
+    /// reproducible.
+    pub fn new(unix_seconds: i128) -> Self {
+        Self {
+            seconds: unix_seconds,
+            latched_high: 0,
+        }
+    }
+}
+
+impl Device for Rtc {
+    fn slot(&self) -> i64 {
+        3
+    }
+
+    fn read(&mut self, index: i64) -> Option<i64> {
+        let modulus = t27_core::POW3[t27_core::WORD_TRITS] as i128;
+        match index {
+            0 => {
+                let low = t27_core::wrap_word((self.seconds % modulus) as i64);
+                self.latched_high = ((self.seconds - low as i128) / modulus) as i64;
+                Some(low)
+            }
+            1 => Some(self.latched_high),
+            _ => None,
+        }
+    }
+
+    fn write(&mut self, _index: i64, _value: i64) -> Option<()> {
+        None
+    }
+}
+
+// ─── host bridge ───────────────────────────────────────────────────────────
+
+/// Debug only. Nothing a real machine would have, and nothing an OS may rely
+/// on — it exists so tests can report a status and so guest code can drop into
+/// the debugger.
+#[derive(Default)]
+pub struct HostBridge {
+    pub exit: Option<i64>,
+    pub log: String,
+    pub breakpoint_requested: bool,
+}
+
+impl Device for HostBridge {
+    fn slot(&self) -> i64 {
+        4
+    }
+
+    fn read(&mut self, _index: i64) -> Option<i64> {
+        None
+    }
+
+    fn write(&mut self, index: i64, value: i64) -> Option<()> {
+        match index {
+            0 => self.exit = Some(value),
+            1 => {
+                if let Some(c) = u32::try_from(value).ok().and_then(char::from_u32) {
+                    self.log.push(c);
+                }
+            }
+            2 => self.breakpoint_requested = true,
+            _ => return None,
+        }
+        Some(())
+    }
+
+    fn exit_request(&self) -> Option<i64> {
+        self.exit
+    }
+}

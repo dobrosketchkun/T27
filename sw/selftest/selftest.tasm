@@ -1,15 +1,11 @@
-; selftest.tasm — E1 conformance.
+; selftest.tasm — conformance.
 ;
 ; Exercises every instruction in the ISA at least once; `t27 --coverage` says
-; whether that is still true. Values are printed in decimal, which is a more
-; interesting exercise here than on a binary machine: DIV rounds to nearest and
-; REM is centred on zero, so `7 / 2` is 4 and `7 % 2` is *minus one*. The digit
-; loop has to borrow from the quotient to make each digit non-negative, and
-; that correction is the point.
+; whether that is still true. Printing goes through sw/lib/rt.tasm, which is
+; assembled alongside this file — there is no linker, and spec/formats.toml
+; explains why not.
 
-        .org  0
-
-start:  li    sp, stack_top
+_start: li    sp, stack_top
 
         ; ── plain numbers ──
         li    a0, 0
@@ -53,7 +49,7 @@ start:  li    sp, stack_top
         call  putnum
         call  space
         li    s0, 1
-        shfi  a0, s0, 5               ; shifting left is multiplying by 3^5
+        shfi  a0, s0, 5               ; shifting left multiplies by 3^5
         call  putnum
         call  newline
 
@@ -136,72 +132,14 @@ start:  li    sp, stack_top
         call  putnum
         call  newline
 
+        ; ── the disk we booted from ──
+        ldw   a0, zero, BLOCK_SECTOR_TRYTES
+        call  putnum
+        call  newline
+
         nop
         halt
 
-
-; ── putnum: print a0 as signed decimal ────────────────────────────────────
-;
-; Saves ra on the stack even though it calls nothing, to exercise the frame
-; convention from spec/abi.toml.
-
-putnum: addi  sp, sp, -3
-        stw   ra, sp, 0
-        br3   a0, pn_neg, pn_zero, pn_pos
-
-pn_zero:
-        li    t0, '0'
-        stw   t0, r0, SERIAL_DATA
-        j     pn_done
-
-pn_neg: li    t0, '-'
-        stw   t0, r0, SERIAL_DATA
-        neg   a0, a0                  ; free: no overflow, the range is symmetric
-
-pn_pos: li    t1, digits_end          ; write pointer, filling backwards
-        li    t2, 10
-
-pn_loop:
-        rem   t3, a0, t2              ; centred, so possibly negative
-        div   t4, a0, t2              ; rounded to nearest, so possibly one too many
-        br3   t3, pn_fix, pn_store, pn_store
-
-pn_fix: addi  t3, t3, 10              ; borrow one from the quotient to make
-        addi  t4, t4, -1              ; the digit non-negative again
-
-pn_store:
-        addi  t1, t1, -3
-        addi  t5, t3, 48              ; '0'
-        stw   t5, t1, 0
-        mov   a0, t4
-        br3   a0, pn_loop, pn_emit, pn_loop
-
-pn_emit:
-        li    t6, digits_end
-pn_next:
-        cmp   t7, t1, t6              ; CMP, not SUB: always right
-        br3   t7, pn_put, pn_done, pn_done
-pn_put: ldw   t5, t1, 0
-        stw   t5, r0, SERIAL_DATA
-        addi  t1, t1, 3
-        j     pn_next
-
-pn_done:
-        ldw   ra, sp, 0
-        addi  sp, sp, 3
-        ret
-
-
-; ── tiny helpers ──────────────────────────────────────────────────────────
-
-space:  li    t0, ' '
-        stw   t0, r0, SERIAL_DATA
-        ret
-
-newline:
-        li    t0, '\n'
-        stw   t0, r0, SERIAL_DATA
-        ret
 
 answer: li    a0, 4242
         ret
@@ -209,9 +147,8 @@ answer: li    a0, 4242
 
 ; ── trap handler ──────────────────────────────────────────────────────────
 ;
-; Reached through TVEC. Leaves the cause in s2 and the value in a0, both of
-; which survive the calls that follow because s2 is callee-saved and a0 is
-; consumed immediately.
+; Leaves the cause in s2 and the value in a0. s2 survives the calls that
+; follow because it is callee-saved; a0 is consumed immediately.
 
 handler:
         rdsys s2, CAUSE
@@ -219,12 +156,5 @@ handler:
         tret
 
 
-; ── data ──────────────────────────────────────────────────────────────────
-
 scratch:
         .space 1
-digits: .space 16                     ; 13 digits is the most a word can need
-digits_end:
-
-        .space 64
-stack_top:

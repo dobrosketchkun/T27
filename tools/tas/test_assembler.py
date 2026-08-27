@@ -10,7 +10,8 @@ from __future__ import annotations
 import pytest
 
 from . import ternary as t
-from .assembler import AsmError, Assembler, to_image
+from .assembler import AsmError, Assembler, assemble_sources, format_symbols
+from .image import ImageError, read_texe_header, to_image, to_texe, to_timg
 from .generated import isa
 
 
@@ -164,13 +165,11 @@ def test_image_is_little_endian_trytes():
 
 
 def test_code_cannot_be_placed_in_device_space():
-    with pytest.raises(AsmError, match="negative address"):
+    with pytest.raises(ImageError, match="negative address"):
         to_image({-1: 0})
 
 
 def test_symbol_file_lists_labels_by_address():
-    from .assembler import format_symbols
-
     source = "start:  nop\n        nop\nlater:  halt\n"
     assembler = Assembler(source, "<test>")
     assembler.assemble()
@@ -209,3 +208,66 @@ def test_space_reserves_zero_words():
     assert word_at(memory, 0) == 0
     assert word_at(memory, 6) == 0
     assert min(k for k in memory if memory[k] != 0) >= 9
+
+
+# ─── multi-file assembly and images ────────────────────────────────────────
+
+
+def test_labels_are_shared_across_files():
+    # What makes a guest library possible without a linker.
+    assembler, memory = assemble_sources(
+        [
+            ("main.tasm", "_start: call helper\n        halt\n"),
+            ("lib.tasm", "helper: ret\n"),
+        ],
+        origin=100,
+    )
+    assert assembler.labels["_start"] == 100
+    assert assembler.labels["helper"] == 106
+    assert assembler.entry() == 100
+
+
+def test_entry_falls_back_to_the_origin():
+    assembler, _ = assemble_sources([("a.tasm", "nop\n")], origin=500)
+    assert assembler.entry() == 500
+
+
+def test_a_file_can_use_a_label_defined_in_a_later_one():
+    _, memory = assemble_sources(
+        [("a.tasm", "li a0, target\n"), ("b.tasm", "target: halt\n")], origin=0
+    )
+    assert memory  # resolved in pass two, so order does not matter
+
+
+def test_texe_records_the_isa_version_it_was_built_against():
+    assembler, memory = assemble_sources([("a.tasm", "_start: halt\n")], origin=isa.PROGRAM_BASE)
+    header = read_texe_header(to_texe(memory, assembler.entry()))
+    assert header["MAGIC"] == isa.TEXE_MAGIC
+    assert header["VERSION_MAJOR"] == isa.VERSION_MAJOR
+    assert header["VERSION_MINOR"] == isa.VERSION_MINOR
+    assert header["LOAD"] == isa.PROGRAM_BASE
+    assert header["ENTRY"] == isa.PROGRAM_BASE
+    assert header["LENGTH"] == isa.TRYTES_PER_WORD
+
+
+def test_the_magic_spells_the_architecture_name():
+    # Three 9-trit trytes, so a dump of the first six bytes reads as "T27".
+    value = isa.TEXE_MAGIC
+    trytes = []
+    for _ in range(isa.TRYTES_PER_WORD):
+        trytes.append(t.wrap(value, isa.TRITS_PER_TRYTE))
+        value = (value - trytes[-1]) // 3**isa.TRITS_PER_TRYTE
+    assert "".join(chr(x) for x in trytes) == isa.ARCHITECTURE
+
+
+def test_timg_puts_the_header_alone_in_sector_zero():
+    assembler, memory = assemble_sources([("a.tasm", "_start: halt\n")], origin=isa.PROGRAM_BASE)
+    image = to_timg(to_texe(memory, assembler.entry()))
+    sector_bytes = isa.SECTOR_TRYTES * 2
+    assert len(image) == sector_bytes * 2, "one header sector, one payload sector"
+    assert read_texe_header(image[:sector_bytes])["MAGIC"] == isa.TEXE_MAGIC
+
+
+def test_org_accepts_a_spec_symbol():
+    _, memory = assemble_sources([("a.tasm", ".org PROGRAM_BASE\nhalt\n")])
+    assert min(memory) == isa.PROGRAM_BASE

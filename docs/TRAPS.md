@@ -2,7 +2,7 @@
 
 # T27 Traps
 
-**Entry model: single.** EPC, CAUSE and TVAL are written, then PC = TVEC.
+**Entry model: single.** EPC, CAUSE, TVAL and PIE are written, IE is cleared, then PC = TVEC.
 
 ## System registers
 
@@ -13,7 +13,10 @@ Read with `RDSYS`, written with `WRSYS`.
 | `TVEC` | 0 | rw | trap handler address |
 | `EPC` | 1 | rw | address to resume at after TRET |
 | `CAUSE` | 2 | rw | why the last trap happened |
-| `TVAL` | 3 | rw | the offending address, or the TRAP instruction's code |
+| `TVAL` | 3 | rw | the offending address, the TRAP code, or the interrupting device slot |
+| `IE` | 4 | rw | +1 enables interrupts; anything else disables them |
+| `PIE` | 5 | rw | IE as it was before the last trap; TRET restores from here |
+| `IP` | 6 | r | trit k is +1 while device slot k is asserting an interrupt |
 
 ## Causes
 
@@ -24,3 +27,4 @@ Read with `RDSYS`, written with `WRSYS`.
 | `ADDRESS_FAULT` | 2 | the address | a non-negative address beyond the end of RAM |
 | `DEVICE_FAULT` | 3 | the address | a negative address with no device behind it |
 | `SYSCALL` | 4 | the TRAP instruction's immediate | a deliberate TRAP |
+| `INTERRUPT` | 5 | the device slot | a device raised its trit in IP while IE was +1 |

@@ -20,6 +20,8 @@ ROOT = Path(__file__).resolve().parent
 BUILD = ROOT / "build"
 CARGO = ROOT / "hw" / "Cargo.toml"
 CLI = BUILD / "rust" / "debug" / ("t27.exe" if os.name == "nt" else "t27")
+LIB = ROOT / "sw" / "lib"
+BOOT = ROOT / "sw" / "boot"
 
 # CLAUDE.md: every Python process in this repository runs inside one of these.
 # Matching on the directory name rather than a hardcoded absolute path keeps
@@ -66,38 +68,85 @@ def load_toml(path: Path) -> dict:
 # ─── guest programs ────────────────────────────────────────────────────────
 
 
-def guest_source(target: str) -> Path:
-    """Resolve `sw/hello` or `sw/hello/hello.tasm` to one source file."""
+def tas_module():
+    sys.path.insert(0, str(ROOT / "tools"))
+    import tas  # noqa: PLC0415
+
+    return tas
+
+
+def program_sources(target: str) -> tuple[str, list[Path]]:
+    """A program's own sources, plus the shared runtime.
+
+    Every program except the ROM and the runtime itself is assembled together
+    with sw/lib. There is no linker (spec/formats.toml says why), so this
+    convention is what lets a shared library exist at all.
+    """
     path = Path(target)
     if not path.is_absolute():
         path = ROOT / path
-    if path.is_dir():
-        sources = sorted(path.glob("*.tasm"))
-        if not sources:
-            sys.exit(f"no .tasm in {target}")
-        if len(sources) > 1:
-            sys.exit(f"{target} holds several .tasm files; name one")
-        return sources[0]
     if not path.exists():
-        sys.exit(f"no such file: {target}")
-    return path
+        sys.exit(f"no such program: {target}")
+
+    if path.is_dir():
+        directory, sources = path, sorted(path.glob("*.tasm"))
+    else:
+        directory, sources = path.parent, [path]
+    if not sources:
+        sys.exit(f"no .tasm in {target}")
+
+    if directory not in (LIB, BOOT) and LIB.is_dir():
+        sources += sorted(LIB.glob("*.tasm"))
+    return directory.name, sources
 
 
-def assemble(target: str) -> Path:
-    source = guest_source(target)
-    sys.path.insert(0, str(ROOT / "tools"))
-    from tas import AsmError, assemble_file  # noqa: PLC0415
-
+def build_rom() -> Path:
+    """Assemble the boot ROM: flat, not a .texe, because nothing exists to
+    parse a header at the moment the ROM runs."""
+    tas = tas_module()
+    isa = tas.generated.isa
     try:
-        image, symbols = assemble_file(source)
-    except AsmError as error:
+        _, memory = tas.assemble_files(sorted(BOOT.glob("*.tasm")), origin=isa.ROM_BASE)
+    except tas.AsmError as error:
+        sys.exit(f"tas: {error}")
+    BUILD.mkdir(parents=True, exist_ok=True)
+    rom = BUILD / "rom.bin"
+    rom.write_bytes(tas.to_image(memory))
+    return rom
+
+
+def assemble(target: str) -> tuple[Path, Path]:
+    """Build a bootable disk image and its symbol file."""
+    tas = tas_module()
+    isa = tas.generated.isa
+    name, sources = program_sources(target)
+    try:
+        assembler, memory = tas.assemble_files(sources, origin=isa.PROGRAM_BASE)
+        texe = tas.to_texe(memory, assembler.entry())
+    except (tas.AsmError, tas.ImageError) as error:
         sys.exit(f"tas: {error}")
 
-    out = BUILD / f"{source.stem}.timg"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_bytes(image)
-    out.with_suffix(".tsym").write_text(symbols, encoding="utf-8", newline="\n")
-    return out
+    BUILD.mkdir(parents=True, exist_ok=True)
+    image = BUILD / f"{name}.timg"
+    image.write_bytes(tas.to_timg(texe))
+    (BUILD / f"{name}.texe").write_bytes(texe)
+
+    # The ROM's labels go in too, so a trace can name the boot path.
+    labels = dict(assembler.labels)
+    try:
+        rom_assembler, _ = tas.assemble_files(sorted(BOOT.glob("*.tasm")), origin=isa.ROM_BASE)
+        labels.update({f"rom.{k}": v for k, v in rom_assembler.labels.items()})
+    except tas.AsmError:
+        pass
+    symbols = BUILD / f"{name}.tsym"
+    symbols.write_text(tas.format_symbols(labels), encoding="utf-8", newline="\n")
+    return image, symbols
+
+
+def emulator_args(target: str) -> list[str]:
+    rom = build_rom()
+    image, symbols = assemble(target)
+    return ["--rom", str(rom), "--disk", str(image), "--symbols", str(symbols)]
 
 
 def cargo(*args: str, env: dict | None = None) -> int:
@@ -134,24 +183,26 @@ def cmd_check(argv: list[str]) -> int:
 
 
 def cmd_asm(argv: list[str]) -> int:
-    """Assemble a guest program to build/<name>.timg."""
+    """Assemble a guest program into a bootable image."""
     if not argv:
         sys.exit("usage: do.py asm <sw/program>")
-    image = assemble(argv[0])
-    print(f"  {image.relative_to(ROOT).as_posix()} — {image.stat().st_size // 2} trytes")
+    rom = build_rom()
+    image, _ = assemble(argv[0])
+    for path in (rom, image):
+        print(f"  {path.relative_to(ROOT).as_posix()} — {path.stat().st_size // 2} trytes")
     return 0
 
 
 def cmd_run(argv: list[str]) -> int:
-    """Assemble a guest program and run it headless."""
+    """Boot a guest program from a disk image."""
     if not argv:
         sys.exit("usage: do.py run <sw/program> [-- emulator args]")
     target, rest = argv[0], argv[1:]
     if rest and rest[0] == "--":
         rest = rest[1:]
-    image = assemble(target)
+    args = emulator_args(target)
     cargo_build()
-    return subprocess.call([str(CLI), str(image), *rest])
+    return subprocess.call([str(CLI), *args, *rest])
 
 
 def cmd_conformance(argv: list[str]) -> int:
@@ -166,12 +217,17 @@ def cmd_conformance(argv: list[str]) -> int:
     executed: dict[str, int] = {}
     for case in load_toml(manifest)["case"]:
         name = case["name"]
-        image = assemble(case["program"])
+        args = emulator_args(case["program"])
         result = subprocess.run(
-            [str(CLI), str(image), "--coverage"],
+            [str(CLI), *args, "--coverage"],
             capture_output=True,
             text=True,
             encoding="utf-8",
+            # The emulator drains stdin at startup so that input is
+            # deterministic. Without this it would inherit our pipe and wait
+            # for an EOF that never comes.
+            stdin=subprocess.DEVNULL,
+            timeout=60,
         )
         for mnemonic, count in re.findall(r"^  ([A-Z][A-Z0-9]*) +(\d+)$", result.stderr, re.M):
             executed[mnemonic] = executed.get(mnemonic, 0) + int(count)
@@ -242,8 +298,12 @@ def cmd_fuzz(argv: list[str]) -> int:
     if len(argv) > 1:
         env["T27_FUZZ_SEED"] = argv[1]
     return cargo(
-        "test", "--release", "differential_soak",
-        "--", "--ignored", "--nocapture",
+        "test",
+        "--release",
+        "differential_soak",
+        "--",
+        "--ignored",
+        "--nocapture",
         env=env,
     )
 

@@ -11,6 +11,36 @@ of RAM, and no magic base constant.
 Register `k` of device `N` lives at `-(729 * device + register + 1)`, each device
 owning 729 tryte addresses.
 
-| device | slot | register | address | width | |
+| device | slot | register | address | access | |
 |---|---|---|---|---|---|
-| serial | 0 | `DATA` | `-1` | word | write transmits one Unicode scalar; read receives one, or 0 if none |
+| serial | 0 | `DATA` | `-1` | rw | write transmits one Unicode scalar; read receives one, or 0 if none |
+| serial | 0 | `RX_READY` | `-2` | r | +1 when a scalar is waiting to be read, 0 otherwise |
+| serial | 0 | `IRQ_ENABLE` | `-3` | rw | +1 to assert slot 0 whenever RX_READY is +1 |
+| timer | 1 | `NOW_LO` | `-730` | r | nanoseconds since reset, low word; reading latches NOW_HI |
+| timer | 1 | `NOW_HI` | `-731` | r | high word of the latched reading — 54 trits of nanoseconds is 10^18 years |
+| timer | 1 | `PERIOD` | `-732` | rw | nanoseconds between interrupts; 0 stops the timer |
+| timer | 1 | `IRQ_ENABLE` | `-733` | rw | +1 to assert slot 1 when the period elapses |
+| timer | 1 | `IRQ_ACK` | `-734` | w | write anything to lower slot 1 and arm the next period |
+| block | 2 | `SECTOR_COUNT` | `-1459` | r | how many sectors the attached image holds, or 0 if none |
+| block | 2 | `SECTOR_TRYTES` | `-1460` | r | trytes per sector — 729, but read it rather than assuming |
+| block | 2 | `SECTOR` | `-1461` | rw | which sector the next command acts on |
+| block | 2 | `ADDRESS` | `-1462` | rw | RAM address to transfer to or from |
+| block | 2 | `COMMAND` | `-1463` | w | +1 reads into RAM, -1 writes out of it, 0 does nothing |
+| block | 2 | `STATUS` | `-1464` | r | 0 idle, +1 busy, -1 the last command failed |
+| block | 2 | `IRQ_ENABLE` | `-1465` | rw | +1 to assert slot 2 when a command completes |
+| block | 2 | `IRQ_ACK` | `-1466` | w | write anything to lower slot 2 |
+| rtc | 3 | `SECONDS_LO` | `-2188` | r | low word; reading latches SECONDS_HI |
+| rtc | 3 | `SECONDS_HI` | `-2189` | r | high word of the latched reading |
+| host | 4 | `EXIT` | `-2917` | w | stop the machine and make this the process exit status |
+| host | 4 | `LOG` | `-2918` | w | write one Unicode scalar to the host's stderr, bypassing the console |
+| host | 4 | `BREAK` | `-2919` | w | drop into the debugger, if one is attached |
+
+## Interrupts
+
+- Trit k of ip is +1 while slot k is asserting.
+- Lowest slot number wins.
+
+There are 27 device slots, which is not a
+coincidence: `IP` is one word, and trit *k* of it says whether slot *k* is
+asserting. Slots and trits ran out at the same number, so the map is exactly
+as wide as the register that reports it.

@@ -1,6 +1,9 @@
 # T27 device map — the contract for memory-mapped I/O.
 #
-# See LAYOUT.md §2. Frozen in E2; until then, expect it to move.
+# Frozen at the end of E2. These interfaces are the ones that are genuinely
+# painful to change once anything depends on them (PROJECT.md §5), so they are
+# deliberately more generous than they need to be: a device owns 729 register
+# addresses and uses at most eight.
 
 [address_space]
 # Addresses are balanced, therefore signed, so the sign trit itself selects
@@ -19,6 +22,22 @@ rule            = "non-negative is RAM, negative is device space"
 trytes_per_slot = 729
 slot_address    = "-(729 * device + register + 1)"
 
+# There are 27 possible device slots, which is not a coincidence: the pending
+# register IP is one word, and trit k of it says whether slot k is asserting
+# an interrupt. Slots and trits ran out at the same number, so the map is
+# exactly as wide as the register that reports it.
+slots = 27
+
+[interrupts]
+# A device raises its slot's trit in IP. If IE is +1 and any trit of IP is
+# non-zero, the machine takes a trap with cause INTERRUPT and TVAL set to the
+# lowest asserting slot. See spec/traps.toml.
+pending  = "trit k of IP is +1 while slot k is asserting"
+priority = "lowest slot number wins"
+
+
+# ─── slot 0: console ───────────────────────────────────────────────────────
+
 [[devices]]
 name    = "serial"
 slot    = 0
@@ -32,6 +51,198 @@ summary = "console. One Unicode scalar per access, one word wide."
   access  = "rw"
   summary = "write transmits one Unicode scalar; read receives one, or 0 if none"
 
-# Registers 1..728 of slot 0 are reserved. Status, interrupt-enable and flow
-# control arrive in E2 — reserving the space costs nothing now, which is the
-# whole point (CLAUDE.md, "Build late, specify early").
+  [[devices.registers]]
+  name    = "RX_READY"
+  index   = 1
+  address = -2
+  width   = "word"
+  access  = "r"
+  summary = "+1 when a scalar is waiting to be read, 0 otherwise"
+
+  [[devices.registers]]
+  name    = "IRQ_ENABLE"
+  index   = 2
+  address = -3
+  width   = "word"
+  access  = "rw"
+  summary = "+1 to assert slot 0 whenever RX_READY is +1"
+
+
+# ─── slot 1: timer ─────────────────────────────────────────────────────────
+
+[[devices]]
+name    = "timer"
+slot    = 1
+summary = "nanosecond clock and periodic interrupt"
+
+  [[devices.registers]]
+  name    = "NOW_LO"
+  index   = 0
+  address = -730
+  width   = "word"
+  access  = "r"
+  summary = "nanoseconds since reset, low word; reading latches NOW_HI"
+
+  [[devices.registers]]
+  name    = "NOW_HI"
+  index   = 1
+  address = -731
+  width   = "word"
+  access  = "r"
+  summary = "high word of the latched reading — 54 trits of nanoseconds is 10^18 years"
+
+  [[devices.registers]]
+  name    = "PERIOD"
+  index   = 2
+  address = -732
+  width   = "word"
+  access  = "rw"
+  summary = "nanoseconds between interrupts; 0 stops the timer"
+
+  [[devices.registers]]
+  name    = "IRQ_ENABLE"
+  index   = 3
+  address = -733
+  width   = "word"
+  access  = "rw"
+  summary = "+1 to assert slot 1 when the period elapses"
+
+  [[devices.registers]]
+  name    = "IRQ_ACK"
+  index   = 4
+  address = -734
+  width   = "word"
+  access  = "w"
+  summary = "write anything to lower slot 1 and arm the next period"
+
+
+# ─── slot 2: block device ──────────────────────────────────────────────────
+
+[[devices]]
+name    = "block"
+slot    = 2
+summary = "disk image, addressed in fixed-size sectors"
+
+  [[devices.registers]]
+  name    = "SECTOR_COUNT"
+  index   = 0
+  address = -1459
+  width   = "word"
+  access  = "r"
+  summary = "how many sectors the attached image holds, or 0 if none"
+
+  [[devices.registers]]
+  name    = "SECTOR_TRYTES"
+  index   = 1
+  address = -1460
+  width   = "word"
+  access  = "r"
+  summary = "trytes per sector — 729, but read it rather than assuming"
+
+  [[devices.registers]]
+  name    = "SECTOR"
+  index   = 2
+  address = -1461
+  width   = "word"
+  access  = "rw"
+  summary = "which sector the next command acts on"
+
+  [[devices.registers]]
+  name    = "ADDRESS"
+  index   = 3
+  address = -1462
+  width   = "word"
+  access  = "rw"
+  summary = "RAM address to transfer to or from"
+
+  [[devices.registers]]
+  name    = "COMMAND"
+  index   = 4
+  address = -1463
+  width   = "word"
+  access  = "w"
+  summary = "+1 reads into RAM, -1 writes out of it, 0 does nothing"
+
+  [[devices.registers]]
+  name    = "STATUS"
+  index   = 5
+  address = -1464
+  width   = "word"
+  access  = "r"
+  summary = "0 idle, +1 busy, -1 the last command failed"
+
+  [[devices.registers]]
+  name    = "IRQ_ENABLE"
+  index   = 6
+  address = -1465
+  width   = "word"
+  access  = "rw"
+  summary = "+1 to assert slot 2 when a command completes"
+
+  [[devices.registers]]
+  name    = "IRQ_ACK"
+  index   = 7
+  address = -1466
+  width   = "word"
+  access  = "w"
+  summary = "write anything to lower slot 2"
+
+
+# ─── slot 3: real-time clock ───────────────────────────────────────────────
+
+[[devices]]
+name    = "rtc"
+slot    = 3
+summary = "wall clock, seconds since the Unix epoch"
+
+  [[devices.registers]]
+  name    = "SECONDS_LO"
+  index   = 0
+  address = -2188
+  width   = "word"
+  access  = "r"
+  summary = "low word; reading latches SECONDS_HI"
+
+  [[devices.registers]]
+  name    = "SECONDS_HI"
+  index   = 1
+  address = -2189
+  width   = "word"
+  access  = "r"
+  summary = "high word of the latched reading"
+
+
+# ─── slot 4: host bridge ───────────────────────────────────────────────────
+
+[[devices]]
+name    = "host"
+slot    = 4
+summary = "debug only. Nothing a real machine would have; nothing an OS may rely on."
+
+  [[devices.registers]]
+  name    = "EXIT"
+  index   = 0
+  address = -2917
+  width   = "word"
+  access  = "w"
+  summary = "stop the machine and make this the process exit status"
+
+  [[devices.registers]]
+  name    = "LOG"
+  index   = 1
+  address = -2918
+  width   = "word"
+  access  = "w"
+  summary = "write one Unicode scalar to the host's stderr, bypassing the console"
+
+  [[devices.registers]]
+  name    = "BREAK"
+  index   = 2
+  address = -2919
+  width   = "word"
+  access  = "w"
+  summary = "drop into the debugger, if one is attached"
+
+
+# Slots 5..8 are reserved for E5: framebuffer, blitter, keyboard, mouse.
+# Slots 9..26 are unclaimed. Reserving costs nothing, which is the point.

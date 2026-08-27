@@ -1,0 +1,71 @@
+; rom.tasm — the first code that runs.
+;
+; The emulator places this at address 0 and starts there. Everything it needs
+; to know — device addresses, header offsets, the sector size, the magic — is
+; a symbol from spec/, so the only code that runs before anything else exists
+; spells out no constants of its own.
+;
+; It reads sector 0, checks the magic, and copies whole sectors to wherever the
+; header says the payload belongs. Sector 0 holding the header and nothing else
+; is what keeps this to twenty instructions.
+
+        .org  ROM_BASE
+
+_start: li    s0, header              ; somewhere to put the header sector
+
+        ; ── read the header ──
+        li    t0, HEADER_SECTOR
+        stw   t0, zero, BLOCK_SECTOR
+        stw   s0, zero, BLOCK_ADDRESS
+        li    t0, 1                   ; +1 reads, -1 writes
+        stw   t0, zero, BLOCK_COMMAND
+
+        ; ── is this a T27 executable? ──
+        ;
+        ; The magic is a full 27-trit word and LDI's immediate reaches only
+        ; ±193,710,244, so it comes from memory rather than an instruction.
+        ldw   t1, s0, TEXE_OFF_MAGIC
+        li    t2, magic
+        ldw   t2, t2, 0
+        cmp   t3, t1, t2
+        br3   t3, no_disk, found, no_disk
+
+found:  ldw   s1, s0, TEXE_OFF_LOAD   ; where the payload goes
+        ldw   s2, s0, TEXE_OFF_ENTRY  ; where to jump afterwards
+        ldw   s3, s0, TEXE_OFF_LENGTH ; how much of it there is
+
+        li    s4, PAYLOAD_SECTOR      ; the next sector to fetch
+        li    s5, SECTOR_TRYTES
+
+        ; ── copy sectors until the length runs out ──
+copy:   br3   s3, launch, launch, more
+more:   stw   s4, zero, BLOCK_SECTOR
+        stw   s1, zero, BLOCK_ADDRESS
+        li    t0, 1
+        stw   t0, zero, BLOCK_COMMAND
+        add   s1, s1, s5
+        addi  s4, s4, 1
+        sub   s3, s3, s5
+        j     copy
+
+launch: jr    s2, 0
+
+        ; ── nothing bootable ──
+no_disk:
+        li    a0, message
+        j     complain
+
+complain:
+        ldw   t0, a0, 0
+        br3   t0, stop, stop, emit
+emit:   stw   t0, zero, SERIAL_DATA
+        addi  a0, a0, 3
+        j     complain
+stop:   halt
+
+message:
+        .string "no bootable disk\n"
+
+magic:  .word TEXE_MAGIC
+
+header: .space 243                    ; one sector, 729 trytes

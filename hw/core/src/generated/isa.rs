@@ -3,7 +3,7 @@
 #![allow(dead_code)]
 
 pub const ARCHITECTURE: &str = "T27";
-pub const ISA_VERSION: &str = "1.0.0";
+pub const ISA_VERSION: &str = "1.1.0";
 
 pub const TRITS_PER_TRYTE: u32 = 9;
 pub const TRITS_PER_WORD: u32 = 27;
@@ -202,6 +202,46 @@ pub mod dev {
     pub const TRYTES_PER_SLOT: i64 = 729;
     /// write transmits one Unicode scalar; read receives one, or 0 if none
     pub const SERIAL_DATA: i64 = -1;
+    /// +1 when a scalar is waiting to be read, 0 otherwise
+    pub const SERIAL_RX_READY: i64 = -2;
+    /// +1 to assert slot 0 whenever RX_READY is +1
+    pub const SERIAL_IRQ_ENABLE: i64 = -3;
+    /// nanoseconds since reset, low word; reading latches NOW_HI
+    pub const TIMER_NOW_LO: i64 = -730;
+    /// high word of the latched reading — 54 trits of nanoseconds is 10^18 years
+    pub const TIMER_NOW_HI: i64 = -731;
+    /// nanoseconds between interrupts; 0 stops the timer
+    pub const TIMER_PERIOD: i64 = -732;
+    /// +1 to assert slot 1 when the period elapses
+    pub const TIMER_IRQ_ENABLE: i64 = -733;
+    /// write anything to lower slot 1 and arm the next period
+    pub const TIMER_IRQ_ACK: i64 = -734;
+    /// how many sectors the attached image holds, or 0 if none
+    pub const BLOCK_SECTOR_COUNT: i64 = -1459;
+    /// trytes per sector — 729, but read it rather than assuming
+    pub const BLOCK_SECTOR_TRYTES: i64 = -1460;
+    /// which sector the next command acts on
+    pub const BLOCK_SECTOR: i64 = -1461;
+    /// RAM address to transfer to or from
+    pub const BLOCK_ADDRESS: i64 = -1462;
+    /// +1 reads into RAM, -1 writes out of it, 0 does nothing
+    pub const BLOCK_COMMAND: i64 = -1463;
+    /// 0 idle, +1 busy, -1 the last command failed
+    pub const BLOCK_STATUS: i64 = -1464;
+    /// +1 to assert slot 2 when a command completes
+    pub const BLOCK_IRQ_ENABLE: i64 = -1465;
+    /// write anything to lower slot 2
+    pub const BLOCK_IRQ_ACK: i64 = -1466;
+    /// low word; reading latches SECONDS_HI
+    pub const RTC_SECONDS_LO: i64 = -2188;
+    /// high word of the latched reading
+    pub const RTC_SECONDS_HI: i64 = -2189;
+    /// stop the machine and make this the process exit status
+    pub const HOST_EXIT: i64 = -2917;
+    /// write one Unicode scalar to the host's stderr, bypassing the console
+    pub const HOST_LOG: i64 = -2918;
+    /// drop into the debugger, if one is attached
+    pub const HOST_BREAK: i64 = -2919;
 }
 
 /// System registers, read by RDSYS and written by WRSYS.
@@ -212,10 +252,16 @@ pub mod sysreg {
     pub const EPC: i64 = 1;
     /// why the last trap happened
     pub const CAUSE: i64 = 2;
-    /// the offending address, or the TRAP instruction's code
+    /// the offending address, the TRAP code, or the interrupting device slot
     pub const TVAL: i64 = 3;
+    /// +1 enables interrupts; anything else disables them
+    pub const IE: i64 = 4;
+    /// IE as it was before the last trap; TRET restores from here
+    pub const PIE: i64 = 5;
+    /// trit k is +1 while device slot k is asserting an interrupt
+    pub const IP: i64 = 6;
     /// One past the highest assigned number.
-    pub const COUNT: usize = 4;
+    pub const COUNT: usize = 7;
 }
 
 /// Trap causes.
@@ -230,6 +276,8 @@ pub mod cause {
     pub const DEVICE_FAULT: i64 = 3;
     /// a deliberate TRAP
     pub const SYSCALL: i64 = 4;
+    /// a device raised its trit in IP while IE was +1
+    pub const INTERRUPT: i64 = 5;
 }
 
 /// Human-readable name for a cause code.
@@ -240,6 +288,52 @@ pub fn cause_name(code: i64) -> &'static str {
         cause::ADDRESS_FAULT => "ADDRESS_FAULT",
         cause::DEVICE_FAULT => "DEVICE_FAULT",
         cause::SYSCALL => "SYSCALL",
+        cause::INTERRUPT => "INTERRUPT",
         _ => "UNKNOWN",
+    }
+}
+
+/// File formats and the memory map. See spec/formats.toml.
+pub mod format {
+    pub const VERSION_MAJOR: i64 = 1;
+    pub const VERSION_MINOR: i64 = 1;
+
+    /// 21309111129 spells the architecture name as three trytes.
+    pub const TEXE_MAGIC: i64 = 21309111129;
+    pub const TEXE_HEADER_WORDS: usize = 9;
+    pub const TEXE_HEADER_TRYTES: i64 = 27;
+
+    /// Word offsets within the header.
+    pub mod field {
+        /// 21309111129 — 'T', '2', '7' as three trytes
+        pub const MAGIC: usize = 0;
+        /// ISA major version this was assembled against
+        pub const VERSION_MAJOR: usize = 1;
+        /// ISA minor version
+        pub const VERSION_MINOR: usize = 2;
+        /// address the payload is copied to
+        pub const LOAD: usize = 3;
+        /// address to jump to once loaded
+        pub const ENTRY: usize = 4;
+        /// payload length in trytes
+        pub const LENGTH: usize = 5;
+        /// reserved — zero
+        pub const RESERVED_6: usize = 6;
+        /// reserved — zero
+        pub const RESERVED_7: usize = 7;
+        /// reserved — zero
+        pub const RESERVED_8: usize = 8;
+    }
+
+    pub const SECTOR_TRYTES: i64 = 729;
+    pub const HEADER_SECTOR: i64 = 0;
+    pub const PAYLOAD_SECTOR: i64 = 1;
+
+    pub const ROM_BASE: i64 = 0;
+    pub const PROGRAM_BASE: i64 = 19683;
+
+    /// Additions are backward compatible; encoding changes are not.
+    pub fn accepts(image_major: i64, image_minor: i64) -> bool {
+        image_major == VERSION_MAJOR && image_minor <= VERSION_MINOR
     }
 }

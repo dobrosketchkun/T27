@@ -1,8 +1,9 @@
 # T27 traps and system registers — the contract.
 #
-# Frozen with ISA 1.0 at the end of E1. Interrupts arrive in E2 and privilege
-# levels in E4; both have reserved space here rather than a design, because
-# neither is knowable yet (CLAUDE.md, "Build late, specify early").
+# Frozen with ISA 1.1.0 at the end of E2. E1 froze the fault half; E2 adds
+# interrupts, which is an *additive* change: no encoding moved, three system
+# registers and one cause were appended, and every 1.0 binary still runs. That
+# is what the minor version is for.
 
 [model]
 # One handler address, not a vector table. The machine writes a cause code and
@@ -10,25 +11,39 @@
 # software.
 #
 # Chosen over a vectored table because the table layout would have to be frozen
-# now, before E4 knows what causes exist — and because dispatch cost is
-# irrelevant on an emulator.
+# before E4 knows what causes exist — and because dispatch cost is irrelevant
+# on an emulator.
 entry = "single"
 
 # On any trap:
 #     EPC   = address to resume at
 #     CAUSE = why
-#     TVAL  = the offending address, or the TRAP code
+#     TVAL  = the offending address, the TRAP code, or the interrupting slot
+#     PIE   = IE
+#     IE    = 0
 #     PC    = TVEC
 #
-# TRET restores PC from EPC. Nothing is pushed anywhere: there is no stack
-# discipline in the hardware, which is E4's business.
-on_trap = "EPC, CAUSE and TVAL are written, then PC = TVEC"
+# TRET restores PC from EPC and IE from PIE. Nothing is pushed anywhere: there
+# is no stack discipline in the hardware, which is E4's business.
+#
+# Clearing IE on entry is what stops a handler from being interrupted by the
+# device it is servicing. A handler that wants to be re-entrant sets IE itself.
+on_trap = "EPC, CAUSE, TVAL and PIE are written, IE is cleared, then PC = TVEC"
+on_tret = "PC = EPC, IE = PIE"
+
+# A fault resumes *on* the faulting instruction, so a handler that fixes the
+# cause can simply return. TRAP and interrupts resume on the following one.
+resume = "faults retry; TRAP and interrupts continue"
+
+# TVEC of zero means no handler is installed: the machine stops and the host
+# reports the trap rather than jumping to address zero and looping.
+unhandled = "TVEC = 0 stops the machine and reports to the host"
 
 
 # ─── System registers ──────────────────────────────────────────────────────
 #
-# Read with RDSYS, written with WRSYS. Numbers 0..99 are 1.0; 100..199 are
-# reserved for E2 interrupts, 200..299 for E4 privilege and the MMU.
+# Read with RDSYS, written with WRSYS. Numbers 0..99 are the frozen set;
+# 100..199 are reserved for E4 privilege and the MMU.
 
 [[registers]]
 name    = "TVEC"
@@ -52,7 +67,25 @@ summary = "why the last trap happened"
 name    = "TVAL"
 number  = 3
 access  = "rw"
-summary = "the offending address, or the TRAP instruction's code"
+summary = "the offending address, the TRAP code, or the interrupting device slot"
+
+[[registers]]
+name    = "IE"
+number  = 4
+access  = "rw"
+summary = "+1 enables interrupts; anything else disables them"
+
+[[registers]]
+name    = "PIE"
+number  = 5
+access  = "rw"
+summary = "IE as it was before the last trap; TRET restores from here"
+
+[[registers]]
+name    = "IP"
+number  = 6
+access  = "r"
+summary = "trit k is +1 while device slot k is asserting an interrupt"
 
 
 # ─── Causes ────────────────────────────────────────────────────────────────
@@ -91,3 +124,9 @@ name    = "SYSCALL"
 number  = 4
 tval    = "the TRAP instruction's immediate"
 summary = "a deliberate TRAP"
+
+[[causes]]
+name    = "INTERRUPT"
+number  = 5
+tval    = "the device slot"
+summary = "a device raised its trit in IP while IE was +1"

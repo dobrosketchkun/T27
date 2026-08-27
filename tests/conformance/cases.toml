@@ -5,6 +5,9 @@
 # epoch's demo stays in it forever — `do.py run sw/hello` should still print
 # Hello, world during E6.
 #
+# Every case now boots the way the machine really boots: the ROM reads the
+# header sector, checks the magic, copies the payload, and jumps.
+#
 # The runner also checks that between them these cases execute every
 # instruction in the ISA, which is one of E1's exit criteria.
 
@@ -27,5 +30,17 @@ stdout  = """
 9841 -9841
 4242
 55 4
+729
+"""
+exit    = 0
+
+[[case]]
+name    = "timer"
+program = "sw/timer"
+stdout  = """
+1
+2
+3
+three ticks
 """
 exit    = 0

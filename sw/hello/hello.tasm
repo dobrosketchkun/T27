@@ -1,27 +1,13 @@
-; hello.tasm — the E0 vertical slice.
+; hello.tasm — the E0 vertical slice, still the first thing that must work.
 ;
-; Walks a zero-terminated string and pushes each character at the console.
-; Two things worth noticing, both consequences of the radix:
-;
-;   BR3 branches on the sign of a register to one of three targets. There is
-;   no compare instruction and no flags register anywhere in this machine.
-;
-;   SERIAL_DATA is a negative address, and storing to a negative address *is*
-;   device I/O. The sign trit selects RAM or device; nothing decodes anything.
-;   The symbol comes from spec/devices.toml, so it is not spelled out here.
+; Now it boots from a disk rather than being injected, and prints through the
+; shared runtime in sw/lib rather than its own loop. The output has not moved,
+; and the conformance suite still checks it exactly.
 
-        .org  0
-
-start:  ldi   r1, message         ; r1 walks the string
-
-loop:   ldw   r2, r1, 0           ; r2 = the character r1 points at
-        br3   r2, done, done, emit
-
-emit:   stw   r2, r0, SERIAL_DATA
-        addi  r1, r1, 3           ; one word is three trytes
-        jmp   loop
-
-done:   halt
+_start: li    sp, stack_top
+        li    a0, message
+        call  puts
+        halt
 
 message:
         .string "Hello, world\n"
