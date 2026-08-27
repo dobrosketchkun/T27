@@ -7,12 +7,21 @@ name = "t27-cli"
 version = "0.1.0"
 dependencies = [
  "t27-core",
+ "t27-debug",
  "t27-emu",
 ]
 
 [[package]]
 name = "t27-core"
 version = "0.1.0"
+
+[[package]]
+name = "t27-debug"
+version = "0.1.0"
+dependencies = [
+ "t27-core",
+ "t27-emu",
+]
 
 [[package]]
 name = "t27-emu"

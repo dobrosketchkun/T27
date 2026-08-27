@@ -611,3 +611,90 @@ fn an_empty_slot_faults() {
     let address = -(dev::TRYTES_PER_SLOT * 9 + 1);
     assert!(matches!(m.read_word(address), Err(t) if t.cause == cause::DEVICE_FAULT));
 }
+
+// ─── reverse execution ────────────────────────────────────────────────────
+
+#[test]
+fn stepping_back_restores_registers_and_memory() {
+    let mut m = Machine::standard(4096, Box::new(NullConsole), Block::empty());
+    m.record_history(1000);
+    m.load(
+        &asm(&[
+            ("LDI", Operands { rd: reg(1), imm: 111, ..Default::default() }),
+            ("LDI", Operands { rd: reg(2), imm: 2000, ..Default::default() }),
+            ("STW", Operands { rs2: reg(1), rs1: reg(2), imm: 0, ..Default::default() }),
+            ("LDI", Operands { rd: reg(1), imm: 222, ..Default::default() }),
+            ("STW", Operands { rs2: reg(1), rs1: reg(2), imm: 0, ..Default::default() }),
+            ("HALT", Operands::default()),
+        ]),
+        0,
+    )
+    .unwrap();
+    m.run(100).expect("no fault");
+
+    assert_eq!(m.regs[1], 222);
+    assert_eq!(m.read_word(2000).unwrap(), 222);
+    assert!(m.halted);
+
+    m.step_back().expect("undo the halt");
+    assert!(!m.halted, "halting is undone too");
+
+    m.step_back().expect("undo the second store");
+    assert_eq!(m.read_word(2000).unwrap(), 111, "memory went back");
+
+    m.step_back().expect("undo the second LDI");
+    assert_eq!(m.regs[1], 111, "and so did the register");
+}
+
+#[test]
+fn stepping_back_and_forward_returns_to_the_same_state() {
+    let mut m = Machine::standard(4096, Box::new(NullConsole), Block::empty());
+    m.record_history(1000);
+    m.load(
+        &asm(&[
+            ("LDI", Operands { rd: reg(1), imm: 7, ..Default::default() }),
+            ("LDI", Operands { rd: reg(2), imm: 6, ..Default::default() }),
+            ("MUL", Operands { rd: reg(3), rs1: reg(1), rs2: reg(2), ..Default::default() }),
+            ("DIV", Operands { rd: reg(4), rs1: reg(3), rs2: reg(2), ..Default::default() }),
+            ("HALT", Operands::default()),
+        ]),
+        0,
+    )
+    .unwrap();
+    m.run(100).expect("no fault");
+
+    let (regs, pc, steps) = (m.regs, m.pc, m.steps);
+    for _ in 0..3 {
+        m.step_back().expect("history is deep enough");
+    }
+    assert_ne!(m.regs, regs, "we actually moved");
+    for _ in 0..3 {
+        m.step().expect("no fault");
+    }
+    assert_eq!(m.regs, regs, "registers came back");
+    assert_eq!(m.pc, pc, "and so did the program counter");
+    assert_eq!(m.steps, steps);
+}
+
+#[test]
+fn history_is_bounded() {
+    let mut m = Machine::standard(4096, Box::new(NullConsole), Block::empty());
+    m.record_history(5);
+    m.load(&asm(&[("NOP", Operands::default()); 40]), 0).unwrap();
+    for _ in 0..40 {
+        m.step().unwrap();
+    }
+    assert_eq!(m.history().unwrap().len(), 5, "only the last five are kept");
+    for _ in 0..5 {
+        assert!(m.step_back().is_some());
+    }
+    assert!(m.step_back().is_none(), "and no further");
+}
+
+#[test]
+fn without_recording_there_is_nothing_to_undo() {
+    let mut m = Machine::standard(4096, Box::new(NullConsole), Block::empty());
+    m.load(&asm(&[("NOP", Operands::default())]), 0).unwrap();
+    m.step().unwrap();
+    assert!(m.step_back().is_none());
+}

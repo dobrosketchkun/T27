@@ -12,3 +12,4 @@ path = "src/main.rs"
 [dependencies]
 t27-core.workspace = true
 t27-emu.workspace = true
+t27-debug.workspace = true

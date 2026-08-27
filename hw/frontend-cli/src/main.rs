@@ -10,7 +10,10 @@
 use std::io::{IsTerminal, Read, Write, stdout};
 use std::process::ExitCode;
 
+mod repl;
+
 use t27_core::{format_trits, isa};
+use t27_debug::{Debugger, Lines, Symbols};
 use t27_emu::{Block, Console, DEFAULT_RAM_TRYTES, Fault, Machine};
 
 const USAGE: &str = "\
@@ -24,7 +27,10 @@ usage: t27 [options]
     --stats               instruction count and final registers, to stderr
     --coverage            list which instructions ran, and which never did
     --trace               print every instruction as it runs, to stderr
-    --symbols <file>      .tsym file, so the trace can name addresses
+    --symbols <file>      .tsym file, so traces and the debugger can name things
+    --lines <file>        .tline file, to break on a source line
+    --debug               stop at the first instruction and take commands
+    --history <n>         instructions to remember for `back` (default 200000)
 ";
 
 /// The console.
@@ -39,6 +45,13 @@ struct Terminal {
 }
 
 impl Terminal {
+    /// No input at all, for when the debugger has the terminal.
+    fn silent() -> Self {
+        Self {
+            input: std::collections::VecDeque::new(),
+        }
+    }
+
     fn new() -> Self {
         let mut text = String::new();
         if !std::io::stdin().is_terminal() {
@@ -93,6 +106,9 @@ struct Options {
     coverage: bool,
     trace: bool,
     symbols: Option<String>,
+    lines: Option<String>,
+    debug: bool,
+    history: Option<usize>,
 }
 
 fn parse_options() -> Result<Options, String> {
@@ -111,6 +127,7 @@ fn parse_options() -> Result<Options, String> {
             "--disk" => options.disk = Some(value("--disk")?),
             "--load" => options.load = Some(value("--load")?),
             "--symbols" => options.symbols = Some(value("--symbols")?),
+            "--lines" => options.lines = Some(value("--lines")?),
             "--ram" => {
                 options.ram = Some(value("--ram")?.parse().map_err(|_| "--ram needs a number")?)
             }
@@ -124,6 +141,14 @@ fn parse_options() -> Result<Options, String> {
             "--stats" => options.stats = true,
             "--coverage" => options.coverage = true,
             "--trace" => options.trace = true,
+            "--debug" => options.debug = true,
+            "--history" => {
+                options.history = Some(
+                    value("--history")?
+                        .parse()
+                        .map_err(|_| "--history needs a number")?,
+                )
+            }
             other if other.starts_with('-') => return Err(format!("unknown option {other}")),
             // A bare path is an image to load, as it was before there was a ROM.
             other => options.load = Some(other.to_string()),
@@ -142,7 +167,14 @@ fn run() -> Result<ExitCode, String> {
         None => Block::empty(),
     };
 
-    let mut machine = Machine::standard(ram, Box::new(Terminal::new()), disk);
+    let console: Box<dyn Console> = if options.debug {
+        // One stdin cannot serve two readers. While the debugger has the
+        // terminal, the guest console gets no input.
+        Box::new(Terminal::silent())
+    } else {
+        Box::new(Terminal::new())
+    };
+    let mut machine = Machine::standard(ram, console, disk);
 
     match (&options.rom, &options.load) {
         (Some(rom), _) => {
@@ -165,6 +197,18 @@ fn run() -> Result<ExitCode, String> {
         Some(path) => Symbols::load(path)?,
         None => Symbols::default(),
     };
+
+    let lines = match &options.lines {
+        Some(path) => Lines::load(path)?,
+        None => Lines::default(),
+    };
+
+    if options.debug {
+        machine.record_history(options.history.unwrap_or(200_000));
+        let mut debugger = Debugger::new(symbols, lines);
+        let code = repl::run(&mut machine, &mut debugger, max_steps);
+        return Ok(ExitCode::from(code.clamp(0, 255) as u8));
+    }
 
     let outcome = if options.trace {
         run_traced(&mut machine, max_steps, &symbols)
@@ -215,46 +259,6 @@ fn run() -> Result<ExitCode, String> {
             eprintln!("\nt27: {fault}");
             eprintln!("  {}", machine.disassemble(machine.pc));
             Ok(ExitCode::FAILURE)
-        }
-    }
-}
-
-/// Addresses to names, for traces. Sorted, so a lookup finds the label the
-/// address falls inside and reports the offset from it.
-#[derive(Default)]
-struct Symbols(Vec<(i64, String)>);
-
-impl Symbols {
-    fn load(path: &str) -> Result<Self, String> {
-        let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
-        let mut entries = Vec::new();
-        for (n, line) in text.lines().enumerate() {
-            let line = line.trim();
-            if line.is_empty() {
-                continue;
-            }
-            let (address, name) = line
-                .split_once(char::is_whitespace)
-                .ok_or_else(|| format!("{path}:{}: expected `address name`", n + 1))?;
-            let address = address
-                .parse()
-                .map_err(|_| format!("{path}:{}: {address} is not an address", n + 1))?;
-            entries.push((address, name.trim().to_string()));
-        }
-        entries.sort_by_key(|(address, _)| *address);
-        Ok(Self(entries))
-    }
-
-    fn name(&self, address: i64) -> String {
-        match self.0.partition_point(|(a, _)| *a <= address) {
-            0 => String::new(),
-            i => {
-                let (base, label) = &self.0[i - 1];
-                match address - base {
-                    0 => label.clone(),
-                    offset => format!("{label}+{offset}"),
-                }
-            }
         }
     }
 }

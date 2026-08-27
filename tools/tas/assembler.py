@@ -394,3 +394,16 @@ def format_symbols(labels: dict[str, int]) -> str:
     """
     lines = [f"{address} {name}" for name, address in sorted(labels.items(), key=lambda kv: kv[1])]
     return "\n".join(lines) + "\n"
+
+
+def format_lines(assembler: "Assembler") -> str:
+    """A line table: one `address file:line` per instruction, lowest first.
+
+    What lets a debugger break on a source line rather than only on a label,
+    which is the difference between debugging the program you wrote and the
+    program as laid out.
+    """
+    rows = sorted(
+        (item.address, item.where) for item in assembler.items if item.mnemonic is not None
+    )
+    return "\n".join(f"{address} {where}" for address, where in rows) + "\n"

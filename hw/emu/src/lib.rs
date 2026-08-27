@@ -8,12 +8,14 @@
 
 pub mod alu;
 pub mod devices;
+pub mod history;
 
 use devices::{Device, NANOSECONDS_PER_STEP};
 use t27_core::isa::{self, cause, op, sysreg};
 use t27_core::{Operands, decode, format_trits, register_index, sign, wrap_tryte};
 
 pub use devices::{Block, BufferConsole, Console, HostBridge, NullConsole, Rtc, Serial, Timer};
+pub use history::{Change, History};
 
 pub const DEFAULT_RAM_TRYTES: usize = 43_046_721; // 3^16, ≈82 MiB of host memory
 
@@ -63,6 +65,7 @@ pub struct Machine {
     /// is why the slot count and the word width are the same number.
     slots: Vec<Option<Box<dyn Device>>>,
     now_ns: i128,
+    history: Option<History>,
 }
 
 impl Machine {
@@ -78,6 +81,7 @@ impl Machine {
             ram: vec![0; ram_trytes],
             slots: (0..t27_core::WORD_TRITS).map(|_| None).collect(),
             now_ns: 0,
+            history: None,
         }
     }
 
@@ -103,6 +107,40 @@ impl Machine {
 
     pub fn now_ns(&self) -> i128 {
         self.now_ns
+    }
+
+    /// Start remembering what each instruction changes, so `step_back` works.
+    /// Costs roughly 300 bytes per instruction retained.
+    pub fn record_history(&mut self, depth: usize) {
+        self.history = Some(History::new(depth));
+    }
+
+    pub fn history(&self) -> Option<&History> {
+        self.history.as_ref()
+    }
+
+    /// Undo the last instruction. `None` if nothing is remembered.
+    ///
+    /// Restores registers, system registers and RAM. It does not un-print, or
+    /// rewind a device — see the note in `history`.
+    pub fn step_back(&mut self) -> Option<Change> {
+        let change = self.history.as_mut()?.pop()?;
+        // Memory is undone newest first, in case one instruction wrote the
+        // same tryte twice.
+        for (address, previous) in change.mem.iter().rev() {
+            if let Ok(slot) = usize::try_from(*address)
+                && slot < self.ram.len()
+            {
+                self.ram[slot] = *previous;
+            }
+        }
+        self.regs = change.regs;
+        self.sys = change.sys;
+        self.pc = change.pc;
+        self.steps = change.steps;
+        self.halted = change.halted;
+        self.now_ns = change.now_ns;
+        Some(change)
     }
 
     /// Copy a flat image into RAM at `at`. A host-side error, not a guest trap.
@@ -152,6 +190,9 @@ impl Machine {
             return self.device_write(addr, value);
         }
         let slot = self.ram_slot(addr)?;
+        if let Some(recorder) = &mut self.history {
+            recorder.note_tryte(addr, self.ram[slot]);
+        }
         self.ram[slot] = wrap_tryte(value) as i16;
         Ok(())
     }
@@ -285,6 +326,17 @@ impl Machine {
     // ─── execution ─────────────────────────────────────────────────────────
 
     pub fn step(&mut self) -> Result<(), Fault> {
+        if let Some(recorder) = &mut self.history {
+            recorder.begin(self.pc, self.steps, self.halted, self.now_ns, self.regs, self.sys);
+        }
+        let outcome = self.step_inner();
+        if let Some(recorder) = &mut self.history {
+            recorder.commit();
+        }
+        outcome
+    }
+
+    fn step_inner(&mut self) -> Result<(), Fault> {
         // Time advances by a fixed amount per instruction rather than tracking
         // the host clock: determinism matters more than realism here, or the
         // same program would not produce the same trace twice.

@@ -153,7 +153,7 @@ with it.
 
 ---
 
-## E2 — Ergonomics
+## E2 — Ergonomics ✅
 
 **Goal:** make the machine pleasant to develop on, before there is much to
 develop. Cheap now, priceless later.
@@ -161,22 +161,50 @@ develop. Cheap now, priceless later.
 **Freezes:** device register layouts for serial, timer, block, RTC, and the
 host bridge. Interrupt delivery. The `.tobj` / `.texe` / `.timg` formats.
 
-**Build:** `tld` linker, `tdump` disassembler, `mkimage`. Interrupt-driven I/O.
-A block device and boot-from-image. Then the debug stack: symbol-annotated
-traces, snapshot/restore, reverse execution, watchpoints, and a gdb
-remote-serial stub.
+**Build:** the device bus, interrupts, executable and image formats, a boot
+ROM, multi-file assembly, and the debug stack.
 
-Optionally the Forth bring-up shell lands here — this is the epoch where an
-interactive poke-at-the-hardware tool pays for itself, and the only epoch where
-it does.
+| # | Step | State |
+|---|------|-------|
+| 1 | decide linking scope, debugger kind, boot model    | done |
+| 2 | `spec/devices.toml` — five devices, slots reserved | done |
+| 3 | `spec/traps.toml` — interrupts, IE/PIE/IP          | done |
+| 4 | `spec/formats.toml` — `.texe`, `.timg`, memory map | done |
+| 5 | `hw/emu/devices` — the slot bus and five devices   | done |
+| 6 | interrupt delivery, priority, IE discipline        | done |
+| 7 | `tas` multi-file, `sw/lib`, `.texe`/`.timg`        | done |
+| 8 | `sw/boot/rom.tasm` — boot from the disk            | done |
+| 9 | `hw/emu/history` — reverse execution               | done |
+| 10 | `hw/debug` + the interactive debugger             | done |
+| 11 | source line tables, break on a line               | done |
 
-**Demo:** boot from a disk image, take a timer interrupt, set a breakpoint from
-a real debugger, step backwards over it.
+Two departures from the original plan, both deliberate:
 
-**Exit criteria:**
-- guest code loads from a disk image rather than being injected
-- a breakpoint can be set on a source line and registers inspected
+- **No `tld` and no `.tobj`.** tas assembles several files as one unit with
+  shared labels, which is what a guest library actually needs. A relocation
+  format designed before any compiler exists to use it would be guesswork;
+  `spec/formats.toml` reserves it for E3.
+- **No gdb stub.** gdb's remote protocol is byte-addressed and binary
+  throughout, so a 27-trit tryte-addressed machine would have to misrepresent
+  every value it reports — the same trap §7 describes for QEMU and LLVM. The
+  native debugger shows `sp = 699  0t+00-0-0`, which is the thing most worth
+  seeing here and exactly what the protocol cannot carry.
+
+The Forth bring-up shell was not built. The debugger covers what it would have
+been for, and E3 no longer needs it.
+
+**Demo:** boot from a disk image, take a timer interrupt, break on a source
+line, step backwards over it. All four work.
+
+**Exit criteria — all met:**
+- guest code loads from a disk image rather than being injected — a ROM in
+  guest assembly reads sector 0, checks the magic, copies the payload and jumps
+- a breakpoint can be set on a source line and registers inspected —
+  `break selftest.tasm:63`, and every value shown in decimal and trits
 - device layouts documented in `docs/DEVICES.md` and not touched again
+
+Also settled here, carried from E1: `.texe` records the ISA version it was
+built against, and the loader refuses what it cannot run.
 
 **Dominant risk:** treating the debugger as optional. It is the single highest
 leverage thing in the repository from E3 onward.

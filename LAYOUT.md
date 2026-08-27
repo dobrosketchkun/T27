@@ -76,10 +76,9 @@ trinary/
 │   ├── core/               trit/tryte/word types, balanced arithmetic,
 │   │                       instruction encode+decode. No I/O, no allocation
 │   │                       policy, no device knowledge. WASM-clean.
-│   ├── emu/                CPU loop, memory, MMU, device bus, traps
-│   ├── devices/            serial, timer, blitter, framebuffer, keyboard,
-│   │                       mouse, block, RTC, host-bridge
-│   ├── debug/              trace, snapshot/restore, reverse exec, gdb stub
+│   ├── emu/                CPU loop, memory, traps, the device bus and the
+│   │                       devices themselves, reverse-execution history
+│   ├── debug/              breakpoints, watchpoints, the debugger
 │   ├── frontend-cli/       headless: serial → stdout. The test target.
 │   ├── frontend-gui/       winit window, real framebuffer + input
 │   └── frontend-wasm/      browser build
@@ -87,7 +86,7 @@ trinary/
 ├── tools/                  ── HOST-SIDE ONLY ───────────────────────
 │   ├── pyproject.toml
 │   ├── tas/                assembler:      .tasm → .tobj
-│   ├── tld/                linker:         .tobj → .texe
+│   ├── tld/                linker — reserved; spec/formats.toml [tobj]
 │   ├── tdump/              disassembler / object+image inspector
 │   ├── mkimage/            .texe + files   → .timg disk image
 │   ├── tfont/              host font       → guest glyph tables
@@ -144,12 +143,18 @@ and the assembler never needs it. This keeps the independence of §2 intact.
 ## 5. Artifact flow
 
 ```
-sw/kernel/*.tasm ──tas──> build/obj/*.tobj ──tld──> build/kernel.texe
-                                                          │
-                       sw/apps/*, fonts, data ──mkimage──>┴──> build/disk.timg
-                                                                    │
-                                          hw/frontend-cli or -gui ──┘  runs it
+sw/hello/*.tasm ─┐
+                 ├──tas──> build/hello.texe ──> build/hello.timg
+sw/lib/*.tasm ───┘              │                      │
+                                └── .tsym, .tline      │  the boot ROM
+                                    for the debugger   │  reads it
+                                                       ▼
+sw/boot/rom.tasm ──tas──> build/rom.bin ──> hw/frontend-cli runs both
 ```
+
+There is no separate link step: tas assembles a program and the runtime as one
+unit with shared labels. `spec/formats.toml` `[tobj]` records why, and what
+would have to be decided before a real linker exists.
 
 Extensions are deliberately unusual so nothing else in the ecosystem claims
 them:
@@ -160,6 +165,8 @@ them:
 | `.tobj` | relocatable object                                      |
 | `.texe` | linked executable, with a header                        |
 | `.timg` | disk / boot image                                       |
+| `.tsym` | symbol file: `address name` per line                    |
+| `.tline`| line table: `address file:line` per instruction         |
 | `.ttrace`| recorded execution trace                               |
 
 Everything lands in `build/`. Nothing is ever written beside its source — that
@@ -220,11 +227,11 @@ and bash.
 
 ```
 python do.py gen              regenerate everything from spec/
-python do.py build            hw/ (cargo) + tools/ (as needed)
-python do.py asm sw/boot      assemble+link one guest component
-python do.py run sw/hello     build it and run it headless
-python do.py gui sw/desktop   build it and run it windowed
-python do.py test             spec checks, unit, differential, conformance
+python do.py asm sw/hello     assemble a program into a bootable image
+python do.py run sw/hello     boot it from that image
+python do.py conformance      run the conformance suite
+python do.py test             spec checks, unit tests, conformance
+python do.py fuzz [rounds]    soak the differential fuzzer
 python do.py clean            rm -rf build/
 ```
 

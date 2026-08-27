@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["core", "emu", "frontend-cli"]
+members = ["core", "emu", "debug", "frontend-cli"]
 
 [workspace.package]
 version = "0.1.0"
@@ -10,3 +10,4 @@ license = "MIT"
 [workspace.dependencies]
 t27-core = { path = "core" }
 t27-emu = { path = "emu" }
+t27-debug = { path = "debug" }

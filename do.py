@@ -131,22 +131,31 @@ def assemble(target: str) -> tuple[Path, Path]:
     image.write_bytes(tas.to_timg(texe))
     (BUILD / f"{name}.texe").write_bytes(texe)
 
-    # The ROM's labels go in too, so a trace can name the boot path.
+    # The ROM's labels and lines go in too, so the boot path is debuggable
+    # like anything else.
     labels = dict(assembler.labels)
+    line_table = tas.format_lines(assembler)
     try:
         rom_assembler, _ = tas.assemble_files(sorted(BOOT.glob("*.tasm")), origin=isa.ROM_BASE)
         labels.update({f"rom.{k}": v for k, v in rom_assembler.labels.items()})
+        line_table += tas.format_lines(rom_assembler)
     except tas.AsmError:
         pass
+
     symbols = BUILD / f"{name}.tsym"
     symbols.write_text(tas.format_symbols(labels), encoding="utf-8", newline="\n")
+    (BUILD / f"{name}.tline").write_text(line_table, encoding="utf-8", newline="\n")
     return image, symbols
 
 
 def emulator_args(target: str) -> list[str]:
     rom = build_rom()
     image, symbols = assemble(target)
-    return ["--rom", str(rom), "--disk", str(image), "--symbols", str(symbols)]
+    args = ["--rom", str(rom), "--disk", str(image), "--symbols", str(symbols)]
+    lines = symbols.with_suffix(".tline")
+    if lines.exists():
+        args += ["--lines", str(lines)]
+    return args
 
 
 def cargo(*args: str, env: dict | None = None) -> int:
