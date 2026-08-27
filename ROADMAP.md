@@ -38,28 +38,38 @@ E2  Ergonomics         ── devices, image formats ─────┐
                                                       ▼
 E3  Escaping assembly  ── language, codegen, runtime ─┐
                                                       ▼
-E4  The Kernel         ── MMU, syscalls, filesystem ──┐
+E4  The Kernel         ── MMU, syscalls, processes ───┐
                                                       ▼
-E5  Pixels             ── framebuffer, blitter, input ┐
+E5  Machine finished   ── screen, input, front ends ──┐   hardware done
                                                       ▼
-E6  Window system      ── compositor, widgets ────────┘
+E6  A system to use    ── console, files, shell ──────┐   usable
+                                                      ▼
+E7  On a screen        ── the same system, windowed ──┐
+                                                      ▼
+E8  Windows            ── compositor, apps ───────────┘
 
-E7  Habitability       ── ongoing, never "done"
+E9  Habitability       ── ongoing, never "done"
 ```
 
-| # | Epoch            | Weight | Ends when you can…                            |
-|---|------------------|--------|-----------------------------------------------|
-| 0 | Vertical slice   | XS     | print "hello world" from guest code           |
-| 1 | The Machine      | **L**  | trust the CPU completely                      |
-| 2 | Ergonomics       | M      | attach a debugger and boot from a disk image  |
-| 3 | Escaping assembly| **XL** | stop writing assembly                         |
-| 4 | The Kernel       | **L**  | run two isolated processes from disk          |
-| 5 | Pixels           | M      | draw, and respond to the mouse                |
-| 6 | Window system    | **XL** | use several windowed apps at once             |
-| 7 | Habitability     | ∞      | —                                             |
+| # | Epoch             | Weight | Ends when you can…                            |
+|---|-------------------|--------|-----------------------------------------------|
+| 0 | Vertical slice    | XS     | print "hello world" from guest code           |
+| 1 | The Machine       | **L**  | trust the CPU completely                      |
+| 2 | Ergonomics        | M      | attach a debugger and boot from a disk image  |
+| 3 | Escaping assembly | **XL** | stop writing assembly                         |
+| 4 | The Kernel        | **L**  | run isolated processes from disk              |
+| 5 | Machine finished  | M      | see a screen and be seen typing at it         |
+| 6 | A system to use   | **XL** | **sit down and use it**                       |
+| 7 | On a screen       | **L**  | use the same system in a window               |
+| 8 | Windows           | **XL** | use several programs at once                  |
+| 9 | Habitability      | ∞      | —                                             |
 
-The three heavy ones are 1, 3, and 6. Two of them are heavy in ways that feel
-unrewarding while you're in them — see the risk register.
+E0 to E4 are done: there is a machine, a language, and a kernel. Nothing yet
+that a person can interact with, which is what E6 is for.
+
+The heavy ones from here are 6 and 8. E6 is heavy because a system that only
+does what its demo does is not a system, and the difference is all in the parts
+nobody watches.
 
 ---
 
@@ -323,48 +333,142 @@ One line in `activate()`.
 
 ---
 
-## E5 — Pixels
+## E5 — The machine, finished
 
-**Goal:** graphics, but no windows yet. Deliberately separated from E6, because
-the drawing layer and the window layer fail differently and debugging both at
-once is miserable.
+**Goal:** every device the design ever promised, and every front end. After
+this the hardware is done, and nothing below the operating system changes
+again.
 
-**Freezes:** framebuffer pixel format. Blitter register interface. Input event
-format. Font/glyph table format.
+**Freezes:** framebuffer, blitter, keyboard and mouse register layouts — the
+last unfrozen device interfaces. The snapshot format. The instruction set, for
+good.
 
-**Build:** framebuffer device and `hw/frontend-gui`, the blitter, mouse and
-keyboard, `tools/tfont`, a glyph rasterizer, drawing primitives, an event
-queue.
+**Build:**
 
-**Demo:** a full-screen graphical program — a text editor with a mouse cursor,
-or a drawing pad.
+| # | Step |
+|---|------|
+| 1 | framebuffer device — 18-trit pixels, at a real resolution |
+| 2 | the blitter: fill, copy, raster operations |
+| 3 | keyboard and mouse, with an event queue |
+| 4 | `hw/frontend-gui` — an actual window |
+| 5 | `hw/frontend-wasm` — owed since E0; see below |
+| 6 | snapshot and restore, to a file |
+| 7 | close the floating-point question in `PROJECT.md` §9 |
+
+**The blitter is load-bearing, not decoration.** 1280×720 is 921,600 pixels; a
+software fill at five instructions each is 4.6M instructions per frame, which
+on a plain interpreter is roughly four frames a second. That is not a slow GUI,
+it is no GUI. Everything above depends on the blitter existing, which is why
+`PROJECT.md` §5 asked for it and why it is not optional here.
+
+**A debt, stated plainly.** The cross-cutting rules below have claimed since E0
+that "the WASM build stays green from E0". It was never built at all, so that
+rule was never true. It is scheduled here rather than quietly dropped, because
+the alternative is a rule nobody believes.
+
+**Demo:** the machine boots into a window, paints, and receives keystrokes and
+mouse movement.
 
 **Exit criteria:**
-- text renders at a usable speed with the blitter doing the work
-- input events flow from host through device to guest program
-- device interfaces documented and frozen — these are the ones that are
-  genuinely painful to change once anything depends on them
+- every device in `PROJECT.md` §5 exists, works, and is documented
+- one disk image boots headless, windowed, and in a browser
+- a snapshot taken under one front end restores under another
+- the instruction set is declared complete
 
 ---
 
-## E6 — The Window system
+## E6 — A system you can use
 
-**Goal:** the actual destination.
+**Goal:** stop being a demonstration. Somebody sits down at this machine and
+uses it, doing things nobody wrote a demo for.
+
+This is the epoch the old roadmap did not have. It went from a kernel straight
+to graphics, and nothing in it ever made the machine *interactive* — there was
+no plan, in any mode, that produced a prompt. That was the gap.
+
+**Freezes:** the console abstraction, the on-disk filesystem, the process API.
+
+**Build:**
+
+| # | Step |
+|---|------|
+| 1 | interactive input: stop draining stdin, deliver keystrokes as they arrive |
+| 2 | a keyboard driver and a line discipline — echo, backspace, editing |
+| 3 | the console as an *abstraction*, with a serial back end |
+| 4 | a writable filesystem: allocation, directories, create/read/write/delete |
+| 5 | the process API: spawn, wait, exit status, kill |
+| 6 | a shell — parsing, arguments, exit status, redirection |
+| 7 | utilities as ordinary programs: `ls`, `cat`, `echo`, `cp`, `rm`, `ps`, `kill` |
+| 8 | `docs/USING.md`, written for someone using the machine, not building it |
+
+**The console is an abstraction from the start, and that is the load-bearing
+decision of this epoch.** Terminal mode is not the "real" mode with graphics
+layered on later; it is the first of two back ends behind one interface. Build
+it any other way and E7 becomes a bolt-on, which is exactly the outcome being
+avoided.
+
+**Demo:** a prompt. You list files, write one, run a program, and kill it.
+
+**Exit criteria:**
+- a person can use the machine without being told what to type
+- the shell and every utility are ordinary programs on the disk, with no
+  kernel support that exists only for them
+- nothing in the demonstration is special-cased
+- it still runs headless, so conformance keeps working
+
+**Dominant risk:** this is where a proper system is won or lost. The temptation
+is to build exactly what the demo needs — a shell that parses the three
+commands in the script, a filesystem that holds the four files it opens. That
+produces a convincing demonstration and an unusable system, and the difference
+only appears when somebody tries something unplanned.
+
+---
+
+## E7 — The same system, on a screen
+
+**Goal:** graphical mode as a peer of terminal mode, not a layer over it.
+
+**Freezes:** the font format, the drawing API.
+
+**Build:**
+
+| # | Step |
+|---|------|
+| 1 | font rasterising and a glyph cache |
+| 2 | a framebuffer console behind the same abstraction the serial one uses |
+| 3 | the same shell, unchanged, in a window |
+| 4 | mouse cursor and text selection |
+| 5 | a drawing API for programs that want pixels |
+
+**Demo:** one disk image. `--graphical` gives a windowed console running the
+shell; headless gives the same shell on stdout; neither is the special case.
+
+**Exit criteria:**
+- the shell binary is byte-identical in both modes, and so is every utility
+- a program can draw without knowing which mode it is in
+- terminal mode loses nothing — no feature exists only on the screen
+
+---
+
+## E8 — Windows
+
+**Goal:** several programs on screen at once.
 
 **Freezes:** the window protocol, the compositing model, event routing, the
 widget toolkit's core.
 
-**Build:** compositor, window manager, event routing to focused windows,
-widgets, a desktop shell, several applications.
+**Build:** compositor, window manager, event routing to the focused window,
+widgets, a desktop shell, and applications worth having rather than worth
+demonstrating.
 
 **Demo:** several windowed applications open at once, movable, focusable,
-usable with the mouse.
+usable with the mouse — and the terminal is one of them.
 
 **Exit criteria:** you would rather show someone this than explain it.
 
 ---
 
-## E7 — Habitability
+## E9 — Habitability
 
 Never finished, and that's correct. Networking. More applications. Better
 tooling. Documentation. Self-hosting, *if* you decide you want the machine to
@@ -377,38 +481,46 @@ engineering requirement.
 
 - **The conformance suite only grows.** Tests are never deleted, only added.
   It is the accumulated definition of what "correct" means for this machine.
-- **The WASM build stays green from E0.** Not saved for the end — it is the
-  best demo this project can produce, and it stays cheap only if it never
-  breaks. Add it to CI in E0 and it costs nothing thereafter.
+- **Every epoch's demo keeps working forever.** `do.py run sw/hello` should
+  still print `Hello, world` during E8. When it stops, something broke that you
+  want to know about immediately.
+- **Everything stays runnable headless.** Conformance depends on it, and a
+  graphical system that cannot be driven from a script cannot be tested.
 - **`spec/` versions bump at epoch boundaries.** Inside an epoch, break things
   freely. At the boundary, stamp it and stop.
-- **Every epoch's demo keeps working forever.** `do.py run sw/hello` should
-  still print `Hello, world` during E6. When it stops, something broke that you
-  want to know about immediately.
+- **The WASM build stays green once E5 builds it.** Written as a rule from E0
+  and never honoured, which is why it now names the epoch that makes it true.
 
 ---
 
 ## Risk register
 
-Ordered by how much damage each does, worst first.
+Ordered by how much damage each does, worst first. Rewritten at E5: the risks
+that dominated the first half were about trusting the machine, and those are
+retired. What remains is about building a system rather than a showcase.
 
-1. **A CPU bug discovered during E4.** Presents as a kernel bug, three layers
-   away from its cause. Costs weeks. → E1 discipline; the differential fuzzer
-   is not optional.
-2. **Motivation death in the E3 middle.** Long, unglamorous, no visible output.
-   → keep earlier demos runnable; ship the compiler in visible increments
-   (expressions → control flow → calls → structs) each with something to run.
-3. **Assembly written before the compiler exists.** Sunk cost that has to be
-   rewritten. → keep `sw/` deliberately thin until E3 closes.
-4. **Device interfaces changing after drivers exist.** → freeze at E2 and E5,
-   and design them slightly more generously than seems necessary.
-5. **Scope creep toward hardware realism** — gate-level simulation, buildable
-   designs, cycle accuracy. → `PROJECT.md` anti-goals exist precisely for this.
-6. **Ternary decoration mistaken for progress.** Kleene types and radix-3
-   everything are flavour, not foundation. → `PROJECT.md` §1.
+1. **Building what the demo needs.** A shell that handles the commands in the
+   script; a filesystem that holds the files the demo opens. It looks finished
+   and collapses the moment anyone does something unplanned. → E6's exit
+   criteria are deliberately about *unrehearsed* use.
+2. **Graphical mode as a bolt-on.** If the console is not an abstraction before
+   the framebuffer exists, E7 becomes a second implementation of everything and
+   the two modes drift apart. → the abstraction lands in E6, with only one back
+   end behind it, on purpose.
+3. **The blitter treated as optional.** Without it the GUI runs at about four
+   frames a second, which is not a slow system but an unusable one, and the
+   discovery comes late. → E5, and measured rather than assumed.
+4. **Interactivity deferred again.** It has been deferred twice: the Forth
+   shell dropped in E2, and never scheduled since. A machine nobody can type at
+   is hard to stay interested in. → E6 exists.
+5. **Device interfaces changing after drivers exist.** → freeze at E5, and
+   design them more generously than seems necessary.
+6. **Scope creep toward hardware realism** — gate-level simulation, buildable
+   designs, cycle accuracy. → `PROJECT.md` anti-goals exist for this.
+7. **Ternary decoration mistaken for progress.** → `PROJECT.md` §1.
 
 ---
 
 ## What happens next
 
-E0, step by step, with progress — see the table in the E0 section above.
+E5, and then the machine is finished. See the table in the E5 section above.

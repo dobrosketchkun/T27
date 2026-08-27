@@ -3,8 +3,9 @@
 A balanced-ternary computer, emulated on a modern PC, built up to a graphical
 operating system.
 
-**Status:** design, pre-code.
-**Date:** 2026-08-27
+**Status:** E0–E4 done — a machine, a language, and a kernel running isolated
+processes. Nothing interactive yet; that is E6.
+**Started:** 2026-08-27
 **See also:** `LAYOUT.md` — repository structure and the hw/tools independence
 rule. `ROADMAP.md` — the epoch plan and what each one freezes.
 
@@ -303,8 +304,8 @@ are a few hundred lines each, and we want them custom anyway.
 See **`ROADMAP.md`** for the epoch plan — this section is deliberately a pointer
 rather than a second list, so the two cannot drift.
 
-The short version: eight epochs, each freezing a specific set of contracts and
-each ending in something runnable.
+The short version: ten epochs, each freezing a specific set of contracts and
+each ending in something runnable. E0 to E4 are done.
 
 | # | Epoch             | Ends when you can…                           |
 |---|-------------------|----------------------------------------------|
@@ -312,10 +313,12 @@ each ending in something runnable.
 | 1 | The Machine       | trust the CPU completely                     |
 | 2 | Ergonomics        | attach a debugger and boot from a disk image |
 | 3 | Escaping assembly | stop writing assembly                        |
-| 4 | The Kernel        | run two isolated processes from disk         |
-| 5 | Pixels            | draw, and respond to the mouse               |
-| 6 | Window system     | use several windowed apps at once            |
-| 7 | Habitability      | —                                            |
+| 4 | The Kernel        | run isolated processes from disk             |
+| 5 | Machine finished  | see a screen and be seen typing at it        |
+| 6 | A system to use   | **sit down and use it**                      |
+| 7 | On a screen       | use the same system in a window              |
+| 8 | Windows           | use several programs at once                 |
+| 9 | Habitability      | —                                            |
 
 ---
 
