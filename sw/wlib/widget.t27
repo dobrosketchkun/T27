@@ -517,9 +517,11 @@ func ui_event_within(ms) -> word {
         // is the program's -- which is what an editor needs, and what nothing
         // else here wants.
         let c = event[EVENT_OFF_A / 3]
-        ui_key = 0
+        // Always, even when a field is about to eat it. Escape has to reach
+        // the program while it is typing in a box, or there is no way out of
+        // one but the mouse.
+        ui_key = c
         if wid_focus < 0 {
-            ui_key = c
             return UI_NOTHING
         }
         if wid_kind[wid_focus] == KIND_FIELD {
@@ -528,7 +530,6 @@ func ui_event_within(ms) -> word {
         if wid_kind[wid_focus] == KIND_LIST {
             return ui_typed(c)
         }
-        ui_key = c
         return UI_NOTHING
     }
     if kind == EVENT_MOUSE {

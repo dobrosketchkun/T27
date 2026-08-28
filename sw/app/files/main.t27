@@ -34,10 +34,13 @@ func lay_out() {
     wid_w[main_list] = win_w - wid_x[main_list] - PAD
     wid_h[main_list] = bottom - inner_top - PAD
 
-    wid_x[status] = PAD
-    wid_y[status] = bottom
     wid_x[view_button] = win_w - wid_w[view_button] - PAD
     wid_y[view_button] = bottom - 4
+    wid_x[status] = PAD
+    wid_y[status] = bottom
+    // Stopping before the button, not at the window's edge: a label draws as
+    // far as it is allowed, and this one was running underneath it.
+    wid_w[status] = wid_x[view_button] - PAD * 2
 }
 
 func in_the_list() {
@@ -87,6 +90,16 @@ func in_the_tree() {
 // A key nothing else wanted. The ones a file manager is expected to answer,
 // and nothing more.
 func a_key() {
+    // What these keys do elsewhere. A file manager where the only way to make
+    // a folder is a menu is a file manager somebody has to be shown.
+    if ui_key == KEY_F2 {
+        rename_chosen()
+        return
+    }
+    if ui_key == KEY_F7 {
+        new_folder()
+        return
+    }
     if ui_key == KEY_F5 {
         gather()
         build_tree()
@@ -116,10 +129,20 @@ func main() {
     // Made with the longer of the two words it will ever say: a button that
     // fits its first label and not its second clips the second.
     view_button = ui_button_fit(0, 0, "details")
-    // Last, so it is on top for both drawing and pressing -- see ui_at.
+    // Last, so they are on top for both drawing and pressing -- see ui_at.
     menu = ui_list(0, 0, 150, 100)
     build_menu()
     ui_hide(menu)
+    ask_panel = ui_panel(0, 0, 360, 110)
+    ask_label = ui_label(0, 0, "")
+    ask_field = ui_field(0, 0, 300)
+    ask_ok = ui_button_fit(0, 0, "yes")
+    ask_cancel = ui_button_fit(0, 0, "cancel")
+    ui_hide(ask_panel)
+    ui_hide(ask_label)
+    ui_hide(ask_field)
+    ui_hide(ask_ok)
+    ui_hide(ask_cancel)
 
     apply_view()
     lay_out()
@@ -131,6 +154,28 @@ func main() {
         let what = ui_event()
         if what == UI_CLOSED {
             exit(0)
+        }
+
+        // The box asking for a name is on top of everything and takes the
+        // whole window until it is answered: that is what asking means.
+        if asking_for != ASK_NOTHING {
+            if what == ask_ok {
+                name_given()
+                continue
+            }
+            if what == ask_field {
+                name_given()           // Enter, in the box
+                continue
+            }
+            if what == ask_cancel {
+                stop_asking()
+                continue
+            }
+            if ui_key == KEY_ESCAPE {
+                stop_asking()
+                continue
+            }
+            continue
         }
 
         // The menu is on top of everything, so it gets first refusal.

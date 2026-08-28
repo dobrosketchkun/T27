@@ -566,7 +566,7 @@ fn main() -> Result<(), String> {
                     i += 1;
                     continue;
                 }
-                let rest: String = bytes[i..].iter().take(4).collect();
+                let rest: String = bytes[i..].iter().take(5).collect();
                 let (code, used) = if rest.starts_with("\u{1b}[A") {
                     (isa::key::UP, 3)
                 } else if rest.starts_with("\u{1b}[B") {
@@ -579,6 +579,22 @@ fn main() -> Result<(), String> {
                     (isa::key::PAGE_UP, 4)
                 } else if rest.starts_with("\u{1b}[6~") {
                     (isa::key::PAGE_DOWN, 4)
+                } else if rest.starts_with("\u{1b}OP") {
+                    (isa::key::F1, 3)
+                } else if rest.starts_with("\u{1b}OQ") {
+                    (isa::key::F2, 3)
+                } else if rest.starts_with("\u{1b}OR") {
+                    (isa::key::F3, 3)
+                } else if rest.starts_with("\u{1b}OS") {
+                    (isa::key::F4, 3)
+                } else if rest.starts_with("\u{1b}[15~") {
+                    (isa::key::F5, 5)
+                } else if rest.starts_with("\u{1b}[17~") {
+                    (isa::key::F6, 5)
+                } else if rest.starts_with("\u{1b}[18~") {
+                    (isa::key::F7, 5)
+                } else if rest.starts_with("\u{1b}[19~") {
+                    (isa::key::F8, 5)
                 } else {
                     (isa::key::ESCAPE, 1)
                 };

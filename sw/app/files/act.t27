@@ -13,11 +13,52 @@ func run_and_wait(program, first, second) -> word {
         ui_append(command, " ")
         ui_append(command, second)
     }
-    let pid = spawn(program, command, -1, -1, -1)
+    @said = 0
+    // Down a pipe, not into whatever terminal this was started from. With -1
+    // the child inherited the shell's console, so `rm: no such file` appeared
+    // in somebody else's window with no hint of where it came from -- and the
+    // one place it was wanted, the status line, said nothing.
+    //
+    // Short messages only: nobody reads the pipe until the child has finished,
+    // so a program that wrote more than a pipe holds would wait for ever. The
+    // four programs run here write one line at most.
+    if pipe(pipe_ends) < 0 {
+        let alone = spawn(program, command, -1, -1, -1)
+        if alone < 0 {
+            return -1
+        }
+        return wait(alone)
+    }
+    let pid = spawn(program, command, -1, pipe_ends[1], pipe_ends[1])
+    close(pipe_ends[1])
     if pid < 0 {
+        close(pipe_ends[0])
         return -1
     }
-    return wait(pid)
+    let outcome = wait(pid)
+    let got = read(pipe_ends[0], said_words, 80)
+    close(pipe_ends[0])
+    if got > 0 {
+        var i = 0
+        while i < got {
+            if said_words[i] == 10 {
+                break
+            }
+            @(said + i * 3) = said_words[i]
+            i = i + 1
+        }
+        @(said + i * 3) = 0
+    }
+    return outcome
+}
+
+// Whatever the program said, or a fallback if it said nothing.
+func say_outcome(fallback) {
+    if @said != 0 {
+        say(said)
+        return
+    }
+    say(fallback)
 }
 
 func chosen_path(into) -> word {
@@ -167,7 +208,7 @@ func paste() {
     }
     join(path, other, scratch + last * 3)
     if run_and_wait(program, held_path, path) != 0 {
-        say("that did not work")
+        say_outcome("that did not work")
         return
     }
     if held_cut != 0 {
@@ -201,7 +242,7 @@ func remove_chosen() {
         program = "rmdir"
     }
     if run_and_wait(program, path, 0) != 0 {
-        say("cannot delete that")
+        say_outcome("cannot delete that")
         return
     }
     gather()
@@ -212,52 +253,118 @@ func remove_chosen() {
     present()
 }
 
-// The search box doubles as the place to type a new name: it is the only text
-// field in the window that is not the path, and a second one that is empty
-// almost always is a second one in the way.
-func rename_chosen() {
-    if chosen_path(path) < 0 {
-        say("choose something first")
+// ── asking for a name ────────────────────────────────────────────────────
+
+// A box in the middle of the window, with the name already in it when there is
+// one to start from. Enter accepts, Escape or `cancel` does not.
+func ask_for_name(what, title, start) {
+    asking_for = what
+    ui_copy(ask_text, title)
+    wid_label[ask_label] = ask_text
+
+    let wide = 360
+    let high = 110
+    wid_x[ask_panel] = divide(win_w - wide, 2)
+    wid_y[ask_panel] = divide(win_h - high, 2)
+    wid_w[ask_panel] = wide
+    wid_h[ask_panel] = high
+    wid_x[ask_label] = wid_x[ask_panel] + PAD * 2
+    wid_y[ask_label] = wid_y[ask_panel] + PAD * 2
+    wid_w[ask_label] = wide - PAD * 4
+    wid_x[ask_field] = wid_x[ask_panel] + PAD * 2
+    wid_y[ask_field] = wid_y[ask_panel] + 40
+    wid_w[ask_field] = wide - PAD * 4
+    wid_x[ask_ok] = wid_x[ask_panel] + PAD * 2
+    wid_y[ask_ok] = wid_y[ask_panel] + high - 34
+    wid_x[ask_cancel] = wid_x[ask_ok] + wid_w[ask_ok] + PAD
+    wid_y[ask_cancel] = wid_y[ask_ok]
+
+    ui_copy(field_at(ask_field), start)
+    field_length[ask_field] = ui_append(field_at(ask_field), "")
+    wid_focus = ask_field
+
+    ui_unhide(ask_panel)
+    ui_unhide(ask_label)
+    ui_unhide(ask_field)
+    ui_unhide(ask_ok)
+    ui_unhide(ask_cancel)
+    ui_paint(ask_panel)
+    ui_paint(ask_label)
+    ui_paint(ask_field)
+    ui_paint(ask_ok)
+    ui_paint(ask_cancel)
+    present()
+}
+
+func stop_asking() {
+    if asking_for == ASK_NOTHING {
         return
     }
-    if @field_at(search_field) == 0 {
-        say("type the new name in the box at the top right, then rename")
+    asking_for = ASK_NOTHING
+    let x = wid_x[ask_panel]
+    let y = wid_y[ask_panel]
+    let w = wid_w[ask_panel]
+    let h = wid_h[ask_panel]
+    ui_hide(ask_panel)
+    ui_hide(ask_label)
+    ui_hide(ask_field)
+    ui_hide(ask_ok)
+    ui_hide(ask_cancel)
+    wid_focus = main_list
+    ui_repair(x, y, w, h)
+}
+
+// What the box was for, with whatever was typed in it.
+func name_given() {
+    let want = asking_for
+    ui_copy(scratch, field_at(ask_field))
+    stop_asking()
+    if @scratch == 0 {
+        say("no name, so nothing done")
+        present()
         return
     }
-    join(other, here, field_at(search_field))
-    if rename(path, other) < 0 {
-        say("cannot rename that")
-        return
+    if want == ASK_FOLDER {
+        join(path, here, scratch)
+        if run_and_wait("mkdir", path, 0) != 0 {
+            say_outcome("cannot make that")
+            present()
+            return
+        }
     }
-    @field_at(search_field) = 0
-    field_length[search_field] = 0
-    ui_show(search_field)
+    if want == ASK_RENAME {
+        if chosen_path(path) < 0 {
+            say("choose something first")
+            present()
+            return
+        }
+        join(other, here, scratch)
+        if rename(path, other) < 0 {
+            say("cannot rename that")
+            present()
+            return
+        }
+    }
     gather()
+    build_tree()
     ui_paint(main_list)
+    ui_paint(tree_list)
     say_count()
     present()
+}
+
+func rename_chosen() {
+    let row = chosen_path(path)
+    if row < 0 {
+        say("choose something first")
+        present()
+        return
+    }
+    ask_for_name(ASK_RENAME, "rename it to", name_at[row])
 }
 
 func new_folder() {
-    if @field_at(search_field) == 0 {
-        say("type a name in the box at the top right, then new folder")
-        return
-    }
-    join(path, here, field_at(search_field))
-    if run_and_wait("mkdir", path, 0) != 0 {
-        say("cannot make that")
-        return
-    }
-    @field_at(search_field) = 0
-    field_length[search_field] = 0
-    ui_show(search_field)
-    gather()
-    build_tree()
-    ui_paint(main_list)
-    ui_paint(tree_list)
-    ui_paint(search_field)
-    say_count()
-    present()
+    ask_for_name(ASK_FOLDER, "name for the new folder", "")
 }
 
 func menu_chose(item) {
@@ -317,7 +424,7 @@ func dropped_on(target_list, target_row) {
     }
     join(scratch, other, name_at[ui_from])
     if run_and_wait("mv", path, scratch) != 0 {
-        say("cannot move that there")
+        say_outcome("cannot move that there")
         return
     }
     gather()

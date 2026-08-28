@@ -1087,6 +1087,21 @@ dragged onto a folder moves into it. Copy, cut and paste are on the menu.
   `mkdir` — the programs somebody would have typed. A file manager with its own
   idea of what copying means is a second implementation to keep in step.
 
+**Three things it got wrong first, all reported by somebody using it.**
+
+- The programs it ran -- `cp`, `mv`, `rm`, `mkdir` -- inherited the shell's
+  console, so `rm: no such file` appeared in whatever terminal the manager had
+  been started from, with no hint of where it came from, while the status line
+  said nothing. They now write down a pipe and what they say goes in the status
+  line, which is where somebody is looking.
+- Rename and new folder took the name from the search box, on the grounds that
+  there was already a box. That made one box do two jobs and neither of them
+  obviously: typing a new name into the thing that filters the list, and being
+  told to in a status line that ran underneath a button. A box now appears when
+  a name is wanted. F2 renames and F7 makes a folder, because a manager whose
+  only way to make one is a menu is one somebody has to be shown.
+- A label drew to the edge of the window whatever was next to it.
+
 **Two bugs worth keeping.** A held-and-moved mouse was falling through into the
 press path, so a drag was read as a double click and dragging a file opened it.
 And division rounds to *nearest* here, so `(y - top) / cell_h` put a click in

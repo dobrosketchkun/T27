@@ -600,3 +600,30 @@ rmdir
 seam
 """
 
+
+# Making a folder, which needs a name, which needs somewhere to type one.
+#
+# It used to borrow the search box -- so renaming meant typing the new name
+# into the thing that filters the list, and making a folder with the box empty
+# said so in a status line half hidden behind a button. Now a box appears when
+# a name is wanted.
+#
+# Driven by the keyboard: F7 opens it, the name goes in it, Enter accepts. A
+# menu cannot be used here because a keystroke dismisses a menu, which is
+# correct and makes "open the menu, then type" impossible to script. The spaces
+# are padding -- keys arrive one a frame, and these are the ones that pass
+# while the window is still opening.
+[[case]]
+name   = "a folder, named"
+frames = 260
+mouse  = ""
+type   = "files &\n                                                                                                                                            \u001b[18~mine\n"
+window = 2
+offset = [246, 42]
+size   = [8, 3]
+screen = """
+apps
+mine
+system
+"""
+
