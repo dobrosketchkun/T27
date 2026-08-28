@@ -1,0 +1,86 @@
+"""What each screen case actually needs, rather than what it was given.
+
+Bisects the frame count for every case and prints the smallest one that still
+passes, so the numbers in tests/screen/cases.toml can be twice something
+measured rather than whatever made a failure go away.
+
+    python tools/budgets.py
+
+It exists because they were once hand-widened: a case would fail, the frame
+count would go up, and the failure would stop. The failures were real
+keystrokes leaking into a window opened on somebody's desktop, and every
+widening hid that a little further. Run this after anything that changes how
+long the guest takes to do something -- and read the headroom column, because a
+case at 1.0x is a case about to start failing for reasons that are nothing to
+do with what it tests.
+"""
+
+import os
+import pathlib
+import subprocess
+import sys
+
+ROOT = pathlib.Path("d:/misc/pyhton/trinary_again")
+os.chdir(ROOT)
+sys.path.insert(0, str(ROOT / "tools"))
+from tfont.reader import read as read_screen
+
+import tomllib
+
+GUI = str(ROOT / "build" / "rust" / "release" / "t27-gui.exe")
+ROM = str(ROOT / "build" / "rom.bin")
+DISK = str(ROOT / "build" / "kernel.timg")
+FONT = str(ROOT / "sw" / "font" / "screen.tfont")
+SHOT = str(ROOT / "build" / "budget.ppm")
+
+
+def passes(case, frames):
+    shot = pathlib.Path(SHOT)
+    if shot.exists():
+        shot.unlink()
+    command = [GUI, "--rom", ROM, "--disk", DISK, "--frames", str(frames),
+               "--screenshot", SHOT, "--stats"]
+    if "mouse" in case:
+        command += ["--mouse", case["mouse"]]
+    try:
+        result = subprocess.run(
+            command, capture_output=True,
+            input=case.get("type", "").encode("utf-8"), timeout=300)
+    except subprocess.TimeoutExpired:
+        return False
+    if not shot.exists():
+        return False
+    at = tuple(case.get("at", (40, 40)))
+    size = tuple(case.get("size", (63, 23)))
+    try:
+        got = "\n".join(read_screen(SHOT, FONT, at=at, size=size))
+    except Exception:
+        return False
+    want = "\n".join(l.rstrip() for l in case["screen"].rstrip("\n").split("\n"))
+    if got != want:
+        return False
+    if "busiest" in case:
+        import re
+        m = re.search(rb"(\d+) a frame", result.stderr)
+        if not m or int(m.group(1)) > case["busiest"]:
+            return False
+    return True
+
+
+cases = tomllib.loads(
+    (ROOT / "tests" / "screen" / "cases.toml").read_text(encoding="utf-8"))["case"]
+
+for case in cases:
+    given = case.get("frames", 4)
+    if not passes(case, given):
+        print(f"{case['name']:<28} given {given:>4}  FAILS AS GIVEN")
+        continue
+    low, high = 1, given            # high passes, low is unknown
+    while low < high:
+        mid = (low + high) // 2
+        if passes(case, mid):
+            high = mid
+        else:
+            low = mid + 1
+    print(f"{case['name']:<28} given {given:>4}  needs {low:>4}  "
+          f"headroom {given / low:.1f}x", flush=True)
