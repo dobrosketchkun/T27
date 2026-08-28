@@ -8,6 +8,8 @@
 # copy called `openwith` in the root is yours and is looked at first, so a rule
 # you add survives.
 png  view
+jpg  view
+jpeg  view
 tfont  write
 txt  write
 *  write

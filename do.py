@@ -329,8 +329,9 @@ def system_files() -> list[tuple[str, bytes]]:
         sys.path.insert(0, str(ROOT / "tools"))
         import mkimage  # noqa: PLC0415
 
-        for source in sorted(pictures.glob("*.png")):
-            out.append((source.name, mkimage.from_host_bytes(source.read_bytes())))
+        for source in sorted(pictures.iterdir()):
+            if source.suffix in (".png", ".jpg"):
+                out.append((source.name, mkimage.from_host_bytes(source.read_bytes())))
     # Plain text the system reads: which program opens which file, so far.
     # Text, so it is one word a character rather than a word a byte -- it is
     # read by a program on the machine, not carried back to a host.

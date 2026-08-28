@@ -1,0 +1,29 @@
+// a_pic.t27 -- what every picture format here ends up as.
+//
+// A decoder's job is to fill these three in: how wide, how tall, and one word
+// a pixel in the screen's own colours. Nothing above this cares which format
+// it came out of, which is what makes a second decoder a file rather than a
+// second viewer.
+//
+// Named to sort first: the files of a program are compiled in the order their
+// names sort, and everything else here refers to these.
+
+var pic_width = 0
+var pic_height = 0
+var pic_pixels = 0
+
+var pic_trouble[81]
+
+// Every decoder fails the same way: a sentence saying what it found instead,
+// and -1 so the caller can pass the failure up without inspecting it.
+func pic_says(what) -> word {
+    ui_copy(pic_trouble, what)
+    return -1
+}
+
+// A byte, 0..255, as one of this machine's colour levels. The channels are
+// balanced -- black is -364 and white is +364 -- so it is a scale and a shift,
+// and 255 lands exactly on white.
+func level_of(byte) -> word {
+    return divide(byte * (PIXEL_WHITE - PIXEL_BLACK), 255) + PIXEL_BLACK
+}

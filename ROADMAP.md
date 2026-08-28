@@ -1049,8 +1049,30 @@ length table's `(i - 4) / 4` landed on a half at every fourth code and went
 wherever rounding sent it. The picture then decoded to the wrong size rather
 than to nonsense, which is a much quieter kind of wrong.
 
-**Left:** JPEG, which is a discrete cosine transform and a different epoch.
-Nothing writes a PNG yet, so `draw` cannot save what it drew.
+**Left when this was written:** JPEG, which is a discrete cosine transform and
+a different epoch. Nothing writes a PNG yet, so `draw` cannot save what it
+drew.
+
+**JPEG, afterwards.** The ask was for a viewer that reads PNG *and* JPEG, and
+the second half arrived after E14. It is the same shape of job and almost none
+of the same work: no filters and no zlib, but Huffman tables the file makes up
+as it goes, coefficients in a zigzag, an inverse cosine transform, and three
+planes that can each be at a different sampling and have to be stretched back
+together. Baseline sequential only -- the one a camera writes -- with 4:4:4,
+4:2:2 and 4:2:0, greyscale, and restart markers. Progressive is refused by
+name: it is the same coefficients in a different order, and a decoder that half
+understood it would show a picture that was half right.
+
+The transform is the straightforward sixty-four multiplications per row and
+column rather than a fast one, because it should be checkable against the
+formula. What it does have is the shortcut that matters: a row or a column that
+is all zeroes above its first term comes out constant, which is most of them in
+most pictures, and that alone more than halved the time to show one.
+
+Which decoder runs is decided by what the file starts with, not what it is
+called. `sw/pictures/testcard.jpg` is the same test card as the PNG, saved
+the way a camera would, and the screen case checks it inside the flat areas
+where a JPEG is faithful.
 
 ---
 

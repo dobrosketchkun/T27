@@ -1,0 +1,861 @@
+// jpeg.t27 -- a baseline JPEG, taken apart.
+//
+// Markers, then quantisation and Huffman tables, then one scan of entropy
+// coded blocks. A block is eight by eight frequencies: Huffman decoded,
+// multiplied back up by the quantisation table, put back in order from the
+// zigzag the format stores it in, and turned into samples by an inverse cosine
+// transform. Three planes of those, at whatever sampling the file chose,
+// become pixels.
+//
+// Baseline sequential only, which is what a camera and every "save as JPEG"
+// produces. Progressive is refused by name rather than decoded wrongly: it is
+// the same coefficients sent in a different order, and a decoder that half
+// understood it would show a picture that was half right.
+
+const COMPONENTS = 4                   // three, and one over to refuse CMYK with
+const HUFF_TABLES = 8                  // four for DC, four for AC
+const QUANT_TABLES = 4
+const COS_SCALE = 2187                 // 3^7: fixed point in a base this machine has
+
+var jpeg_quant[QUANT_TABLES * 64]
+
+// A canonical Huffman table is three small arrays and a list of values: for
+// each code length, how many codes there are, what the first one is, and where
+// its values start. Decoding is reading a bit at a time and asking whether the
+// code so far is in range for its length.
+var huff_count[HUFF_TABLES * 17]
+var huff_min[HUFF_TABLES * 17]
+var huff_first[HUFF_TABLES * 17]
+var huff_val[HUFF_TABLES * 256]
+
+var comp_h[COMPONENTS]                 // blocks across in one MCU
+var comp_v[COMPONENTS]
+var comp_q[COMPONENTS]                 // which quantisation table
+var comp_dc[COMPONENTS]                // which Huffman table, for the DC term
+var comp_ac[COMPONENTS]
+var comp_pred[COMPONENTS]              // the running DC value
+var comp_plane[COMPONENTS]             // samples, allocated
+var comp_stride[COMPONENTS]
+var comp_count = 0
+
+var h_max = 1
+var v_max = 1
+var mcu_across = 0
+var mcu_down = 0
+var restart_every = 0
+
+var zig[64]                            // zigzag order to natural order
+var two_to[18]
+var cosines[64]
+var block[64]
+var work[64]
+
+var jpeg_file = 0
+var jpeg_length = 0
+
+// -- the bit reader -------------------------------------------------------
+//
+// Entropy coded data is bytes with 0xFF written as 0xFF 0x00, so that a marker
+// can always be found. Anything else after 0xFF is a marker, and the scan has
+// ended: from there this hands out zeroes rather than reading into it.
+
+var bits_at = 0
+var bits_left = 0
+var bits_cur = 0
+var bits_done = 0
+
+func jpeg_byte(at) -> word {
+    if at < 0 {
+        return 0
+    }
+    if at >= jpeg_length {
+        return 0
+    }
+    return @(jpeg_file + at * 3)
+}
+
+func next_bit() -> word {
+    if bits_left <= 0 {
+        if bits_done != 0 {
+            return 0
+        }
+        var b = jpeg_byte(bits_at)
+        bits_at = bits_at + 1
+        if b == 255 {
+            let after = jpeg_byte(bits_at)
+            if after == 0 {
+                bits_at = bits_at + 1
+            } else {
+                bits_at = bits_at - 1
+                bits_done = 1
+                return 0
+            }
+        }
+        bits_cur = b
+        bits_left = 8
+    }
+    let top = divide(bits_cur, 128)
+    bits_cur = (bits_cur - top * 128) * 2
+    bits_left = bits_left - 1
+    return top
+}
+
+func receive(n) -> word {
+    var v = 0
+    var i = 0
+    while i < n {
+        v = v * 2 + next_bit()
+        i = i + 1
+    }
+    return v
+}
+
+// A JPEG stores a signed number as a magnitude and a length: the top half of
+// the range is positive, and the bottom half is negative, counting up to just
+// below zero.
+func extend(v, n) -> word {
+    if n == 0 {
+        return 0
+    }
+    if v < two_to[n - 1] {
+        return v - two_to[n] + 1
+    }
+    return v
+}
+
+func huff_decode(t) -> word {
+    var code = 0
+    var length = 1
+    while length <= 16 {
+        code = code * 2 + next_bit()
+        let at = t * 17 + length
+        if huff_count[at] > 0 {
+            let index = code - huff_min[at]
+            if index >= 0 {
+                if index < huff_count[at] {
+                    return huff_val[t * 256 + huff_first[at] + index]
+                }
+            }
+        }
+        length = length + 1
+    }
+    return 0
+}
+
+// -- the tables that are the same in every file ---------------------------
+
+func fill_powers() {
+    two_to[0] = 1
+    var i = 0
+    while i < 17 {
+        two_to[i + 1] = two_to[i] * 2
+        i = i + 1
+    }
+}
+
+func fill_zigzag() {
+    zig[0] = 0
+    zig[1] = 1
+    zig[2] = 8
+    zig[3] = 16
+    zig[4] = 9
+    zig[5] = 2
+    zig[6] = 3
+    zig[7] = 10
+    zig[8] = 17
+    zig[9] = 24
+    zig[10] = 32
+    zig[11] = 25
+    zig[12] = 18
+    zig[13] = 11
+    zig[14] = 4
+    zig[15] = 5
+    zig[16] = 12
+    zig[17] = 19
+    zig[18] = 26
+    zig[19] = 33
+    zig[20] = 40
+    zig[21] = 48
+    zig[22] = 41
+    zig[23] = 34
+    zig[24] = 27
+    zig[25] = 20
+    zig[26] = 13
+    zig[27] = 6
+    zig[28] = 7
+    zig[29] = 14
+    zig[30] = 21
+    zig[31] = 28
+    zig[32] = 35
+    zig[33] = 42
+    zig[34] = 49
+    zig[35] = 56
+    zig[36] = 57
+    zig[37] = 50
+    zig[38] = 43
+    zig[39] = 36
+    zig[40] = 29
+    zig[41] = 22
+    zig[42] = 15
+    zig[43] = 23
+    zig[44] = 30
+    zig[45] = 37
+    zig[46] = 44
+    zig[47] = 51
+    zig[48] = 58
+    zig[49] = 59
+    zig[50] = 52
+    zig[51] = 45
+    zig[52] = 38
+    zig[53] = 31
+    zig[54] = 39
+    zig[55] = 46
+    zig[56] = 53
+    zig[57] = 60
+    zig[58] = 61
+    zig[59] = 54
+    zig[60] = 47
+    zig[61] = 55
+    zig[62] = 62
+    zig[63] = 63
+}
+
+// cos((2x+1)u pi/16), halved, and with the 1/sqrt(2) that the first column
+// carries, all scaled by 3^7. Worked out once by the thing that wrote this
+// file: there is no arithmetic here that could produce them.
+func fill_cosines() {
+    cosines[0] = 773
+    cosines[1] = 1072
+    cosines[2] = 1010
+    cosines[3] = 909
+    cosines[4] = 773
+    cosines[5] = 608
+    cosines[6] = 418
+    cosines[7] = 213
+    cosines[8] = 773
+    cosines[9] = 909
+    cosines[10] = 418
+    cosines[11] = -213
+    cosines[12] = -773
+    cosines[13] = -1072
+    cosines[14] = -1010
+    cosines[15] = -608
+    cosines[16] = 773
+    cosines[17] = 608
+    cosines[18] = -418
+    cosines[19] = -1072
+    cosines[20] = -773
+    cosines[21] = 213
+    cosines[22] = 1010
+    cosines[23] = 909
+    cosines[24] = 773
+    cosines[25] = 213
+    cosines[26] = -1010
+    cosines[27] = -608
+    cosines[28] = 773
+    cosines[29] = 909
+    cosines[30] = -418
+    cosines[31] = -1072
+    cosines[32] = 773
+    cosines[33] = -213
+    cosines[34] = -1010
+    cosines[35] = 608
+    cosines[36] = 773
+    cosines[37] = -909
+    cosines[38] = -418
+    cosines[39] = 1072
+    cosines[40] = 773
+    cosines[41] = -608
+    cosines[42] = -418
+    cosines[43] = 1072
+    cosines[44] = -773
+    cosines[45] = -213
+    cosines[46] = 1010
+    cosines[47] = -909
+    cosines[48] = 773
+    cosines[49] = -909
+    cosines[50] = 418
+    cosines[51] = 213
+    cosines[52] = -773
+    cosines[53] = 1072
+    cosines[54] = -1010
+    cosines[55] = 608
+    cosines[56] = 773
+    cosines[57] = -1072
+    cosines[58] = 1010
+    cosines[59] = -909
+    cosines[60] = 773
+    cosines[61] = -608
+    cosines[62] = 418
+    cosines[63] = -213
+}
+
+func fill_tables() {
+    fill_powers()
+    fill_zigzag()
+    fill_cosines()
+}
+
+// -- the inverse transform ------------------------------------------------
+//
+// Separable: eight transforms across, then eight down. The straightforward
+// sixty-four multiplications each rather than a fast one -- this is the part
+// somebody should be able to check against the formula, and a picture is
+// decoded once.
+
+// Most blocks in most pictures are a constant and a few low frequencies: an
+// even patch of sky is one number and sixty-three zeroes. A row or a column of
+// zeroes transforms to a constant, and the first column of the table is the
+// same number eight times over, so that case is one multiplication instead of
+// sixty-four. It is what makes the difference between a picture appearing and
+// a picture arriving.
+func row_is_flat(y) -> word {
+    var u = 1
+    while u < 8 {
+        if block[y * 8 + u] != 0 {
+            return 0
+        }
+        u = u + 1
+    }
+    return 1
+}
+
+func column_is_flat(x) -> word {
+    var u = 1
+    while u < 8 {
+        if work[u * 8 + x] != 0 {
+            return 0
+        }
+        u = u + 1
+    }
+    return 1
+}
+
+func flat_row(y) {
+    let v = divide(cosines[0] * block[y * 8] + COS_SCALE / 2, COS_SCALE)
+    var x = 0
+    while x < 8 {
+        work[y * 8 + x] = v
+        x = x + 1
+    }
+}
+
+func flat_column(x) {
+    var s = divide(cosines[0] * work[x] + COS_SCALE / 2, COS_SCALE) + 128
+    if s < 0 {
+        s = 0
+    }
+    if s > 255 {
+        s = 255
+    }
+    var y = 0
+    while y < 8 {
+        block[y * 8 + x] = s
+        y = y + 1
+    }
+}
+
+func idct_rows() {
+    var y = 0
+    while y < 8 {
+        if row_is_flat(y) != 0 {
+            flat_row(y)
+        } else {
+            full_row(y)
+        }
+        y = y + 1
+    }
+}
+
+func full_row(y) {
+    var x = 0
+    while x < 8 {
+        var sum = 0
+        var u = 0
+        while u < 8 {
+            sum = sum + cosines[x * 8 + u] * block[y * 8 + u]
+            u = u + 1
+        }
+        work[y * 8 + x] = divide(sum + COS_SCALE / 2, COS_SCALE)
+        x = x + 1
+    }
+}
+
+func idct_columns() {
+    var x = 0
+    while x < 8 {
+        if column_is_flat(x) != 0 {
+            flat_column(x)
+        } else {
+            full_column(x)
+        }
+        x = x + 1
+    }
+}
+
+func full_column(x) {
+    var y = 0
+    while y < 8 {
+        var sum = 0
+        var u = 0
+        while u < 8 {
+            sum = sum + cosines[y * 8 + u] * work[u * 8 + x]
+            u = u + 1
+        }
+        var s = divide(sum + COS_SCALE / 2, COS_SCALE) + 128
+        if s < 0 {
+            s = 0
+        }
+        if s > 255 {
+            s = 255
+        }
+        block[y * 8 + x] = s
+        y = y + 1
+    }
+}
+
+// -- one block ------------------------------------------------------------
+
+func read_block(c) {
+    var i = 0
+    while i < 64 {
+        block[i] = 0
+        i = i + 1
+    }
+    let q = comp_q[c] * 64
+    let s = huff_decode(comp_dc[c])
+    comp_pred[c] = comp_pred[c] + extend(receive(s), s)
+    block[0] = comp_pred[c] * jpeg_quant[q]
+    i = 1
+    while i < 64 {
+        let rs = huff_decode(comp_ac[c])
+        let run = divide(rs, 16)
+        let size = rs - run * 16
+        if size == 0 {
+            if run != 15 {
+                return                 // the rest of this block is zero
+            }
+            i = i + 16
+        } else {
+            i = i + run
+            if i > 63 {
+                return
+            }
+            block[zig[i]] = extend(receive(size), size) * jpeg_quant[q + i]
+            i = i + 1
+        }
+    }
+}
+
+func place_block(c, x0, y0) {
+    let stride = comp_stride[c]
+    var y = 0
+    while y < 8 {
+        var x = 0
+        while x < 8 {
+            @(comp_plane[c] + ((y0 + y) * stride + x0 + x) * 3) = block[y * 8 + x]
+            x = x + 1
+        }
+        y = y + 1
+    }
+}
+
+func decode_mcu(mx, my) {
+    var c = 0
+    while c < comp_count {
+        var by = 0
+        while by < comp_v[c] {
+            var bx = 0
+            while bx < comp_h[c] {
+                read_block(c)
+                idct_rows()
+                idct_columns()
+                place_block(c, (mx * comp_h[c] + bx) * 8, (my * comp_v[c] + by) * 8)
+                bx = bx + 1
+            }
+            by = by + 1
+        }
+        c = c + 1
+    }
+}
+
+// A restart marker: the bit reader begins again at a byte boundary and every
+// DC predictor goes back to zero. It is what lets a damaged file recover, and
+// what makes a file that uses them decode wrongly if it is skipped.
+func take_restart() {
+    bits_left = 0
+    bits_done = 0
+    while bits_at + 1 < jpeg_length {
+        if jpeg_byte(bits_at) == 255 {
+            let m = jpeg_byte(bits_at + 1)
+            if m >= 208 {
+                if m <= 215 {
+                    bits_at = bits_at + 2
+                    break
+                }
+            }
+        }
+        bits_at = bits_at + 1
+    }
+    var c = 0
+    while c < comp_count {
+        comp_pred[c] = 0
+        c = c + 1
+    }
+}
+
+func decode_scan() {
+    var mcu = 0
+    var since = 0
+    let total = mcu_across * mcu_down
+    while mcu < total {
+        let my = divide(mcu, mcu_across)
+        decode_mcu(mcu - my * mcu_across, my)
+        mcu = mcu + 1
+        if restart_every > 0 {
+            since = since + 1
+            if since >= restart_every {
+                since = 0
+                if mcu < total {
+                    take_restart()
+                }
+            }
+        }
+    }
+}
+
+// -- the segments a file is made of ---------------------------------------
+
+// Two bytes, most significant first, which is how every length in this format
+// is written.
+func jpeg_pair(at) -> word {
+    return jpeg_byte(at) * 256 + jpeg_byte(at + 1)
+}
+
+// One or more quantisation tables. Sixteen bit tables are allowed by the
+// format and produced by nothing, so they are read rather than refused.
+func read_quant(at, stop) -> word {
+    var p = at
+    while p < stop {
+        let spec = jpeg_byte(p)
+        let precision = divide(spec, 16)
+        let which = spec - precision * 16
+        if which >= QUANT_TABLES {
+            return pic_says("a quantisation table this file cannot have")
+        }
+        p = p + 1
+        var i = 0
+        while i < 64 {
+            if precision == 0 {
+                jpeg_quant[which * 64 + i] = jpeg_byte(p)
+                p = p + 1
+            } else {
+                jpeg_quant[which * 64 + i] = jpeg_pair(p)
+                p = p + 2
+            }
+            i = i + 1
+        }
+    }
+    return 0
+}
+
+// A Huffman table as the format stores it: how many codes of each length, then
+// the values in order. The codes themselves are not stored, because they can
+// be worked out -- that is what makes it canonical.
+func read_huffman(at, stop) -> word {
+    var p = at
+    while p < stop {
+        let spec = jpeg_byte(p)
+        let kind = divide(spec, 16)            // 0 for DC, 1 for AC
+        let which = spec - kind * 16
+        if which >= 4 {
+            return pic_says("a Huffman table this file cannot have")
+        }
+        let t = kind * 4 + which
+        p = p + 1
+        var total = 0
+        var length = 1
+        while length <= 16 {
+            let n = jpeg_byte(p + length - 1)
+            huff_count[t * 17 + length] = n
+            total = total + n
+            length = length + 1
+        }
+        p = p + 16
+        var i = 0
+        while i < total {
+            if i >= 256 {
+                return pic_says("a Huffman table with too many values")
+            }
+            huff_val[t * 256 + i] = jpeg_byte(p + i)
+            i = i + 1
+        }
+        p = p + total
+        build_codes(t)
+    }
+    return 0
+}
+
+// The first code of each length: one more than the last code of the length
+// above it, doubled. Everything else follows from the counts, which is what
+// makes the table canonical and what lets the file leave the codes out.
+func build_codes(t) {
+    var code = 0
+    var index = 0
+    var length = 1
+    while length <= 16 {
+        huff_min[t * 17 + length] = code
+        huff_first[t * 17 + length] = index
+        code = code + huff_count[t * 17 + length]
+        index = index + huff_count[t * 17 + length]
+        code = code * 2
+        length = length + 1
+    }
+}
+
+// How big the picture is, how many components it has, and how each of them is
+// sampled. The sampling is the whole of what makes a JPEG awkward: a component
+// can be stored at half the width or half the height, and the ones that are
+// have to be stretched back afterwards.
+func read_frame(at) -> word {
+    if jpeg_byte(at) != 8 {
+        return pic_says("more than eight bits a sample")
+    }
+    pic_height = jpeg_pair(at + 1)
+    pic_width = jpeg_pair(at + 3)
+    comp_count = jpeg_byte(at + 5)
+    if comp_count < 1 {
+        return pic_says("a picture with no components")
+    }
+    if comp_count > 3 {
+        return pic_says("four components, which means CMYK")
+    }
+    var c = 0
+    while c < comp_count {
+        let p = at + 6 + c * 3
+        let hv = jpeg_byte(p + 1)
+        comp_h[c] = divide(hv, 16)
+        comp_v[c] = hv - comp_h[c] * 16
+        comp_q[c] = jpeg_byte(p + 2)
+        if comp_h[c] < 1 {
+            return pic_says("a component sampled nowhere")
+        }
+        if comp_v[c] < 1 {
+            return pic_says("a component sampled nowhere")
+        }
+        if comp_h[c] > h_max {
+            h_max = comp_h[c]
+        }
+        if comp_v[c] > v_max {
+            v_max = comp_v[c]
+        }
+        c = c + 1
+    }
+    return make_planes()
+}
+
+// One plane a component, a whole number of MCUs across and down. Decoding
+// writes eight by eight at a time and does not stop at the edge of the
+// picture, so the plane is the size the blocks need and the picture is the top
+// left corner of it.
+func make_planes() -> word {
+    mcu_across = divide(pic_width + h_max * 8 - 1, h_max * 8)
+    mcu_down = divide(pic_height + v_max * 8 - 1, v_max * 8)
+    var c = 0
+    while c < comp_count {
+        comp_stride[c] = mcu_across * comp_h[c] * 8
+        let rows = mcu_down * comp_v[c] * 8
+        comp_plane[c] = alloc(comp_stride[c] * rows * 3)
+        if comp_plane[c] == 0 {
+            return pic_says("no room for a picture this size")
+        }
+        comp_pred[c] = 0
+        c = c + 1
+    }
+    return 0
+}
+
+// Which tables the scan uses for which component. A baseline file has one
+// scan with every component in it.
+func read_scan_header(at) -> word {
+    let n = jpeg_byte(at)
+    if n != comp_count {
+        return pic_says("a scan that is not the whole picture")
+    }
+    var i = 0
+    while i < n {
+        // The component id is matched by position: baseline files list them in
+        // the order the frame did, and one that did not would be a file no
+        // other decoder reads either.
+        let spec = jpeg_byte(at + 2 + i * 2)
+        comp_dc[i] = divide(spec, 16)
+        comp_ac[i] = 4 + spec - comp_dc[i] * 16
+        i = i + 1
+    }
+    return 0
+}
+
+// -- pixels ---------------------------------------------------------------
+
+func clamp_byte(v) -> word {
+    if v < 0 {
+        return 0
+    }
+    if v > 255 {
+        return 255
+    }
+    return v
+}
+
+// A sample of one component under a pixel of the picture. A component sampled
+// at half width is read at half the column, which is the nearest neighbour and
+// is what a viewer at this size can tell apart from anything better.
+func sample_of(c, x, y) -> word {
+    let sx = divide(x * comp_h[c], h_max)
+    let sy = divide(y * comp_v[c], v_max)
+    return @(comp_plane[c] + (sy * comp_stride[c] + sx) * 3)
+}
+
+// YCbCr to RGB, in thousandths. The constants are the ones in the standard;
+// the divisions are floor, which loses less than the quantisation already has.
+func colour_at(x, y) -> word {
+    let luma = sample_of(0, x, y)
+    if comp_count == 1 {
+        let grey = level_of(clamp_byte(luma))
+        return rgb(grey, grey, grey)
+    }
+    let cb = sample_of(1, x, y) - 128
+    let cr = sample_of(2, x, y) - 128
+    let r = clamp_byte(luma + divide(1402 * cr, 1000))
+    let g = clamp_byte(luma - divide(344 * cb + 714 * cr, 1000))
+    let b = clamp_byte(luma + divide(1772 * cb, 1000))
+    return rgb(level_of(r), level_of(g), level_of(b))
+}
+
+func make_pixels() -> word {
+    pic_pixels = alloc(pic_width * pic_height * 3)
+    if pic_pixels == 0 {
+        return pic_says("no room for the picture")
+    }
+    var y = 0
+    while y < pic_height {
+        var x = 0
+        while x < pic_width {
+            @(pic_pixels + (y * pic_width + x) * 3) = colour_at(x, y)
+            x = x + 1
+        }
+        y = y + 1
+    }
+    return 0
+}
+
+// -- the file -------------------------------------------------------------
+
+const MARKER_SOF0 = 192
+const MARKER_SOF1 = 193
+const MARKER_SOF2 = 194
+const MARKER_DHT = 196
+const MARKER_SOI = 216
+const MARKER_EOI = 217
+const MARKER_SOS = 218
+const MARKER_DQT = 219
+const MARKER_DRI = 221
+
+func is_jpeg(file, length) -> word {
+    if length < 4 {
+        return 0
+    }
+    if @file != 255 {
+        return 0
+    }
+    if @(file + 3) != MARKER_SOI {
+        return 0
+    }
+    return 1
+}
+
+// One segment. Returns +1 when it was the scan, which is where the markers
+// stop and the picture starts.
+func one_segment(marker, at, stop) -> word {
+    if marker == MARKER_DQT {
+        return read_quant(at, stop)
+    }
+    if marker == MARKER_DHT {
+        return read_huffman(at, stop)
+    }
+    if marker == MARKER_DRI {
+        restart_every = jpeg_pair(at)
+        return 0
+    }
+    if marker == MARKER_SOF0 {
+        return read_frame(at)
+    }
+    if marker == MARKER_SOF1 {
+        return read_frame(at)
+    }
+    if marker == MARKER_SOF2 {
+        return pic_says("a progressive JPEG, which this reads none of")
+    }
+    // The rest of the SOF markers are lossless, arithmetic-coded, or
+    // hierarchical: formats nothing writes and this reads none of. Saying so is
+    // the point -- without it a scan would be decoded with no frame behind it,
+    // and the picture would be noise with no explanation attached.
+    if marker >= 192 {
+        if marker <= 207 {
+            if marker != MARKER_DHT {
+                return pic_says("a kind of JPEG this does not read")
+            }
+        }
+    }
+    if marker == MARKER_SOS {
+        if comp_count < 1 {
+            return pic_says("a scan before anything said how big the picture is")
+        }
+        if read_scan_header(at) < 0 {
+            return -1
+        }
+        return 1
+    }
+    return 0                           // a comment, a thumbnail, a colour profile
+}
+
+func jpeg_read(file, length) -> word {
+    jpeg_file = file
+    jpeg_length = length
+    if is_jpeg(file, length) == 0 {
+        return pic_says("not a JPEG")
+    }
+    fill_tables()
+    var at = 2
+    while at + 1 < length {
+        if jpeg_byte(at) != 255 {
+            at = at + 1                // padding between segments, which is legal
+            continue
+        }
+        let marker = jpeg_byte(at + 1)
+        at = at + 2
+        if marker == 255 {
+            continue                   // a fill byte, and the marker is the next one
+        }
+        if marker == MARKER_SOI {
+            continue
+        }
+        if marker == MARKER_EOI {
+            break
+        }
+        let size = jpeg_pair(at)
+        let outcome = one_segment(marker, at + 2, at + size)
+        if outcome < 0 {
+            return -1
+        }
+        if outcome > 0 {
+            bits_at = at + size
+            bits_left = 0
+            bits_done = 0
+            decode_scan()
+            return make_pixels()
+        }
+        at = at + size
+    }
+    return pic_says("a JPEG with no picture in it")
+}

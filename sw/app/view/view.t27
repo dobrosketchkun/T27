@@ -84,17 +84,17 @@ func paint() {
     var y = 0
     while y < win_h {
         let sy = y + top
-        if sy >= png_height {
+        if sy >= pic_height {
             break
         }
-        var wide = png_width - left
+        var wide = pic_width - left
         if wide > win_w {
             wide = win_w
         }
         if wide > 0 {
             var x = 0
             while x < wide {
-                strip[x] = @(png_pixels + (sy * png_width + left + x) * 3)
+                strip[x] = @(pic_pixels + (sy * pic_width + left + x) * 3)
                 x = x + 1
             }
             draw_image(0, y, wide, 1, strip)
@@ -118,12 +118,21 @@ func main() {
     if read_all(path) < 0 {
         complain("cannot open that")
     }
-    if png_read(file, file_length) < 0 {
-        complain(png_trouble)
+    // Which decoder, from what the file starts with rather than what it is
+    // called: a picture renamed is still the picture, and a name is the one
+    // thing about a file that anybody can get wrong.
+    if is_jpeg(file, file_length) != 0 {
+        if jpeg_read(file, file_length) < 0 {
+            complain(pic_trouble)
+        }
+    } else {
+        if png_read(file, file_length) < 0 {
+            complain(pic_trouble)
+        }
     }
 
-    var w = png_width
-    var h = png_height
+    var w = pic_width
+    var h = pic_height
     if w > 900 {
         w = 900
     }
@@ -169,11 +178,11 @@ func main() {
                 exit(0)
             }
             if moved != 0 {
-                if top > png_height - win_h {
-                    top = png_height - win_h
+                if top > pic_height - win_h {
+                    top = pic_height - win_h
                 }
-                if left > png_width - win_w {
-                    left = png_width - win_w
+                if left > pic_width - win_w {
+                    left = pic_width - win_w
                 }
                 if top < 0 {
                     top = 0

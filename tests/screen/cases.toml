@@ -555,6 +555,27 @@ pixel   = [
 # The tree, which is the half of a file manager that says where you are as well
 # as letting you go there. One click on a folder in it moves both halves: the
 # path across the top and the list beside it.
+# The same test card, as a JPEG a camera would write: colour at half width and
+# half height, quality 90, so the picture that comes back is close to the PNG
+# rather than equal to it. The points checked are inside flat areas, where a
+# JPEG is faithful; the edges between them are where it is not, and no test
+# pretends otherwise. What this proves is that the machine reads the file
+# everybody else's camera writes -- the decoder is in sw/app/view/jpeg.t27 and
+# nothing on the host helps it.
+[[case]]
+name    = "a picture a camera wrote"
+frames  = 400
+mouse   = ""
+type    = "view /system/testcard.jpg &\n"
+pixel   = [
+  [110, 150, 219, 181,  39],
+  [165, 150,  50, 110, 199],
+  [195, 150, 149,  70, 180],
+  [225, 150, 230, 230, 230],
+  [ 85, 210,  11,  11,  11],
+  [225, 210, 235, 235, 235],
+]
+
 [[case]]
 name   = "the tree goes somewhere"
 frames = 160
