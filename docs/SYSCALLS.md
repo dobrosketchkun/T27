@@ -16,6 +16,7 @@ Arguments in `a0..a5`, result in `a0`.
 | `SPAWN` | 6 | a0 = path, a1 = command line, a2/a3/a4 = the child's 0, 1 and 2 | start a program; -1 for a descriptor means give it this one. Returns its pid, or -1 |
 | `WAIT` | 7 | a0 = pid | block until that process ends; returns its exit status |
 | `KILL` | 8 | a0 = pid | end that process; returns 0, or -1 if there is no such process |
+| `NOW` | 9 | a0 = a buffer of two words | seconds since 1970, low word then high. Returns 0 |
 | `PROC` | 10 | a0 = pid, a1 = a buffer of at least 14 words | what that process is: state, status, then its name; returns 1, or 0 if the slot is free |
 | `OPEN` | 100 | a0 = path, a1 = mode | open a file, creating it for write or append. Returns a descriptor, or -1 |
 | `CLOSE` | 101 | a0 = descriptor | finish with it, writing out anything still buffered |
@@ -39,10 +40,12 @@ Arguments in `a0..a5`, result in `a0`.
 | `PIXEL` | 123 | a0 = x, a1 = y | the colour at a point, or -1 outside the screen |
 | `FONT` | 125 | a0 = a buffer of three words | cell width, cell height, and how many characters the font has. Returns 0, or -1 if there is no font |
 | `TEXT` | 126 | a0 = x, a1 = y, a2 = a string, a3 = ink, a4 = paper | draw text into this program's surface; returns the width drawn, or -1. A paper of -1 leaves what is behind it |
+| `DESKTOP` | 127 | a0 = colour | what shows between the windows. Returns 0, or -1 if there is no screen |
 | `PRESENT` | 124 | none | put what has been drawn on the screen. Returns 0 |
 | `WINDOW` | 130 | a0 = title, a1 = width, a2 = height | ask for a window with a console in it; returns a descriptor for that console, or -1 |
 | `WINDOW_INFO` | 131 | a0 = a window, or -1 for this process's own; a1 = a buffer of six words | what a window is, as spec/windows.toml lays it out. Returns 0, or -1 if there is no such window |
 | `EVENT` | 132 | a0 = a buffer of six words | the next thing that happened to this window; returns 1, or 0 if nothing has |
+| `MODE` | 116 | a0 = path, a1 = the permission word | set what may be done with a file. Returns 0, or -1 |
 | `SURFACE` | 133 | a0 = title, a1 = width, a2 = height | ask for a window with nothing in it; returns its id, or -1 |
 | `DRAW_ON` | 134 | a0 = a window this process owns, or -1 for the topmost | choose the surface the drawing calls paint into. Returns 0, or -1 |
 | `WINDOW_CLOSE` | 135 | a0 = a window | take a window away. Its owner is asked first, and told if it will not go |

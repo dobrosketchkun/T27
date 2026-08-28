@@ -296,8 +296,10 @@ func con_draw(con, c) {
 var select_con = -1
 var select_from = -1                   // cell numbers within the view
 var select_to = -1
-var paste_buffer[1024]
-var paste_count = 0
+// Selected text goes on the clipboard, which is where a program that is not a
+// console reads it from too. Two buffers for the same idea would mean text
+// copied in a terminal could not be pasted into a window, which is exactly the
+// thing a clipboard exists to stop.
 var paste_next = 0
 
 func con_selected(con, row, col) -> word {
@@ -353,7 +355,7 @@ func con_repaint_range(con, from, to) {
 // delivered: letting go of the mouse means "this is the text I mean", and the
 // middle click is what says "type it".
 func con_take_selection(con) {
-    paste_count = 0
+    clip_length = 0
     if select_from < 0 {
         paste_next = 0
         return
@@ -366,23 +368,23 @@ func con_take_selection(con) {
     }
     var cell = low
     while cell <= high {
-        if paste_count >= 1024 {
-            paste_next = paste_count
+        if clip_length >= CLIP_WORDS {
+            paste_next = clip_length
             return
         }
         let row = floor_div(cell, con_columns[con])
-        paste_buffer[paste_count] = con_get(con, con_top[con] + row,
-                                            cell - row * con_columns[con])
-        paste_count = paste_count + 1
+        clipboard[clip_length] = con_get(con, con_top[con] + row,
+                                         cell - row * con_columns[con])
+        clip_length = clip_length + 1
         if floor_rem(cell + 1, con_columns[con]) == 0 {
             if cell < high {
-                paste_buffer[paste_count] = 10
-                paste_count = paste_count + 1
+                clipboard[clip_length] = 10
+                clip_length = clip_length + 1
             }
         }
         cell = cell + 1
     }
-    paste_next = paste_count
+    paste_next = clip_length
 }
 
 // ── keys waiting for a console ───────────────────────────────────────────
@@ -400,7 +402,7 @@ func con_key_ready(con) -> word {
     if con < 0 {
         return 0
     }
-    if paste_next < paste_count {
+    if paste_next < clip_length {
         if select_con == con {
             return 1
         }
@@ -412,9 +414,9 @@ func con_key_ready(con) -> word {
 }
 
 func con_key_take(con) -> word {
-    if paste_next < paste_count {
+    if paste_next < clip_length {
         if select_con == con {
-            let c = paste_buffer[paste_next]
+            let c = clipboard[paste_next]
             paste_next = paste_next + 1
             return c
         }

@@ -566,6 +566,11 @@ func kill(pid) -> word {
 
 // The pid-th process, into a buffer of at least 14 words: state, then status,
 // then the name. Returns 1, or 0 if that slot holds nothing.
+// Seconds since 1970, low word then high.
+func now(into) -> word {
+    return syscall(SYS_NOW, into)
+}
+
 func proc(pid, into) -> word {
     return syscall(SYS_PROC, pid, into)
 }
@@ -610,6 +615,12 @@ func rmdir(path) -> word {
 // A whole directory entry, 81 words, laid out as spec/filesystem.toml says.
 func stat(path, into) -> word {
     return syscall(SYS_STAT, path, into)
+}
+
+// The permission trits on a file. A program that makes a program has to be
+// able to say so.
+func set_mode(path, mode) -> word {
+    return syscall(SYS_MODE, path, mode)
 }
 
 func chdir(path) -> word {
@@ -714,6 +725,12 @@ func copy_rect(sx, sy, dx, dy, w, h) -> word {
 
 func pixel(x, y) -> word {
     return syscall(SYS_PIXEL, x, y)
+}
+
+// What shows between the windows. Where the setting is kept is the caller's
+// business; the kernel holds a colour.
+func set_desktop(colour) -> word {
+    return syscall(SYS_DESKTOP, colour)
 }
 
 func present() -> word {

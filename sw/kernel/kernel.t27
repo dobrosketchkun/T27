@@ -659,7 +659,14 @@ func load_program(ref, name) -> word {
 
     // How many pages the image needs, and never fewer than reach the command
     // line -- a program with no arguments still has somewhere to look.
-    var last = page_of(load + length)
+    //
+    // The image arrives a whole sector at a time, so the last word written is
+    // the end of the sector the image ends in, not the end of the image. A
+    // program whose length happened to finish near a page boundary had its
+    // final sector written past the last page anybody had mapped -- and since
+    // the short copy was noticed by the syscall path, what died for it was the
+    // program that called spawn.
+    var last = page_of(load + length + SECTOR_TRYTES - 1)
     if page_of(ARGS_BASE) > last {
         last = page_of(ARGS_BASE)
     }
@@ -698,7 +705,15 @@ func load_program(ref, name) -> word {
             break
         }
         read_sector(at, sector_buffer)
-        copy_to_user(page_address(root), to, sector_buffer, SECTOR_WORDS)
+        if copy_to_user(page_address(root), to, sector_buffer, SECTOR_WORDS) < SECTOR_WORDS {
+            // The kernel's own copy, into an address space it built a moment
+            // ago. If this is short, the arithmetic above is wrong, and the
+            // one thing that must not happen is blaming whoever called spawn.
+            copy_short = 0
+            free_tree(page_address(root))
+            proc_state[slot] = FREE
+            return -1
+        }
         to = to + SECTOR_TRYTES
         at = table_get(at)
         left = left - SECTOR_TRYTES
@@ -1165,6 +1180,20 @@ func sys_stat(slot, path, into) -> word {
     return 1
 }
 
+// What may be done with a file. The mode is a word of permission trits, laid
+// out by spec/filesystem.toml; nothing here interprets them beyond the one the
+// loader looks at before it will run something.
+func sys_mode(slot, path, mode) -> word {
+    copy_in(proc_root[slot], path, path_buffer, PATH_MAX_WORDS)
+    let ref = path_lookup(proc_dir[slot], path_buffer)
+    if ref < 0 {
+        return -1
+    }
+    @(entry_at(ref) + DIR_OFF_MODE) = mode
+    entry_touch(ref)
+    return 0
+}
+
 func sys_chdir(slot, path) -> word {
     copy_in(proc_root[slot], path, path_buffer, PATH_MAX_WORDS)
     let dir = path_dir(proc_dir[slot], path_buffer)
@@ -1579,6 +1608,12 @@ func handle_syscall(slot, number) {
         saved[base + SLOT_A0] = 0
         return
     }
+    if number == SYS_NOW {
+        user_write(proc_root[slot], a0, now_low())
+        user_write(proc_root[slot], a0 + 3, now_high())
+        saved[base + SLOT_A0] = 0
+        return
+    }
     if number == SYS_PROC {
         saved[base + SLOT_A0] = sys_proc(slot, a0, a1)
         return
@@ -1627,6 +1662,10 @@ func handle_syscall(slot, number) {
     }
     if number == SYS_STAT {
         saved[base + SLOT_A0] = sys_stat(slot, a0, a1)
+        return
+    }
+    if number == SYS_MODE {
+        saved[base + SLOT_A0] = sys_mode(slot, a0, a1)
         return
     }
     if number == SYS_CHDIR {
@@ -1729,6 +1768,16 @@ func handle_syscall(slot, number) {
     }
     if number == SYS_TEXT {
         saved[base + SLOT_A0] = sys_text(slot, a0, a1, a2, a3, a4)
+        return
+    }
+    if number == SYS_DESKTOP {
+        saved[base + SLOT_A0] = -1
+        if screen_base != 0 {
+            desktop = a0
+            win_composite()
+            screen_flush()
+            saved[base + SLOT_A0] = 0
+        }
         return
     }
     if number == SYS_PRESENT {

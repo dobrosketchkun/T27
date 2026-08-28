@@ -1,0 +1,297 @@
+// files.t27 — a file manager.
+//
+// Browse, open, rename, delete, make a directory. It goes through the same
+// calls the shell's `ls`, `mv`, `rm` and `mkdir` go through, because there is
+// one filesystem and nothing here is allowed a private way into it: what this
+// window shows and what `ls` prints in a terminal are the same directory read
+// twice.
+//
+// Opening a file starts `write` on it -- an ordinary program, spawned the way
+// the shell would spawn it. The file manager knows nothing about editing.
+
+const MOST = 162                       // entries it will show at once
+
+var names[MOST * DIR_NAME_WORDS]
+var name_at[MOST]
+var kinds[MOST]
+var found = 0
+
+var here[PATH_MAX_WORDS]
+var entry[DIR_ENTRY_WORDS]
+var scratch[PATH_MAX_WORDS]
+var command[PATH_MAX_WORDS]
+var heading_text[PATH_MAX_WORDS]
+var status_text[PATH_MAX_WORDS]
+
+var list = -1
+var open_button = -1
+var up_button = -1
+var rename_button = -1
+var delete_button = -1
+var mkdir_button = -1
+var name_field = -1
+var heading = -1
+var status = -1
+
+func name_of(index) -> word {
+    return names + index * DIR_NAME_WORDS * 3
+}
+
+func say(what) {
+    ui_copy(status_text, what)
+    wid_label[status] = status_text
+}
+
+func say_about(what, which) {
+    ui_copy(status_text, what)
+    ui_append(status_text, which)
+    wid_label[status] = status_text
+}
+
+// ── reading a directory ──────────────────────────────────────────────────
+
+// Directories first, then files, which is the order that makes a list of a
+// hundred things navigable. `..` is kept: it is how you go up by clicking.
+func gather() -> word {
+    found = 0
+    let fd = open(here, OPEN_READ)
+    if fd < 0 {
+        say_about("cannot open ", here)
+        return -1
+    }
+    var pass = 0
+    var started = 0
+    while pass < 2 {
+        started = found
+        var want = KIND_DIRECTORY
+        if pass == 1 {
+            want = KIND_FILE
+        }
+        seek(fd, 0, SEEK_START)
+        while found < MOST {
+            if read_entry(fd, entry) == 0 {
+                break
+            }
+            if @(entry + DIR_OFF_NAME) == 46 {
+                if @(entry + DIR_OFF_NAME + 3) == 0 {
+                    continue           // "." -- where we already are
+                }
+            }
+            if @(entry + DIR_OFF_KIND) == want {
+                ui_copy(name_of(found), entry + DIR_OFF_NAME)
+                name_at[found] = name_of(found)
+                kinds[found] = want
+                found = found + 1
+            }
+        }
+        // Each group in its own order. Sorting the whole array afterwards
+        // would put the files back among the directories.
+        ui_sort(name_at + started * 3, found - started)
+        pass = pass + 1
+    }
+    close(fd)
+    ui_list_rows(list, name_at, found)
+
+    ui_copy(heading_text, here)
+    ui_append(heading_text, "   ")
+    ui_number(heading_text, ui_append(heading_text, ""), found)
+    ui_append(heading_text, " entries")
+    wid_label[heading] = heading_text
+    return found
+}
+
+// The path of the chosen entry, built into `scratch`.
+func chosen_path() -> word {
+    let row = wid_value[list]
+    if row < 0 {
+        return 0
+    }
+    if row >= found {
+        return 0
+    }
+    ui_copy(scratch, here)
+    let n = ui_append(scratch, "")
+    if n > 0 {
+        if @(scratch + (n - 1) * 3) != 47 {
+            ui_append(scratch, "/")
+        }
+    }
+    ui_append(scratch, name_at[row])
+    return scratch
+}
+
+func go_to(path) {
+    if chdir(path) < 0 {
+        say_about("cannot enter ", path)
+        return
+    }
+    getcwd(here, PATH_MAX_WORDS)
+    wid_value[list] = 0
+    list_top[list] = 0
+    gather()
+    say("")
+}
+
+// ── what the buttons do ──────────────────────────────────────────────────
+
+func open_chosen() {
+    let row = wid_value[list]
+    if row < 0 {
+        return
+    }
+    if row >= found {
+        return
+    }
+    if kinds[row] == KIND_DIRECTORY {
+        go_to(name_at[row])
+        return
+    }
+    let path = chosen_path()
+    if path == 0 {
+        return
+    }
+    // An editor is a program, started the way the shell starts one: a name to
+    // run and a command line for it to read its arguments out of.
+    ui_copy(command, "write ")
+    ui_append(command, path)
+    if spawn("write", command, -1, -1, -1) < 0 {
+        say_about("cannot start an editor for ", name_at[wid_value[list]])
+        return
+    }
+    say_about("opened ", name_at[wid_value[list]])
+}
+
+func rename_chosen() {
+    let path = chosen_path()
+    if path == 0 {
+        return
+    }
+    if field_length[name_field] == 0 {
+        say("type a name first")
+        return
+    }
+    if rename(path, field_at(name_field)) < 0 {
+        say("cannot rename that")
+        return
+    }
+    gather()
+    say("renamed")
+}
+
+func delete_chosen() {
+    let row = wid_value[list]
+    if row < 0 {
+        return
+    }
+    if row >= found {
+        return
+    }
+    let path = chosen_path()
+    if path == 0 {
+        return
+    }
+    // Ask first, by running a program that asks. `ask` is a window like any
+    // other and the file manager knows nothing about it beyond its exit
+    // status -- which is the same way a shell gets an answer.
+    ui_copy(command, "ask remove ")
+    ui_append(command, name_at[row])
+    ui_append(command, "?")
+    let asking = spawn("ask", command, -1, -1, -1)
+    if asking >= 0 {
+        if wait(asking) != 0 {
+            say("left alone")
+            return
+        }
+    }
+    var failed = 0
+    if kinds[row] == KIND_DIRECTORY {
+        failed = rmdir(path)
+    } else {
+        failed = delete(path)
+    }
+    if failed < 0 {
+        say("cannot remove that")
+        return
+    }
+    if wid_value[list] >= found - 1 {
+        wid_value[list] = found - 2
+    }
+    gather()
+    say("removed")
+}
+
+func make_directory() {
+    if field_length[name_field] == 0 {
+        say("type a name first")
+        return
+    }
+    if mkdir(field_at(name_field)) < 0 {
+        say("cannot make that")
+        return
+    }
+    gather()
+    say("made a directory")
+}
+
+func main() {
+    if ui_open("files", 460, 440) < 0 {
+        warn("files: no window\n")
+        exit(1)
+    }
+    getcwd(here, PATH_MAX_WORDS)
+
+    heading = ui_label(12, 12, "")
+    list = ui_list(12, 36, 436, 260)
+    name_field = ui_field(12, 306, 436)
+    open_button = ui_button(12, 350, 100, 32, "open")
+    up_button = ui_button(120, 350, 100, 32, "up")
+    rename_button = ui_button(228, 350, 100, 32, "rename")
+    delete_button = ui_button(336, 350, 112, 32, "remove")
+    mkdir_button = ui_button(12, 390, 140, 32, "new directory")
+    status = ui_label(164, 398, "")
+
+    gather()
+    ui_draw()
+
+    while 1 == 1 {
+        let what = ui_event()
+        if what == UI_CLOSED {
+            exit(0)
+        }
+        if what == open_button {
+            open_chosen()
+            ui_draw()
+        }
+        if what == list {
+            // A row chosen puts its name in the field, which is what makes
+            // rename feel like renaming rather than retyping.
+            let row = wid_value[list]
+            if row >= 0 {
+                if row < found {
+                    ui_copy(field_at(name_field), name_at[row])
+                    field_length[name_field] = ui_append(field_at(name_field), "")
+                }
+            }
+            ui_draw()
+        }
+        if what == up_button {
+            go_to("..")
+            ui_draw()
+        }
+        if what == rename_button {
+            rename_chosen()
+            ui_draw()
+        }
+        if what == delete_button {
+            delete_chosen()
+            ui_draw()
+        }
+        if what == mkdir_button {
+            make_directory()
+            ui_draw()
+        }
+        if what == UI_NOTHING {
+            yield()
+        }
+    }
+}

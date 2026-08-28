@@ -1,0 +1,206 @@
+// panel.t27 — the strip along the top of the screen.
+//
+// Three things, which is what a panel is for: a way to start a program, a way
+// to get back to one that is already running, and the time.
+//
+// It is an ordinary program in an ordinary window. Nothing in the window system
+// knows what a panel is; this one is simply wide and short and gets opened
+// first. That it can be dragged around like anything else is a consequence of
+// not special-casing it, and the right way to stop that is to give *every*
+// window a way to say it does not want to move -- not to teach the compositor
+// about panels.
+
+const SEEN = 27                        // windows it can show at once
+
+var titles[SEEN * WIN_TITLE_WORDS]
+var title_at[SEEN]                     // where each one's text starts
+var ids[SEEN]
+var seen_count = 0
+
+var clock_text[24]
+var clock_when[2]
+var clock_shown = -1                   // the minute last drawn
+var fresh[SEEN]                        // what the window system says now
+
+var launch_button = -1
+var term_button = -1
+var window_list_widget = -1
+var clock_label = -1
+
+func title_of(index) -> word {
+    return titles + index * WIN_TITLE_WORDS * 3
+}
+
+// ── what is open ─────────────────────────────────────────────────────────
+
+// Ask the window system what there is, and keep the answer where the list
+// widget can point at it. Returns 1 if anything changed, so the panel can draw
+// only when it needs to.
+func gather() -> word {
+    let count = window_list(fresh, SEEN)
+    var changed = 0
+    if count != seen_count {
+        changed = 1
+    }
+    var i = 0
+    while i < count {
+        if ids[i] != fresh[i] {
+            changed = 1
+        }
+        i = i + 1
+    }
+    if changed == 0 {
+        return 0
+    }
+    seen_count = count
+    i = 0
+    while i < count {
+        ids[i] = fresh[i]
+        window_title(fresh[i], title_of(i))
+        title_at[i] = title_of(i)
+        i = i + 1
+    }
+    ui_list_rows(window_list_widget, title_at, count)
+    return 1
+}
+
+// ── the clock ────────────────────────────────────────────────────────────
+
+// Seconds since 1970 into hours and minutes. The date is not shown: a strip
+// this short has room for the thing people actually look at.
+func tick() -> word {
+    now(clock_when)
+    if clock_when[1] != 0 {
+        return 0                       // past 2106; not this session
+    }
+    let minute = (clock_when[0] / 60) % 1440
+    if minute == clock_shown {
+        return 0
+    }
+    clock_shown = minute
+    var at = ui_two(clock_text, 0, minute / 60)
+    @(clock_text + at * 3) = 58
+    at = ui_two(clock_text, at + 1, minute % 60)
+    wid_label[clock_label] = clock_text
+    return 1
+}
+
+var screen_of[4]
+var saved_name[24]
+
+func main() {
+    if screen(screen_of) < 0 {
+        warn("panel: no screen\n")
+        exit(1)
+    }
+    let across = screen_of[0]
+
+    var width = across - 80
+    if width > WIN_MAX_WIDTH {
+        width = WIN_MAX_WIDTH
+    }
+    if ui_open("panel", width, 120) < 0 {
+        warn("panel: no window\n")
+        exit(1)
+    }
+
+    launch_button = ui_button(8, 8, 110, 32, "programs")
+    term_button = ui_button(126, 8, 110, 32, "terminal")
+    ui_label(252, 16, "open:")
+    window_list_widget = ui_list(300, 6, win_w - 400, 108)
+    clock_label = ui_label(win_w - 76, 16, "")
+
+    // Whatever was chosen last time. The panel is the first thing to run on a
+    // screen, so it is where a saved setting gets put back -- and settings
+    // writes the file rather than telling anybody, so this works across a
+    // restart and would work if the file had been written by hand.
+    apply_desktop()
+
+    tick()
+    gather()
+    ui_draw()
+
+    var last = -1
+    while 1 == 1 {
+        let what = ui_event()
+        if what == UI_CLOSED {
+            exit(0)
+        }
+        if what == launch_button {
+            start("launcher")
+        }
+        if what == term_button {
+            start("term")
+        }
+        if what == window_list_widget {
+            let row = wid_value[window_list_widget]
+            if row >= 0 {
+                if row < seen_count {
+                    window_raise(ids[row])
+                }
+            }
+        }
+        if what == UI_NOTHING {
+            // Nothing happened, so look at the world instead: a window may
+            // have opened or closed without anybody touching this one, and a
+            // minute may have passed.
+            var again = tick()
+            if gather() != 0 {
+                again = 1
+            }
+            if again != 0 {
+                ui_draw()
+            }
+            yield()
+        }
+    }
+}
+
+// The desktop colour somebody chose, from the file settings writes. Unknown
+// names and a missing file both mean "leave it alone", because a desktop that
+// refuses to come up over a typo is worse than one that is the wrong colour.
+func apply_desktop() {
+    let fd = open("desktop", OPEN_READ)
+    if fd < 0 {
+        return
+    }
+    let n = read(fd, saved_name, 23)
+    close(fd)
+    if n <= 0 {
+        return
+    }
+    var i = 0
+    while i < n {
+        if @(saved_name + i * 3) == 10 {
+            break
+        }
+        i = i + 1
+    }
+    @(saved_name + i * 3) = 0
+    if ui_same(saved_name, "ink") != 0 {
+        set_desktop(rgb(-350, -350, -340))
+    }
+    if ui_same(saved_name, "moss") != 0 {
+        set_desktop(rgb(-300, -250, -290))
+    }
+    if ui_same(saved_name, "wine") != 0 {
+        set_desktop(rgb(-250, -300, -280))
+    }
+    if ui_same(saved_name, "dust") != 0 {
+        set_desktop(rgb(-250, -260, -280))
+    }
+    if ui_same(saved_name, "slate") != 0 {
+        set_desktop(rgb(-300, -290, -250))
+    }
+}
+
+// Start a program and do not wait for it. The panel has to stay answering
+// while whatever it started runs, which is the whole reason it does not.
+func start(name) {
+    let pid = spawn(name, name, -1, -1, -1)
+    if pid < 0 {
+        warn("panel: cannot start ")
+        warn(name)
+        warn("\n")
+    }
+}

@@ -134,7 +134,7 @@ func ui_add(kind, x, y, w, h, label) -> word {
     wid_w[id] = w
     wid_h[id] = h
     wid_label[id] = label
-    wid_value[id] = 0
+    wid_value[id] = -1                 // a list starts with nothing chosen
     wid_enabled[id] = 1
     field_of[id] = -1
     field_length[id] = 0
@@ -181,13 +181,16 @@ func field_at(id) -> word {
 
 // The rows are an array of string addresses the program keeps; the list only
 // remembers where it is and which row is chosen.
+// Nothing is chosen until somebody chooses. A list that arrives with its first
+// row highlighted is a list that has answered a question nobody asked, and the
+// answer is wrong as often as not.
 func ui_list_rows(id, rows, count) {
     list_rows[id] = rows
     list_count[id] = count
-    list_top[id] = 0
     if wid_value[id] >= count {
         wid_value[id] = count - 1
     }
+    ui_show_choice(id)
 }
 
 func ui_rows_shown(id) -> word {
@@ -346,8 +349,23 @@ func ui_event() -> word {
         return UI_NOTHING
     }
     if kind == EVENT_KEY {
-        ui_key = event[EVENT_OFF_A / 3]
-        return ui_typed(ui_key)
+        // A field or a list eats what it is given. Anything else and the key
+        // is the program's -- which is what an editor needs, and what nothing
+        // else here wants.
+        let c = event[EVENT_OFF_A / 3]
+        ui_key = 0
+        if wid_focus < 0 {
+            ui_key = c
+            return UI_NOTHING
+        }
+        if wid_kind[wid_focus] == KIND_FIELD {
+            return ui_typed(c)
+        }
+        if wid_kind[wid_focus] == KIND_LIST {
+            return ui_typed(c)
+        }
+        ui_key = c
+        return UI_NOTHING
     }
     if kind == EVENT_MOUSE {
         return ui_moused(event[EVENT_OFF_A / 3], event[EVENT_OFF_B / 3],
@@ -356,8 +374,76 @@ func ui_event() -> word {
     return UI_NOTHING
 }
 
+// Keep the chosen row on screen. A list taller than its window is the normal
+// case -- there are more programs on a disk than fit in a menu -- and a chosen
+// row nobody can see is the same as no list at all.
+func ui_show_choice(id) {
+    if wid_value[id] < 0 {
+        return
+    }
+    let shown = ui_rows_shown(id)
+    if wid_value[id] < list_top[id] {
+        list_top[id] = wid_value[id]
+    }
+    if wid_value[id] >= list_top[id] + shown {
+        list_top[id] = wid_value[id] - shown + 1
+    }
+    if list_top[id] < 0 {
+        list_top[id] = 0
+    }
+}
+
+func ui_move_choice(id, by) {
+    if wid_value[id] < 0 {
+        wid_value[id] = 0
+        ui_show_choice(id)
+        return
+    }
+    var want = wid_value[id] + by
+    if want < 0 {
+        want = 0
+    }
+    if want >= list_count[id] {
+        want = list_count[id] - 1
+    }
+    if want == wid_value[id] {
+        return
+    }
+    wid_value[id] = want
+    ui_show_choice(id)
+}
+
 func ui_typed(c) -> word {
     if wid_focus < 0 {
+        return UI_NOTHING
+    }
+    if wid_kind[wid_focus] == KIND_LIST {
+        if c == KEY_UP {
+            ui_move_choice(wid_focus, -1)
+            ui_draw()
+            return UI_NOTHING
+        }
+        if c == KEY_DOWN {
+            ui_move_choice(wid_focus, 1)
+            ui_draw()
+            return UI_NOTHING
+        }
+        if c == KEY_PAGE_UP {
+            ui_move_choice(wid_focus, 1 - ui_rows_shown(wid_focus))
+            ui_draw()
+            return UI_NOTHING
+        }
+        if c == KEY_PAGE_DOWN {
+            ui_move_choice(wid_focus, ui_rows_shown(wid_focus) - 1)
+            ui_draw()
+            return UI_NOTHING
+        }
+        if c == 10 {
+            return wid_focus            // Enter chooses what is highlighted
+        }
+        if c == 13 {
+            return wid_focus
+        }
         return UI_NOTHING
     }
     if wid_kind[wid_focus] != KIND_FIELD {
@@ -404,6 +490,7 @@ func ui_moused(x, y, buttons) -> word {
                     wid_focus = over
                 }
                 if wid_kind[over] == KIND_LIST {
+                    wid_focus = over
                     let row = list_top[over] + (y - wid_y[over] - 2) / cell_h
                     if row >= 0 {
                         if row < list_count[over] {
@@ -431,4 +518,128 @@ func ui_moused(x, y, buttons) -> word {
     }
     ui_draw()
     return activated
+}
+
+// ── strings, for programs that build labels ──────────────────────────────
+//
+// The runtime prints; a window has nowhere to print to, so anything with a
+// label has to build the text first. These are the three ways of doing that
+// which every program here turned out to need.
+
+func ui_copy(into, from) -> word {
+    var n = 0
+    while @(from + n * 3) != 0 {
+        @(into + n * 3) = @(from + n * 3)
+        n = n + 1
+    }
+    @(into + n * 3) = 0
+    return n
+}
+
+func ui_append(into, from) -> word {
+    var n = 0
+    while @(into + n * 3) != 0 {
+        n = n + 1
+    }
+    var i = 0
+    while @(from + i * 3) != 0 {
+        @(into + (n + i) * 3) = @(from + i * 3)
+        i = i + 1
+    }
+    @(into + (n + i) * 3) = 0
+    return n + i
+}
+
+// Two digits with a leading zero, which is what a clock wants.
+//
+// `divide` and `modulo` rather than / and %: division here rounds to nearest
+// and the remainder is centred, so 25 / 10 is 3 and 25 % 10 is -5. That is the
+// right arithmetic for a balanced machine and the wrong arithmetic for taking
+// a number apart into digits. The runtime carries floor versions for this
+// exact reason, and every place that measures a number has to use them.
+func ui_two(into, at, value) -> word {
+    @(into + at * 3) = 48 + modulo(divide(value, 10), 10)
+    @(into + (at + 1) * 3) = 48 + modulo(value, 10)
+    @(into + (at + 2) * 3) = 0
+    return at + 2
+}
+
+func ui_number(into, at, value) -> word {
+    if value < 0 {
+        @(into + at * 3) = 45
+        return ui_number(into, at + 1, 0 - value)
+    }
+    if value >= 10 {
+        let next = ui_number(into, at, divide(value, 10))
+        @(into + next * 3) = 48 + modulo(value, 10)
+        @(into + (next + 1) * 3) = 0
+        return next + 1
+    }
+    @(into + at * 3) = 48 + value
+    @(into + (at + 1) * 3) = 0
+    return at + 1
+}
+
+func ui_same(a, b) -> word {
+    var i = 0
+    while 1 == 1 {
+        let x = @(a + i * 3)
+        let y = @(b + i * 3)
+        if x != y {
+            return 0
+        }
+        if x == 0 {
+            return 1
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+// Sort an array of string addresses, in place. An insertion sort: the lists
+// here are tens of things, not thousands, and the shortest correct sort is the
+// right one until something proves otherwise.
+//
+// A launcher that lists a disk has to sort, or the order it shows is the order
+// files happened to be created in -- which is an order only the disk knows.
+func ui_before(a, b) -> word {
+    var i = 0
+    while 1 == 1 {
+        let x = @(a + i * 3)
+        let y = @(b + i * 3)
+        if x != y {
+            if x == 0 {
+                return 1
+            }
+            if y == 0 {
+                return 0
+            }
+            if x < y {
+                return 1
+            }
+            return 0
+        }
+        if x == 0 {
+            return 0
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+func ui_sort(at, count) {
+    var i = 1
+    while i < count {
+        let moving = @(at + i * 3)
+        var j = i
+        while j > 0 {
+            if ui_before(moving, @(at + (j - 1) * 3)) == 0 {
+                break
+            }
+            @(at + j * 3) = @(at + (j - 1) * 3)
+            j = j - 1
+        }
+        @(at + j * 3) = moving
+        i = i + 1
+    }
 }

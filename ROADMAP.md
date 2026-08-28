@@ -735,7 +735,7 @@ is how the next one gets skipped.
 
 ---
 
-## E10 — A desktop
+## E10 — A desktop ✅
 
 **Goal:** it looks and behaves like a simple Linux desktop. Not a demonstration
 that graphics work — a place someone could plausibly do something.
@@ -778,6 +778,51 @@ save it, see the change in a terminal in another window.
 mistake for a system. A desktop that opens two applications the author chose,
 showing files the author placed, is a screenshot. The launcher criterion above
 exists to make that failure impossible to pass.
+
+**What it turned out to rest on**, none of which was in the plan:
+
+- **Text had to come from somewhere.** The console draws through an atlas
+  rendered in two fixed colours, which cannot serve a program that wants its
+  own, and a desktop wants several. `TEXT` draws from the font itself: a
+  rectangle per lit font pixel, thirty-five a character against one. The font
+  stays a system resource, because handing every program a rasteriser and an
+  atlas costs pages apiece to say the same thing and lets two windows disagree
+  about what a letter looks like.
+- **A dialog is a program.** `ask` puts up a window with two buttons and exits
+  0 or 1; the file manager runs it and reads the status, the way a shell script
+  would. The alternative was a toolkit with opinions about modality, and every
+  program that wants to ask something carrying the code for windows it does not
+  otherwise need.
+- **`cp` could not copy a program.** There was no way to set a permission, so
+  the copy of a program was a file that would not run -- which meant the system
+  could not add a program to itself, which meant the launcher criterion could
+  only be met from outside. `MODE` is one call and it is what makes that
+  criterion answerable from inside the machine.
+- **`/` could not be opened.** Every path reached its parent and then its last
+  component; the root has no parent, so the one path that names it failed. `ls`
+  worked because it was always given `.`.
+- **The loader mapped the image but copied whole sectors.** A program whose
+  length finished near a page boundary had its last sector written past the
+  last mapped page, and the short copy was blamed on whoever called `spawn` --
+  so opening the file manager killed the shell. The detector added a week
+  earlier is what turned that into a sentence instead of a mystery.
+- **Digits are not division.** `/` rounds to nearest and `%` is centred, so
+  25 / 10 is 3 and 25 % 10 is -5: the launcher's first attempt at a count said
+  "3+ programs". Every place that takes a number apart has to use the floor
+  versions, and the runtime carries them for exactly this reason.
+- **Counting things is a bad test.** Three cases asserted how many programs
+  were on the disk and broke every time one was added, which says nothing about
+  whether the launcher works. They assert the first few rows now -- which is
+  also why the launcher sorts, since the order a directory holds files in is an
+  order only the disk knows.
+
+**What it leaves behind.** The desktop is a program you start, not what the
+machine comes up in. Making it the session is one line in the kernel; what it
+costs is rebasing every screen case that measures where a window is, because a
+panel opened at boot shifts the cascade under all of them. That belongs with
+E11, which is about habitability and will want to look at those cases anyway.
+Said here rather than quietly, because "someone can use it without instruction"
+is an exit criterion and this is one instruction.
 
 ---
 

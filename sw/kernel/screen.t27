@@ -223,14 +223,15 @@ func screen_start() -> word {
     cell_h = font_line * CELL_SCALE
     atlas_stride = font_count * cell_w * PIXEL_TRYTES
     atlas_base = reserve_trytes(atlas_stride * cell_h * 2)
-    pointer_base = reserve_trytes(POINTER_W * POINTER_H * PIXEL_TRYTES * 2)
+    // Three shapes and one place to keep what is under whichever is showing.
+    pointer_base = reserve_trytes(POINTER_W * POINTER_H * PIXEL_TRYTES * 4)
     if atlas_base < 0 {
         return -1
     }
     if pointer_base < 0 {
         return -1
     }
-    pointer_save = pointer_base + POINTER_W * POINTER_H * PIXEL_TRYTES
+    pointer_save = pointer_base + POINTER_W * POINTER_H * PIXEL_TRYTES * 3
     render_atlas()
     render_pointer()
 
@@ -527,6 +528,68 @@ func pointer_at(x, y) -> word {
     return pointer_base + y * POINTER_W * PIXEL_TRYTES + x * PIXEL_TRYTES
 }
 
+// Three shapes: an arrow for most things, a bar for text, and a cross for the
+// corner you resize by. Which one shows says what a click will do before it is
+// made, which is the only reason a pointer changes shape at all.
+const POINTER_ARROW = 0
+const POINTER_TEXT  = 1
+const POINTER_SIZE  = 2
+
+var pointer_kind = 0
+
+func pointer_frame(kind) -> word {
+    return pointer_base + kind * POINTER_W * POINTER_H * PIXEL_TRYTES
+}
+
+func render_shape(kind) {
+    let stride = POINTER_W * PIXEL_TRYTES
+    blit_fill(pointer_frame(kind), POINTER_W, POINTER_H, stride, POINTER_KEY)
+    var y = 0
+    while y < POINTER_H {
+        var x = 0
+        while x < POINTER_W {
+            if (pointer_shape[y] >> x) % 3 > 0 {
+                blit_fill(pointer_frame(kind) + y * stride + x * PIXEL_TRYTES,
+                          1, 1, stride, ink)
+            }
+            x = x + 1
+        }
+        y = y + 1
+    }
+}
+
+func render_text_shape() {
+    pointer_shape[0]  = 1 + 3 + 9
+    pointer_shape[1]  = 3
+    pointer_shape[2]  = 3
+    pointer_shape[3]  = 3
+    pointer_shape[4]  = 3
+    pointer_shape[5]  = 3
+    pointer_shape[6]  = 3
+    pointer_shape[7]  = 3
+    pointer_shape[8]  = 3
+    pointer_shape[9]  = 3
+    pointer_shape[10] = 1 + 3 + 9
+    pointer_shape[11] = 0
+    render_shape(POINTER_TEXT)
+}
+
+func render_size_shape() {
+    pointer_shape[0]  = 0
+    pointer_shape[1]  = 0
+    pointer_shape[2]  = 27 + 81
+    pointer_shape[3]  = 27 + 81
+    pointer_shape[4]  = 27 + 81
+    pointer_shape[5]  = 1 + 3 + 9 + 27 + 81 + 243 + 729 + 2187
+    pointer_shape[6]  = 1 + 3 + 9 + 27 + 81 + 243 + 729 + 2187
+    pointer_shape[7]  = 27 + 81
+    pointer_shape[8]  = 27 + 81
+    pointer_shape[9]  = 27 + 81
+    pointer_shape[10] = 0
+    pointer_shape[11] = 0
+    render_shape(POINTER_SIZE)
+}
+
 func render_pointer() {
     pointer_shape[0]  = 1
     pointer_shape[1]  = 1 + 3
@@ -541,19 +604,9 @@ func render_pointer() {
     pointer_shape[10] = 1 + 729 + 2187
     pointer_shape[11] = 0
 
-    let stride = POINTER_W * PIXEL_TRYTES
-    blit_fill(pointer_base, POINTER_W, POINTER_H, stride, POINTER_KEY)
-    var y = 0
-    while y < POINTER_H {
-        var x = 0
-        while x < POINTER_W {
-            if (pointer_shape[y] >> x) % 3 > 0 {
-                blit_fill(pointer_at(x, y), 1, 1, stride, ink)
-            }
-            x = x + 1
-        }
-        y = y + 1
-    }
+    render_shape(POINTER_ARROW)
+    render_text_shape()
+    render_size_shape()
 }
 
 func hide_pointer() {
@@ -580,7 +633,7 @@ func show_pointer() {
     }
     blit_copy(screen_at(pointer_x, pointer_y), screen_stride,
               pointer_save, POINTER_W * PIXEL_TRYTES, POINTER_W, POINTER_H)
-    @BLIT_SRC = pointer_base
+    @BLIT_SRC = pointer_frame(pointer_kind)
     @BLIT_DST = screen_at(pointer_x, pointer_y)
     @BLIT_WIDTH = POINTER_W
     @BLIT_HEIGHT = POINTER_H
@@ -688,9 +741,14 @@ func screen_mouse() {
     if y != pointer_y {
         moved = 1
     }
+    let wanted = shape_over(x, y)
+    if wanted != pointer_kind {
+        moved = 1                      // a new shape has to be redrawn as well
+    }
     if moved != 0 {
         hide_pointer()
     }
+    pointer_kind = wanted
     pointer_x = x
     pointer_y = y
 
@@ -718,6 +776,31 @@ func screen_mouse() {
     if moved != 0 {
         screen_dirty = 1
     }
+}
+
+// What a click here would do, said in advance. A pointer that never changes is
+// a pointer that makes you try things to find out.
+func shape_over(x, y) -> word {
+    if drag_id >= 0 {
+        return POINTER_ARROW
+    }
+    if size_id >= 0 {
+        return POINTER_SIZE
+    }
+    let id = win_under(x, y)
+    if id < 0 {
+        return POINTER_ARROW
+    }
+    if win_in_grip(id, x, y) != 0 {
+        return POINTER_SIZE
+    }
+    if win_in_title(id, x, y) != 0 {
+        return POINTER_ARROW
+    }
+    if win_console[id] >= 0 {
+        return POINTER_TEXT            // text you can select
+    }
+    return POINTER_ARROW
 }
 
 func mouse_press(x, y) {

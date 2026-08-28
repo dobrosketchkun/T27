@@ -96,11 +96,14 @@ trinary/
 │   ├── boot/               first-stage, hand-written assembly
 │   ├── lib/                kernel-side runtime: memory, strings, devices
 │   ├── ulib/               user-side runtime: system calls, line editing
+│   ├── wlib/               widgets, for programs that draw their own window
 │   ├── font/               fonts, as pictures, compiled by tools/tfont
 │   ├── kernel/             traps, scheduler, MMU, filesystem, and the
 │   │                       window system: the screen is a resource, so
 │   │                       whatever hands it out is the kernel
-│   └── user/               one directory a program
+│   ├── user/               one directory a program, linking ulib
+│   └── app/                the same, linking wlib as well -- `ls` has no use
+│                           for a button and should not carry the code for one
 │
 ├── tests/                  ── MAY DEPEND ON EVERYTHING ─────────────
 │   ├── conformance/        guest programs + expected output/final state

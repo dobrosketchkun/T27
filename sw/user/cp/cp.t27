@@ -3,6 +3,7 @@
 var source[243]
 var target[243]
 var chunk[243]
+var about[DIR_ENTRY_WORDS]
 
 func main() {
     if arg(1, source, 243) < 0 {
@@ -39,5 +40,10 @@ func main() {
     }
     close(from)
     close(to)
+    // The copy of a program is a program. Without this a system cannot add
+    // one to itself: the bytes arrive and nothing will run them.
+    if stat(source, about) != 0 {
+        set_mode(target, about[DIR_OFF_MODE / 3])
+    }
     exit(0)
 }

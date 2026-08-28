@@ -1,0 +1,112 @@
+// launcher.t27 — what there is to run.
+//
+// It reads the disk. Every name in this window came out of a directory a
+// moment ago, and a program copied onto the disk after this was built appears
+// in it without anything being recompiled. That is the whole point of the
+// window: a menu somebody typed out is a picture of a system, and this is the
+// system.
+//
+// A file is offered if the directory says it may be executed. That is a
+// permission, not a kind -- see spec/filesystem.toml -- so the test is the
+// same one the kernel applies before it will load anything.
+
+const MOST = 81                        // programs it will show
+
+var names[MOST * DIR_NAME_WORDS]
+var name_at[MOST]
+var found = 0
+
+var entry[DIR_ENTRY_WORDS]
+var list = -1
+var run_button = -1
+var close_button = -1
+var status = -1
+var status_text[81]
+var heading[48]
+
+func name_of(index) -> word {
+    return names + index * DIR_NAME_WORDS * 3
+}
+
+// Everything runnable in a directory, in the order the directory holds it.
+func gather(where) -> word {
+    found = 0
+    let fd = open(where, OPEN_READ)
+    if fd < 0 {
+        return -1
+    }
+    while found < MOST {
+        if read_entry(fd, entry) == 0 {
+            break
+        }
+        if is_self_or_parent(entry) == 0 {
+            if @(entry + DIR_OFF_KIND) == KIND_FILE {
+                if is_runnable(entry) > 0 {
+                    ui_copy(name_of(found), entry + DIR_OFF_NAME)
+                    name_at[found] = name_of(found)
+                    found = found + 1
+                }
+            }
+        }
+    }
+    close(fd)
+    ui_sort(name_at, found)
+    return found
+}
+
+func run_chosen() {
+    let row = wid_value[list]
+    if row < 0 {
+        return
+    }
+    if row >= found {
+        return
+    }
+    let what = name_at[row]
+    let pid = spawn(what, what, -1, -1, -1)
+    ui_copy(status_text, "started ")
+    if pid < 0 {
+        ui_copy(status_text, "cannot start ")
+    }
+    ui_append(status_text, what)
+    wid_label[status] = status_text
+    ui_draw()
+}
+
+func main() {
+    if ui_open("programs", 300, 400) < 0 {
+        warn("launcher: no window\n")
+        exit(1)
+    }
+    if gather("/") < 0 {
+        warn("launcher: cannot read the disk\n")
+        exit(1)
+    }
+
+    ui_copy(heading, "on the disk: ")
+    ui_number(heading, ui_append(heading, ""), found)
+    ui_append(heading, " programs")
+    ui_label(12, 12, heading)
+    list = ui_list(12, 36, 276, 280)
+    ui_list_rows(list, name_at, found)
+    run_button = ui_button(12, 328, 130, 32, "run")
+    close_button = ui_button(158, 328, 130, 32, "close")
+    status = ui_label(12, 372, "")
+    ui_draw()
+
+    while 1 == 1 {
+        let what = ui_event()
+        if what == UI_CLOSED {
+            exit(0)
+        }
+        if what == close_button {
+            exit(0)
+        }
+        if what == run_button {
+            run_chosen()
+        }
+        if what == UI_NOTHING {
+            yield()
+        }
+    }
+}

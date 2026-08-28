@@ -1,0 +1,148 @@
+// settings.t27 — change something and make it stick.
+//
+// What it changes is the desktop background. What matters is the second half:
+// the choice is written to a file, and the thing that draws the background
+// reads that file. Nothing is passed between programs and nothing is
+// remembered in memory, so the setting survives the program that made it, the
+// program that uses it, and the machine being turned off.
+//
+// The file is a line of text because everything else on this disk is. A
+// settings *format* would be a contract, and there is one setting.
+
+var chosen[24]
+var rows[6]
+var current[24]
+var status_text[81]
+
+var list = -1
+var apply_button = -1
+var close_button = -1
+var status = -1
+
+// The names are the file's contents. A number would need a table somewhere
+// that both programs agreed on, and a word does not.
+func colour_named(name) -> word {
+    if ui_same(name, "slate") != 0 {
+        return rgb(-300, -290, -250)
+    }
+    if ui_same(name, "ink") != 0 {
+        return rgb(-350, -350, -340)
+    }
+    if ui_same(name, "moss") != 0 {
+        return rgb(-300, -250, -290)
+    }
+    if ui_same(name, "wine") != 0 {
+        return rgb(-250, -300, -280)
+    }
+    if ui_same(name, "dust") != 0 {
+        return rgb(-250, -260, -280)
+    }
+    return rgb(-300, -290, -250)
+}
+
+func read_setting() {
+    ui_copy(current, "slate")
+    let fd = open("desktop", OPEN_READ)
+    if fd < 0 {
+        return
+    }
+    var n = read(fd, current, 23)
+    close(fd)
+    if n <= 0 {
+        ui_copy(current, "slate")
+        return
+    }
+    // What was read is words, not a string: end it where the line ends.
+    var i = 0
+    while i < n {
+        if @(current + i * 3) == 10 {
+            break
+        }
+        i = i + 1
+    }
+    @(current + i * 3) = 0
+}
+
+func write_setting(name) -> word {
+    let fd = open("desktop", OPEN_WRITE)
+    if fd < 0 {
+        return -1
+    }
+    var n = 0
+    while @(name + n * 3) != 0 {
+        n = n + 1
+    }
+    write(fd, name, n)
+    ui_copy(chosen, "\n")
+    write(fd, chosen, 1)
+    close(fd)
+    sync()
+    return 0
+}
+
+func apply() {
+    let row = wid_value[list]
+    if row < 0 {
+        return
+    }
+    if row >= 5 {
+        return
+    }
+    if write_setting(rows[row]) < 0 {
+        ui_copy(status_text, "cannot write the setting")
+    } else {
+        // Both: the file is what makes it survive, the call is what makes it
+        // happen now. Neither on its own is a setting.
+        set_desktop(colour_named(rows[row]))
+        ui_copy(current, rows[row])
+        ui_copy(status_text, "saved")
+    }
+    wid_label[status] = status_text
+}
+
+func main() {
+    if ui_open("settings", 320, 300) < 0 {
+        warn("settings: no window\n")
+        exit(1)
+    }
+    rows[0] = "slate"
+    rows[1] = "ink"
+    rows[2] = "moss"
+    rows[3] = "wine"
+    rows[4] = "dust"
+
+    read_setting()
+    ui_label(12, 12, "the desktop behind the windows:")
+    list = ui_list(12, 36, 296, 160)
+    apply_button = ui_button(12, 210, 130, 32, "use this one")
+    close_button = ui_button(158, 210, 130, 32, "close")
+    status = ui_label(12, 258, "")
+    ui_list_rows(list, rows, 5)
+
+    // Start on whatever is already set, so the window says what is true.
+    var i = 0
+    while i < 5 {
+        if ui_same(rows[i], current) != 0 {
+            wid_value[list] = i
+        }
+        i = i + 1
+    }
+    ui_draw()
+
+    while 1 == 1 {
+        let what = ui_event()
+        if what == UI_CLOSED {
+            exit(0)
+        }
+        if what == close_button {
+            exit(0)
+        }
+        if what == apply_button {
+            apply()
+            ui_draw()
+        }
+        if what == UI_NOTHING {
+            yield()
+        }
+    }
+}

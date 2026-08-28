@@ -55,6 +55,45 @@ to type it back in — the same gesture as an X terminal, and for the same reaso
 the system keeps a grid of which character is in which cell, so a dragged
 rectangle can become something you can paste.
 
+### The desktop
+
+```
+/ $ panel &
+```
+
+puts a strip across the top with three things on it: **programs**, which opens
+a launcher; **terminal**, which opens one; and the list of windows that are
+open, which raises one when you click it. There is a clock at the right.
+
+The launcher lists **what is on the disk**. It reads a directory and offers
+every file the directory says may be executed, so a program copied onto the
+disk a moment ago is in the list, and one deleted is not. Nothing is compiled
+in.
+
+`files` browses, opens, renames, removes and makes directories. Opening a text
+file starts `write`, which is an editor in a window; it reads and saves through
+the same calls `ed` uses from a terminal, so a file saved there is the file
+`cat` prints here. `settings` changes what shows between the windows and writes
+the choice to a file called `desktop`, which `panel` reads when it starts --
+which is why the choice is still there after the machine is turned off.
+
+Removing something in `files` asks first, by running `ask`. That is a program:
+it puts up a window with two buttons and exits 0 or 1. Nothing in the window
+system knows what a dialog is, and anything that wants to ask a question can
+run it.
+
+Text selected in a terminal can be pasted in the editor, and a line copied in
+the editor can be middle-clicked into a shell. There is one clipboard and the
+kernel holds it, because it has to outlive the program that filled it.
+
+The pointer changes shape over what it is on: an arrow, a bar over text you can
+select, and a cross over the corner you resize by.
+
+**The desktop is not yet what the machine comes up in.** It is a program you
+start. Making it the session is a small change and a large rearrangement of
+the tests that measure where windows are, and it is the one thing E10 leaves
+behind; see `ROADMAP.md`.
+
 ### More than one of them
 
 The system comes up with one window, and `term` opens another:
@@ -189,6 +228,13 @@ does not. `.` is here and `..` is above.
 | `clear` | a clean page |
 | `term` | a new window with a shell in it (on a screen; use `&`) |
 | `seam` | checks that the kernel copies a word across a page boundary |
+| `panel` | the desktop: a launcher, the windows that are open, a clock |
+| `launcher` | what there is to run, read off the disk |
+| `files` | a file manager |
+| `write` | a text editor in a window |
+| `settings` | change the desktop background, and keep it |
+| `ask <question>` | a yes/no window; its exit status is the answer |
+| `demo` | one of every widget, for looking at |
 
 ## Writing a file
 

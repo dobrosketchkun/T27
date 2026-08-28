@@ -1,0 +1,46 @@
+// ask.t27 — a question with two answers.
+//
+// A dialog, and an ordinary program. Whatever wants an answer spawns this,
+// waits for it, and reads the exit status: 0 for yes, 1 for no. Nothing in the
+// window system knows what a dialog is, and any program can put one up without
+// linking a toolkit or knowing how windows work -- the same way a shell script
+// gets a yes by running a program that returns one.
+//
+// The alternative was a dialog built into the toolkit, which would have meant
+// every program that wants to ask something carrying the code for windows it
+// does not otherwise need, and a toolkit with opinions about modality.
+
+var question[PATH_MAX_WORDS]
+
+func main() {
+    let asked = arg_tail(1)
+    if asked == 0 {
+        ui_copy(question, "are you sure?")
+    } else {
+        ui_copy(question, asked)
+    }
+    if ui_open("question", 380, 140) < 0 {
+        warn("ask: no window\n")
+        exit(1)
+    }
+    ui_label(16, 20, question)
+    let yes = ui_button(16, 76, 160, 40, "yes")
+    let no = ui_button(196, 76, 160, 40, "no")
+    ui_draw()
+
+    while 1 == 1 {
+        let what = ui_event()
+        if what == yes {
+            exit(0)
+        }
+        if what == no {
+            exit(1)
+        }
+        if what == UI_CLOSED {
+            exit(1)                    // closing a question is not agreeing
+        }
+        if what == UI_NOTHING {
+            yield()
+        }
+    }
+}

@@ -97,6 +97,16 @@ number  = 8
 args    = "a0 = pid"
 summary = "end that process; returns 0, or -1 if there is no such process"
 
+# What time it is. The clock is a device, and a device is privileged, so a
+# program that wants to show the time has to ask -- which until E10 nothing
+# did, because the only times anybody looked at were the ones a directory entry
+# already carried.
+[[calls]]
+name    = "NOW"
+number  = 9
+args    = "a0 = a buffer of two words"
+summary = "seconds since 1970, low word then high. Returns 0"
+
 [[calls]]
 name    = "PROC"
 number  = 10
@@ -264,6 +274,18 @@ number  = 126
 args    = "a0 = x, a1 = y, a2 = a string, a3 = ink, a4 = paper"
 summary = "draw text into this program's surface; returns the width drawn, or -1. A paper of -1 leaves what is behind it"
 
+# What shows between the windows. The compositor owns the screen, so nothing
+# else can paint there; this is how a program says what it should look like.
+#
+# Where the setting is *kept* is not the kernel's business. Something reads a
+# file and calls this; the kernel holds a colour and no opinion about where it
+# came from.
+[[calls]]
+name    = "DESKTOP"
+number  = 127
+args    = "a0 = colour"
+summary = "what shows between the windows. Returns 0, or -1 if there is no screen"
+
 [[calls]]
 name    = "PRESENT"
 number  = 124
@@ -300,6 +322,16 @@ name    = "EVENT"
 number  = 132
 args    = "a0 = a buffer of six words"
 summary = "the next thing that happened to this window; returns 1, or 0 if nothing has"
+
+# The permission trits on a file, from spec/filesystem.toml. STAT has always
+# reported them and nothing could ever change one, which meant a program could
+# copy a program and produce something that would not run -- and that a system
+# could not add a program to itself.
+[[calls]]
+name    = "MODE"
+number  = 116
+args    = "a0 = path, a1 = the permission word"
+summary = "set what may be done with a file. Returns 0, or -1"
 
 # ─── E10: windows a program draws itself ──────────────────────────────────
 
@@ -380,4 +412,4 @@ number  = 141
 args    = "a0 = a buffer, a1 = how many words it holds"
 summary = "take what is on the clipboard. Returns how many words there were, which may be more than fitted"
 
-# Numbers 9, 11..99, 139 and 142.. are unassigned.
+# Numbers 11..99, 139 and 142.. are unassigned.

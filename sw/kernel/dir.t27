@@ -267,6 +267,19 @@ func path_parent(from, path) -> word {
     var dir = from
     if @path == PATH_SEPARATOR {
         dir = fs_root
+        // A path that is nothing but separators names the root itself. Every
+        // other path ends in a component its parent knows it by; this is the
+        // one that does not, because the root has no parent above it.
+        var only = path
+        while @only == PATH_SEPARATOR {
+            only = only + 3
+        }
+        if @only == 0 {
+            walk_dir = dir
+            @walk_name = 46            // "."
+            @(walk_name + 3) = 0
+            return 0
+        }
     }
     var q = next_component(path, walk_name)
     if q == 0 {
