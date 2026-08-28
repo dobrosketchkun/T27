@@ -34,8 +34,19 @@ var slot_count = 0
 
 var desktop = 0                        // what shows through where no window is
 
+// A window's pixels and its event queue come out of one block, because they
+// live and die together and a reservation cannot be given back -- see
+// reserve_pages. One block per slot, recycled whole.
+func win_queue_trytes() -> word {
+    return WIN_EVENTS * EVENT_WORDS * TRYTES_PER_WORD
+}
+
 func win_slot_trytes() -> word {
-    return WIN_MAX_WIDTH * WIN_MAX_HEIGHT * PIXEL_TRYTES
+    return WIN_MAX_WIDTH * WIN_MAX_HEIGHT * PIXEL_TRYTES + win_queue_trytes()
+}
+
+func win_queue(id) -> word {
+    return win_base[id] + WIN_MAX_WIDTH * WIN_MAX_HEIGHT * PIXEL_TRYTES
 }
 
 func win_take_slot() -> word {
@@ -153,6 +164,8 @@ func win_open(owner, title, w, h) -> word {
     }
 
     win_state[id] = WINDOW_LIVE
+    win_head[id] = 0
+    win_count_of[id] = 0
     win_owner[id] = owner
     win_w[id] = width
     win_h[id] = height
@@ -190,6 +203,7 @@ func win_close(id) {
     // window is gone, because there would be nowhere to draw it.
     con_close(win_console[id])
     win_console[id] = -1
+    win_count_of[id] = 0
     win_dirty[id] = 0
     // A closed window leaves a hole, and a hole is not something a window can
     // repaint: what shows through is the desktop and whatever was underneath.
@@ -599,7 +613,7 @@ func win_resize(id, w, h) {
     }
     // A program that draws its own window has to be told; one that only writes
     // to a console does not, because the console did the work for it.
-    win_pending[id] = EVENT_RESIZE
+    win_post(id, EVENT_RESIZE, width, height, 0)
     win_composite()
 }
 
@@ -625,25 +639,88 @@ func win_in_grip(id, x, y) -> word {
 
 // ── closing one ──────────────────────────────────────────────────────────
 
-var win_pending[27]                    // an event waiting for the owner
+// ── what happened to a window ────────────────────────────────────────────
+//
+// A queue rather than a slot. A mouse drag is a run of events and only the run
+// says where the mouse went, so keeping the newest and dropping the rest turns
+// a drag into a jump. When one does fill, the oldest go: what a program most
+// needs is where things are now.
+
+var win_head[27]                       // the oldest waiting event
+var win_count_of[27]                   // how many are waiting
+
+func win_event_at(id, index) -> word {
+    return win_queue(id) + floor_rem(index, WIN_EVENTS) * EVENT_WORDS * TRYTES_PER_WORD
+}
+
+func win_post(id, kind, a, b, c) {
+    if id < 0 {
+        return
+    }
+    if win_state[id] != WINDOW_LIVE {
+        return
+    }
+    if win_count_of[id] >= WIN_EVENTS {
+        // Full. Drop the oldest, which is the one least worth having.
+        win_head[id] = floor_rem(win_head[id] + 1, WIN_EVENTS)
+        win_count_of[id] = win_count_of[id] - 1
+    }
+    let at = win_event_at(id, win_head[id] + win_count_of[id])
+    @(at + EVENT_OFF_KIND) = kind
+    @(at + EVENT_OFF_A) = a
+    @(at + EVENT_OFF_B) = b
+    @(at + EVENT_OFF_C) = c
+    @(at + EVENT_OFF_D) = 0
+    @(at + EVENT_OFF_E) = 0
+    win_count_of[id] = win_count_of[id] + 1
+}
+
+// Is a close already waiting that nobody has read? A second click on the box
+// of a window that ignored the first is how a program that has stopped
+// listening gets closed anyway.
+func win_close_pending(id) -> word {
+    var i = 0
+    while i < win_count_of[id] {
+        let at = win_event_at(id, win_head[id] + i)
+        if @(at + EVENT_OFF_KIND) == EVENT_CLOSE {
+            return 1
+        }
+        i = i + 1
+    }
+    return 0
+}
 
 func win_ask_close(id) {
-    win_pending[id] = EVENT_CLOSE
-    // Nothing polls for it yet, so the window manager also does the deed: the
-    // owner and everything descended from it. A terminal holds a shell, and
-    // closing the window has to take the shell with it or the machine fills up
-    // with shells reading a console nobody can see.
-    kill_tree(win_owner[id])
+    // A window with a console in it holds a shell, which reads its input and
+    // has nowhere to put an event. Closing that has to take the shell with it,
+    // or the machine fills up with shells reading a console nobody can see.
+    //
+    // A window a program draws itself is asked, once. Ask twice and the answer
+    // stops being a question: a program that did not act on the first is not
+    // going to act on the second.
+    if win_console[id] >= 0 {
+        kill_tree(win_owner[id])
+        return
+    }
+    if win_close_pending(id) != 0 {
+        kill_tree(win_owner[id])
+        return
+    }
+    win_post(id, EVENT_CLOSE, 0, 0, 0)
 }
 
 func win_next_event(id, root, into) -> word {
-    if win_pending[id] == 0 {
+    if win_count_of[id] <= 0 {
         return 0
     }
-    user_write(root, into + EVENT_OFF_KIND, win_pending[id])
-    user_write(root, into + EVENT_OFF_A, 0)
-    user_write(root, into + EVENT_OFF_B, 0)
-    user_write(root, into + EVENT_OFF_C, 0)
-    win_pending[id] = 0
+    let at = win_event_at(id, win_head[id])
+    user_write(root, into + EVENT_OFF_KIND, @(at + EVENT_OFF_KIND))
+    user_write(root, into + EVENT_OFF_A, @(at + EVENT_OFF_A))
+    user_write(root, into + EVENT_OFF_B, @(at + EVENT_OFF_B))
+    user_write(root, into + EVENT_OFF_C, @(at + EVENT_OFF_C))
+    user_write(root, into + EVENT_OFF_D, @(at + EVENT_OFF_D))
+    user_write(root, into + EVENT_OFF_E, @(at + EVENT_OFF_E))
+    win_head[id] = floor_rem(win_head[id] + 1, WIN_EVENTS)
+    win_count_of[id] = win_count_of[id] - 1
     return 1
 }

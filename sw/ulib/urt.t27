@@ -730,14 +730,61 @@ func window(title, w, h) -> word {
     return syscall(SYS_WINDOW, title, w, h)
 }
 
+// A window with nothing in it, for a program that draws its own pixels. It
+// returns an id, not a descriptor: there is nothing to read or write, and what
+// you do with it is draw.
+func surface(title, w, h) -> word {
+    return syscall(SYS_SURFACE, title, w, h)
+}
+
+// Which of this program's windows the drawing calls paint into. Only needed
+// once there are two -- a dialog, say.
+func draw_on(id) -> word {
+    return syscall(SYS_DRAW_ON, id)
+}
+
 // Six words: id, width, height, focus, columns, lines. No position -- a
-// program is not told where it sits, and cannot come to depend on it.
-func window_info(into) -> word {
-    return syscall(SYS_WINDOW_INFO, into)
+// program is not told where it sits, and cannot come to depend on it. Pass -1
+// for this program's own window.
+func window_info(id, into) -> word {
+    return syscall(SYS_WINDOW_INFO, id, into)
 }
 
 func window_event(into) -> word {
     return syscall(SYS_EVENT, into)
+}
+
+// ── the windows there are ────────────────────────────────────────────────
+//
+// What a panel needs. Any program may ask: there is no privilege here to hang
+// it on, and a system where the panel is special because the window system
+// says so is a system with one panel forever.
+
+func window_list(into, limit) -> word {
+    return syscall(SYS_WINDOW_LIST, into, limit)
+}
+
+func window_title(id, into) -> word {
+    return syscall(SYS_WINDOW_TITLE, id, into)
+}
+
+func window_raise(id) -> word {
+    return syscall(SYS_WINDOW_RAISE, id)
+}
+
+func window_close(id) -> word {
+    return syscall(SYS_WINDOW_CLOSE, id)
+}
+
+// ── the clipboard ────────────────────────────────────────────────────────
+
+func clip_put(from, count) -> word {
+    return syscall(SYS_CLIP_PUT, from, count)
+}
+
+// Returns how much there was, which may be more than fitted.
+func clip_get(into, limit) -> word {
+    return syscall(SYS_CLIP_GET, into, limit)
 }
 
 // ── dates ────────────────────────────────────────────────────────────────

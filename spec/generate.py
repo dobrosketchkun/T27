@@ -818,7 +818,7 @@ def gen_python(
         out.append(f"{name} = {value}")
 
     for key in ("windows", "per_process", "title_words", "min_width", "min_height",
-                "max_width", "max_height"):
+                "max_width", "max_height", "events"):
         emit_win(f"WIN_{key.upper()}", windows["limits"][key])
     for key in ("border", "title_height", "button"):
         emit_win(f"WIN_{key.upper()}", windows["decoration"][key])
@@ -828,8 +828,9 @@ def gen_python(
     emit_win("EVENT_WORDS", windows["event"]["words"])
     for f in windows["event"]["fields"]:
         emit_win(f"EVENT_OFF_{f['name']}", f["word"] * isa["sizes"]["trytes_per_word"])
-    for key in ("none", "key", "mouse", "resize", "close"):
+    for key in ("none", "key", "mouse", "resize", "close", "focus"):
         emit_win(f"EVENT_{key.upper()}", windows["kind"][key])
+    emit_win("CLIP_WORDS", windows["clipboard"]["words"])
     out.append("")
 
     out.append("# Paging and privilege, from spec/mmu.toml.")

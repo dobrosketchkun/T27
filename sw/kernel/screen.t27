@@ -270,9 +270,26 @@ var draw_w = 0
 var draw_h = 0
 var draw_stride = 0
 
+// Which surface a process's drawing lands on: the window it chose with
+// DRAW_ON (draw_choice, in kernel.t27 beside the rest of what a process is),
+// the topmost one it owns if it chose none, and the whole screen if it owns
+// none at all -- which is the headless case, a machine with one framebuffer
+// and nothing managing it.
 func draw_target(slot) -> word {
     draw_slot = slot
-    let id = win_of(slot)
+    var id = draw_choice[slot]
+    if id >= 0 {
+        if win_state[id] != WINDOW_LIVE {
+            id = -1                    // it closed under them
+        } else {
+            if win_owner[id] != slot {
+                id = -1
+            }
+        }
+    }
+    if id < 0 {
+        id = win_of(slot)
+    }
     if id >= 0 {
         draw_base = win_base[id]
         draw_w = win_w[id]
@@ -502,7 +519,11 @@ func screen_keys() {
         }
         let con = win_console[win_focus]
         if con < 0 {
-            return
+            // A window a program draws itself gets the key as an event. Page
+            // Up is not intercepted here: there is no scrollback to move, and
+            // a program that wants those keys should have them.
+            win_post(win_focus, EVENT_KEY, event, 0, 0)
+            continue
         }
         if event == KEY_PAGE_UP {
             con_scroll_view(con, 1 - con_lines[con])
@@ -639,6 +660,11 @@ func mouse_press(x, y) {
     }
     let con = win_console[id]
     if con < 0 {
+        // A window a program draws itself is told where it was pressed, in its
+        // own coordinates -- it is not told where it sits, so screen ones would
+        // mean nothing to it.
+        mouse_id = id
+        win_post(id, EVENT_MOUSE, x - win_x[id], y - win_y[id], @MOUSE_BUTTONS)
         return
     }
     let cell = con_cell_under(con, id, x, y)
@@ -660,6 +686,11 @@ var size_id = -1
 var size_dx = 0
 var size_dy = 0
 
+// The window a press landed in, for a program that draws its own. It keeps the
+// drag: a button pressed in one window and released over another belongs to
+// the first, the same way a title-bar drag does.
+var mouse_id = -1
+
 func mouse_drag(x, y) {
     if drag_id >= 0 {
         hide_pointer()
@@ -669,6 +700,11 @@ func mouse_drag(x, y) {
     if size_id >= 0 {
         hide_pointer()
         win_resize(size_id, x + size_dx - win_x[size_id], y + size_dy - win_y[size_id])
+        return
+    }
+    if mouse_id >= 0 {
+        win_post(mouse_id, EVENT_MOUSE, x - win_x[mouse_id], y - win_y[mouse_id],
+                 @MOUSE_BUTTONS)
         return
     }
     if select_con < 0 {
@@ -692,6 +728,12 @@ func mouse_drag(x, y) {
 func mouse_release() {
     drag_id = -1
     size_id = -1
+    if mouse_id >= 0 {
+        // Buttons read as zero here: the release is what has just happened.
+        win_post(mouse_id, EVENT_MOUSE, pointer_x - win_x[mouse_id],
+                 pointer_y - win_y[mouse_id], 0)
+        mouse_id = -1
+    }
     if select_con >= 0 {
         con_take_selection(select_con)
     }

@@ -23,6 +23,12 @@ min_height   = 80
 # nothing to compact. A window may be smaller and may not be larger.
 max_width    = 800
 max_height   = 520
+# Events waiting for a window whose program has not asked lately. A queue, not
+# a slot: a mouse drag is a run of events and only the run says where it went,
+# so keeping the newest and dropping the rest turns a drag into a jump. When it
+# does fill, the *oldest* go -- what a program most needs is where things are
+# now, and a program that has stopped reading has stopped caring about both.
+events       = 81
 summary      = "27 windows, 9 to a process, none larger than 800 by 520"
 
 [decoration]
@@ -110,4 +116,12 @@ key    = 1
 mouse  = 2
 resize = 3
 close  = 4
+focus  = 5
 summary = "what an event is"
+
+[clipboard]
+# One piece of text the kernel holds, so that two programs which never run at
+# the same time can still pass something between them. Generous on purpose: a
+# clipboard that cannot hold a page of text is one people work around.
+words   = 2187
+summary = "2,187 words of text, held by the kernel"

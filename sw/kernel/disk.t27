@@ -205,7 +205,10 @@ func fs_sync() {
 // with what the table claims. A sector the table has allocated and the tree
 // cannot reach is lost; one the tree reaches twice is shared, which is worse.
 
-var mark[2187]
+// One per sector there could be, from spec/. It was written as 2187 and the
+// disk grew to 6561 at E10, and a check that walks off the end of its own
+// bookkeeping is a repair tool that breaks things.
+var mark[SECTORS]
 
 func mark_chain(start, into) -> word {
     var shared = 0

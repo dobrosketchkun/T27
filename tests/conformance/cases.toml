@@ -131,7 +131,7 @@ exit    = 0
 [[case]]
 name    = "files"
 program = "sw/kernel"
-steps   = 90000000
+steps   = 260000000
 stdin   = """
 mkdir notes
 cd notes

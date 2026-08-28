@@ -39,5 +39,13 @@ Arguments in `a0..a5`, result in `a0`.
 | `PIXEL` | 123 | a0 = x, a1 = y | the colour at a point, or -1 outside the screen |
 | `PRESENT` | 124 | none | put what has been drawn on the screen. Returns 0 |
 | `WINDOW` | 130 | a0 = title, a1 = width, a2 = height | ask for a window with a console in it; returns a descriptor for that console, or -1 |
-| `WINDOW_INFO` | 131 | a0 = a buffer of six words | what this process's window is, as spec/windows.toml lays it out. Returns 0, or -1 if it has none |
+| `WINDOW_INFO` | 131 | a0 = a window, or -1 for this process's own; a1 = a buffer of six words | what a window is, as spec/windows.toml lays it out. Returns 0, or -1 if there is no such window |
 | `EVENT` | 132 | a0 = a buffer of six words | the next thing that happened to this window; returns 1, or 0 if nothing has |
+| `SURFACE` | 133 | a0 = title, a1 = width, a2 = height | ask for a window with nothing in it; returns its id, or -1 |
+| `DRAW_ON` | 134 | a0 = a window this process owns, or -1 for the topmost | choose the surface the drawing calls paint into. Returns 0, or -1 |
+| `WINDOW_CLOSE` | 135 | a0 = a window | take a window away. Its owner is asked first, and told if it will not go |
+| `WINDOW_LIST` | 136 | a0 = a buffer, a1 = how many ids it holds | the windows there are, bottom of the stacking order first. Returns how many were written |
+| `WINDOW_TITLE` | 137 | a0 = a window, a1 = a buffer of WIN_TITLE_WORDS | what a window is called. Returns 0, or -1 if there is no such window |
+| `WINDOW_RAISE` | 138 | a0 = a window | bring it to the front and give it the keyboard. Returns 0, or -1 |
+| `CLIP_PUT` | 140 | a0 = a buffer, a1 = how many words of it | put text on the clipboard, replacing what was there. Returns how many words were kept |
+| `CLIP_GET` | 141 | a0 = a buffer, a1 = how many words it holds | take what is on the clipboard. Returns how many words there were, which may be more than fitted |

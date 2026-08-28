@@ -268,8 +268,8 @@ summary = "ask for a window with a console in it; returns a descriptor for that 
 [[calls]]
 name    = "WINDOW_INFO"
 number  = 131
-args    = "a0 = a buffer of six words"
-summary = "what this process's window is, as spec/windows.toml lays it out. Returns 0, or -1 if it has none"
+args    = "a0 = a window, or -1 for this process's own; a1 = a buffer of six words"
+summary = "what a window is, as spec/windows.toml lays it out. Returns 0, or -1 if there is no such window"
 
 [[calls]]
 name    = "EVENT"
@@ -277,4 +277,83 @@ number  = 132
 args    = "a0 = a buffer of six words"
 summary = "the next thing that happened to this window; returns 1, or 0 if nothing has"
 
-# Numbers 9, 11..99 and 133.. are unassigned.
+# ─── E10: windows a program draws itself ──────────────────────────────────
+
+# WINDOW hands back a console because that is what a terminal wants. A program
+# that draws its own pixels wants the opposite: a rectangle and nothing in it.
+# SURFACE is that, and it returns an id rather than a descriptor, because there
+# is nothing to read from it or write to it -- what you do with it is draw.
+
+[[calls]]
+name    = "SURFACE"
+number  = 133
+args    = "a0 = title, a1 = width, a2 = height"
+summary = "ask for a window with nothing in it; returns its id, or -1"
+
+# Which of this process's windows the drawing calls paint into. A program with
+# one window never needs this; a program with a dialog open has two, and the
+# drawing calls have no room left for an argument saying which -- COPY already
+# uses all six.
+[[calls]]
+name    = "DRAW_ON"
+number  = 134
+args    = "a0 = a window this process owns, or -1 for the topmost"
+summary = "choose the surface the drawing calls paint into. Returns 0, or -1"
+
+[[calls]]
+name    = "WINDOW_CLOSE"
+number  = 135
+args    = "a0 = a window"
+summary = "take a window away. Its owner is asked first, and told if it will not go"
+
+# ─── E10: the window list ─────────────────────────────────────────────────
+
+# What a panel needs, and nothing more: which windows exist, what they are
+# called, and the ability to bring one forward. A program that draws in a
+# window still cannot find out where that window is -- see spec/windows.toml.
+#
+# Any program may ask. There is no privilege here to hang it on, and a system
+# where the panel is special because the window system says so is a system with
+# one panel forever.
+
+[[calls]]
+name    = "WINDOW_LIST"
+number  = 136
+args    = "a0 = a buffer, a1 = how many ids it holds"
+summary = "the windows there are, bottom of the stacking order first. Returns how many were written"
+
+[[calls]]
+name    = "WINDOW_TITLE"
+number  = 137
+args    = "a0 = a window, a1 = a buffer of WIN_TITLE_WORDS"
+summary = "what a window is called. Returns 0, or -1 if there is no such window"
+
+[[calls]]
+name    = "WINDOW_RAISE"
+number  = 138
+args    = "a0 = a window"
+summary = "bring it to the front and give it the keyboard. Returns 0, or -1"
+
+# ─── E10: the clipboard ───────────────────────────────────────────────────
+
+# One piece of text, held by the kernel, because it has to outlive the program
+# that copied it. That is the whole of the argument for it being here: two
+# programs that never run at the same time have to agree on where it is, and
+# the only thing both of them can see is the kernel.
+#
+# Text, not arbitrary bytes: a clipboard that can hold anything needs a type
+# with it, and nothing in this system has a second type to put there yet.
+
+[[calls]]
+name    = "CLIP_PUT"
+number  = 140
+args    = "a0 = a buffer, a1 = how many words of it"
+summary = "put text on the clipboard, replacing what was there. Returns how many words were kept"
+
+[[calls]]
+name    = "CLIP_GET"
+number  = 141
+args    = "a0 = a buffer, a1 = how many words it holds"
+summary = "take what is on the clipboard. Returns how many words there were, which may be more than fitted"
+
+# Numbers 9, 11..99, 139 and 142.. are unassigned.

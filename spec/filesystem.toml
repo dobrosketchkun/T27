@@ -20,22 +20,30 @@
 
 [layout]
 sector_words      = 243     # 729 trytes
-sectors           = 2187    # 3^7 sectors: about half a million words. The
-                            # format addresses far more -- the superblock says
-                            # how big a disk actually is -- and this is the
+sectors           = 6561    # 3^8 sectors: about a million and a half words.
+                            # The format addresses far more -- the superblock
+                            # says how big a disk actually is -- and this is the
                             # size mkimage builds.
+                            #
+                            # It was 3^7 until E10, and ran out. Every program
+                            # image carries its stack and heap as zeros, so
+                            # twenty programs is most of a 3^7 disk before
+                            # anybody has written a file. Storing those zeros is
+                            # the thing actually worth fixing; a disk three
+                            # times the size is what stops it mattering today.
 kernel_sector     = 1       # the ROM loads a .texe payload from here
 superblock_sector = 600     # the kernel gets everything below. It grew at E7
                             # (a sector of buffer for every open stream, a mark
                             # for every sector) and again at E8 (a screen's
                             # worth of scrollback), and a boundary that has to
                             # move twice was drawn too close both times. The
-                            # disk has 2187 sectors; there is no reason to be
+                            # disk has 6561 sectors; there is no reason to be
                             # careful with the first few hundred.
 table_sector      = 601
-table_sectors     = 9       # 9 x 243 = 2187 entries, one per sector
-first_data_sector = 610
-summary = "kernel from sector 1, superblock at 600, sector table at 601, data from 610"
+table_sectors     = 27      # 27 x 243 = 6561 entries, one per sector
+first_data_sector = 700     # room for the table to grow twice more without
+                            # moving anything, which is the mistake above
+summary = "kernel from sector 1, superblock at 600, sector table at 601, data from 700"
 
 [table]
 free     = 0
