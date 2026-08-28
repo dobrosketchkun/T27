@@ -30,8 +30,14 @@ def _file(text: str) -> bytes:
 def test_programs_read_back():
     image = mkimage.build(_kernel(), [("ls", _kernel()), ("sh", _kernel())])
     tree = mkimage.read_tree(image)
-    assert sorted(tree) == ["ls", "sh"]
-    assert all(node[0] == "file" and node[2] for node in tree.values())
+    # The build's programs live together, and the directory for added ones is
+    # made even when nothing has been added: a person looking at the disk
+    # should be able to see where a program would go.
+    assert sorted(tree) == sorted([mkimage.SYSTEM, mkimage.ADDED])
+    system = tree[mkimage.SYSTEM][1]
+    assert sorted(system) == ["ls", "sh"]
+    assert all(node[0] == "file" and node[2] for node in system.values())
+    assert tree[mkimage.ADDED][1] == {}
 
 
 def test_a_tree_survives_a_round_trip():
@@ -82,12 +88,73 @@ def test_reinstall_keeps_what_was_written_and_replaces_what_was_built():
         _kernel(60), [("ls", _kernel(20)), ("wc", _kernel(20))], first
     )
     tree = mkimage.read_tree(after)
-    assert sorted(tree) == ["ls", "memo", "notes", "wc"]
+    assert sorted(tree) == sorted([mkimage.ADDED, mkimage.SYSTEM, "memo", "notes"])
     assert tree["memo"][1].startswith(_file("mine"))
     assert tree["notes"][1]["deep"][1].startswith(_file("also mine"))
-    # The old `ls` is gone rather than kept beside the new one.
-    assert tree["ls"][2] is True
-    assert len(tree["ls"][1]) > len(mkimage.read_tree(first)["ls"][1])
+    # A disk written before the build had a directory of its own has the build's
+    # programs loose in the root; they are stale, and there is now somewhere for
+    # them to be.
+    assert sorted(tree[mkimage.SYSTEM][1]) == ["ls", "wc"]
+    assert len(tree[mkimage.SYSTEM][1]["ls"][1]) > len(mkimage.read_tree(first)["ls"][1])
+
+
+def test_an_installed_program_survives_a_rebuild():
+    """The whole point of the two directories.
+
+    A rebuild replaces every program the build owns -- that is deliberate, and
+    is how a fixed bug stopped coming back. Something somebody installed is not
+    the build's, so a rebuild must not touch it, or installing anything would
+    mean installing it again after every boot.
+    """
+    disk = mkimage.build(_kernel(), [("sh", _kernel(10))])
+    disk = mkimage.install(disk, "mine", _kernel(30), runnable=True)
+    disk = mkimage.install(disk, "notes", _file("a letter"), runnable=False)
+    assert mkimage.installed(disk) == [("mine", True), ("notes", False)]
+
+    after = mkimage.reinstall(_kernel(60), [("sh", _kernel(20))], disk)
+    assert mkimage.installed(after) == [("mine", True), ("notes", False)]
+    tree = mkimage.read_tree(after)
+    assert tree[mkimage.ADDED][1]["notes"][1].startswith(_file("a letter"))
+    # And out again, without disturbing anything else.
+    gone = mkimage.remove(after, "mine")
+    assert mkimage.installed(gone) == [("notes", False)]
+    with pytest.raises(mkimage.ImageError):
+        mkimage.remove(gone, "mine")
+
+
+def test_a_disk_keeps_the_kernel_it_had_when_something_is_installed():
+    """`install` is not the command that decides which kernel you are running.
+
+    It rewrites every sector of the disk to make room, which makes losing the
+    boot sectors an easy mistake and a confusing one -- the disk still mounts,
+    and then does not start.
+    """
+    disk = mkimage.build(_kernel(123), [("sh", _kernel(10))])
+    after = mkimage.install(disk, "mine", _kernel(30), runnable=True)
+    edge = isa.SUPERBLOCK_SECTOR * isa.SECTOR_TRYTES * 2
+    assert after[:edge] == disk[:edge]
+
+
+def test_a_name_with_a_path_in_it_is_refused():
+    disk = mkimage.build(_kernel(), [])
+    with pytest.raises(mkimage.ImageError):
+        mkimage.install(disk, "sub/thing", _kernel(), runnable=True)
+    with pytest.raises(mkimage.ImageError):
+        mkimage.install(disk, "", _kernel(), runnable=True)
+
+
+def test_what_a_program_looks_like():
+    """Whether a file may be run is asked of the file, not of its name.
+
+    `_kernel` above is a .texe by shape and not by content, which is exactly
+    the case this has to get right: a file the size of a program, that is not
+    one.
+    """
+    real = mkimage._words([isa.TEXE_MAGIC]) + _kernel()[isa.TRYTES_PER_WORD * 2 :]
+    assert mkimage.is_program(real)
+    assert not mkimage.is_program(_kernel())
+    assert not mkimage.is_program(_file("just words"))
+    assert not mkimage.is_program(b"")
 
 
 def test_the_kernel_area_comes_from_the_build():

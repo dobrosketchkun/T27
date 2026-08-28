@@ -265,12 +265,35 @@ def build(
     `files` are the ones the build produces that are not programs -- the font
     is one -- so they arrive without the run trit and read like anything else.
     """
-    tree: dict = {}
+    return build_tree(kernel, _system_tree(programs, files, {}))
+
+
+def _plain(path: str) -> str:
+    """`/system` as the disk spells it: a name in the root."""
+    return path.lstrip(chr(isa.PATH_SEPARATOR))
+
+
+SYSTEM = _plain(isa.DIR_SYSTEM)
+ADDED = _plain(isa.DIR_ADDED)
+
+
+def _system_tree(programs, files, rest: dict) -> dict:
+    """`rest` with the build's own directory laid over it.
+
+    Everything the build produces goes in one directory, so that the question
+    "did this come with the system?" is answered by where a thing is rather
+    than by a list somebody has to keep up to date. It is rebuilt whole every
+    time, which is why nothing else may live in it.
+    """
+    tree = dict(rest)
+    system: dict = {}
     for name, data in files or []:
-        tree[name] = ("file", data, False)
+        system[name] = ("file", data, False)
     for name, data in programs:
-        tree[name] = ("file", _sectored(data), True)
-    return build_tree(kernel, tree)
+        system[name] = ("file", _sectored(data), True)
+    tree[SYSTEM] = ("dir", system)
+    tree.setdefault(ADDED, ("dir", {}))
+    return tree
 
 
 def build_from_paths(kernel: Path, programs: list[tuple[str, Path]]) -> bytes:
@@ -299,6 +322,22 @@ class _Reader:
         self.total = _word_at(sb, isa.SUPER_OFF_SECTORS // 3)
         self.table = _word_at(sb, isa.SUPER_OFF_TABLE // 3)
         self.root = _word_at(sb, isa.SUPER_OFF_ROOT // 3)
+
+    def kernel(self) -> bytes:
+        """The boot sectors, unread and unchanged.
+
+        Rebuilding a disk means writing every sector out again, and the kernel
+        on it belongs to whoever put it there -- `install` is not the command
+        that decides which kernel somebody is running.
+
+        Handed back as a plain .texe, because that is what `render` takes: the
+        header is alone in the first sector on the disk and 27 trytes into the
+        file, so undoing that here is what makes writing it out again give the
+        sectors it came from rather than one more.
+        """
+        boot = self.image[: isa.SUPERBLOCK_SECTOR * _sector_bytes()]
+        header = boot[: isa.TEXE_HEADER_TRYTES * 2]
+        return header + boot[_sector_bytes() :]
 
     def sector(self, n: int) -> bytes:
         at = n * _sector_bytes()
@@ -365,19 +404,72 @@ def read_tree(image: bytes) -> dict:
     return _Reader(image).tree()
 
 
-def _keep_written(tree: dict) -> dict:
-    """The parts of a tree that somebody wrote, rather than the build.
+def is_program(data: bytes) -> bool:
+    """Does this file start the way the ROM expects a program to?
 
-    A program came from the image and will be replaced by a newer one; a file
-    without the run trit is somebody's work and is the only thing worth
-    carrying across.
+    The run permission is what makes the kernel willing to load something, and
+    setting it on a file that is not a program is how you get a machine that
+    faults on a picture. Asked here rather than guessed from a file name.
     """
-    out: dict = {}
-    for name, node in tree.items():
-        if node[0] == "dir":
-            out[name] = ("dir", _keep_written(node[1]))
-        elif not node[2]:
-            out[name] = node
+    if len(data) < isa.TRYTES_PER_WORD * 2:
+        return False
+    return _word_at(data, isa.TEXE_OFF_MAGIC // isa.TRYTES_PER_WORD) == isa.TEXE_MAGIC
+
+
+def install(old: bytes, name: str, data: bytes, runnable: bool) -> bytes:
+    """One file added to a disk, in the directory for added things.
+
+    The point of a separate directory is that this survives: a rebuild replaces
+    what the build owns and leaves this alone, so a program installed once is
+    installed until somebody removes it.
+    """
+    if not name or chr(isa.PATH_SEPARATOR) in name:
+        raise ImageError(f"{name!r} is not a name")
+    if len(name) > isa.DIR_NAME_WORDS:
+        raise ImageError(f"{name!r} is longer than {isa.DIR_NAME_WORDS} characters")
+    reader = _Reader(old)
+    tree = reader.tree()
+    where = tree.get(ADDED)
+    apps = dict(where[1]) if where and where[0] == "dir" else {}
+    apps[name] = ("file", _sectored(data) if runnable else data, runnable)
+    tree[ADDED] = ("dir", apps)
+    return build_tree(reader.kernel(), tree)
+
+
+def remove(old: bytes, name: str) -> bytes:
+    """The other half of install, so that installing one is not a one-way door."""
+    reader = _Reader(old)
+    tree = reader.tree()
+    where = tree.get(ADDED)
+    apps = dict(where[1]) if where and where[0] == "dir" else {}
+    if name not in apps:
+        raise ImageError(f"nothing installed is called {name!r}")
+    del apps[name]
+    tree[ADDED] = ("dir", apps)
+    return build_tree(reader.kernel(), tree)
+
+
+def installed(image: bytes) -> list[tuple[str, bool]]:
+    """What somebody added, and whether each of them runs."""
+    where = _Reader(image).tree().get(ADDED)
+    if not where or where[0] != "dir":
+        return []
+    return sorted((name, node[2]) for name, node in where[1].items() if node[0] == "file")
+
+
+def _keep_written(tree: dict) -> dict:
+    """The parts of a tree that somebody put there, rather than the build.
+
+    The build owns one directory and is about to write it again, so it goes.
+    Everything else stays -- including programs, which used not to be true and
+    is the entire point of being able to install one.
+    """
+    out = {name: node for name, node in tree.items() if name != SYSTEM}
+    if SYSTEM not in tree:
+        # A disk from before the system had a directory of its own, whose root
+        # is full of the build's programs. They are stale by definition and
+        # there is now somewhere better for them to be.
+        out = {name: node for name, node in out.items() if node[0] == "dir" or not node[2]}
     return out
 
 
@@ -396,9 +488,6 @@ def reinstall(
 
     Everything anybody wrote stays.
     """
-    tree = _keep_written(_Reader(old).tree())
-    for name, data in files or []:
-        tree[name] = ("file", data, False)
-    for name, data in programs:
-        tree[name] = ("file", _sectored(data), True)
-    return build_tree(kernel, tree)
+    return build_tree(
+        kernel, _system_tree(programs, files, _keep_written(_Reader(old).tree()))
+    )

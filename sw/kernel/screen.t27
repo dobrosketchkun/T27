@@ -94,7 +94,9 @@ func font_row(glyph, y) -> word {
 }
 
 func load_font() -> word {
-    let ref = path_lookup(fs_root, "screen")
+    // In the system directory with the programs: the font is equally the
+    // build's, and equally stale if a disk keeps its own copy.
+    let ref = search_dir("system", "screen")
     if ref < 0 {
         return -1
     }

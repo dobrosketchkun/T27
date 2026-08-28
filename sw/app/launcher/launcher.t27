@@ -9,6 +9,11 @@
 // A file is offered if the directory says it may be executed. That is a
 // permission, not a kind -- see spec/filesystem.toml -- so the test is the
 // same one the kernel applies before it will load anything.
+//
+// It reads the same two directories the kernel searches, in the same order,
+// and marks them differently: a program that came with the system and a
+// program somebody installed are not the same thing to the person looking at
+// the list, even though they start the same way.
 
 const MOST = 81                        // programs it will show
 
@@ -29,13 +34,18 @@ func name_of(index) -> word {
     return names + index * DIR_NAME_WORDS * 3
 }
 
-// Everything runnable in a directory, in the order the directory holds it.
-func gather(where) -> word {
-    found = 0
+var installed = 0
+
+// Everything runnable in a directory, added to what is already there. A name
+// found in the first directory searched wins, exactly as it does when the
+// kernel starts one: installing a program called `files` replaces ours, and
+// the list has to show what would actually run.
+func gather(where, mark) -> word {
     let fd = open(where, OPEN_READ)
     if fd < 0 {
-        return -1
+        return 0
     }
+    var added = 0
     while found < MOST {
         if read_entry(fd, entry) == 0 {
             break
@@ -43,17 +53,30 @@ func gather(where) -> word {
         if is_self_or_parent(entry) == 0 {
             if @(entry + DIR_OFF_KIND) == KIND_FILE {
                 if is_runnable(entry) > 0 {
-                    ui_copy(name_of(found), entry + DIR_OFF_NAME)
-                    name_at[found] = name_of(found)
-                    icons[found] = ICON_PROGRAM
-                    found = found + 1
+                    if already(entry + DIR_OFF_NAME) == 0 {
+                        ui_copy(name_of(found), entry + DIR_OFF_NAME)
+                        name_at[found] = name_of(found)
+                        icons[found] = mark
+                        found = found + 1
+                        added = added + 1
+                    }
                 }
             }
         }
     }
     close(fd)
-    ui_sort(name_at, found)
-    return found
+    return added
+}
+
+func already(name) -> word {
+    var i = 0
+    while i < found {
+        if ui_same(name_at[i], name) != 0 {
+            return 1
+        }
+        i = i + 1
+    }
+    return 0
 }
 
 func run_chosen() {
@@ -80,14 +103,20 @@ func main() {
         warn("launcher: no window\n")
         exit(1)
     }
-    if gather("/") < 0 {
+    found = 0
+    installed = gather("/apps", ICON_ADDED)
+    gather("/system", ICON_PROGRAM)
+    if found == 0 {
         warn("launcher: cannot read the disk\n")
         exit(1)
     }
 
-    ui_copy(heading, "on the disk: ")
-    ui_number(heading, ui_append(heading, ""), found)
-    ui_append(heading, " programs")
+    ui_sort_with(name_at, icons, found)
+
+    ui_number(heading, 0, found)
+    ui_append(heading, " to run, ")
+    ui_number(heading, ui_append(heading, ""), installed)
+    ui_append(heading, " installed")
     ui_label(PAD * 2, PAD * 2, heading)
     list = ui_list(PAD * 2, 40, 276, 276)
     ui_list_icons(list, icons)

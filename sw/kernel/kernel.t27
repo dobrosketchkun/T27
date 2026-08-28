@@ -1274,16 +1274,38 @@ func sys_check(slot, into, repair) -> word {
     return problems
 }
 
+// The search path, in order: here, then what somebody installed, then what
+// came with the system. Written down in spec/filesystem.toml rather than
+// guessed at, because the shell, the launcher and the installer all have to
+// agree about where a program lives -- and because a program that cannot be
+// found by the name somebody typed is the commonest way a shell feels broken.
+//
+// Installed before system, so that replacing one of ours is done by installing
+// a program with the same name and nothing else.
+func spawn_search(name) -> word {
+    var ref = search_dir("apps", name)
+    if ref < 0 {
+        ref = search_dir("system", name)
+    }
+    return ref
+}
+
+// One directory of the search path.
+func search_dir(where, name) -> word {
+    let dir = dir_named(fs_root, where)
+    if dir < 0 {
+        return -1
+    }
+    return dir_lookup(dir, name)
+}
+
 func sys_spawn(slot, path, command, in, out, err) -> word {
     let root = proc_root[slot]
     copy_in(root, path, spawn_name, PATH_MAX_WORDS)
     var ref = path_lookup(proc_dir[slot], spawn_name)
     if ref < 0 {
-        // A bare name is looked for here and then at the root, which is the
-        // whole of the search path. Written down here rather than guessed at,
-        // because a program that cannot be found by the name somebody typed is
-        // the commonest way a shell feels broken.
-        ref = path_lookup(fs_root, spawn_name)
+        // Not here, so down the search path.
+        ref = spawn_search(spawn_name)
         if ref < 0 {
             return -1
         }
@@ -2031,7 +2053,10 @@ func kernel_main() {
         }
     }
 
-    let ref = path_lookup(fs_root, first_program)
+    // Down the search path, like anything else: a shell somebody installed
+    // replaces ours, which is the difference between a system you can change
+    // and a system that happens to be written in a language you have.
+    let ref = spawn_search(first_program)
     if ref < 0 {
         console_write("kernel: no sh on the disk\n")
         return
@@ -2057,7 +2082,7 @@ func kernel_main() {
     // is not on the disk the machine still comes up with a shell in a window --
     // which is what a session failing should look like.
     if graphical != 0 {
-        let session = path_lookup(fs_root, desktop_program)
+        let session = spawn_search(desktop_program)
         if session >= 0 {
             let running = load_program(session, desktop_program)
             if running >= 0 {

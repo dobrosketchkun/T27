@@ -79,4 +79,11 @@ Absolute if it begins with /, otherwise relative to the process's directory. `/`
 is `/` and its parent is itself. A path is at most
 243 words.
 
+
+## Where programs live
+
+What the build owns in /system, what somebody added in /apps, both on the search path. A bare name is looked for in `.`, `/apps`, `/system`, in that order.
+
+`/system` is replaced wholesale every time the system is built, for the same reason the kernel is: a program kept on the disk is last week's program. `/apps` is never touched by a rebuild, so what somebody installed stays installed.
+
 Files are stored as: programs: texe, header sector then payload. data: words as written.

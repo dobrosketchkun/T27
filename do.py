@@ -707,8 +707,78 @@ def cmd_clean(argv: list[str]) -> int:
     return 0
 
 
+def cmd_install(argv: list[str]) -> int:
+    """Put a program or a file on the disk `boot` keeps, without rebuilding it.
+
+        do.py install sw/user/hello          a program, built first
+        do.py install notes.txt              a file, as it is
+        do.py install --name n picture.tpx   under a different name
+        do.py install --list                 what is installed
+        do.py install --remove hello         and out again
+
+    Everything the build produces lives in one directory that is replaced
+    wholesale on every boot; this writes to the other one, which never is. That
+    is the whole difference between a program that came with the system and a
+    program somebody added, and it is a difference the disk records rather than
+    a list anybody maintains.
+    """
+    sys.path.insert(0, str(ROOT / "tools"))
+    import mkimage  # noqa: PLC0415
+
+    disk = BUILD / "disk.timg"
+    if not disk.exists():
+        # Installing into a disk nobody has booted yet is reasonable; the one
+        # the build just made is the right starting point.
+        built = BUILD / "kernel.timg"
+        if not built.exists():
+            assemble("sw/kernel")
+        disk.parent.mkdir(parents=True, exist_ok=True)
+        disk.write_bytes(built.read_bytes())
+
+    try:
+        if "--list" in argv:
+            for name, runnable in mkimage.installed(disk.read_bytes()):
+                print(f"  {name}{' (runs)' if runnable else ''}")
+            return 0
+        if "--remove" in argv:
+            rest = argv[argv.index("--remove") + 1 :]
+            if not rest:
+                sys.exit("do.py install --remove: which one?")
+            disk.write_bytes(mkimage.remove(disk.read_bytes(), rest[0]))
+            print(f"  removed {rest[0]}")
+            return 0
+
+        name = None
+        if "--name" in argv:
+            at = argv.index("--name")
+            name = argv[at + 1]
+            argv = argv[:at] + argv[at + 2 :]
+        if not argv:
+            sys.exit("do.py install: what?")
+
+        source = Path(argv[0])
+        if source.is_dir() or (ROOT / argv[0]).is_dir():
+            # A directory under sw/ is a program: build it, then install what
+            # came out, so `install` and `boot` are running the same code.
+            built_name, texe, _ = build_texe(argv[0])
+            data, runs = texe, True
+            name = name or built_name
+        else:
+            if not source.exists():
+                sys.exit(f"do.py install: no {source}")
+            data = source.read_bytes()
+            runs = mkimage.is_program(data)
+            name = name or source.stem
+        disk.write_bytes(mkimage.install(disk.read_bytes(), name, data, runs))
+    except mkimage.ImageError as error:
+        sys.exit(f"do.py install: {error}")
+    print(f"  installed {name}{' (runs)' if runs else ''} on {disk.name}")
+    return 0
+
+
 COMMANDS = {
     "gen": cmd_gen,
+    "install": cmd_install,
     "check": cmd_check,
     "asm": cmd_asm,
     "run": cmd_run,

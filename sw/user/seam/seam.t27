@@ -73,7 +73,10 @@ func check_image() -> word {
     }
     let first = seam - (RUN / 2) * TRYTES_PER_WORD
 
-    let fd = open("seam", OPEN_READ)
+    // By path, not by name: `open` looks where you are, and this program is
+    // where the build puts its programs rather than where the shell was
+    // started. The search path is the kernel's, and only for running things.
+    let fd = open("/system/seam", OPEN_READ)
     if fd < 0 {
         puts("seam: cannot open my own image\n")
         return 1

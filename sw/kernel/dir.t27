@@ -319,6 +319,20 @@ func path_lookup(from, path) -> word {
     return dir_lookup(walk_dir, walk_name)
 }
 
+// The directory called `name` inside `dir`, or -1. Used for the search path,
+// which is a list of directories rather than a list of paths.
+func dir_named(dir, name) -> word {
+    let ref = dir_lookup(dir, name)
+    if ref < 0 {
+        return -1
+    }
+    let entry = entry_at(ref)
+    if @(entry + DIR_OFF_KIND) != KIND_DIRECTORY {
+        return -1
+    }
+    return @(entry + DIR_OFF_START)
+}
+
 func dir_parent(dir) -> word {
     let ref = dir_lookup(dir, "..")
     if ref < 0 {

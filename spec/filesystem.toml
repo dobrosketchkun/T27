@@ -215,6 +215,25 @@ up        = ".."
 max_words = 243
 summary   = "absolute if it begins with /, otherwise relative to the process's directory"
 
+[places]
+# Where programs live, so that "did this come with the system?" is a question
+# the disk answers rather than a list somebody maintains.
+#
+# `system` is rebuilt from the build on every boot, wholesale -- the same
+# reasoning as the kernel: a program kept on the disk is last week's program.
+# It holds the font as well as the programs, because the font is equally the
+# build's and equally stale if kept.
+# `added` is never touched by a rebuild, so what somebody installed survives.
+# Anything else in the root is a document, and the file manager shows it as one.
+system  = "/system"
+added   = "/apps"
+# Looked at in this order for a bare name. Written down because a program that
+# cannot be found by the name somebody typed is the commonest way a shell feels
+# broken, and because the shell, the launcher and the installer all have to
+# agree about it.
+search  = [".", "/apps", "/system"]
+summary = "what the build owns in /system, what somebody added in /apps, both on the search path"
+
 [files]
 # A program is a .texe laid out the way the ROM reads one: the header alone in
 # its first sector, the payload from the second. What makes it runnable is its

@@ -283,3 +283,47 @@ the image matches its file, and every word survives every seam
 / $ exit
 bye
 """
+
+[[case]]
+# Installing a program, from inside the machine, with the tools it already has.
+# There is nothing else to it: a program is a file with the run permission, and
+# the directory it goes in is on the kernel's search path. No installer, no
+# registry, no database that can disagree with the disk.
+#
+# The second half is the reason the added directory is searched first: a program
+# with the same name as one of ours replaces it while it is there, and taking it
+# away puts ours back. That is what makes the system something you can change
+# rather than something you have to rebuild.
+name    = "installing"
+program = "sw/kernel"
+steps   = 200000000
+stdin   = """
+ls /
+cp /system/echo /apps/greet
+greet installed and running
+ls /apps
+cp /system/echo /apps/echo
+echo this one is mine now
+rm /apps/echo
+echo and ours again
+exit
+"""
+stdout  = """
+T27. `help` for what there is.
+/ $ ls /
+dir  0       apps
+dir  0       system
+/ $ cp /system/echo /apps/greet
+/ $ greet installed and running
+installed and running
+/ $ ls /apps
+run  16281   greet
+/ $ cp /system/echo /apps/echo
+/ $ echo this one is mine now
+this one is mine now
+/ $ rm /apps/echo
+/ $ echo and ours again
+and ours again
+/ $ exit
+bye
+"""

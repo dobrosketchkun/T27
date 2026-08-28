@@ -808,6 +808,16 @@ def gen_python(
     emit_fs("PATH_MAX_WORDS", filesystem["path"]["max_words"])
     for name, key in (("PATH_SEPARATOR", "separator"),):
         emit_fs(name, ord(filesystem["path"][key]))
+    # Names, not numbers, so these are emitted as strings -- the installer and
+    # the image builder both have to put things in the same place as the kernel
+    # looks for them.
+    # Not in BUILTIN_SYMBOLS: those become constants in the guest language,
+    # which has integers and no strings. These are for the host tools that put
+    # files where the kernel will look for them.
+    places = filesystem["places"]
+    out.append(f'DIR_SYSTEM = "{places["system"]}"')
+    out.append(f'DIR_ADDED = "{places["added"]}"')
+    out.append(f"SEARCH_PATH = {places['search']!r}")
     out.append("")
 
     out.append("# Windows, from spec/windows.toml.")
@@ -1304,6 +1314,7 @@ def gen_filesystem_doc(filesystem: dict) -> str:
     layout, directory = filesystem["layout"], filesystem["directory"]
     table, kind = filesystem["table"], filesystem["kind"]
     mode, path, state = filesystem["mode"], filesystem["path"], filesystem["state"]
+    places = filesystem["places"]
     out = [
         f"<!-- {BANNER.format(source='spec/filesystem.toml')} -->",
         "",
@@ -1379,6 +1390,18 @@ def gen_filesystem_doc(filesystem: dict) -> str:
         f"`{path['here']}` is where you are and `{path['up']}` is above it; the root",
         f"is `{path['root']}` and its parent is itself. A path is at most",
         f"{path['max_words']} words.",
+        "",
+        "",
+        "## Where programs live",
+        "",
+        f"{places['summary'].capitalize()}. A bare name is looked for in "
+        + ", ".join(f"`{d}`" for d in places["search"])
+        + ", in that order.",
+        "",
+        f"`{places['system']}` is replaced wholesale every time the system is "
+        f"built, for the same reason the kernel is: a program kept on the disk "
+        f"is last week's program. `{places['added']}` is never touched by a "
+        f"rebuild, so what somebody installed stays installed.",
         "",
         f"Files are stored as: {filesystem['files']['format']}.",
         "",

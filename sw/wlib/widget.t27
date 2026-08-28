@@ -900,18 +900,20 @@ func ui_sort(at, count) {
 // trit per pixel, and a row is the trits of one number. Small enough to sit in
 // a list row beside the text and large enough to tell apart.
 //
-// There are three because there are three things a name in a list can be, and
-// a list of names where a folder, a file and a program look identical is a
-// list you have to guess at.
+// A list of names where a folder, a file and a program look identical is a
+// list you have to guess at, so each of those has one. So does an installed
+// program, because "did this come with the system?" is the other question a
+// person asks about a name they do not recognise.
 
 const ICON_NONE    = 0
 const ICON_FOLDER  = 1
 const ICON_FILE    = 2
 const ICON_PROGRAM = 3
+const ICON_ADDED   = 4                 // a program somebody installed
 const ICON_ROWS    = 8
 const ICON_SIDE    = 16                // eight rows, drawn at twice the size
 
-var icon_bits[4 * ICON_ROWS]
+var icon_bits[5 * ICON_ROWS]
 
 func icon_row(kind, row) -> word {
     return icon_bits[kind * ICON_ROWS + row]
@@ -947,6 +949,18 @@ func ui_icons() {
     icon_bits[ICON_PROGRAM * ICON_ROWS + 5] = 3 + 9 + 27
     icon_bits[ICON_PROGRAM * ICON_ROWS + 6] = 3 + 9
     icon_bits[ICON_PROGRAM * ICON_ROWS + 7] = 3
+
+    // a package: something that arrived, rather than something that was here
+    let across = 1 + 3 + 9 + 27 + 81 + 243 + 729 + 2187
+    let sides = 1 + 27 + 81 + 2187
+    icon_bits[ICON_ADDED * ICON_ROWS + 0] = 0
+    icon_bits[ICON_ADDED * ICON_ROWS + 1] = across
+    icon_bits[ICON_ADDED * ICON_ROWS + 2] = sides
+    icon_bits[ICON_ADDED * ICON_ROWS + 3] = across
+    icon_bits[ICON_ADDED * ICON_ROWS + 4] = sides
+    icon_bits[ICON_ADDED * ICON_ROWS + 5] = sides
+    icon_bits[ICON_ADDED * ICON_ROWS + 6] = sides
+    icon_bits[ICON_ADDED * ICON_ROWS + 7] = across
 }
 
 func ui_icon(kind, x, y, colour) {

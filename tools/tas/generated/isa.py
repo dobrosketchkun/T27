@@ -379,6 +379,9 @@ PERM_WRITE = 1
 PERM_EXECUTE = 2
 PATH_MAX_WORDS = 243
 PATH_SEPARATOR = 47
+DIR_SYSTEM = "/system"
+DIR_ADDED = "/apps"
+SEARCH_PATH = ['.', '/apps', '/system']
 
 # Windows, from spec/windows.toml.
 WIN_WINDOWS = 27
