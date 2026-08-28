@@ -22,6 +22,13 @@ const KIND_FIELD  = 3                  // a line of text you can type in
 const KIND_LIST   = 4                  // one column of choosable rows
 const KIND_PANEL  = 5                  // a filled rectangle to sit things on
 
+// How much room things get. Written down once, because a window where every
+// gap is a different number picked in the moment is what "ugly" looks like
+// close up.
+const PAD       = 8                    // between a thing and what is next to it
+const LIST_EDGE = 2                    // a list's border, inside its frame
+const LIST_PAD  = 8                    // a row's text from the list's edge
+
 const FIELD_MAX = 81                   // words a field can hold
 const LIST_MAX  = 243                  // rows a list can hold
 
@@ -52,6 +59,7 @@ var field_used = 0
 var list_rows[WIDGETS]                 // address of an array of addresses
 var list_count[WIDGETS]
 var list_top[WIDGETS]                  // first visible row
+var list_kinds[WIDGETS]                // an icon a row, or 0 for none
 
 // ── how it looks ─────────────────────────────────────────────────────────
 
@@ -76,6 +84,7 @@ var info[WIN_RECORD_WORDS]
 var event[EVENT_WORDS]
 
 func ui_colours() {
+    ui_icons()
     ui_paper     = rgb(-250, -244, -228)
     ui_ink       = rgb(292, 316, 292)
     ui_face      = rgb(-150, -140, -110)
@@ -170,6 +179,7 @@ func ui_add(kind, x, y, w, h, label) -> word {
     list_rows[id] = 0
     list_count[id] = 0
     list_top[id] = 0
+    list_kinds[id] = 0
     return id
 }
 
@@ -179,6 +189,51 @@ func ui_label(x, y, text_at) -> word {
 
 func ui_button(x, y, w, h, text_at) -> word {
     return ui_add(KIND_BUTTON, x, y, w, h, text_at)
+}
+
+// A button the width of what is written on it. Programs were choosing widths
+// by eye, and a label a little too long for the number somebody guessed spills
+// out of both sides of its own button -- which is what "it does not fit" looks
+// like.
+const BUTTON_HEIGHT = 32
+
+func ui_button_fit(x, y, text_at) -> word {
+    return ui_add(KIND_BUTTON, x, y, string_width(text_at) + PAD * 3,
+                  BUTTON_HEIGHT, text_at)
+}
+
+// How many characters of a string fit in a given width.
+func ui_fits(text_at, room) -> word {
+    if cell_w <= 0 {
+        return 0
+    }
+    var n = room / cell_w
+    let have = string_width(text_at) / cell_w
+    if n > have {
+        n = have
+    }
+    if n < 0 {
+        n = 0
+    }
+    return n
+}
+
+// A string, drawn no wider than it is allowed to be. Anything that does not
+// fit is left off rather than drawn over whatever is next to it.
+var clipped[128]
+
+func draw_text_within(x, y, text_at, room, ink_colour) -> word {
+    let n = ui_fits(text_at, room)
+    var i = 0
+    while i < n {
+        if i >= 127 {
+            break
+        }
+        @(clipped + i * 3) = @(text_at + i * 3)
+        i = i + 1
+    }
+    @(clipped + i * 3) = 0
+    return draw_text(x, y, clipped, ink_colour, -1)
 }
 
 func ui_panel(x, y, w, h) -> word {
@@ -213,6 +268,13 @@ func field_at(id) -> word {
 // Nothing is chosen until somebody chooses. A list that arrives with its first
 // row highlighted is a list that has answered a question nobody asked, and the
 // answer is wrong as often as not.
+// An array of icon kinds, one a row. Without it a list is just names, and a
+// name says nothing about whether it is a folder, a file or something that
+// runs.
+func ui_list_icons(id, kinds) {
+    list_kinds[id] = kinds
+}
+
 func ui_list_rows(id, rows, count) {
     list_rows[id] = rows
     list_count[id] = count
@@ -223,7 +285,7 @@ func ui_list_rows(id, rows, count) {
 }
 
 func ui_rows_shown(id) -> word {
-    return (wid_h[id] - 4) / cell_h
+    return (wid_h[id] - LIST_EDGE * 2) / cell_h
 }
 
 // ── drawing ──────────────────────────────────────────────────────────────
@@ -250,7 +312,12 @@ func ui_draw_one(id) {
         if wid_enabled[id] == 0 {
             colour = ui_dim
         }
-        wid_drawn[id] = draw_text(wid_x[id], wid_y[id], wid_label[id], colour, -1)
+        var label_room = win_w - wid_x[id] - PAD
+        if wid_w[id] > 0 {
+            label_room = wid_w[id]
+        }
+        wid_drawn[id] = draw_text_within(wid_x[id], wid_y[id], wid_label[id],
+                                         label_room, colour)
         return
     }
     if kind == KIND_BUTTON {
@@ -272,19 +339,24 @@ func ui_draw_one(id) {
             if wid_enabled[id] == 0 {
                 ink = ui_dim
             }
-            // Centred, which is what makes a row of buttons look like a row.
-            let width = string_width(wid_label[id])
+            // Centred, which is what makes a row of buttons look like a row,
+            // and never wider than the button it is on.
+            let room = wid_w[id] - PAD
+            var width = string_width(wid_label[id])
+            if width > room {
+                width = ui_fits(wid_label[id], room) * cell_w
+            }
             let tx = wid_x[id] + (wid_w[id] - width) / 2
             let ty = wid_y[id] + (wid_h[id] - cell_h) / 2
-            draw_text(tx, ty, wid_label[id], ink, -1)
+            draw_text_within(tx, ty, wid_label[id], room, ink)
         }
         return
     }
     if kind == KIND_FIELD {
         ui_frame(wid_x[id], wid_y[id], wid_w[id], wid_h[id], ui_well)
-        draw_text(wid_x[id] + 4, wid_y[id] + 4, field_at(id), ui_ink, -1)
+        draw_text(wid_x[id] + PAD, wid_y[id] + 4, field_at(id), ui_ink, -1)
         if id == wid_focus {
-            let caret = wid_x[id] + 4 + field_length[id] * cell_w
+            let caret = wid_x[id] + PAD + field_length[id] * cell_w
             fill(caret, wid_y[id] + 4, 2, cell_h, ui_ink)
         }
         return
@@ -298,11 +370,7 @@ func ui_draw_one(id) {
             if which >= list_count[id] {
                 break
             }
-            let ry = wid_y[id] + 2 + row * cell_h
-            if which == wid_value[id] {
-                fill(wid_x[id] + 2, ry, wid_w[id] - 4, cell_h, ui_choice)
-            }
-            draw_text(wid_x[id] + 4, ry, @(list_rows[id] + which * 3), ui_ink, -1)
+            ui_row_at(id, which, wid_y[id] + LIST_EDGE + row * cell_h)
             row = row + 1
         }
         return
@@ -373,13 +441,24 @@ func ui_show_row(id, row) {
         return
     }
     draw_on(win_id)
-    let ry = wid_y[id] + 2 + where * cell_h
+    ui_row_at(id, row, wid_y[id] + LIST_EDGE + where * cell_h)
+}
+
+// One row where it sits: its background, its icon if it has one, its name.
+func ui_row_at(id, row, ry) {
     var behind = ui_well
     if row == wid_value[id] {
         behind = ui_choice
     }
-    fill(wid_x[id] + 2, ry, wid_w[id] - 4, cell_h, behind)
-    draw_text(wid_x[id] + 4, ry, @(list_rows[id] + row * 3), ui_ink, -1)
+    fill(wid_x[id] + LIST_EDGE, ry, wid_w[id] - LIST_EDGE * 2, cell_h, behind)
+    var text_x = wid_x[id] + LIST_PAD
+    if list_kinds[id] != 0 {
+        let kind = @(list_kinds[id] + row * 3)
+        ui_icon(kind, text_x, ry + (cell_h - ICON_SIDE) / 2, ui_ink)
+        text_x = text_x + ICON_SIDE + 6
+    }
+    draw_text_within(text_x, ry, @(list_rows[id] + row * 3),
+                     wid_x[id] + wid_w[id] - LIST_PAD - text_x, ui_ink)
 }
 
 // The chosen row moved. Both rows are drawn and the rest is left alone.
@@ -635,7 +714,7 @@ func ui_moused(x, y, buttons) -> word {
                 }
                 if wid_kind[over] == KIND_LIST {
                     wid_focus = over
-                    let row = list_top[over] + (y - wid_y[over] - 2) / cell_h
+                    let row = list_top[over] + (y - wid_y[over] - LIST_EDGE) / cell_h
                     if row >= 0 {
                         if row < list_count[over] {
                             was_row = wid_value[over]
@@ -811,6 +890,102 @@ func ui_sort(at, count) {
             j = j - 1
         }
         @(at + j * 3) = moving
+        i = i + 1
+    }
+}
+
+// ── icons ────────────────────────────────────────────────────────────────
+//
+// Eight rows of eight, drawn at twice the size, the same way the font is: a
+// trit per pixel, and a row is the trits of one number. Small enough to sit in
+// a list row beside the text and large enough to tell apart.
+//
+// There are three because there are three things a name in a list can be, and
+// a list of names where a folder, a file and a program look identical is a
+// list you have to guess at.
+
+const ICON_NONE    = 0
+const ICON_FOLDER  = 1
+const ICON_FILE    = 2
+const ICON_PROGRAM = 3
+const ICON_ROWS    = 8
+const ICON_SIDE    = 16                // eight rows, drawn at twice the size
+
+var icon_bits[4 * ICON_ROWS]
+
+func icon_row(kind, row) -> word {
+    return icon_bits[kind * ICON_ROWS + row]
+}
+
+func ui_icons() {
+    // a folder: a tab, then the body
+    icon_bits[ICON_FOLDER * ICON_ROWS + 0] = 0
+    icon_bits[ICON_FOLDER * ICON_ROWS + 1] = 1 + 3 + 9
+    icon_bits[ICON_FOLDER * ICON_ROWS + 2] = 1 + 3 + 9 + 27 + 81 + 243
+    icon_bits[ICON_FOLDER * ICON_ROWS + 3] = 1 + 243
+    icon_bits[ICON_FOLDER * ICON_ROWS + 4] = 1 + 243
+    icon_bits[ICON_FOLDER * ICON_ROWS + 5] = 1 + 243
+    icon_bits[ICON_FOLDER * ICON_ROWS + 6] = 1 + 3 + 9 + 27 + 81 + 243
+    icon_bits[ICON_FOLDER * ICON_ROWS + 7] = 0
+
+    // a page, with a corner off it
+    icon_bits[ICON_FILE * ICON_ROWS + 0] = 1 + 3 + 9 + 27
+    icon_bits[ICON_FILE * ICON_ROWS + 1] = 1 + 81
+    icon_bits[ICON_FILE * ICON_ROWS + 2] = 1 + 81 + 243
+    icon_bits[ICON_FILE * ICON_ROWS + 3] = 1 + 729
+    icon_bits[ICON_FILE * ICON_ROWS + 4] = 1 + 729
+    icon_bits[ICON_FILE * ICON_ROWS + 5] = 1 + 729
+    icon_bits[ICON_FILE * ICON_ROWS + 6] = 1 + 729
+    icon_bits[ICON_FILE * ICON_ROWS + 7] = 1 + 3 + 9 + 27 + 81 + 243 + 729
+
+    // something to run: an arrow pointing at it
+    icon_bits[ICON_PROGRAM * ICON_ROWS + 0] = 3
+    icon_bits[ICON_PROGRAM * ICON_ROWS + 1] = 3 + 9
+    icon_bits[ICON_PROGRAM * ICON_ROWS + 2] = 3 + 9 + 27
+    icon_bits[ICON_PROGRAM * ICON_ROWS + 3] = 3 + 9 + 27 + 81
+    icon_bits[ICON_PROGRAM * ICON_ROWS + 4] = 3 + 9 + 27 + 81
+    icon_bits[ICON_PROGRAM * ICON_ROWS + 5] = 3 + 9 + 27
+    icon_bits[ICON_PROGRAM * ICON_ROWS + 6] = 3 + 9
+    icon_bits[ICON_PROGRAM * ICON_ROWS + 7] = 3
+}
+
+func ui_icon(kind, x, y, colour) {
+    if kind <= ICON_NONE {
+        return
+    }
+    var row = 0
+    while row < ICON_ROWS {
+        let bits = icon_row(kind, row)
+        var col = 0
+        while col < ICON_ROWS {
+            if (bits >> col) % 3 > 0 {
+                fill(x + col * 2, y + row * 2, 2, 2, colour)
+            }
+            col = col + 1
+        }
+        row = row + 1
+    }
+}
+
+// The same sort, carrying a second array along with the first. A list with
+// icons has two arrays that have to stay in step, and sorting one of them is
+// how they stop being.
+func ui_sort_with(at, along, count) {
+    var i = 1
+    while i < count {
+        let moving = @(at + i * 3)
+        let tag = @(along + i * 3)
+        var j = i
+        while j > 0 {
+            if ui_before(moving, @(at + (j - 1) * 3)) == 0 {
+                break
+            }
+            @(at + j * 3) = @(at + (j - 1) * 3)
+            @(along + j * 3) = @(along + (j - 1) * 3)
+            j = j - 1
+        }
+        @(at + j * 3) = moving
+        @(along + j * 3) = tag
         i = i + 1
     }
 }

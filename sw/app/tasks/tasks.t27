@@ -1,0 +1,180 @@
+// tasks.t27 — what is running, and a way to stop it.
+//
+// The same call `ps` makes from a terminal, in a window that keeps looking. A
+// system where the only way to find out what is running is to type something
+// is a system you have to be told about; this is the window somebody opens
+// when a program has stopped answering.
+//
+// Stopping one asks first, by running `ask` -- so this program contains no
+// opinion about confirmation dialogs, and the question looks like every other
+// question the system asks.
+
+const MOST = 27
+
+const LINE = 48
+
+var names[MOST * LINE]
+var name_at[MOST]
+var icons[MOST]
+var pids[MOST]
+var found = 0
+
+var entry[16]
+var command[PATH_MAX_WORDS]
+var heading_text[81]
+
+var list = -1
+var stop_button = -1
+var close_button = -1
+var heading = -1
+var status = -1
+var status_text[81]
+
+func name_of(index) -> word {
+    return names + index * LINE * 3
+}
+
+func state_name(state) -> word {
+    if state == 1 {
+        return "running"
+    }
+    if state == 2 {
+        return "waiting for input"
+    }
+    if state == 3 {
+        return "waiting for another"
+    }
+    if state == 4 {
+        return "finished"
+    }
+    if state == 5 {
+        return "waiting for a window"
+    }
+    return "?"
+}
+
+// Every process, as a line: its number, its name, and what it is doing.
+func gather() -> word {
+    found = 0
+    var pid = 0
+    while pid < MOST {
+        if proc(pid, entry) != 0 {
+            let into = name_of(found)
+            ui_copy(into, "")
+            var at = ui_number(into, 0, pid)
+            @(into + at * 3) = 32
+            @(into + (at + 1) * 3) = 0
+            ui_append(into, "  ")
+            ui_append(into, entry + 2 * 3)
+            ui_append(into, "  -- ")
+            ui_append(into, state_name(entry[0]))
+            name_at[found] = into
+            icons[found] = ICON_PROGRAM
+            pids[found] = pid
+            found = found + 1
+        }
+        pid = pid + 1
+    }
+    ui_list_icons(list, icons)
+    ui_list_rows(list, name_at, found)
+
+    ui_copy(heading_text, "")
+    var n = ui_number(heading_text, 0, found)
+    ui_append(heading_text, " running")
+    wid_label[heading] = heading_text
+    return found
+}
+
+// Has anything changed? A window that redraws four times a second whether or
+// not anything happened is a window that costs a processor to look at.
+var was_found = -1
+var was_first = -1
+
+func moved_on() -> word {
+    var count = 0
+    var first = -1
+    var pid = 0
+    while pid < MOST {
+        if proc(pid, entry) != 0 {
+            if first < 0 {
+                first = entry[0] + pid * 9
+            }
+            count = count + 1
+        }
+        pid = pid + 1
+    }
+    if count != was_found {
+        was_found = count
+        was_first = first
+        return 1
+    }
+    if first != was_first {
+        was_first = first
+        return 1
+    }
+    return 0
+}
+
+func stop_chosen() {
+    let row = wid_value[list]
+    if row < 0 {
+        return
+    }
+    if row >= found {
+        return
+    }
+    if pids[row] == getpid() {
+        ui_copy(status_text, "that one is this window")
+        wid_label[status] = status_text
+        ui_show(status)
+        return
+    }
+    ui_copy(command, "ask stop ")
+    ui_append(command, name_at[row])
+    ui_append(command, "?")
+    let asking = spawn("ask", command, -1, -1, -1)
+    if asking >= 0 {
+        if wait(asking) != 0 {
+            return
+        }
+    }
+    kill(pids[row])
+    gather()
+    ui_draw()
+}
+
+func main() {
+    if ui_open("tasks", 460, 380) < 0 {
+        warn("tasks: no window\n")
+        exit(1)
+    }
+    heading = ui_label(PAD * 2, PAD * 2, "")
+    list = ui_list(PAD * 2, 40, 436, 240)
+    stop_button = ui_button_fit(PAD * 2, 296, "stop")
+    close_button = ui_button_fit(wid_x[stop_button] + wid_w[stop_button] + PAD,
+                                 296, "close")
+    status = ui_label(PAD * 2, 344, "")
+    gather()
+    ui_draw()
+
+    while 1 == 1 {
+        // Often enough to be worth looking at, seldom enough to cost nothing.
+        let what = ui_event_within(400)
+        if what == UI_CLOSED {
+            exit(0)
+        }
+        if what == close_button {
+            exit(0)
+        }
+        if what == stop_button {
+            stop_chosen()
+        }
+        if what == UI_NOTHING {
+            if moved_on() != 0 {
+                gather()
+                ui_show(list)
+                ui_show(heading)
+            }
+        }
+    }
+}

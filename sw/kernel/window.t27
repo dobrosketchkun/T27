@@ -408,8 +408,10 @@ func win_draw_frame(id) {
         return
     }
     var colour = frame_ink
+    var lettering = frame_dim
     if id == win_focus {
         colour = frame_focus
+        lettering = frame_text
     }
     let fx = win_frame_x(id)
     let fy = win_frame_y(id)
@@ -421,11 +423,12 @@ func win_draw_frame(id) {
     blit_fill(screen_at(win_x[id] + win_w[id], win_y[id]), WIN_BORDER, win_h[id],
               screen_stride, colour)
 
-    // The close box: a square at the right of the title bar.
-    blit_fill(screen_at(fx + win_frame_w(id) - WIN_BUTTON - WIN_BORDER, fy + 2),
-              WIN_BUTTON, WIN_TITLE_HEIGHT - 4, screen_stride, frame_text)
+    win_draw_close(id, lettering)
 
-    // The title, in the same glyphs everything else uses.
+    // The title, lettered onto the bar rather than copied out of the console's
+    // atlas, and given room at the left instead of starting in the corner.
+    let top = fy + (WIN_TITLE_HEIGHT + WIN_BORDER - cell_h) / 2
+    let room = win_frame_w(id) - WIN_BUTTON - 20
     var col = 0
     let title = win_title_at(id)
     while col < WIN_TITLE_WORDS {
@@ -433,11 +436,26 @@ func win_draw_frame(id) {
         if c == 0 {
             return
         }
-        if (col + 1) * cell_w > win_frame_w(id) - WIN_BUTTON - 8 {
+        if (col + 1) * cell_w > room {
             return
         }
-        draw_glyph_at(c, fx + 4 + col * cell_w, fy + 2, 0)
+        draw_screen_glyph(c, fx + 10 + col * cell_w, top, lettering)
         col = col + 1
+    }
+}
+
+// A cross, drawn as a cross. It was a blank square before, which says nothing
+// about what clicking it does.
+func win_draw_close(id, lettering) {
+    let x = win_frame_x(id) + win_frame_w(id) - WIN_BUTTON - WIN_BORDER
+    let y = win_frame_y(id) + (WIN_TITLE_HEIGHT + WIN_BORDER - WIN_BUTTON) / 2
+    var i = 0
+    let arm = WIN_BUTTON - 12
+    while i < arm {
+        blit_fill(screen_at(x + 6 + i, y + 6 + i), 2, 2, screen_stride, lettering)
+        blit_fill(screen_at(x + 6 + arm - i - 1, y + 6 + i), 2, 2, screen_stride,
+                  lettering)
+        i = i + 1
     }
 }
 

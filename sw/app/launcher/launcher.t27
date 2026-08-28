@@ -14,6 +14,7 @@ const MOST = 81                        // programs it will show
 
 var names[MOST * DIR_NAME_WORDS]
 var name_at[MOST]
+var icons[MOST]
 var found = 0
 
 var entry[DIR_ENTRY_WORDS]
@@ -44,6 +45,7 @@ func gather(where) -> word {
                 if is_runnable(entry) > 0 {
                     ui_copy(name_of(found), entry + DIR_OFF_NAME)
                     name_at[found] = name_of(found)
+                    icons[found] = ICON_PROGRAM
                     found = found + 1
                 }
             }
@@ -86,12 +88,14 @@ func main() {
     ui_copy(heading, "on the disk: ")
     ui_number(heading, ui_append(heading, ""), found)
     ui_append(heading, " programs")
-    ui_label(12, 12, heading)
-    list = ui_list(12, 36, 276, 280)
+    ui_label(PAD * 2, PAD * 2, heading)
+    list = ui_list(PAD * 2, 40, 276, 276)
+    ui_list_icons(list, icons)
     ui_list_rows(list, name_at, found)
-    run_button = ui_button(12, 328, 130, 32, "run")
-    close_button = ui_button(158, 328, 130, 32, "close")
-    status = ui_label(12, 372, "")
+    run_button = ui_button_fit(PAD * 2, 328, "run")
+    close_button = ui_button_fit(wid_x[run_button] + wid_w[run_button] + PAD,
+                                 328, "close")
+    status = ui_label(PAD * 2, 372, "")
     ui_draw()
 
     while 1 == 1 {

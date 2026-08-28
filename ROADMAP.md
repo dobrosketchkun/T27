@@ -888,6 +888,28 @@ screen. It did not read as a desktop because it was not one.
   moved twice and each move meant rewriting coordinates in twenty places. The
   rule lives in `do.py` now, and cases say `window = 2`.
 
+**A third pass, on how it looks and whether it can be used.** Reported as
+"everything is ugly, nothing is usable, nothing is intuitive", which was fair,
+and looking at it settled every part of it:
+
+- **The title on a window frame was copied out of the console's atlas**, which
+  is rendered in the console's two colours -- so a title was a slab of console
+  pasted on the title bar, white on black inside a blue frame. It is lettered
+  on now, in a colour, with room at the left. The close box was a blank square;
+  it is a cross.
+- **A name in a list said nothing about what it was.** A folder, a program and
+  an ordinary file were three identical rows of text. There are icons now --
+  eight rows of eight, drawn the way the font is -- and the file manager and
+  the launcher say which is which.
+- **Labels were drawn outside the things they belong to.** "new directory" was
+  written on a button somebody had guessed 140 pixels wide, and spilled out of
+  both ends. A button can size itself to its label, nothing is drawn past the
+  edge of what it belongs to, and the gaps are a constant rather than a number
+  chosen in the moment.
+- **The palette was picked one colour at a time**, and the focused frame was
+  the same blue as a selected row, so a window with something chosen in it had
+  two things shouting equally.
+
 **What it still leaves behind**, and this is E11's by the roadmap's own words:
 networking, and more applications than a desktop needs to be called one --
 an image viewer, something to look at processes with, more than one setting to

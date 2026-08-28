@@ -49,6 +49,7 @@ var buttons_were = 0
 var paper = 0
 var ink = 0
 var cursor_colour = 0
+var frame_dim = 0
 
 func rgb(r, g, b) -> word {
     // Each channel is a balanced six-trit value, so scaling and adding places
@@ -198,13 +199,22 @@ func screen_start() -> word {
     if screen_width <= 0 {
         return -1
     }
-    paper = rgb(-330, -324, -300)
-    ink = rgb(292, 316, 292)
+    // A palette rather than a handful of colours picked one at a time. Levels
+    // run -364 to +364 and nothing here is at either end: pure black and pure
+    // white are what a screen looks like when nobody has chosen anything.
+    //
+    // The focused frame and the selected row used to be the same blue, so a
+    // window with a chosen list item in it had two things shouting equally.
+    // The frame is quieter than the selection now, because the selection is
+    // what somebody just did.
+    paper = rgb(-320, -314, -296)      // a console's background
+    ink = rgb(268, 288, 268)
     cursor_colour = rgb(-120, 220, 60)
-    desktop = rgb(-300, -290, -250)
-    frame_ink = rgb(-180, -170, -140)
-    frame_focus = rgb(-40, 60, 140)
-    frame_text = rgb(280, 200, 200)
+    desktop = rgb(-296, -288, -262)
+    frame_ink = rgb(-232, -226, -206)  // a window nobody is using
+    frame_focus = rgb(-150, -110, -30) // the one they are
+    frame_text = rgb(300, 312, 320)
+    frame_dim = rgb(80, 90, 110)       // its title, when it is not in front
 
     screen_stride = screen_width * PIXEL_TRYTES
     screen_base = reserve_trytes(screen_width * screen_height * PIXEL_TRYTES)
@@ -477,6 +487,46 @@ func draw_text_glyph(c, x, y, ink_colour, paper_colour) -> word {
         row = row + 1
     }
     return cell_w
+}
+
+// A glyph straight onto the screen, in a colour, with nothing behind it. The
+// compositor needs this for the titles it draws on frames: the atlas is
+// rendered in the console's two colours, so copying from it paints a slab of
+// console over the title bar rather than lettering on it -- which is what it
+// did, and looked exactly as wrong as it sounds.
+func draw_screen_glyph(c, x, y, ink_colour) {
+    var glyph = c - font_first
+    if glyph < 0 {
+        glyph = 0
+    }
+    if glyph >= font_count {
+        glyph = 0
+    }
+    if x < 0 {
+        return
+    }
+    if y < 0 {
+        return
+    }
+    if x + cell_w > screen_width {
+        return
+    }
+    if y + cell_h > screen_height {
+        return
+    }
+    var row = 0
+    while row < font_height {
+        let bits = font_row(glyph, row)
+        var col = 0
+        while col < font_width {
+            if (bits >> col) % 3 > 0 {
+                blit_fill(screen_at(x + col * CELL_SCALE, y + row * CELL_SCALE),
+                          CELL_SCALE, CELL_SCALE, screen_stride, ink_colour)
+            }
+            col = col + 1
+        }
+        row = row + 1
+    }
 }
 
 func sys_text(slot, x, y, string, ink_colour, paper_colour) -> word {

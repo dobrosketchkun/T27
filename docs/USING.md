@@ -85,6 +85,8 @@ Text selected in a terminal can be pasted in the editor, and a line copied in
 the editor can be middle-clicked into a shell. There is one clipboard and the
 kernel holds it, because it has to outlive the program that filled it.
 
+A name in a list says what it is: a folder, a file, or something that runs.
+
 The pointer changes shape over what it is on: an arrow, a bar over text you can
 select, and a cross over the corner you resize by.
 
@@ -240,6 +242,7 @@ does not. `.` is here and `..` is above.
 | `settings` | change the desktop background, and keep it |
 | `ask <question>` | a yes/no window; its exit status is the answer |
 | `demo` | one of every widget, for looking at |
+| `tasks` | what is running, and a way to stop it |
 
 ## Writing a file
 

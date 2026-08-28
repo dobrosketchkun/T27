@@ -14,6 +14,7 @@ const MOST = 162                       // entries it will show at once
 var names[MOST * DIR_NAME_WORDS]
 var name_at[MOST]
 var kinds[MOST]
+var icons[MOST]
 var found = 0
 
 var here[PATH_MAX_WORDS]
@@ -83,19 +84,32 @@ func gather() -> word {
                 ui_copy(name_of(found), entry + DIR_OFF_NAME)
                 name_at[found] = name_of(found)
                 kinds[found] = want
+                icons[found] = ICON_FILE
+                if want == KIND_DIRECTORY {
+                    icons[found] = ICON_FOLDER
+                } else {
+                    if is_runnable(entry) > 0 {
+                        icons[found] = ICON_PROGRAM
+                    }
+                }
                 found = found + 1
             }
         }
         // Each group in its own order. Sorting the whole array afterwards
         // would put the files back among the directories.
-        ui_sort(name_at + started * 3, found - started)
+        //
+        // The icons move with the names, or a sorted list would label the
+        // wrong rows -- which is the sort of thing that looks like a rendering
+        // bug and is a bookkeeping one.
+        ui_sort_with(name_at + started * 3, icons + started * 3, found - started)
         pass = pass + 1
     }
     close(fd)
+    ui_list_icons(list, icons)
     ui_list_rows(list, name_at, found)
 
     ui_copy(heading_text, here)
-    ui_append(heading_text, "   ")
+    ui_append(heading_text, "    ")
     ui_number(heading_text, ui_append(heading_text, ""), found)
     ui_append(heading_text, " entries")
     wid_label[heading] = heading_text
@@ -237,6 +251,11 @@ func make_directory() {
     say("made a directory")
 }
 
+// Where the next thing along starts.
+func after(id) -> word {
+    return wid_x[id] + wid_w[id] + PAD
+}
+
 func main() {
     if ui_open("files", 460, 440) < 0 {
         warn("files: no window\n")
@@ -244,15 +263,18 @@ func main() {
     }
     getcwd(here, PATH_MAX_WORDS)
 
-    heading = ui_label(12, 12, "")
-    list = ui_list(12, 36, 436, 260)
-    name_field = ui_field(12, 306, 436)
-    open_button = ui_button(12, 350, 100, 32, "open")
-    up_button = ui_button(120, 350, 100, 32, "up")
-    rename_button = ui_button(228, 350, 100, 32, "rename")
-    delete_button = ui_button(336, 350, 112, 32, "remove")
-    mkdir_button = ui_button(12, 390, 140, 32, "new directory")
-    status = ui_label(164, 398, "")
+    // Laid out from the buttons outwards: each is as wide as its own label, and
+    // the next one starts where the last one ended. Guessing widths is how a
+    // label ends up spilling out of the button it is written on.
+    heading = ui_label(PAD * 2, PAD * 2, "")
+    list = ui_list(PAD * 2, 40, 436, 250)
+    name_field = ui_field(PAD * 2, 300, 436)
+    open_button = ui_button_fit(PAD * 2, 344, "open")
+    up_button = ui_button_fit(after(open_button), 344, "up")
+    rename_button = ui_button_fit(after(up_button), 344, "rename")
+    delete_button = ui_button_fit(after(rename_button), 344, "remove")
+    mkdir_button = ui_button_fit(PAD * 2, 388, "new directory")
+    status = ui_label(after(mkdir_button), 396, "")
 
     gather()
     ui_draw()
