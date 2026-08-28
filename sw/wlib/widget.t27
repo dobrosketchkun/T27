@@ -33,6 +33,7 @@ var wid_h[WIDGETS]
 var wid_label[WIDGETS]                 // an address, or 0
 var wid_value[WIDGETS]                 // a list's chosen row, a button's state
 var wid_enabled[WIDGETS]
+var wid_drawn[WIDGETS]                 // how wide it was last drawn
 var wid_count = 0
 
 // The one widget that has the keyboard, and the one the pointer is over.
@@ -136,6 +137,7 @@ func ui_add(kind, x, y, w, h, label) -> word {
     wid_label[id] = label
     wid_value[id] = -1                 // a list starts with nothing chosen
     wid_enabled[id] = 1
+    wid_drawn[id] = 0
     field_of[id] = -1
     field_length[id] = 0
     list_rows[id] = 0
@@ -221,7 +223,7 @@ func ui_draw_one(id) {
         if wid_enabled[id] == 0 {
             colour = ui_dim
         }
-        draw_text(wid_x[id], wid_y[id], wid_label[id], colour, -1)
+        wid_drawn[id] = draw_text(wid_x[id], wid_y[id], wid_label[id], colour, -1)
         return
     }
     if kind == KIND_BUTTON {
@@ -288,9 +290,15 @@ func string_width(at) -> word {
     return n * cell_w
 }
 
-// Everything, on a clean background. Cheap enough that nothing here tracks
-// which widget changed: a window is a few dozen rectangles and the compositor
-// only puts it on the screen once.
+// Everything, on a clean background. For the first paint and after a resize --
+// the two times the whole window really is wrong.
+//
+// Not for anything else. Blanking a window and drawing it again is visible: the
+// compositor puts what a window holds on the screen when the timer says so as
+// well as when the program asks, so a repaint that starts by erasing has a
+// moment in it where the window is empty, and that moment lands on the screen
+// often enough to see. Choosing a row in a list used to flicker the whole
+// window for that reason.
 func ui_draw() {
     draw_on(win_id)
     fill(0, 0, win_w, win_h, ui_paper)
@@ -299,6 +307,61 @@ func ui_draw() {
         ui_draw_one(i)
         i = i + 1
     }
+    present()
+}
+
+// One widget, over whatever was there. Its own rectangle is erased first --
+// and no more than its own rectangle, which is the whole point.
+func ui_paint(id) {
+    draw_on(win_id)
+    var wide = wid_w[id]
+    if wid_drawn[id] > wide {
+        wide = wid_drawn[id]           // a label that used to be longer
+    }
+    if wide > 0 {
+        fill(wid_x[id], wid_y[id], wide, wid_h[id], ui_paper)
+    }
+    ui_draw_one(id)
+}
+
+func ui_show(id) {
+    ui_paint(id)
+    present()
+}
+
+// One row of a list. Choosing a different row changes two rows and nothing
+// else, and that is what this draws.
+func ui_show_row(id, row) {
+    if row < 0 {
+        return
+    }
+    if row >= list_count[id] {
+        return
+    }
+    let where = row - list_top[id]
+    if where < 0 {
+        return
+    }
+    if where >= ui_rows_shown(id) {
+        return
+    }
+    draw_on(win_id)
+    let ry = wid_y[id] + 2 + where * cell_h
+    var behind = ui_well
+    if row == wid_value[id] {
+        behind = ui_choice
+    }
+    fill(wid_x[id] + 2, ry, wid_w[id] - 4, cell_h, behind)
+    draw_text(wid_x[id] + 4, ry, @(list_rows[id] + row * 3), ui_ink, -1)
+}
+
+// The chosen row moved. Both rows are drawn and the rest is left alone.
+func ui_show_choice_change(id, was) {
+    if was == wid_value[id] {
+        return
+    }
+    ui_show_row(id, was)
+    ui_show_row(id, wid_value[id])
     present()
 }
 
@@ -423,29 +486,38 @@ func ui_move_choice(id, by) {
     ui_show_choice(id)
 }
 
+// Move the choice and draw what that changed: two rows, or the whole list if
+// the view had to scroll to follow.
+func ui_walk(id, by) {
+    let was = wid_value[id]
+    let top = list_top[id]
+    ui_move_choice(id, by)
+    if list_top[id] != top {
+        ui_show(id)
+        return
+    }
+    ui_show_choice_change(id, was)
+}
+
 func ui_typed(c) -> word {
     if wid_focus < 0 {
         return UI_NOTHING
     }
     if wid_kind[wid_focus] == KIND_LIST {
         if c == KEY_UP {
-            ui_move_choice(wid_focus, -1)
-            ui_draw()
+            ui_walk(wid_focus, -1)
             return UI_NOTHING
         }
         if c == KEY_DOWN {
-            ui_move_choice(wid_focus, 1)
-            ui_draw()
+            ui_walk(wid_focus, 1)
             return UI_NOTHING
         }
         if c == KEY_PAGE_UP {
-            ui_move_choice(wid_focus, 1 - ui_rows_shown(wid_focus))
-            ui_draw()
+            ui_walk(wid_focus, 1 - ui_rows_shown(wid_focus))
             return UI_NOTHING
         }
         if c == KEY_PAGE_DOWN {
-            ui_move_choice(wid_focus, ui_rows_shown(wid_focus) - 1)
-            ui_draw()
+            ui_walk(wid_focus, ui_rows_shown(wid_focus) - 1)
             return UI_NOTHING
         }
         if c == 10 {
@@ -460,18 +532,16 @@ func ui_typed(c) -> word {
         return UI_NOTHING
     }
     if c == 10 {
-        ui_draw()
         return wid_focus                // Enter in a field activates it
     }
     if c == 13 {
-        ui_draw()
         return wid_focus
     }
     if c == 8 {
         if field_length[wid_focus] > 0 {
             field_length[wid_focus] = field_length[wid_focus] - 1
             @(field_at(wid_focus) + field_length[wid_focus] * 3) = 0
-            ui_draw()
+            ui_show(wid_focus)
         }
         return UI_NOTHING
     }
@@ -480,7 +550,7 @@ func ui_typed(c) -> word {
             @(field_at(wid_focus) + field_length[wid_focus] * 3) = c
             field_length[wid_focus] = field_length[wid_focus] + 1
             @(field_at(wid_focus) + field_length[wid_focus] * 3) = 0
-            ui_draw()
+            ui_show(wid_focus)
         }
     }
     return UI_NOTHING
@@ -493,37 +563,55 @@ func ui_typed(c) -> word {
 // and slower than the events arrive, so the picture lags further behind the
 // longer they keep the button down. Drawing is by far the most expensive thing
 // a program here does; not doing it is the whole optimisation.
+// Does this widget look different when it is pressed or pointed at? Only a
+// button does. Repainting a list because the pointer went down on it costs
+// every row in it and changes not one pixel.
+func ui_reacts(id) -> word {
+    if id < 0 {
+        return 0
+    }
+    if wid_kind[id] == KIND_BUTTON {
+        return 1
+    }
+    return 0
+}
+
 func ui_moused(x, y, buttons) -> word {
     let over = ui_at(x, y)
     let left = buttons % 3
     var activated = UI_NOTHING
-    var changed = 0
+    var touched = -1                   // a widget to redraw, if any
+    var was_row = -1
 
     if left > 0 {
         // A press.
         if over >= 0 {
             if wid_enabled[over] != 0 {
                 if wid_pressed != over {
-                    changed = 1
+                    if ui_reacts(wid_pressed) != 0 {
+                        ui_paint(wid_pressed)
+                    }
+                    wid_pressed = over
+                    if ui_reacts(over) != 0 {
+                        touched = over
+                    }
                 }
-                wid_pressed = over
                 if wid_kind[over] == KIND_FIELD {
                     if wid_focus != over {
-                        changed = 1
+                        let leaving = wid_focus
+                        wid_focus = over
+                        if leaving >= 0 {
+                            ui_paint(leaving)   // its caret goes
+                        }
+                        touched = over          // this one gains a caret
                     }
-                    wid_focus = over
                 }
                 if wid_kind[over] == KIND_LIST {
-                    if wid_focus != over {
-                        changed = 1
-                    }
                     wid_focus = over
                     let row = list_top[over] + (y - wid_y[over] - 2) / cell_h
                     if row >= 0 {
                         if row < list_count[over] {
-                            if wid_value[over] != row {
-                                changed = 1
-                            }
+                            was_row = wid_value[over]
                             wid_value[over] = row
                             activated = over
                         }
@@ -540,16 +628,38 @@ func ui_moused(x, y, buttons) -> word {
                     activated = over
                 }
             }
+            if ui_reacts(wid_pressed) != 0 {
+                touched = wid_pressed
+            }
             wid_pressed = -1
-            changed = 1
         }
     }
     if over != wid_hover {
+        let left_behind = wid_hover
         wid_hover = over
-        changed = 1
+        if ui_reacts(left_behind) != 0 {
+            ui_paint(left_behind)
+        }
+        if ui_reacts(over) != 0 {
+            if touched < 0 {
+                touched = over
+            } else {
+                ui_paint(over)
+            }
+        }
     }
-    if changed != 0 {
-        ui_draw()
+
+    // Two rows of a list, or one widget, or nothing at all -- never the whole
+    // window, and never a widget that looks the same as it did.
+    if was_row >= 0 {
+        if touched >= 0 {
+            ui_paint(touched)
+        }
+        ui_show_choice_change(over, was_row)
+        return activated
+    }
+    if touched >= 0 {
+        ui_show(touched)
     }
     return activated
 }

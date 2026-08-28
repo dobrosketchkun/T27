@@ -57,7 +57,7 @@ func main() {
 func show(label) {
     number_into(counter, shown)
     wid_label[label] = shown
-    ui_draw()
+    ui_show(label)
 }
 
 func number_into(value, into) {

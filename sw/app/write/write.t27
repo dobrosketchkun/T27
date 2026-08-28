@@ -269,13 +269,17 @@ func typed(c) -> word {
     }
     if c == 10 {
         split()
-        return 1
+        return 2                       // every line below this one moved
     }
     if c == 13 {
         split()
-        return 1
+        return 2
     }
     if c == 8 {
+        if caret_col == 0 {
+            rub_out()
+            return 2                   // lines joined; the rest moved up
+        }
         rub_out()
         return 1
     }
@@ -326,17 +330,52 @@ func paste() {
 
 // ── drawing ──────────────────────────────────────────────────────────────
 
-func show() {
+// One line of the file, where it sits on the page. Everything typing does
+// changes one line, so this is what typing draws.
+func show_line(n) {
+    let row = n - top_line
+    if row < 0 {
+        return
+    }
+    if row >= rows_on_page() {
+        return
+    }
+    draw_on(win_id)
+    let y = wid_y[page] + 2 + row * cell_h
+    fill(wid_x[page] + 2, y, wid_w[page] - 4, cell_h, ui_face)
+    if n < count {
+        draw_text(wid_x[page] + 4, y, line_at(n), ui_ink, -1)
+    }
+}
+
+func show_caret() {
+    let row = caret_line - top_line
+    if row < 0 {
+        return
+    }
+    if row >= rows_on_page() {
+        return
+    }
+    draw_on(win_id)
+    fill(wid_x[page] + 4 + caret_col * cell_w, wid_y[page] + 2 + row * cell_h,
+         2, cell_h, ui_choice)
+}
+
+func show_heading() {
     ui_copy(heading_text, path)
     if changed != 0 {
         ui_append(heading_text, " *")
     }
     wid_label[heading] = heading_text
-    ui_draw()
+    ui_paint(heading)
+}
 
-    // The text goes on top of the widgets, in the rectangle the panel marked
-    // out. The toolkit has no text area, and a file is not a list of choices.
+// The whole page: opening a file, scrolling, or a change that moved every line
+// below the caret.
+func show() {
+    show_heading()
     draw_on(win_id)
+    fill(wid_x[page], wid_y[page], wid_w[page], wid_h[page], ui_face)
     let rows = rows_on_page()
     var row = 0
     while row < rows {
@@ -348,12 +387,22 @@ func show() {
                   line_at(n), ui_ink, -1)
         row = row + 1
     }
-    let cy = wid_y[page] + 2 + (caret_line - top_line) * cell_h
-    if caret_line >= top_line {
-        if caret_line < top_line + rows {
-            fill(wid_x[page] + 4 + caret_col * cell_w, cy, 2, cell_h, ui_choice)
-        }
+    show_caret()
+    present()
+}
+
+// A keystroke that changed one line, and possibly moved the caret off another.
+// Drawing the page again for every character is visible as a flicker and costs
+// a thousand rectangles to put one letter on the screen.
+func show_edit(was_line, was_changed) {
+    if was_changed != changed {
+        show_heading()
     }
+    if was_line != caret_line {
+        show_line(was_line)
+    }
+    show_line(caret_line)
+    show_caret()
     present()
 }
 
@@ -402,11 +451,22 @@ func main() {
         // Keys the toolkit had no use for are the text. A field takes what it
         // is given; everything else lands here, which is what an editor is.
         if ui_key != 0 {
+            let was_line = caret_line
+            let was_top = top_line
+            let was_changed = changed
             let used = typed(ui_key)
             ui_key = 0
             if used != 0 {
                 follow_caret()
-                show()
+                if used > 1 {
+                    show()             // every line below the caret moved
+                } else {
+                    if top_line != was_top {
+                        show()         // the page scrolled under it
+                    } else {
+                        show_edit(was_line, was_changed)
+                    }
+                }
             }
         }
     }

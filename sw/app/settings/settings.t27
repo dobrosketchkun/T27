@@ -98,6 +98,7 @@ func apply() {
         ui_copy(status_text, "saved")
     }
     wid_label[status] = status_text
+    ui_show(status)
 }
 
 func main() {
@@ -139,7 +140,6 @@ func main() {
         }
         if what == apply_button {
             apply()
-            ui_draw()
         }
         if what == UI_NOTHING {
             // ui_event already waited. There is nothing to do here.

@@ -832,6 +832,26 @@ exists to make that failure impossible to pass.
   that answers correctly while burning a processor passes every test that only
   looks at what is on the screen.
 
+- **Drawing the whole window is drawing too much.** The toolkit blanked the
+  window and drew every widget for every change, and the comment above it said
+  that was cheap because the compositor only puts a window on the screen once.
+  It does not: the timer flushes the screen as well, so a repaint that starts
+  by erasing has a moment in it where the window is empty, and that moment
+  reaches the screen. Choosing a row in a list flickered the whole window for
+  that reason. It draws the two rows that changed now, and a widget is only
+  repainted if it actually looks different -- a list does not look pressed, so
+  pressing one costs nothing to draw. Ten selections: 47,800 instructions a
+  frame before, 15,900 after, which is what the window costs untouched.
+
+- **The screen cases opened windows on a real desktop.** A key pressed for
+  another window, or a pointer passing over one of them, went into the guest --
+  so the same suite gave twenty-three passes one minute and seven failures the
+  next, with a stray space in the middle of a typed command. A run driven by
+  `--frames` is a script now, and ignores real input for the whole of it. This
+  had been true since E8 and looked like ordinary flakiness, which is what
+  makes it worth writing down: a test that fails for reasons nobody can see
+  teaches people to re-run it.
+
 - **A held button is not a drag, and a repaint is not free.** The compositor
   sent an event every time it looked at the mouse, whether or not it had moved,
   and the toolkit repainted the whole window for every event it received. Both

@@ -145,6 +145,12 @@ struct App {
     /// Whether a script is driving the mouse. When one is, the real one is
     /// ignored: a test that moves depending on where somebody left the pointer
     /// is not a test.
+    // A run driven by --frames is a script, and a script that a passing hand
+    // can change is not a test. Real keys and a real pointer are ignored for
+    // the whole of it: these windows open on somebody's actual desktop, and
+    // until this was here, a keystroke meant for another window went into the
+    // guest and the case that was running failed for reasons nobody could see.
+    scripted: bool,
     mouse_scripted: bool,
     stopped: bool,
 }
@@ -301,6 +307,9 @@ impl ApplicationHandler for App {
             WindowEvent::CloseRequested => self.finish(event_loop),
 
             WindowEvent::KeyboardInput { event, .. } => {
+                if self.scripted {
+                    return;
+                }
                 if event.state != ElementState::Pressed {
                     return;
                 }
@@ -342,7 +351,7 @@ impl ApplicationHandler for App {
                 }
             }
 
-            WindowEvent::ModifiersChanged(state) => {
+            WindowEvent::ModifiersChanged(state) if !self.scripted => {
                 if let Some(keyboard) = self.machine.device_as::<Keyboard>(7) {
                     let held = state.state();
                     keyboard.set_modifier(screen::SHIFT, held.shift_key());
@@ -526,7 +535,8 @@ fn main() -> Result<(), String> {
         mouse_script: parse_mouse(options.mouse.as_deref())?,
         mouse_step: 0,
         typed_keys: typed_keys.into_iter().collect(),
-        mouse_scripted: options.mouse.is_some(),
+        scripted: options.frames.is_some(),
+        mouse_scripted: options.mouse.is_some() || options.frames.is_some(),
         stopped: false,
     };
 

@@ -146,12 +146,11 @@ func main() {
             // The wait ran out, so look at the world instead: a window may
             // have opened or closed without anybody touching this one, and a
             // minute may have passed.
-            var again = tick()
-            if gather() != 0 {
-                again = 1
+            if tick() != 0 {
+                ui_show(clock_label)
             }
-            if again != 0 {
-                ui_draw()
+            if gather() != 0 {
+                ui_show(window_list_widget)
             }
         }
     }

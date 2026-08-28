@@ -70,7 +70,7 @@ func run_chosen() {
     }
     ui_append(status_text, what)
     wid_label[status] = status_text
-    ui_draw()
+    ui_show(status)
 }
 
 func main() {

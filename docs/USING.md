@@ -90,7 +90,8 @@ The pointer changes shape over what it is on: an arrow, a bar over text you can
 select, and a cross over the corner you resize by.
 
 A window with nothing happening in it costs nothing: a program waits for its
-next event rather than asking whether one has arrived. `do.py screen` measures
+next event rather than asking whether one has arrived, and draws the part of
+itself that changed rather than all of it. `do.py screen` measures
 that -- a case can say how many instructions a frame it is allowed, and one
 does.
 

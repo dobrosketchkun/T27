@@ -40,12 +40,14 @@ func name_of(index) -> word {
 func say(what) {
     ui_copy(status_text, what)
     wid_label[status] = status_text
+    ui_show(status)
 }
 
 func say_about(what, which) {
     ui_copy(status_text, what)
     ui_append(status_text, which)
     wid_label[status] = status_text
+    ui_show(status)
 }
 
 // ── reading a directory ──────────────────────────────────────────────────
@@ -97,6 +99,8 @@ func gather() -> word {
     ui_number(heading_text, ui_append(heading_text, ""), found)
     ui_append(heading_text, " entries")
     wid_label[heading] = heading_text
+    ui_show(heading)
+    ui_show(list)
     return found
 }
 
@@ -260,7 +264,6 @@ func main() {
         }
         if what == open_button {
             open_chosen()
-            ui_draw()
         }
         if what == list {
             // A row chosen puts its name in the field, which is what makes
@@ -270,25 +273,21 @@ func main() {
                 if row < found {
                     ui_copy(field_at(name_field), name_at[row])
                     field_length[name_field] = ui_append(field_at(name_field), "")
+                    ui_show(name_field)
                 }
             }
-            ui_draw()
         }
         if what == up_button {
             go_to("..")
-            ui_draw()
         }
         if what == rename_button {
             rename_chosen()
-            ui_draw()
         }
         if what == delete_button {
             delete_chosen()
-            ui_draw()
         }
         if what == mkdir_button {
             make_directory()
-            ui_draw()
         }
         if what == UI_NOTHING {
             // ui_event already waited. There is nothing to do here.
