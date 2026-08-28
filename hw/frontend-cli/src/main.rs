@@ -25,7 +25,8 @@ usage: t27 [options]
     --rom <file>          boot ROM, loaded at address 0 and started there
     --disk <file>         .timg attached to the block device
     --disk-out <file>     write the disk back out when the machine stops
-    --time <seconds>      what the clock starts at (default 0, the epoch)
+    --time <seconds|now>  what the clock starts at (default 0, the epoch;
+                          `now` asks the host, for somebody sitting at it)
     --load <file>         load a flat image at 0 and start there, no ROM
     --ram <trytes>        RAM size (default 3^16 = 43046721)
     --max-steps <n>       give up after n instructions (default 10000000, 0 for no limit)
@@ -78,6 +79,22 @@ struct Options {
     net_address: Option<i64>,
 }
 
+/// Seconds since the epoch, or `now`.
+///
+/// A test wants the same clock every run and gets the epoch by saying nothing.
+/// A person wants today's date on the files they write, and `now` is how they
+/// ask for it without the front end deciding on their behalf.
+fn parse_time(text: &str) -> Result<i64, String> {
+    if text == "now" {
+        return std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|since| since.as_secs() as i64)
+            .map_err(|_| "the host's clock is before the epoch".to_string());
+    }
+    text.parse()
+        .map_err(|_| "--time needs a number of seconds, or `now`".to_string())
+}
+
 fn parse_options() -> Result<Options, String> {
     let mut options = Options::default();
     let mut args = std::env::args().skip(1);
@@ -93,13 +110,7 @@ fn parse_options() -> Result<Options, String> {
             "--rom" => options.rom = Some(value("--rom")?),
             "--disk" => options.disk = Some(value("--disk")?),
             "--disk-out" => options.disk_out = Some(value("--disk-out")?),
-            "--time" => {
-                options.time = Some(
-                    value("--time")?
-                        .parse()
-                        .map_err(|_| "--time needs a number of seconds")?,
-                )
-            }
+            "--time" => options.time = Some(parse_time(&value("--time")?)?),
             "--load" => options.load = Some(value("--load")?),
             "--symbols" => options.symbols = Some(value("--symbols")?),
             "--lines" => options.lines = Some(value("--lines")?),

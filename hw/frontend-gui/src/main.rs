@@ -15,7 +15,7 @@ use t27_core::isa;
 use std::io::IsTerminal;
 
 use t27_emu::screen::{self, Framebuffer, Keyboard, Mouse};
-use t27_emu::{Block, DEFAULT_RAM_TRYTES, Machine, NullConsole};
+use t27_emu::{Block, DEFAULT_RAM_TRYTES, Machine, NullConsole, Rtc};
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
@@ -41,6 +41,8 @@ usage: t27-gui [options]
     --disk-out <file>     write the disk back out when the machine stops
     --mouse <script>      x,y,buttons;... one step a frame, for driving it
                           without a hand. buttons: l, m, r, or - for none
+    --time <seconds|now>  what the clock starts at (default 0, the epoch;
+                          `now` asks the host, for somebody sitting at it)
     --restore <file>      start from a snapshot taken by any front end
     --net <port>          put this machine on a segment, listening on this port
     --net-peer <where>    another machine on the segment: host:port, or a bare
@@ -61,6 +63,7 @@ struct Options {
     frames: Option<u64>,
     screenshot: Option<String>,
     restore: Option<String>,
+    time: Option<i64>,
     net: Option<u16>,
     net_peers: Vec<String>,
     net_address: Option<i64>,
@@ -89,6 +92,20 @@ fn parse_options() -> Result<Options, String> {
             "--steps" => options.steps = Some(parse(value("--steps")?, "--steps")?),
             "--stats" => options.stats = true,
             "--frames" => options.frames = Some(parse(value("--frames")?, "--frames")?),
+            "--time" => {
+                // A test wants the same clock every run and gets the epoch by
+                // saying nothing. A person wants today's date on the files
+                // they write, and asks for it with `now`.
+                let text = value("--time")?;
+                options.time = Some(if text == "now" {
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_err(|_| "the host's clock is before the epoch")?
+                        .as_secs() as i64
+                } else {
+                    parse(text, "--time")?
+                });
+            }
             "--net" => options.net = Some(parse(value("--net")?, "--net")?),
             "--net-peer" => options.net_peers.push(value("--net-peer")?),
             "--net-address" => {
@@ -467,6 +484,11 @@ fn main() -> Result<(), String> {
         None => Block::empty(),
     };
     let mut machine = Machine::standard(ram, Box::new(NullConsole), disk);
+    if let Some(seconds) = options.time
+        && let Some(rtc) = machine.device_as::<Rtc>(t27_core::isa::dev::RTC_SLOT as usize)
+    {
+        *rtc = Rtc::new(seconds as i128);
+    }
     if let Some(port) = options.net {
         // The port doubles as the address unless one is given: two machines on
         // one host cannot share a port, so they cannot collide by accident.

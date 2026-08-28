@@ -67,6 +67,91 @@ def require_conda_env() -> str:
     )
 
 
+# What a person unpacking the archive runs. Both scripts do the same three
+# things: stand in their own directory, make a disk of their own the first time,
+# and start the machine with a clock that is not 1970.
+RUN_BAT = """@echo off
+cd /d "%~dp0"
+if not exist disk.timg copy system.timg disk.timg >nul
+{gui} --rom rom.bin --disk disk.timg --disk-out disk.timg --time now %*
+"""
+
+RUN_SH = """#!/bin/sh
+cd "$(dirname "$0")"
+[ -f disk.timg ] || cp system.timg disk.timg
+exec ./{gui} --rom rom.bin --disk disk.timg --disk-out disk.timg --time now "$@"
+"""
+
+README = """T27 {version}
+{rule}
+
+A balanced-ternary computer: the machine, an operating system, and the
+programs that run on it. Everything here runs on the emulator; nothing in it
+needs an interpreter, a runtime or anything else installed.
+
+Built for the machine it was packaged on -- the binaries are native, so this
+archive is for one kind of computer and not for all of them.
+
+Running it
+----------
+
+    run.bat                 Windows
+    ./run.sh                everything else
+
+That opens a window with a desktop in it. The first run copies system.timg to
+disk.timg and uses that from then on, so what you write is still there next
+time. Delete disk.timg to start again from a clean system.
+
+Without a window, on this terminal. The run scripts make disk.timg the first
+time; doing it by hand, make it yourself first, or the emulator will tell you
+there is no such file:
+
+    copy system.timg disk.timg          (Windows; elsewhere: cp)
+    {cli} --rom rom.bin --disk disk.timg --disk-out disk.timg --time now
+
+Type `help` at the prompt. `ls /system` is what came with the machine and
+`ls /apps` is anything added to it.
+
+What is here
+------------
+
+    {gui}          the machine, with a screen, a keyboard and a mouse
+    {cli}              the machine, on this terminal
+    rom.bin              the boot ROM, loaded at address 0
+    system.timg          the disk: kernel, programs, font, a test picture
+    disk.timg            yours, made on the first run
+
+Two machines
+------------
+
+The link is a real one -- the frames are carried by the host, and everything
+above a frame is done by the guest. Two machines on one segment:
+
+    copy system.timg one.timg
+    copy system.timg two.timg
+    {cli} --rom rom.bin --disk one.timg --net 9001 --net-peer 9002
+    {cli} --rom rom.bin --disk two.timg --net 9002 --net-peer 9001
+
+A disk each. Two machines sharing one file would be two machines with the same
+files, which is not what a network is for.
+
+Then `net` says where each of them is, `net listen <port>` waits, and
+`net send <address> <port> ...` sends. `chat` is the same thing in a window.
+A peer may be `host:port`, so the two machines need not be on one computer.
+
+Things worth knowing
+--------------------
+
+The clock is UTC. The machine has no idea what a time zone is yet, so the
+panel's clock is hours out unless you happen to live on the meridian.
+
+There is no way to move a file between this machine and yours from in here.
+That takes the build tools, which are not in this archive.
+
+`--help` on either binary lists everything else they take.
+"""
+
+
 def load_toml(path: Path) -> dict:
     try:
         import tomllib
@@ -419,7 +504,12 @@ def cmd_boot(argv: list[str]) -> int:
                 skip = True
                 continue
             windowed.append(arg)
-        return subprocess.call([str(FAST_GUI), *windowed, "--disk-out", str(disk), *rest])
+        # The clock, which the window front end used not to be given at all --
+        # so the desktop's panel showed 00:00 and every file anybody wrote was
+        # dated 1970.
+        return subprocess.call(
+            [str(FAST_GUI), *windowed, "--disk-out", str(disk), "--time", now, *rest]
+        )
     # No step limit: a budget is a way of noticing a test has wedged, and
     # somebody sitting at a prompt has not wedged.
     return subprocess.call(
@@ -765,6 +855,61 @@ def cmd_network(argv: list[str]) -> int:
     return 1 if failures else 0
 
 
+def cmd_package(argv: list[str]) -> int:
+    """Everything needed to run T27, in one directory, for somebody who has none
+    of this repository.
+
+        do.py package            build/package/t27/ and a .zip beside it
+
+    The emulator is a native binary and needs no Python; Python is the
+    toolchain that turns `sw/` into the disk image, and it has finished before
+    the machine starts. This gathers the four things that are actually needed
+    and writes something a person can double-click.
+
+    The image goes in as `system.timg` and is never written to. The run scripts
+    copy it to `disk.timg` the first time and use that, so what somebody writes
+    survives and there is always a pristine copy to go back to.
+    """
+    version = tas_module().generated.isa.ISA_VERSION
+    cargo_build_fast()
+    rom = build_rom()
+    image, _ = assemble("sw/kernel")
+
+    out = BUILD / "package" / "t27"
+    # Emptied first. A stale binary beside a fresh image is the one failure
+    # mode of this command that nobody would notice until it mattered.
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+
+    for source, name in ((FAST_CLI, EXE), (FAST_GUI, GUI_EXE)):
+        if not source.exists():
+            sys.exit(f"do.py package: {source} was not built")
+        shutil.copy2(source, out / name)
+    shutil.copy2(rom, out / "rom.bin")
+    shutil.copy2(image, out / "system.timg")
+
+    (out / "run.bat").write_text(RUN_BAT.format(gui=GUI_EXE), encoding="utf-8", newline="\r\n")
+    script = out / "run.sh"
+    script.write_text(RUN_SH.format(gui=GUI_EXE), encoding="utf-8", newline="\n")
+    script.chmod(0o755)
+    (out / "README.txt").write_text(
+        README.format(
+            version=version, rule="=" * len(f"T27 {version}"), cli=EXE, gui=GUI_EXE
+        ),
+        encoding="utf-8",
+        newline="\n",
+    )
+
+    archive = shutil.make_archive(
+        str(BUILD / f"t27-{version}"), "zip", root_dir=out.parent, base_dir="t27"
+    )
+    total = sum(p.stat().st_size for p in out.rglob("*") if p.is_file())
+    print(f"  {out.relative_to(ROOT).as_posix()}/  ({total // 1024} KB, {len(list(out.iterdir()))} files)")
+    print(f"  {Path(archive).relative_to(ROOT).as_posix()}")
+    return 0
+
+
 def cmd_test(argv: list[str]) -> int:
     """Spec check, Rust and Python unit tests, then conformance."""
     stages = []
@@ -923,6 +1068,7 @@ COMMANDS = {
     "network": cmd_network,
     "test": cmd_test,
     "fuzz": cmd_fuzz,
+    "package": cmd_package,
     "clean": cmd_clean,
 }
 

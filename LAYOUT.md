@@ -239,9 +239,19 @@ python do.py asm sw/hello     assemble a program into a bootable image
 python do.py run sw/hello     boot it from that image
 python do.py conformance      run the conformance suite
 python do.py test             spec checks, unit tests, conformance
+python do.py network          two machines on one segment, both transcripts
+python do.py install <file>   put a program or a file on the disk `boot` keeps
+python do.py package          the system, for somebody with no toolchain
 python do.py fuzz [rounds]    soak the differential fuzzer
 python do.py clean            rm -rf build/
 ```
+
+The emulator itself needs none of this. `hw/` is a Rust workspace whose
+generated tables are committed and which has no build script, so `cargo build`
+produces it on its own; Python is the toolchain that turns `sw/` into a disk
+image, and it has finished before the machine starts. `do.py package` gathers
+what a person actually needs to run the system -- two binaries, a ROM and an
+image -- into one directory.
 
 Rust builds via a cargo workspace at `hw/Cargo.toml`, so the repository root
 stays language-neutral rather than looking like a Rust project that happens to
