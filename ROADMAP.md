@@ -880,9 +880,13 @@ compares a program's loaded code against the file it came from, because a
 buffer cannot catch this -- only the first boundary of an image has a
 discontinuity across it.
 
-Two things would have caught it sooner and one now exists. `tcomp` still has no
-test that *runs* what it compiles, only that it compiles. The kernel no longer
-drops a failed copy without a word.
+The earlier note here said a `tcomp` test that runs what it compiles would have
+caught this sooner. It would not: the fault was never in the compiler, and the
+emitted code was correct all along. Believing otherwise cost most of the time
+spent looking, because it aimed the search at the one part of the system that
+was working. The thing that would have caught it is the thing that eventually
+did -- a kernel that says something when a copy it was asked to make did not
+happen -- and that now exists.
 
 ---
 
