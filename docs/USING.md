@@ -89,6 +89,11 @@ kernel holds it, because it has to outlive the program that filled it.
 The pointer changes shape over what it is on: an arrow, a bar over text you can
 select, and a cross over the corner you resize by.
 
+A window with nothing happening in it costs nothing: a program waits for its
+next event rather than asking whether one has arrived. `do.py screen` measures
+that -- a case can say how many instructions a frame it is allowed, and one
+does.
+
 **The desktop is not yet what the machine comes up in.** It is a program you
 start. Making it the session is a small change and a large rearrangement of
 the tests that measure where windows are, and it is the one thing E10 leaves

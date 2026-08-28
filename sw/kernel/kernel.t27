@@ -17,6 +17,7 @@ const READY      = 1
 const BLOCKED_IO = 2               // waiting on a stream
 const BLOCKED_ON = 3               // waiting for another process to end
 const FINISHED   = 4
+const BLOCKED_EVENT = 5            // waiting for its window, or for a deadline
 
 // Slots in a saved context. Slot 0 is r0's, which never needs saving, so the
 // stub keeps EPC there.
@@ -37,6 +38,8 @@ var proc_waitmode[NPROC]           // +1 blocked reading, -1 blocked writing
 var proc_dir[NPROC]                // the directory this process is in
 var proc_parent[NPROC]             // who started it, so a window can take its own with it
 var draw_choice[NPROC]             // which of its windows it draws in, or -1
+var proc_until[NPROC]              // when a bounded wait gives up
+var proc_waiting_time[NPROC]       // is a deadline running for this process
 var saved[NPROC * REGS]
 var graphical = 0                  // is anything showing the screen
 
@@ -738,6 +741,24 @@ func load_program(ref, name) -> word {
     return slot
 }
 
+// Nanoseconds, low word only. The timer counts in two words and this ignores
+// the high one on purpose: what deadlines need is *differences*, and a
+// difference of a few milliseconds is right even across the point where the low
+// word wraps, because word arithmetic wraps with it. An absolute time from one
+// word would not be.
+func now_ns() -> word {
+    return @TIMER_NOW_LO
+}
+
+// Has the moment stored in `until` arrived? Written as a subtraction for the
+// reason above.
+func time_reached(until) -> word {
+    if now_ns() - until >= 0 {
+        return 1
+    }
+    return 0
+}
+
 // ── scheduling ───────────────────────────────────────────────────────────
 
 func context(slot) -> word {
@@ -860,6 +881,25 @@ func wake_blocked() {
         if proc_state[i] == BLOCKED_IO {
             if io_would_answer(i) != 0 {
                 // Re-run the TRAP: the call will find its answer this time.
+                proc_state[i] = READY
+            }
+        }
+        if proc_state[i] == BLOCKED_EVENT {
+            // Its window has something to say, or the time it asked for has
+            // passed. Either way the call runs again and answers itself.
+            var ready = 0
+            let id = win_of(i)
+            if id >= 0 {
+                if win_count_of[id] > 0 {
+                    ready = 1
+                }
+            } else {
+                ready = 1              // no window left; do not wait for one
+            }
+            if time_reached(proc_until[i]) != 0 {
+                ready = 1
+            }
+            if ready != 0 {
                 proc_state[i] = READY
             }
         }
@@ -1724,6 +1764,34 @@ func handle_syscall(slot, number) {
     }
     if number == SYS_WINDOW_INFO {
         saved[base + SLOT_A0] = sys_window_info(slot, a0, a1)
+        return
+    }
+    if number == SYS_WAIT_EVENT {
+        let got = sys_event(slot, a0)
+        if got != 0 {
+            proc_waiting_time[slot] = 0
+            saved[base + SLOT_A0] = got
+            return
+        }
+        if a1 <= 0 {
+            saved[base + SLOT_A0] = 0
+            return
+        }
+        if proc_waiting_time[slot] == 0 {
+            // First time round: set the deadline and sleep. The call is run
+            // again when something arrives or the time is up, and answers
+            // itself then.
+            proc_until[slot] = now_ns() + a1 * 1000000
+            proc_waiting_time[slot] = 1
+            block(slot, BLOCKED_EVENT, -1, 0)
+            return
+        }
+        if time_reached(proc_until[slot]) != 0 {
+            proc_waiting_time[slot] = 0
+            saved[base + SLOT_A0] = 0
+            return
+        }
+        block(slot, BLOCKED_EVENT, -1, 0)
         return
     }
     if number == SYS_EVENT {

@@ -48,9 +48,8 @@ func main() {
             show(count)
         }
         if what == UI_NOTHING {
-            // Nothing to do until something happens, and a program that spins
-            // for it takes the processor away from everything else.
-            yield()
+            // ui_event waited for it. A program that asks over and over
+            // instead takes the processor away from everything else.
         }
     }
 }

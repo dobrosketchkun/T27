@@ -756,7 +756,12 @@ func screen_mouse() {
         if was_left <= 0 {
             mouse_press(x, y)
         } else {
-            mouse_drag(x, y)
+            // A button held still is not a drag. Sending one every time the
+            // mouse is looked at gives a program an event a frame to answer,
+            // all of them saying the same thing.
+            if moved != 0 {
+                mouse_drag(x, y)
+            }
         }
     } else {
         if was_left > 0 {

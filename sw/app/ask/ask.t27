@@ -40,7 +40,7 @@ func main() {
             exit(1)                    // closing a question is not agreeing
         }
         if what == UI_NOTHING {
-            yield()
+            // ui_event already waited. There is nothing to do here.
         }
     }
 }

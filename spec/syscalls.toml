@@ -390,6 +390,23 @@ number  = 138
 args    = "a0 = a window"
 summary = "bring it to the front and give it the keyboard. Returns 0, or -1"
 
+# Waiting for something to happen, rather than asking over and over whether it
+# has. EVENT answers straight away and says "nothing" if there is nothing,
+# which is the right shape for a program with other work to do -- and the wrong
+# shape for every program written against it so far, all of which asked, found
+# nothing, yielded, and asked again. A yield with one process runnable returns
+# immediately, so those programs spent every instruction the machine had on
+# discovering that nothing had happened.
+#
+# The wait is bounded because a panel with a clock has to wake up whether or not
+# anybody touched it. Pass a long time to mean "until something happens".
+
+[[calls]]
+name    = "WAIT_EVENT"
+number  = 139
+args    = "a0 = a buffer of six words, a1 = milliseconds to wait at most"
+summary = "the next thing that happened to this window, waiting for it. Returns 1, or 0 if the time ran out first"
+
 # ─── E10: the clipboard ───────────────────────────────────────────────────
 
 # One piece of text, held by the kernel, because it has to outlive the program
@@ -412,4 +429,4 @@ number  = 141
 args    = "a0 = a buffer, a1 = how many words it holds"
 summary = "take what is on the clipboard. Returns how many words there were, which may be more than fitted"
 
-# Numbers 11..99, 139 and 142.. are unassigned.
+# Numbers 11..99 and 142.. are unassigned.

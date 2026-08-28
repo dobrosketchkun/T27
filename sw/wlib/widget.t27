@@ -335,8 +335,18 @@ const UI_CLOSED  = -2
 
 var ui_key = 0                         // the key, when one was pressed
 
+// How long a program with nothing else to do is content to sleep. Long enough
+// that waiting costs nothing, short enough that a clock is not visibly wrong.
+const UI_PATIENCE = 500
+
 func ui_event() -> word {
-    if window_event(event) == 0 {
+    return ui_event_within(UI_PATIENCE)
+}
+
+// The same, waiting no longer than `ms`. A program with something of its own to
+// keep an eye on -- a clock, a directory -- passes a shorter time.
+func ui_event_within(ms) -> word {
+    if wait_event(event, ms) == 0 {
         return UI_NOTHING
     }
     let kind = event[EVENT_OFF_KIND / 3]
@@ -476,24 +486,44 @@ func ui_typed(c) -> word {
     return UI_NOTHING
 }
 
+// One mouse event. Redraws only if something about the window is now different
+// -- which for a mouse held still over the same widget is nothing at all.
+//
+// A window that repaints on every event repaints faster than a person can see
+// and slower than the events arrive, so the picture lags further behind the
+// longer they keep the button down. Drawing is by far the most expensive thing
+// a program here does; not doing it is the whole optimisation.
 func ui_moused(x, y, buttons) -> word {
     let over = ui_at(x, y)
     let left = buttons % 3
     var activated = UI_NOTHING
+    var changed = 0
 
     if left > 0 {
         // A press.
         if over >= 0 {
             if wid_enabled[over] != 0 {
+                if wid_pressed != over {
+                    changed = 1
+                }
                 wid_pressed = over
                 if wid_kind[over] == KIND_FIELD {
+                    if wid_focus != over {
+                        changed = 1
+                    }
                     wid_focus = over
                 }
                 if wid_kind[over] == KIND_LIST {
+                    if wid_focus != over {
+                        changed = 1
+                    }
                     wid_focus = over
                     let row = list_top[over] + (y - wid_y[over] - 2) / cell_h
                     if row >= 0 {
                         if row < list_count[over] {
+                            if wid_value[over] != row {
+                                changed = 1
+                            }
                             wid_value[over] = row
                             activated = over
                         }
@@ -511,12 +541,16 @@ func ui_moused(x, y, buttons) -> word {
                 }
             }
             wid_pressed = -1
+            changed = 1
         }
     }
     if over != wid_hover {
         wid_hover = over
+        changed = 1
     }
-    ui_draw()
+    if changed != 0 {
+        ui_draw()
+    }
     return activated
 }
 

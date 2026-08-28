@@ -106,7 +106,7 @@ func main() {
             run_chosen()
         }
         if what == UI_NOTHING {
-            yield()
+            // ui_event already waited. There is nothing to do here.
         }
     }
 }

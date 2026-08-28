@@ -565,6 +565,7 @@ def cmd_screen(argv: list[str]) -> int:
         command = [
             str(FAST_GUI), "--rom", str(rom), "--disk", str(image),
             "--frames", str(case.get("frames", 4)), "--screenshot", str(shot),
+            "--stats",
         ]
         if "mouse" in case:
             command += ["--mouse", case["mouse"]]
@@ -586,6 +587,26 @@ def cmd_screen(argv: list[str]) -> int:
         at = tuple(case.get("at", (40, 40)))
         size = tuple(case.get("size", (63, 23)))
         got = "\n".join(read_screen(shot, font, at=at, size=size))
+
+        # How hard the guest worked. A case that says `busiest` is asserting
+        # that the machine had time left over -- which is the only way to catch
+        # a program that answers correctly while asking the same question a
+        # hundred thousand times a second. Every widget program did exactly
+        # that until there was something to wait on.
+        if "busiest" in case:
+            report = re.search(rb"(\d+) a frame", result.stderr)
+            if not report:
+                print(f"  FAIL {name}")
+                print("       the front end did not say how much work it did")
+                failures += 1
+                continue
+            spent = int(report.group(1))
+            if spent > case["busiest"]:
+                print(f"  FAIL {name}")
+                print(f"       {spent} instructions a frame, and it may use {case['busiest']}")
+                failures += 1
+                continue
+
         want = case["screen"].rstrip("\n")
         want = "\n".join(line.rstrip() for line in want.split("\n"))
         if got != want:

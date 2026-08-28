@@ -122,7 +122,9 @@ func main() {
 
     var last = -1
     while 1 == 1 {
-        let what = ui_event()
+        // Shorter than the toolkit's own patience: this one has a clock, and
+        // a window may have opened without anybody touching this window.
+        let what = ui_event_within(250)
         if what == UI_CLOSED {
             exit(0)
         }
@@ -141,7 +143,7 @@ func main() {
             }
         }
         if what == UI_NOTHING {
-            // Nothing happened, so look at the world instead: a window may
+            // The wait ran out, so look at the world instead: a window may
             // have opened or closed without anybody touching this one, and a
             // minute may have passed.
             var again = tick()
@@ -151,7 +153,6 @@ func main() {
             if again != 0 {
                 ui_draw()
             }
-            yield()
         }
     }
 }

@@ -816,6 +816,27 @@ exists to make that failure impossible to pass.
   also why the launcher sorts, since the order a directory holds files in is an
   order only the disk knows.
 
+- **There was nothing to wait on.** `EVENT` answers straight away and says
+  "nothing" if there is nothing, which is the right shape for a program with
+  other work to do and the wrong shape for every program written against it:
+  they asked, found nothing, yielded, and asked again. A yield with one process
+  runnable returns immediately, so each of them spent every instruction the
+  machine had discovering that nothing had happened -- 478,000 a frame, the
+  whole budget, per window. Two windows open and the compositor got what was
+  left, which is why redrawing looked slow and a backlog of events looked like
+  a window redrawing without end. `WAIT_EVENT` blocks until something happens
+  or a deadline passes; the same dialog now costs 13,000 a frame.
+
+  Found by watching it, not by testing it. A screen case can now say how many
+  instructions a frame it is allowed to use, and one does -- because a program
+  that answers correctly while burning a processor passes every test that only
+  looks at what is on the screen.
+
+- **A held button is not a drag, and a repaint is not free.** The compositor
+  sent an event every time it looked at the mouse, whether or not it had moved,
+  and the toolkit repainted the whole window for every event it received. Both
+  now ask whether anything actually changed.
+
 **What it leaves behind.** The desktop is a program you start, not what the
 machine comes up in. Making it the session is one line in the kernel; what it
 costs is rebasing every screen case that measures where a window is, because a

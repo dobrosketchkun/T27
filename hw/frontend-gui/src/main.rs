@@ -35,6 +35,7 @@ usage: t27-gui [options]
     --load <file>         load a flat image at 0 and start there, no ROM
     --ram <trytes>        RAM size (default 3^16 = 43046721)
     --steps <n>           instructions to run between frames (default 500000)
+    --stats               instructions and frames, to stderr, when it stops
     --frames <n>          quit after this many turns of the loop
     --screenshot <file>   write the last presented frame as a PPM and quit
     --disk-out <file>     write the disk back out when the machine stops
@@ -52,6 +53,7 @@ struct Options {
     load: Option<String>,
     ram: Option<usize>,
     steps: Option<u64>,
+    stats: bool,
     frames: Option<u64>,
     screenshot: Option<String>,
     restore: Option<String>,
@@ -78,6 +80,7 @@ fn parse_options() -> Result<Options, String> {
             "--restore" => options.restore = Some(value("--restore")?),
             "--ram" => options.ram = Some(parse(value("--ram")?, "--ram")?),
             "--steps" => options.steps = Some(parse(value("--steps")?, "--steps")?),
+            "--stats" => options.stats = true,
             "--frames" => options.frames = Some(parse(value("--frames")?, "--frames")?),
             other => return Err(format!("unknown option {other}")),
         }
@@ -125,6 +128,7 @@ struct App {
     width: u32,
     height: u32,
     steps_per_frame: u64,
+    stats: bool,
     frames: u64,
     frame_limit: Option<u64>,
     screenshot: Option<String>,
@@ -228,6 +232,17 @@ impl App {
     }
 
     fn finish(&mut self, event_loop: &ActiveEventLoop) {
+        // How much work the guest actually did. A window that feels slow is a
+        // window doing too much per event, and the only way to tell which is
+        // to count.
+        if self.stats {
+            eprintln!(
+                "t27-gui: {} instructions over {} frames, {} a frame",
+                self.machine.steps,
+                self.frames,
+                self.machine.steps / self.frames.max(1),
+            );
+        }
         // Whatever the guest wrote to the host bridge's log. It is a debugging
         // channel and nothing but: it bypasses the console, so no program may
         // use it to say anything a person is meant to read.
@@ -503,6 +518,7 @@ fn main() -> Result<(), String> {
         width,
         height,
         steps_per_frame: options.steps.unwrap_or(500_000),
+        stats: options.stats,
         frames: 0,
         frame_limit: options.frames,
         screenshot: options.screenshot,

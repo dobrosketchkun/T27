@@ -781,6 +781,14 @@ func window_info(id, into) -> word {
     return syscall(SYS_WINDOW_INFO, id, into)
 }
 
+// The next thing that happened, waiting up to `ms` for one. Returns 1, or 0 if
+// the time ran out. This is what an event loop should call: asking over and
+// over and yielding between spends every instruction the machine has on
+// finding out that nothing has happened.
+func wait_event(into, ms) -> word {
+    return syscall(SYS_WAIT_EVENT, into, ms)
+}
+
 func window_event(into) -> word {
     return syscall(SYS_EVENT, into)
 }

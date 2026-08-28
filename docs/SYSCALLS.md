@@ -52,5 +52,6 @@ Arguments in `a0..a5`, result in `a0`.
 | `WINDOW_LIST` | 136 | a0 = a buffer, a1 = how many ids it holds | the windows there are, bottom of the stacking order first. Returns how many were written |
 | `WINDOW_TITLE` | 137 | a0 = a window, a1 = a buffer of WIN_TITLE_WORDS | what a window is called. Returns 0, or -1 if there is no such window |
 | `WINDOW_RAISE` | 138 | a0 = a window | bring it to the front and give it the keyboard. Returns 0, or -1 |
+| `WAIT_EVENT` | 139 | a0 = a buffer of six words, a1 = milliseconds to wait at most | the next thing that happened to this window, waiting for it. Returns 1, or 0 if the time ran out first |
 | `CLIP_PUT` | 140 | a0 = a buffer, a1 = how many words of it | put text on the clipboard, replacing what was there. Returns how many words were kept |
 | `CLIP_GET` | 141 | a0 = a buffer, a1 = how many words it holds | take what is on the clipboard. Returns how many words there were, which may be more than fitted |
