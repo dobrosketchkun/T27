@@ -304,7 +304,7 @@ pub mod dev {
     pub const KBD_IRQ_ENABLE: i64 = -5107;
     /// write anything to lower slot 7
     pub const KBD_IRQ_ACK: i64 = -5108;
-    /// absolute position and buttons, polled
+    /// absolute position, buttons and a wheel, polled
     pub const MOUSE_SLOT: i64 = 8;
     /// pixels from the left
     pub const MOUSE_X: i64 = -5833;
@@ -314,6 +314,8 @@ pub mod dev {
     pub const MOUSE_BUTTONS: i64 = -5835;
     /// +1 if anything changed since this was last read; reading clears it
     pub const MOUSE_MOVED: i64 = -5836;
+    /// notches turned since this was last read, away from the user positive; reading clears it
+    pub const MOUSE_WHEEL: i64 = -5839;
     /// +1 to assert slot 8 when something changes
     pub const MOUSE_IRQ_ENABLE: i64 = -5837;
     /// write anything to lower slot 8

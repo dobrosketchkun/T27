@@ -1,0 +1,341 @@
+// act.t27 — what the explorer does when you do something to it.
+
+// ── running other programs ───────────────────────────────────────────────
+
+// `cp`, `mv`, `rm` and `mkdir`, waited for. The explorer has no private idea
+// of what copying means: it runs the program somebody would have typed, so
+// there is one implementation of each and it is the one the shell uses too.
+func run_and_wait(program, first, second) -> word {
+    ui_copy(command, program)
+    ui_append(command, " ")
+    ui_append(command, first)
+    if second != 0 {
+        ui_append(command, " ")
+        ui_append(command, second)
+    }
+    let pid = spawn(program, command, -1, -1, -1)
+    if pid < 0 {
+        return -1
+    }
+    return wait(pid)
+}
+
+func chosen_path(into) -> word {
+    let row = wid_value[main_list]
+    if row < 0 {
+        return -1
+    }
+    if row >= found {
+        return -1
+    }
+    join(into, here, name_at[row])
+    return row
+}
+
+// ── opening ──────────────────────────────────────────────────────────────
+
+func open_row(row) {
+    if row < 0 {
+        return
+    }
+    if row >= found {
+        return
+    }
+    join(path, here, name_at[row])
+    if row_is_dir[row] != 0 {
+        go_to(path)
+        return
+    }
+    let program = opener_for(name_at[row])
+    if program == 0 {
+        say("nothing is set to open that")
+        return
+    }
+    ui_copy(command, program)
+    ui_append(command, " ")
+    ui_append(command, path)
+    if spawn(program, command, -1, -1, -1) < 0 {
+        ui_copy(status_text, "cannot start ")
+        ui_append(status_text, program)
+        wid_label[status] = status_text
+        ui_show(status)
+        return
+    }
+    ui_copy(status_text, "opened with ")
+    ui_append(status_text, program)
+    wid_label[status] = status_text
+    ui_show(status)
+}
+
+// ── the menu ─────────────────────────────────────────────────────────────
+
+const MENU_OPEN = 0
+const MENU_COPY = 1
+const MENU_CUT = 2
+const MENU_PASTE = 3
+const MENU_RENAME = 4
+const MENU_DELETE = 5
+const MENU_NEW = 6
+
+func menu_item_of(index) -> word {
+    return menu_names + index * 20 * 3
+}
+
+func build_menu() {
+    menu_count = 0
+    var i = 0
+    while i < MENU_MOST {
+        menu_at[i] = menu_item_of(i)
+        i = i + 1
+    }
+    ui_copy(menu_item_of(MENU_OPEN), "open")
+    ui_copy(menu_item_of(MENU_COPY), "copy")
+    ui_copy(menu_item_of(MENU_CUT), "cut")
+    ui_copy(menu_item_of(MENU_PASTE), "paste")
+    ui_copy(menu_item_of(MENU_RENAME), "rename")
+    ui_copy(menu_item_of(MENU_DELETE), "delete")
+    ui_copy(menu_item_of(MENU_NEW), "new folder")
+    menu_count = 7
+    ui_list_floats(menu)
+    ui_list_rows(menu, menu_at, menu_count)
+}
+
+func show_menu(x, y) {
+    wid_value[menu] = -1
+    wid_h[menu] = menu_count * cell_h + LIST_EDGE * 2
+    ui_place(menu, x, y)
+    ui_unhide(menu)
+    ui_show(menu)
+}
+
+func hide_menu() {
+    if ui_hidden(menu) != 0 {
+        return
+    }
+    let x = wid_x[menu]
+    let y = wid_y[menu]
+    let w = wid_w[menu]
+    let h = wid_h[menu]
+    ui_hide(menu)
+    ui_repair(x, y, w + 3, h + 3)      // and the shadow, which is outside it
+}
+
+// ── what the menu does ───────────────────────────────────────────────────
+
+func hold(cut) {
+    if chosen_path(held_path) < 0 {
+        say("choose something first")
+        return
+    }
+    have_held = 1
+    held_cut = cut
+    // On the system clipboard as well, so the path can be pasted into a
+    // terminal or an editor. What is held here is a file; what is on the
+    // clipboard is its name, which is the useful thing to paste elsewhere.
+    clip_put(held_path, ui_append(held_path, ""))
+    say_count()
+}
+
+func paste() {
+    if have_held == 0 {
+        say("nothing is being held")
+        return
+    }
+    // Into whichever folder is chosen, or into this one.
+    ui_copy(other, here)
+    let row = wid_value[main_list]
+    if row >= 0 {
+        if row < found {
+            if row_is_dir[row] != 0 {
+                join(other, here, name_at[row])
+            }
+        }
+    }
+    var program = "cp"
+    if held_cut != 0 {
+        program = "mv"
+    }
+    ui_copy(scratch, held_path)
+    var last = 0
+    var i = 0
+    while @(scratch + i * 3) != 0 {
+        if @(scratch + i * 3) == PATH_SEPARATOR {
+            last = i + 1
+        }
+        i = i + 1
+    }
+    join(path, other, scratch + last * 3)
+    if run_and_wait(program, held_path, path) != 0 {
+        say("that did not work")
+        return
+    }
+    if held_cut != 0 {
+        have_held = 0
+    }
+    gather()
+    build_tree()
+    ui_show(main_list)
+    ui_show(tree_list)
+    say_count()
+}
+
+func remove_chosen() {
+    if chosen_path(path) < 0 {
+        say("choose something first")
+        return
+    }
+    let row = wid_value[main_list]
+    ui_copy(command, "ask delete ")
+    ui_append(command, name_at[row])
+    ui_append(command, "?")
+    let asking = spawn("ask", command, -1, -1, -1)
+    if asking >= 0 {
+        if wait(asking) != 0 {
+            return
+        }
+    }
+    var program = "rm"
+    if row_is_dir[row] != 0 {
+        program = "rmdir"
+    }
+    if run_and_wait(program, path, 0) != 0 {
+        say("cannot delete that")
+        return
+    }
+    gather()
+    build_tree()
+    ui_show(main_list)
+    ui_show(tree_list)
+    say_count()
+}
+
+// The search box doubles as the place to type a new name: it is the only text
+// field in the window that is not the path, and a second one that is empty
+// almost always is a second one in the way.
+func rename_chosen() {
+    if chosen_path(path) < 0 {
+        say("choose something first")
+        return
+    }
+    if @field_at(search_field) == 0 {
+        say("type the new name in the box at the top right, then rename")
+        return
+    }
+    join(other, here, field_at(search_field))
+    if rename(path, other) < 0 {
+        say("cannot rename that")
+        return
+    }
+    @field_at(search_field) = 0
+    field_length[search_field] = 0
+    ui_show(search_field)
+    gather()
+    ui_show(main_list)
+    say_count()
+}
+
+func new_folder() {
+    if @field_at(search_field) == 0 {
+        say("type a name in the box at the top right, then new folder")
+        return
+    }
+    join(path, here, field_at(search_field))
+    if run_and_wait("mkdir", path, 0) != 0 {
+        say("cannot make that")
+        return
+    }
+    @field_at(search_field) = 0
+    field_length[search_field] = 0
+    ui_show(search_field)
+    gather()
+    build_tree()
+    ui_show(main_list)
+    ui_show(tree_list)
+    ui_show(search_field)
+    say_count()
+}
+
+func menu_chose(item) {
+    hide_menu()
+    if item == MENU_OPEN {
+        open_row(wid_value[main_list])
+    }
+    if item == MENU_COPY {
+        hold(0)
+    }
+    if item == MENU_CUT {
+        hold(1)
+    }
+    if item == MENU_PASTE {
+        paste()
+    }
+    if item == MENU_RENAME {
+        rename_chosen()
+    }
+    if item == MENU_DELETE {
+        remove_chosen()
+    }
+    if item == MENU_NEW {
+        new_folder()
+    }
+}
+
+// ── dragging ─────────────────────────────────────────────────────────────
+
+// Something dropped on a folder goes into it. A move, not a copy: that is what
+// dragging means everywhere else, and the menu is there for the other one.
+func dropped_on(target_list, target_row) {
+    if ui_from < 0 {
+        return
+    }
+    if ui_from >= found {
+        return
+    }
+    join(path, here, name_at[ui_from])
+    if target_list == tree_list {
+        if target_row < 0 {
+            return
+        }
+        if target_row >= tree_count {
+            return
+        }
+        ui_copy(other, tree_path_of(target_row))
+    } else {
+        if target_row >= found {
+            return
+        }
+        if row_is_dir[target_row] == 0 {
+            say("that is not a folder")
+            return
+        }
+        join(other, here, name_at[target_row])
+    }
+    join(scratch, other, name_at[ui_from])
+    if run_and_wait("mv", path, scratch) != 0 {
+        say("cannot move that there")
+        return
+    }
+    gather()
+    build_tree()
+    ui_show(main_list)
+    ui_show(tree_list)
+    say_count()
+}
+
+// ── the two views ────────────────────────────────────────────────────────
+
+func apply_view() {
+    if view_mode == VIEW_DETAILS {
+        ui_list_across(main_list, 1)
+        ui_list_columns(main_list, size_at, kind_at)
+        ui_copy(view_label, "icons")
+    } else {
+        // Three across, and no columns: a name and its icon is all that fits,
+        // which is the point of the view.
+        ui_list_across(main_list, 3)
+        ui_list_columns(main_list, 0, 0)
+        ui_copy(view_label, "details")
+    }
+    wid_label[view_button] = view_label
+    list_top[main_list] = 0
+}

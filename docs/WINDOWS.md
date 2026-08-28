@@ -39,7 +39,7 @@ There is no position in that table, and that is the point.
 | `A` | 1 | a key's character or code; the mouse's x |
 | `B` | 2 | the mouse's y, in the window rather than on the screen |
 | `C` | 3 | the mouse's buttons, a trit each |
-| `D` | 4 | reserved -- zero |
+| `D` | 4 | the mouse's wheel: notches since the last event, away from the user positive |
 | `E` | 5 | reserved -- zero |
 
 `KIND`: `0` nothing waiting, `1` a key, `2` the mouse, `3` the window changed size, `4` somebody asked it to close.

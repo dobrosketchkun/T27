@@ -17,7 +17,7 @@ use std::io::IsTerminal;
 use t27_emu::screen::{self, Framebuffer, Keyboard, Mouse};
 use t27_emu::{Block, DEFAULT_RAM_TRYTES, Machine, NullConsole, Rtc};
 use winit::application::ApplicationHandler;
-use winit::event::{ElementState, MouseButton, WindowEvent};
+use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, NamedKey};
 use winit::window::{Window, WindowId};
@@ -39,8 +39,8 @@ usage: t27-gui [options]
     --frames <n>          quit after this many turns of the loop
     --screenshot <file>   write the last presented frame as a PPM and quit
     --disk-out <file>     write the disk back out when the machine stops
-    --mouse <script>      x,y,buttons;... one step a frame, for driving it
-                          without a hand. buttons: l, m, r, or - for none
+    --mouse <script>      x,y,buttons[,wheel];... one step a frame, for driving
+                          it without a hand. buttons: l, m, r, or - for none
     --time <seconds|now>  what the clock starts at (default 0, the epoch;
                           `now` asks the host, for somebody sitting at it)
     --restore <file>      start from a snapshot taken by any front end
@@ -117,19 +117,28 @@ fn parse_options() -> Result<Options, String> {
     Ok(options)
 }
 
-fn parse_mouse(script: Option<&str>) -> Result<Vec<(i64, i64, String)>, String> {
+/// `x,y,buttons` a frame, and optionally a fourth field: wheel notches.
+///
+/// The wheel is here rather than only under a real hand because scrolling is
+/// something a case has to be able to do -- a list nobody can test the scrolling
+/// of is a list whose scrolling breaks quietly.
+fn parse_mouse(script: Option<&str>) -> Result<Vec<(i64, i64, String, i64)>, String> {
     let Some(script) = script else {
         return Ok(Vec::new());
     };
     let mut out = Vec::new();
     for step in script.split(';').filter(|s| !s.is_empty()) {
         let parts: Vec<&str> = step.split(',').collect();
-        if parts.len() != 3 {
-            return Err(format!("--mouse step {step:?} is not x,y,buttons"));
+        if parts.len() != 3 && parts.len() != 4 {
+            return Err(format!("--mouse step {step:?} is not x,y,buttons[,wheel]"));
         }
         let x = parts[0].trim().parse().map_err(|_| format!("{step:?}: bad x"))?;
         let y = parts[1].trim().parse().map_err(|_| format!("{step:?}: bad y"))?;
-        out.push((x, y, parts[2].trim().to_string()));
+        let wheel = match parts.get(3) {
+            Some(text) => text.trim().parse().map_err(|_| format!("{step:?}: bad wheel"))?,
+            None => 0,
+        };
+        out.push((x, y, parts[2].trim().to_string(), wheel));
     }
     Ok(out)
 }
@@ -165,7 +174,7 @@ struct App {
     /// Mouse positions to play back, one a frame. The same idea as piping
     /// input at the keyboard: a way to drive the machine without a person, so
     /// that something as physical as dragging over text can be tested at all.
-    mouse_script: Vec<(i64, i64, String)>,
+    mouse_script: Vec<(i64, i64, String, i64)>,
     mouse_step: usize,
     /// Keys still to be typed, one a frame. A person presses one key at a
     /// time, with the machine idling in between; handing the guest a whole
@@ -256,13 +265,14 @@ impl App {
         if self.mouse_step >= self.mouse_script.len() {
             return;
         }
-        let (x, y, buttons) = self.mouse_script[self.mouse_step].clone();
+        let (x, y, buttons, wheel) = self.mouse_script[self.mouse_step].clone();
         self.mouse_step += 1;
         if let Some(mouse) = self.machine.device_as::<Mouse>(8) {
             mouse.move_to(x, y);
             for (trit, name) in [(0u32, 'l'), (1, 'm'), (2, 'r')] {
                 mouse.set_button(trit, buttons.contains(name));
             }
+            mouse.turn_wheel(wheel);
         }
     }
 
@@ -410,6 +420,22 @@ impl ApplicationHandler for App {
                         _ => return,
                     };
                     mouse.set_button(trit, state == ElementState::Pressed);
+                }
+            }
+
+            WindowEvent::MouseWheel { delta, .. } => {
+                if self.mouse_scripted {
+                    return;
+                }
+                if let Some(mouse) = self.machine.device_as::<Mouse>(8) {
+                    // A notch either way. A touchpad reports pixels rather than
+                    // notches, so it is divided down to something a list can
+                    // scroll by -- the guest counts rows, not pixels.
+                    let notches = match delta {
+                        MouseScrollDelta::LineDelta(_, lines) => lines as i64,
+                        MouseScrollDelta::PixelDelta(moved) => (moved.y / 40.0) as i64,
+                    };
+                    mouse.turn_wheel(notches);
                 }
             }
 

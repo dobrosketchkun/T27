@@ -485,4 +485,13 @@ number  = 147
 args    = "a0 = x, a1 = y, a2 = how wide, a3 = how tall, a4 = that many pixel values, row by row"
 summary = "put a block of pixels into this program's surface. Returns 0, or -1 if it has none"
 
-# Numbers 11..99 and 148.. are unassigned.
+# Milliseconds since the machine started, which `NOW` cannot answer: it gives
+# seconds, and a second is far too coarse to tell one click from two. Monotonic
+# and one word, which at this width is a hundred and twenty years.
+[[calls]]
+name    = "TICKS"
+number  = 148
+args    = "none"
+summary = "milliseconds since this machine started"
+
+# Numbers 11..99 and 149.. are unassigned.

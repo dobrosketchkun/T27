@@ -60,6 +60,16 @@ var list_rows[WIDGETS]                 // address of an array of addresses
 var list_count[WIDGETS]
 var list_top[WIDGETS]                  // first visible row
 var list_kinds[WIDGETS]                // an icon a row, or 0 for none
+// What a list grew into -- see views.t27, which is where these are used. They
+// are declared here because an array's size must be a constant the compiler
+// has already read, and that is this file.
+var row_depth[WIDGETS]                 // a depth a row, for a tree, or 0
+var row_open[WIDGETS]                  // +1 open, -1 shut, 0 nothing under it
+var row_second[WIDGETS]                // a second text a row, for details
+var row_third[WIDGETS]
+var row_across[WIDGETS]                // items across; 0 or 1 is a plain list
+var hidden_kind[WIDGETS]               // what a hidden widget was, so it can come back
+var row_float[WIDGETS]                 // +1 if it sits above the rest, like a menu
 
 // ── how it looks ─────────────────────────────────────────────────────────
 
@@ -285,7 +295,7 @@ func ui_list_rows(id, rows, count) {
 }
 
 func ui_rows_shown(id) -> word {
-    return (wid_h[id] - LIST_EDGE * 2) / cell_h
+    return divide(wid_h[id] - LIST_EDGE * 2, cell_h)
 }
 
 // ── drawing ──────────────────────────────────────────────────────────────
@@ -362,17 +372,7 @@ func ui_draw_one(id) {
         return
     }
     if kind == KIND_LIST {
-        ui_frame(wid_x[id], wid_y[id], wid_w[id], wid_h[id], ui_well)
-        let shown = ui_rows_shown(id)
-        var row = 0
-        while row < shown {
-            let which = list_top[id] + row
-            if which >= list_count[id] {
-                break
-            }
-            ui_row_at(id, which, wid_y[id] + LIST_EDGE + row * cell_h)
-            row = row + 1
-        }
+        draw_rows(id)
         return
     }
 }
@@ -433,32 +433,12 @@ func ui_show_row(id, row) {
     if row >= list_count[id] {
         return
     }
-    let where = row - list_top[id]
-    if where < 0 {
-        return
-    }
-    if where >= ui_rows_shown(id) {
+    let ry = row_top(id, row)
+    if ry < 0 {
         return
     }
     draw_on(win_id)
-    ui_row_at(id, row, wid_y[id] + LIST_EDGE + where * cell_h)
-}
-
-// One row where it sits: its background, its icon if it has one, its name.
-func ui_row_at(id, row, ry) {
-    var behind = ui_well
-    if row == wid_value[id] {
-        behind = ui_choice
-    }
-    fill(wid_x[id] + LIST_EDGE, ry, wid_w[id] - LIST_EDGE * 2, cell_h, behind)
-    var text_x = wid_x[id] + LIST_PAD
-    if list_kinds[id] != 0 {
-        let kind = @(list_kinds[id] + row * 3)
-        ui_icon(kind, text_x, ry + (cell_h - ICON_SIDE) / 2, ui_ink)
-        text_x = text_x + ICON_SIDE + 6
-    }
-    draw_text_within(text_x, ry, @(list_rows[id] + row * 3),
-                     wid_x[id] + wid_w[id] - LIST_PAD - text_x, ui_ink)
+    ui_row_at(id, row, ry)
 }
 
 // The chosen row moved. Both rows are drawn and the rest is left alone.
@@ -515,6 +495,11 @@ func ui_event() -> word {
 // The same, waiting no longer than `ms`. A program with something of its own to
 // keep an eye on -- a clock, a directory -- passes a shorter time.
 func ui_event_within(ms) -> word {
+    // Cleared here, not where the mouse is handled: a wait that runs out
+    // reports nothing at all, and leaving the last event's answers lying about
+    // makes "nothing happened" look like whatever happened before it.
+    ui_clicked = 0
+    ui_key = 0
     if wait_event(event, ms) == 0 {
         return UI_NOTHING
     }
@@ -548,7 +533,7 @@ func ui_event_within(ms) -> word {
     }
     if kind == EVENT_MOUSE {
         return ui_moused(event[EVENT_OFF_A / 3], event[EVENT_OFF_B / 3],
-                         event[EVENT_OFF_C / 3])
+                         event[EVENT_OFF_C / 3], event[EVENT_OFF_D / 3])
     }
     return UI_NOTHING
 }
@@ -682,14 +667,47 @@ func ui_reacts(id) -> word {
     return 0
 }
 
-func ui_moused(x, y, buttons) -> word {
+func ui_moused(x, y, buttons, wheel) -> word {
+    // The wheel first: it arrives with whatever the buttons happen to be, and
+    // is not a press.
+    if wheel != 0 {
+        return ui_wheeled(x, y, wheel)
+    }
+    // Whatever the last event meant, this one has not meant it yet.
+    ui_what = 0
+    ui_row = -1
+    ui_pointer_x = x
+    ui_pointer_y = y
+    if buttons != 0 {
+        ui_clicked = 1
+    }
     let over = ui_at(x, y)
     let left = buttons % 3
+    // The right button, before anything else. It is not a press of the left
+    // one, and the two branches below are about that: without this it fell
+    // into the release arm and did nothing at all.
+    if (buttons >> 2) % 3 > 0 {
+        if over >= 0 {
+            if wid_kind[over] == KIND_LIST {
+                return rows_pressed(over, x, y, buttons)
+            }
+        }
+        return UI_NOTHING
+    }
     var activated = UI_NOTHING
     var touched = -1                   // a widget to redraw, if any
     var was_row = -1
 
     if left > 0 {
+        // Already down from an earlier event, so this is a move and not a
+        // second press. Falling through to the press path meant a drag was
+        // read as a double click, and dragging a file opened it instead.
+        if wid_pressed >= 0 {
+            return rows_dragged(x, y)
+        }
+        if bar_widget >= 0 {
+            return rows_dragged(x, y)
+        }
         // A press.
         if over >= 0 {
             if wid_enabled[over] != 0 {
@@ -713,21 +731,24 @@ func ui_moused(x, y, buttons) -> word {
                     }
                 }
                 if wid_kind[over] == KIND_LIST {
-                    wid_focus = over
-                    let row = list_top[over] + (y - wid_y[over] - LIST_EDGE) / cell_h
-                    if row >= 0 {
-                        if row < list_count[over] {
-                            was_row = wid_value[over]
-                            wid_value[over] = row
-                            activated = over
-                        }
+                    let outcome = rows_pressed(over, x, y, buttons)
+                    if outcome != UI_NOTHING {
+                        return outcome
                     }
                 }
             }
         }
     } else {
-        // A release. A button counts only if it comes up over the same one it
-        // went down on, which is how a press can be taken back.
+        // A release. Anything being carried lands here, before the button
+        // logic: a drop is not a press taken back.
+        let dropped = rows_released(x, y)
+        if dropped != UI_NOTHING {
+            ui_paint(dropped)
+            wid_pressed = -1
+            return dropped
+        }
+        // A button counts only if it comes up over the same one it went down
+        // on, which is how a press can be taken back.
         if wid_pressed >= 0 {
             if wid_pressed == over {
                 if wid_kind[over] == KIND_BUTTON {

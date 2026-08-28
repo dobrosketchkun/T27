@@ -331,6 +331,16 @@ def system_files() -> list[tuple[str, bytes]]:
 
         for source in sorted(pictures.glob("*.png")):
             out.append((source.name, mkimage.from_host_bytes(source.read_bytes())))
+    # Plain text the system reads: which program opens which file, so far.
+    # Text, so it is one word a character rather than a word a byte -- it is
+    # read by a program on the machine, not carried back to a host.
+    system = ROOT / "sw" / "system"
+    if system.is_dir():
+        for source in sorted(system.iterdir()):
+            if source.is_file():
+                out.append((source.name, mkimage._words(
+                    [ord(c) for c in source.read_text(encoding="utf-8")])))
+
     fonts = ROOT / "sw" / "font"
     if fonts.is_dir():
         sys.path.insert(0, str(ROOT / "tools"))

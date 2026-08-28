@@ -102,8 +102,13 @@ trinary/
 │   ├── boot/               first-stage, hand-written assembly
 │   ├── lib/                kernel-side runtime: memory, strings, devices
 │   ├── ulib/               user-side runtime: system calls, line editing
-│   ├── wlib/               widgets, for programs that draw their own window
+│   ├── wlib/               widgets, for programs that draw their own window:
+│   │                       widget.t27 holds the state, views.t27 what a list
+│   │                       grew into -- scrolling, trees, columns, menus
 │   ├── font/               fonts, as pictures, compiled by tools/tfont
+│   ├── pictures/           what the build ships to look at
+│   ├── system/             plain text the system reads -- which program opens
+│   │                       which kind of file, so far
 │   ├── kernel/             traps, scheduler, MMU, filesystem, and the
 │   │                       window system: the screen is a resource, so
 │   │                       whatever hands it out is the kernel

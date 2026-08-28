@@ -817,8 +817,10 @@ func screen_mouse() {
     let buttons = @MOUSE_BUTTONS
     let left = buttons % 3
     let middle = (buttons >> 1) % 3
+    let right = (buttons >> 2) % 3
     let was_left = buttons_were % 3
     let was_middle = (buttons_were >> 1) % 3
+    let was_right = (buttons_were >> 2) % 3
     buttons_were = buttons
 
     var moved = 0
@@ -854,6 +856,22 @@ func screen_mouse() {
         if was_left > 0 {
             mouse_release()
         }
+    }
+
+    // The right button and the wheel go to whatever is under the pointer and
+    // are otherwise the window system's business not at all. It does not raise
+    // a window, because a menu asked for on a window behind should not first
+    // shuffle everything: the click is a question, not a claim.
+    // The press only. Sending the release as well meant a menu put up by the
+    // press was taken down again the instant the button came back up.
+    if right > 0 {
+        if was_right <= 0 {
+            mouse_aside(x, y, 0)
+        }
+    }
+    let turned = @MOUSE_WHEEL
+    if turned != 0 {
+        mouse_aside(x, y, turned)
     }
 
     // Middle click types the selection back in, which is the whole reason for
@@ -893,6 +911,21 @@ func shape_over(x, y) -> word {
         return POINTER_TEXT            // text you can select
     }
     return POINTER_ARROW
+}
+
+// A right button or a wheel notch, to whichever window is under the pointer.
+// Windows the kernel draws itself -- a console -- have nothing to do with
+// either, so only a program's own window hears about them.
+func mouse_aside(x, y, turned) {
+    let id = win_under(x, y)
+    if id < 0 {
+        return
+    }
+    if win_console[id] >= 0 {
+        return
+    }
+    win_post_more(id, EVENT_MOUSE, x - win_x[id], y - win_y[id],
+                  @MOUSE_BUTTONS, turned)
 }
 
 func mouse_press(x, y) {

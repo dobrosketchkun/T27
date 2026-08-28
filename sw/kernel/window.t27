@@ -835,6 +835,12 @@ func win_event_at(id, index) -> word {
 }
 
 func win_post(id, kind, a, b, c) {
+    win_post_more(id, kind, a, b, c, 0)
+}
+
+// The same, with the fifth word an event may carry. Only the wheel uses it so
+// far; it is separate so that every existing caller stays four words long.
+func win_post_more(id, kind, a, b, c, d) {
     if id < 0 {
         return
     }
@@ -851,7 +857,7 @@ func win_post(id, kind, a, b, c) {
     @(at + EVENT_OFF_A) = a
     @(at + EVENT_OFF_B) = b
     @(at + EVENT_OFF_C) = c
-    @(at + EVENT_OFF_D) = 0
+    @(at + EVENT_OFF_D) = d
     @(at + EVENT_OFF_E) = 0
     win_count_of[id] = win_count_of[id] + 1
 }

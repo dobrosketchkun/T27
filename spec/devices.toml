@@ -457,7 +457,7 @@ summary = "keys, as characters where there is one and as codes where there is no
 [[devices]]
 name    = "mouse"
 slot    = 8
-summary = "absolute position and buttons, polled"
+summary = "absolute position, buttons and a wheel, polled"
 
   [[devices.registers]]
   name    = "X"
@@ -490,6 +490,14 @@ summary = "absolute position and buttons, polled"
   width   = "word"
   access  = "r"
   summary = "+1 if anything changed since this was last read; reading clears it"
+
+  [[devices.registers]]
+  name    = "WHEEL"
+  index   = 6
+  address = -5839
+  width   = "word"
+  access  = "r"
+  summary = "notches turned since this was last read, away from the user positive; reading clears it"
 
   [[devices.registers]]
   name    = "IRQ_ENABLE"

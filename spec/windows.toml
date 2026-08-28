@@ -133,7 +133,7 @@ summary = "kind, then whatever that kind carries"
   [[event.fields]]
   name    = "D"
   word    = 4
-  summary = "reserved -- zero"
+  summary = "the mouse's wheel: notches since the last event, away from the user positive"
 
   [[event.fields]]
   name    = "E"

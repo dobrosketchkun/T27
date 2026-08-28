@@ -56,9 +56,11 @@ E11 Where programs come from ── /system, /apps, install ┐
                                                       ▼
 E12 The network        ── a link, frames, datagrams ──┐
                                                       ▼
-E13 Pictures           ── inflate, PNG, a viewer ─────┘
+E13 Pictures           ── inflate, PNG, a viewer ─────┐
+                                                      ▼
+E14 A file manager     ── the toolkit grows up ───────┘
 
-E14 Habitability       ── ongoing, never "done"
+E15 Habitability       ── ongoing, never "done"
 ```
 
 | # | Epoch             | Weight | Ends when you can…                            |
@@ -77,7 +79,8 @@ E14 Habitability       ── ongoing, never "done"
 | 11 | Programs' origin | S      | install one without rebuilding the system     |
 | 12 | The network      | **L**  | make two machines talk, in guest code         |
 | 13 | Pictures         | M      | read a PNG anybody else could read            |
-| 14 | Habitability     | ∞      | —                                             |
+| 14 | A file manager   | **L**  | work in a window without being told how        |
+| 15 | Habitability     | ∞      | —                                             |
 
 E0 to E6 are done: there is a machine, a language, a kernel, and a prompt you
 can sit down at.
@@ -1048,7 +1051,52 @@ Nothing writes a PNG yet, so `draw` cannot save what it drew.
 
 ---
 
-## E14 — Habitability
+## E14 — A file manager, and the toolkit under it
+
+**Goal:** a window somebody who has used Explorer or Finder can work in without
+being told how.
+
+The ask was for a proper file manager. Most of the work turned out to be
+underneath one: the toolkit had a list you could choose a row in, and no way to
+scroll but the keyboard, no second column, no tree, no telling one click from
+two, and no menu when you asked for one. That is what made every window here
+look like a toy, and it was one widget away from all of them.
+
+**The input that was missing.** The mouse had no wheel — no register, nothing
+in the emulator, nothing in an event. Slot 8 has one now, `--mouse` scripts take
+a fourth field so a case can scroll, and the right button reaches a program
+instead of being swallowed. `TICKS` gives milliseconds, because `NOW` gives
+seconds and a second cannot tell one click from two.
+
+**The toolkit.** Still one list widget: a list with none of this set behaves
+exactly as it did, which is why the launcher, `tasks` and `chat` gained a
+scrollbar and a wheel without being touched. On top of that it can now have a
+depth and an open mark a row (a tree), two more columns (details), several
+items across (icons), and it reports what happened rather than only that
+something did — chosen, opened, asked, dropped, twisted.
+
+**The file manager.** A tree down the left, an editable path and a search box
+across the top, the folder filling the rest, in details or icons. One click
+chooses, two open, the right button asks, the wheel scrolls, and something
+dragged onto a folder moves into it. Copy, cut and paste are on the menu.
+
+- What opens a file is `/system/openwith`, and a copy called `openwith` in the
+  root overrides it. Adding a program and making it open a kind of file is a
+  line of text, not a rebuild.
+- Copying, moving, deleting and making a folder run `cp`, `mv`, `rm` and
+  `mkdir` — the programs somebody would have typed. A file manager with its own
+  idea of what copying means is a second implementation to keep in step.
+
+**Two bugs worth keeping.** A held-and-moved mouse was falling through into the
+press path, so a drag was read as a double click and dragging a file opened it.
+And division rounds to *nearest* here, so `(y - top) / cell_h` put a click in
+the lower half of a row onto the next row down — which chose `cut` when the
+hand was on `copy`. Both were in the toolkit, so both were wrong everywhere at
+once.
+
+---
+
+## E15 — Habitability
 
 Never finished, and that's correct. More applications. Better tooling.
 Documentation. Self-hosting, *if* you decide you want the machine to feel

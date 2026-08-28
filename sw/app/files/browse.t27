@@ -1,0 +1,317 @@
+// browse.t27 — reading the disk, and what the explorer does about it.
+//
+// Split from explorer.t27 because a branch can only reach 364 words away, and
+// one file holding the reading, the tree, the menu and the event loop puts
+// every branch out of range of the next.
+
+// ── numbers as text ──────────────────────────────────────────────────────
+
+func size_of(index) -> word {
+    return size_text + index * 12 * 3
+}
+
+func kind_of(index) -> word {
+    return kind_text + index * 12 * 3
+}
+
+// ── this directory ───────────────────────────────────────────────────────
+
+// Directories first, then files, each alphabetical -- which is the order that
+// makes a list of a hundred things navigable. `..` is left out: the tree and
+// the up button are how you leave, and a row that means "somewhere else" in a
+// list of things that are here is a row that gets opened by accident.
+func gather() -> word {
+    found = 0
+    let fd = open(here, OPEN_READ)
+    if fd < 0 {
+        return -1
+    }
+    let filter = field_at(search_field)
+    while found < MOST {
+        if read_entry(fd, entry) == 0 {
+            break
+        }
+        if is_self_or_parent(entry) != 0 {
+            continue
+        }
+        if contains(entry + DIR_OFF_NAME, filter) == 0 {
+            continue
+        }
+        take_entry()
+        found = found + 1
+    }
+    close(fd)
+    sort_here()
+    ui_list_rows(main_list, name_at, found)
+    list_top[main_list] = 0
+    wid_value[main_list] = -1
+    return found
+}
+
+// One entry, into the row `found` is about to become: its name, its icon, and
+// the two columns the details view shows beside it.
+func take_entry() {
+    let into = name_of(found)
+    ui_copy(into, entry + DIR_OFF_NAME)
+    name_at[found] = into
+    let directory = @(entry + DIR_OFF_KIND) == KIND_DIRECTORY
+    row_is_dir[found] = directory
+    size_at[found] = size_of(found)
+    kind_at[found] = kind_of(found)
+    if directory != 0 {
+        icons[found] = ICON_FOLDER
+        ui_copy(size_at[found], "")
+        ui_copy(kind_at[found], "folder")
+        return
+    }
+    ui_number(size_at[found], 0, @(entry + DIR_OFF_LENGTH))
+    if is_runnable(entry) > 0 {
+        icons[found] = ICON_PROGRAM
+        ui_copy(kind_at[found], "program")
+        return
+    }
+    icons[found] = ICON_FILE
+    ui_copy(kind_at[found], "file")
+}
+
+// Folders above files, and alphabetical within each. Four arrays move together
+// with the names, because a row whose size belongs to a different row is worse
+// than no size at all.
+func sort_here() {
+    var i = 1
+    while i < found {
+        var j = i
+        while j > 0 {
+            if in_order(j - 1, j) != 0 {
+                break
+            }
+            swap_rows(j - 1, j)
+            j = j - 1
+        }
+        i = i + 1
+    }
+}
+
+func in_order(a, b) -> word {
+    if row_is_dir[a] != row_is_dir[b] {
+        return row_is_dir[a]           // a folder comes first
+    }
+    if ui_before(name_at[a], name_at[b]) != 0 {
+        return 1
+    }
+    return 0
+}
+
+func swap_rows(a, b) {
+    let name = name_at[a]
+    name_at[a] = name_at[b]
+    name_at[b] = name
+    let icon = icons[a]
+    icons[a] = icons[b]
+    icons[b] = icon
+    let directory = row_is_dir[a]
+    row_is_dir[a] = row_is_dir[b]
+    row_is_dir[b] = directory
+    let size = size_at[a]
+    size_at[a] = size_at[b]
+    size_at[b] = size
+    let kind = kind_at[a]
+    kind_at[a] = kind_at[b]
+    kind_at[b] = kind
+}
+
+// ── the tree ─────────────────────────────────────────────────────────────
+
+func is_opened(what) -> word {
+    var i = 0
+    while i < opened_count {
+        if ui_same(opened_at(i), what) != 0 {
+            return 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+func set_opened(what, want) {
+    var i = 0
+    while i < opened_count {
+        if ui_same(opened_at(i), what) != 0 {
+            if want != 0 {
+                return
+            }
+            opened_count = opened_count - 1
+            ui_copy(opened_at(i), opened_at(opened_count))
+            return
+        }
+        i = i + 1
+    }
+    if want == 0 {
+        return
+    }
+    if opened_count >= TREE_MOST {
+        return
+    }
+    ui_copy(opened_at(opened_count), what)
+    opened_count = opened_count + 1
+}
+
+// Does this directory hold any directories? What decides whether it gets a
+// mark you can click, so a folder with nothing under it does not pretend.
+func has_folders(where) -> word {
+    let fd = open(where, OPEN_READ)
+    if fd < 0 {
+        return 0
+    }
+    var some = 0
+    while 1 == 1 {
+        if read_entry(fd, entry) == 0 {
+            break
+        }
+        if is_self_or_parent(entry) != 0 {
+            continue
+        }
+        if @(entry + DIR_OFF_KIND) == KIND_DIRECTORY {
+            some = 1
+            break
+        }
+    }
+    close(fd)
+    return some
+}
+
+func add_tree_row(name, full, depth) {
+    if tree_count >= TREE_MOST {
+        return
+    }
+    ui_copy(tree_name_of(tree_count), name)
+    tree_at[tree_count] = tree_name_of(tree_count)
+    ui_copy(tree_path_of(tree_count), full)
+    tree_depth[tree_count] = depth
+    tree_icons[tree_count] = ICON_FOLDER
+    if has_folders(full) == 0 {
+        tree_open[tree_count] = 0      // nothing under it, so no mark
+    } else {
+        if is_opened(full) != 0 {
+            tree_open[tree_count] = 1
+        } else {
+            tree_open[tree_count] = -1
+        }
+    }
+    tree_count = tree_count + 1
+}
+
+// The directories inside `where`, added under it, and their own if opened.
+// Names are copied out before descending: the entry buffer is one buffer, and
+// reading a child's directory would write over the parent's name.
+func add_children(where, depth) {
+    if depth > 6 {
+        return                         // deep enough for anything on this disk
+    }
+    let fd = open(where, OPEN_READ)
+    if fd < 0 {
+        return
+    }
+    var count = 0
+    while count < TREE_MOST {
+        if read_entry(fd, entry) == 0 {
+            break
+        }
+        if is_self_or_parent(entry) != 0 {
+            continue
+        }
+        if @(entry + DIR_OFF_KIND) != KIND_DIRECTORY {
+            continue
+        }
+        ui_copy(walk_name + count * DIR_NAME_WORDS * 3, entry + DIR_OFF_NAME)
+        count = count + 1
+    }
+    close(fd)
+
+    var i = 0
+    while i < count {
+        let name = walk_name + i * DIR_NAME_WORDS * 3
+        join(walk_full, where, name)
+        add_tree_row(name, walk_full, depth)
+        if is_opened(walk_full) != 0 {
+            // Its own name is safe now: this row has been added, and the next
+            // level uses a buffer of its own by being one call deeper.
+            add_children(walk_full, depth + 1)
+        }
+        i = i + 1
+    }
+}
+
+func build_tree() {
+    tree_count = 0
+    add_tree_row("/", "/", 0)
+    if tree_count > 0 {
+        tree_open[0] = 1               // the root is always open; there is no up
+    }
+    add_children("/", 1)
+    ui_list_tree(tree_list, tree_depth, tree_open)
+    ui_list_icons(tree_list, tree_icons)
+    ui_list_rows(tree_list, tree_at, tree_count)
+    mark_tree_row()
+}
+
+// Highlight whichever tree row is where we are, so the two halves agree.
+func mark_tree_row() {
+    var i = 0
+    while i < tree_count {
+        if ui_same(tree_path_of(i), here) != 0 {
+            wid_value[tree_list] = i
+            return
+        }
+        i = i + 1
+    }
+    wid_value[tree_list] = -1
+}
+
+// ── going somewhere ──────────────────────────────────────────────────────
+
+func go_to(where) {
+    let fd = open(where, OPEN_READ)
+    if fd < 0 {
+        say("there is no such directory")
+        return
+    }
+    close(fd)
+    ui_copy(here, where)
+    ui_copy(field_at(path_field), here)
+    field_length[path_field] = ui_append(field_at(path_field), "")
+    if gather() < 0 {
+        say("cannot read that")
+        return
+    }
+    // Every parent of where we are is open, so the tree shows the way here.
+    ui_copy(scratch, here)
+    while is_root(scratch) == 0 {
+        parent_of(other, scratch)
+        set_opened(other, 1)
+        ui_copy(scratch, other)
+    }
+    build_tree()
+    ui_show(path_field)
+    ui_show(tree_list)
+    ui_show(main_list)
+    say_count()
+}
+
+func say_count() {
+    ui_copy(status_text, "")
+    ui_number(status_text, 0, found)
+    ui_append(status_text, " items")
+    if have_held != 0 {
+        // Which of the two it is, because "holding" alone does not say whether
+        // pasting will leave the original where it was.
+        if held_cut != 0 {
+            ui_append(status_text, "   moving ")
+        } else {
+            ui_append(status_text, "   copying ")
+        }
+        ui_append(status_text, held_path)
+    }
+    wid_label[status] = status_text
+    ui_show(status)
+}

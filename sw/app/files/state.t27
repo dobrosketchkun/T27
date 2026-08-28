@@ -1,0 +1,322 @@
+// state.t27 — the disk, laid out the way a person expects to find it.
+//
+// A tree of directories down the left, the path and a search box across the
+// top, and what is in the current directory filling the rest. One click
+// chooses, two open, the right button asks for a menu, the wheel scrolls, and
+// something dragged onto a folder goes into it.
+//
+// What opens a file is not decided here: `/system/openwith` says, and a copy
+// called `openwith` in the root overrides it. So adding a program and making
+// it open a kind of file is editing one line, not rebuilding this.
+//
+// Copying, moving, deleting and making a directory are done by running `cp`,
+// `mv`, `rm` and `mkdir` -- the same programs somebody would type. A file
+// manager with its own private idea of what copying means is a second
+// implementation to keep in step with the first.
+//
+// This file holds the constants and every array, together. An array's size has
+// to be a constant the compiler has already read, and the files of a program
+// are compiled in the order their names sort -- so a size in one file and its
+// array in another only works one way round. Keeping both here means it does
+// not matter which way the names happen to fall.
+
+const MOST = 243                       // entries shown from one directory
+const TREE_MOST = 81                   // directories in the tree
+const MENU_MOST = 8
+
+const VIEW_DETAILS = 0
+const VIEW_ICONS = 1
+
+// ── what is in this directory ────────────────────────────────────────────
+
+var here[PATH_MAX_WORDS]
+var names[MOST * DIR_NAME_WORDS]
+var name_at[MOST]
+var icons[MOST]
+var row_is_dir[MOST]
+var size_text[MOST * 12]
+var size_at[MOST]
+var kind_text[MOST * 12]
+var kind_at[MOST]
+var found = 0
+
+var entry[DIR_ENTRY_WORDS]
+var path[PATH_MAX_WORDS]
+var other[PATH_MAX_WORDS]
+var command[PATH_MAX_WORDS]
+var scratch[PATH_MAX_WORDS]
+
+// ── the tree ─────────────────────────────────────────────────────────────
+
+var tree_names[TREE_MOST * DIR_NAME_WORDS]
+var tree_at[TREE_MOST]
+var tree_full[TREE_MOST * PATH_MAX_WORDS]
+var tree_depth[TREE_MOST]
+var tree_open[TREE_MOST]
+var tree_icons[TREE_MOST]
+var tree_count = 0
+
+// One level of the tree, being read. Declared here with the other arrays
+// because an array's size has to be a constant the compiler has already read,
+// and the files are compiled in the order their names sort.
+var walk_name[TREE_MOST * DIR_NAME_WORDS]
+var walk_full[PATH_MAX_WORDS]
+
+// Which directories are open, by path. Kept apart from the rows so that
+// rebuilding the tree does not shut everything somebody had opened.
+var opened[TREE_MOST * PATH_MAX_WORDS]
+var opened_count = 0
+
+// ── what is carried, and what was cut ────────────────────────────────────
+
+var held_path[PATH_MAX_WORDS]
+var held_cut = 0                       // +1 if it is to be moved, not copied
+var have_held = 0
+
+// ── the window ───────────────────────────────────────────────────────────
+
+var path_field = -1
+var search_field = -1
+var up_button = -1
+var view_button = -1
+var tree_list = -1
+var main_list = -1
+var status = -1
+var menu = -1
+
+var status_text[81]
+var view_label[16]
+var menu_names[MENU_MOST * 20]
+var menu_at[MENU_MOST]
+var menu_count = 0
+var view_mode = VIEW_DETAILS
+
+// Rules from openwith: an ending and a program.
+const RULES = 27
+var rule_end[RULES * 12]
+var rule_run[RULES * 24]
+var rule_count = 0
+var rule_line[81]
+
+func name_of(index) -> word {
+    return names + index * DIR_NAME_WORDS * 3
+}
+
+func tree_name_of(index) -> word {
+    return tree_names + index * DIR_NAME_WORDS * 3
+}
+
+func tree_path_of(index) -> word {
+    return tree_full + index * PATH_MAX_WORDS * 3
+}
+
+func opened_at(index) -> word {
+    return opened + index * PATH_MAX_WORDS * 3
+}
+
+func say(what) {
+    ui_copy(status_text, what)
+    wid_label[status] = status_text
+    ui_show(status)
+}
+
+// ── paths ────────────────────────────────────────────────────────────────
+
+func is_root(at) -> word {
+    if @at != PATH_SEPARATOR {
+        return 0
+    }
+    if @(at + 3) != 0 {
+        return 0
+    }
+    return 1
+}
+
+// `into` = `directory` + separator + `name`, without doubling the separator
+// at the root.
+func join(into, directory, name) {
+    ui_copy(into, directory)
+    if is_root(directory) == 0 {
+        ui_append(into, "/")
+    }
+    ui_append(into, name)
+}
+
+// Everything up to the last separator, or the root.
+func parent_of(into, from) {
+    ui_copy(into, from)
+    var last = -1
+    var i = 0
+    while @(into + i * 3) != 0 {
+        if @(into + i * 3) == PATH_SEPARATOR {
+            last = i
+        }
+        i = i + 1
+    }
+    if last <= 0 {
+        ui_copy(into, "/")
+        return
+    }
+    @(into + last * 3) = 0
+}
+
+func ends_with(name, tail) -> word {
+    var n = 0
+    while @(name + n * 3) != 0 {
+        n = n + 1
+    }
+    var t = 0
+    while @(tail + t * 3) != 0 {
+        t = t + 1
+    }
+    if t > n {
+        return 0
+    }
+    var i = 0
+    while i < t {
+        if @(name + (n - t + i) * 3) != @(tail + i * 3) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+// Does `name` contain `what`? For the search box, which filters rather than
+// searching the whole disk: what a person means by typing in that box is
+// "show me the ones here whose name has this in it".
+func contains(name, what) -> word {
+    if @what == 0 {
+        return 1
+    }
+    var start = 0
+    while @(name + start * 3) != 0 {
+        var i = 0
+        while 1 == 1 {
+            let wanted = @(what + i * 3)
+            if wanted == 0 {
+                return 1
+            }
+            if @(name + (start + i) * 3) != wanted {
+                break
+            }
+            i = i + 1
+        }
+        start = start + 1
+    }
+    return 0
+}
+
+// ── which program opens what ─────────────────────────────────────────────
+
+func rule_end_of(index) -> word {
+    return rule_end + index * 12 * 3
+}
+
+func rule_run_of(index) -> word {
+    return rule_run + index * 24 * 3
+}
+
+// One line: an ending, spaces, a program. Comments and blank lines are skipped.
+func take_rule(at) {
+    if rule_count >= RULES {
+        return
+    }
+    var i = 0
+    while @(at + i * 3) == 32 {
+        i = i + 1
+    }
+    if @(at + i * 3) == 35 {
+        return                         // a comment
+    }
+    if @(at + i * 3) == 0 {
+        return
+    }
+    var n = 0
+    let ending = rule_end_of(rule_count)
+    while @(at + i * 3) != 0 {
+        if @(at + i * 3) == 32 {
+            break
+        }
+        if n < 11 {
+            @(ending + n * 3) = @(at + i * 3)
+            n = n + 1
+        }
+        i = i + 1
+    }
+    @(ending + n * 3) = 0
+    while @(at + i * 3) == 32 {
+        i = i + 1
+    }
+    n = 0
+    let program = rule_run_of(rule_count)
+    while @(at + i * 3) != 0 {
+        if @(at + i * 3) == 32 {
+            break
+        }
+        if n < 23 {
+            @(program + n * 3) = @(at + i * 3)
+            n = n + 1
+        }
+        i = i + 1
+    }
+    @(program + n * 3) = 0
+    if n > 0 {
+        rule_count = rule_count + 1
+    }
+}
+
+func read_rules(from) -> word {
+    let fd = open(from, OPEN_READ)
+    if fd < 0 {
+        return 0
+    }
+    var n = 0
+    while 1 == 1 {
+        if read(fd, scratch, 1) <= 0 {
+            break
+        }
+        if scratch[0] == 10 {
+            @(rule_line + n * 3) = 0
+            take_rule(rule_line)
+            n = 0
+        } else {
+            if n < 80 {
+                @(rule_line + n * 3) = scratch[0]
+                n = n + 1
+            }
+        }
+    }
+    @(rule_line + n * 3) = 0
+    take_rule(rule_line)
+    close(fd)
+    return 1
+}
+
+func load_rules() {
+    rule_count = 0
+    // Yours first, the build's second: a rule somebody added has to survive a
+    // rebuild, and /system does not.
+    if read_rules("openwith") == 0 {
+        read_rules("/system/openwith")
+    }
+}
+
+// Which program opens this name. `*` matches anything, so a last rule of `*`
+// is the answer for everything nobody claimed.
+func opener_for(name) -> word {
+    var i = 0
+    while i < rule_count {
+        let ending = rule_end_of(i)
+        if @ending == 42 {
+            return rule_run_of(i)
+        }
+        ui_copy(scratch, ".")
+        ui_append(scratch, ending)
+        if ends_with(name, scratch) != 0 {
+            return rule_run_of(i)
+        }
+        i = i + 1
+    }
+    return 0
+}

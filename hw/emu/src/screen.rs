@@ -310,6 +310,10 @@ pub struct Mouse {
     pub x: i64,
     pub y: i64,
     buttons: i64,
+    /// Notches turned and not yet read. Accumulated rather than latched: a
+    /// wheel spun quickly produces several before anything looks, and losing
+    /// all but the last would make a long list scroll like a short one.
+    wheel: i64,
     moved: bool,
     irq_enable: bool,
 }
@@ -319,6 +323,13 @@ impl Mouse {
         if (x, y) != (self.x, self.y) {
             self.x = x;
             self.y = y;
+            self.moved = true;
+        }
+    }
+
+    pub fn turn_wheel(&mut self, notches: i64) {
+        if notches != 0 {
+            self.wheel += notches;
             self.moved = true;
         }
     }
@@ -351,6 +362,13 @@ impl Device for Mouse {
                 let moved = self.moved;
                 self.moved = false;
                 Some(moved as i64)
+            }
+            6 => {
+                // Also cleared by reading, and for the same reason: a notch
+                // reported twice would scroll twice.
+                let turned = self.wheel;
+                self.wheel = 0;
+                Some(turned)
             }
             4 => Some(self.irq_enable as i64),
             _ => None,

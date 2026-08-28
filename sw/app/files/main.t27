@@ -1,0 +1,191 @@
+// main.t27 — the explorer's window, and its loop.
+
+const TREE_WIDE = 200
+const TOP_HIGH = 40
+const FOOT_HIGH = 28
+
+// Everything is placed from the window's size rather than from numbers, so
+// that resizing it puts things where they should be instead of leaving them
+// where they were.
+func lay_out() {
+    let inner_top = TOP_HIGH
+    let bottom = win_h - FOOT_HIGH
+
+    wid_x[up_button] = PAD
+    wid_y[up_button] = PAD
+
+    let path_x = wid_x[up_button] + wid_w[up_button] + PAD
+    let search_wide = 200
+    wid_x[path_field] = path_x
+    wid_y[path_field] = PAD
+    wid_w[path_field] = win_w - path_x - search_wide - PAD * 2
+
+    wid_x[search_field] = win_w - search_wide - PAD
+    wid_y[search_field] = PAD
+    wid_w[search_field] = search_wide
+
+    wid_x[tree_list] = PAD
+    wid_y[tree_list] = inner_top
+    wid_w[tree_list] = TREE_WIDE
+    wid_h[tree_list] = bottom - inner_top - PAD
+
+    wid_x[main_list] = PAD * 2 + TREE_WIDE
+    wid_y[main_list] = inner_top
+    wid_w[main_list] = win_w - wid_x[main_list] - PAD
+    wid_h[main_list] = bottom - inner_top - PAD
+
+    wid_x[status] = PAD
+    wid_y[status] = bottom
+    wid_x[view_button] = win_w - wid_w[view_button] - PAD
+    wid_y[view_button] = bottom - 4
+}
+
+func in_the_list() {
+    if ui_what == UI_OPENED {
+        open_row(ui_row)
+        return
+    }
+    if ui_what == UI_ASKED {
+        if ui_row < 0 {
+            wid_value[main_list] = -1  // asked about the folder, not a file
+            ui_show(main_list)
+        }
+        show_menu(ui_pointer_x, ui_pointer_y)
+        return
+    }
+    if ui_what == UI_DROPPED {
+        dropped_on(main_list, ui_row)
+        return
+    }
+    if ui_what == UI_CHOSE {
+        say_count()
+    }
+}
+
+func in_the_tree() {
+    if ui_what == UI_TWISTED {
+        let where = tree_path_of(ui_row)
+        set_opened(where, 1 - is_opened(where))
+        build_tree()
+        ui_show(tree_list)
+        return
+    }
+    if ui_what == UI_DROPPED {
+        dropped_on(tree_list, ui_row)
+        return
+    }
+    if ui_row < 0 {
+        return
+    }
+    if ui_row >= tree_count {
+        return
+    }
+    go_to(tree_path_of(ui_row))
+}
+
+// A key nothing else wanted. The ones a file manager is expected to answer,
+// and nothing more.
+func a_key() {
+    if ui_key == KEY_F5 {
+        gather()
+        build_tree()
+        ui_show(main_list)
+        ui_show(tree_list)
+    }
+    if ui_key == KEY_DELETE {
+        remove_chosen()
+    }
+}
+
+func main() {
+    if ui_open("files", 900, 560) < 0 {
+        warn("explorer: no window")
+        exit(1)
+    }
+    load_rules()
+
+    up_button = ui_button_fit(PAD, PAD, "up")
+    path_field = ui_field(0, 0, 200)
+    search_field = ui_field(0, 0, 200)
+    tree_list = ui_list(0, 0, TREE_WIDE, 100)
+    main_list = ui_list(0, 0, 100, 100)
+    ui_list_icons(main_list, icons)
+    status = ui_label(PAD, 0, "")
+    // Made with the longer of the two words it will ever say: a button that
+    // fits its first label and not its second clips the second.
+    view_button = ui_button_fit(0, 0, "details")
+    // Last, so it is on top for both drawing and pressing -- see ui_at.
+    menu = ui_list(0, 0, 150, 100)
+    build_menu()
+    ui_hide(menu)
+
+    apply_view()
+    lay_out()
+    ui_copy(here, "/")
+    go_to(here)
+    ui_draw()
+
+    while 1 == 1 {
+        let what = ui_event()
+        if what == UI_CLOSED {
+            exit(0)
+        }
+
+        // The menu is on top of everything, so it gets first refusal.
+        if ui_hidden(menu) == 0 {
+            if what == menu {
+                if ui_what == UI_CHOSE {
+                    menu_chose(ui_row)
+                    continue
+                }
+                if ui_what == UI_OPENED {
+                    menu_chose(ui_row)
+                    continue
+                }
+            }
+            // A click elsewhere, or a key, puts it away -- and is then
+            // handled normally, because a menu that swallows the click that
+            // dismissed it makes you click twice for everything. The wait
+            // running out is neither, and used to close the menu before
+            // anybody could reach it.
+            if ui_clicked != 0 {
+                hide_menu()
+            }
+            if ui_key != 0 {
+                hide_menu()
+            }
+        }
+
+        if what == up_button {
+            parent_of(other, here)
+            go_to(other)
+        }
+        if what == view_button {
+            if view_mode == VIEW_DETAILS {
+                view_mode = VIEW_ICONS
+            } else {
+                view_mode = VIEW_DETAILS
+            }
+            apply_view()
+            ui_show(main_list)
+            ui_show(view_button)
+        }
+        if what == path_field {
+            go_to(field_at(path_field))
+        }
+        if what == search_field {
+            gather()
+            ui_show(main_list)
+            say_count()
+        }
+        if what == main_list {
+            in_the_list()
+        }
+        if what == tree_list {
+            in_the_tree()
+        }
+        if what == UI_NOTHING {
+            a_key()
+        }
+    }
+}

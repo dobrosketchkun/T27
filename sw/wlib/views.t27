@@ -1,0 +1,618 @@
+// views.t27 — what a list grew into.
+//
+// The toolkit had one column of rows you could choose from, and that is what
+// made every window here look like a toy: no way to scroll but the keyboard,
+// no second column, no tree, no telling one click from two, and no menu when
+// you asked for one.
+//
+// It is still the same widget. A list with none of this set behaves exactly as
+// it did, which is why `launcher`, `tasks` and `chat` gained a scrollbar and a
+// wheel without being touched.
+//
+// What a program adds to a list:
+//
+//   ui_list_icons(id, kinds)      an icon a row
+//   ui_list_tree(id, depth, open) indentation, and a twisty that can be shut
+//   ui_list_columns(id, second, third)   two more texts a row, right of the name
+//   ui_list_across(id, n)         n items across instead of one, for an icon view
+//
+// and what it gets back, after `ui_event` returns the list:
+//
+//   ui_what   UI_CHOSE, UI_OPENED, UI_ASKED, UI_DROPPED, UI_TWISTED
+//   ui_row    which row it happened on
+//   ui_from   which row a drop came from
+
+const UI_CHOSE   = 1                   // one click, or a key
+const UI_OPENED  = 2                   // a second click on it, quickly
+const UI_ASKED   = 3                   // the right button: a menu is wanted
+const UI_DROPPED = 4                   // something was dragged onto this row
+const UI_TWISTED = 5                   // a tree's open/shut mark was clicked
+
+// How quickly a second click has to come to be part of the first, and how far
+// the pointer may move first. Both are what other systems use, near enough:
+// too short and a deliberate double click is two singles, too long and two
+// deliberate singles are a double.
+const DOUBLE_MS  = 400
+const DOUBLE_SLIP = 6
+
+// Before a press counts as carrying something. Below this a hand that shifts
+// while clicking would start dragging files around.
+const DRAG_SLIP = 6
+
+// The arrays these functions work on are declared beside the other widget
+// state in widget.t27: an array's size has to be a constant the compiler has
+// already read, and this file is compiled first.
+
+const BAR_WIDTH = 12                   // the scrollbar, inside the list's frame
+const TWIST_WIDTH = 14                 // the open/shut mark in a tree
+const INDENT = 14                      // a tree level
+
+var ui_what = 0
+var ui_row = -1
+// Whether the last event was somebody pressing a button, as opposed to the
+// wait running out. A menu has to tell those apart: `ui_event` comes back
+// every so often with nothing to report, and a menu that treats that as a
+// click elsewhere puts itself away before anyone can reach it.
+var ui_clicked = 0
+// Where the pointer was. A menu belongs where the hand is, not at a corner
+// somebody chose once.
+var ui_pointer_x = 0
+var ui_pointer_y = 0
+var ui_from = -1                       // the row a drop started on
+
+// Telling one click from two, and a press from a drag.
+var click_when = 0
+var click_widget = -1
+var click_row = -1
+var press_x = 0
+var press_y = 0
+var press_widget = -1
+var press_row = -1
+var dragging = 0
+
+// The scrollbar being dragged, if any.
+var bar_widget = -1
+var bar_grab = 0
+
+func ui_list_tree(id, depth, open) {
+    row_depth[id] = depth
+    row_open[id] = open
+}
+
+func ui_list_columns(id, second, third) {
+    row_second[id] = second
+    row_third[id] = third
+}
+
+func ui_list_across(id, n) {
+    row_across[id] = n
+}
+
+func across_of(id) -> word {
+    if row_across[id] < 1 {
+        return 1
+    }
+    return row_across[id]
+}
+
+// ── geometry ─────────────────────────────────────────────────────────────
+
+func rows_total(id) -> word {
+    let across = across_of(id)
+    // `divide`, not `/`: division rounds to *nearest* here, so a count
+    // that does not divide evenly rounds the wrong way half the time.
+    return divide(list_count[id] + across - 1, across)
+}
+
+func needs_bar(id) -> word {
+    if rows_total(id) > ui_rows_shown(id) {
+        return 1
+    }
+    return 0
+}
+
+func inner_width(id) -> word {
+    var w = wid_w[id] - LIST_EDGE * 2
+    if needs_bar(id) != 0 {
+        w = w - BAR_WIDTH
+    }
+    return w
+}
+
+func item_width(id) -> word {
+    return divide(inner_width(id), across_of(id))
+}
+
+// Where a row sits, in the window. -1 if it is not on screen.
+func row_top(id, row) -> word {
+    let line = divide(row, across_of(id)) - list_top[id]
+    if line < 0 {
+        return -1
+    }
+    if line >= ui_rows_shown(id) {
+        return -1
+    }
+    return wid_y[id] + LIST_EDGE + line * cell_h
+}
+
+func row_left(id, row) -> word {
+    return wid_x[id] + LIST_EDGE + modulo(row, across_of(id)) * item_width(id)
+}
+
+// Which item is at a point, or -1.
+func item_at(id, x, y) -> word {
+    // Floor, or a click in the lower half of a row lands on the next one --
+    // which is what chose `cut` when somebody aimed at `copy`.
+    let line = divide(y - wid_y[id] - LIST_EDGE, cell_h)
+    if line < 0 {
+        return -1
+    }
+    if line >= ui_rows_shown(id) {
+        return -1
+    }
+    var column = 0
+    if across_of(id) > 1 {
+        column = divide(x - wid_x[id] - LIST_EDGE, item_width(id))
+        if column < 0 {
+            column = 0
+        }
+        if column >= across_of(id) {
+            column = across_of(id) - 1
+        }
+    }
+    let row = (list_top[id] + line) * across_of(id) + column
+    if row >= list_count[id] {
+        return -1
+    }
+    return row
+}
+
+// ── drawing ──────────────────────────────────────────────────────────────
+
+// The bar's travel, so that dragging it and drawing it agree about where it is.
+func bar_span(id) -> word {
+    return wid_h[id] - LIST_EDGE * 2
+}
+
+func bar_height(id) -> word {
+    var high = divide(bar_span(id) * ui_rows_shown(id), rows_total(id))
+    if high < 24 {
+        high = 24                      // still catchable when a list is long
+    }
+    return high
+}
+
+func bar_offset(id) -> word {
+    let room = rows_total(id) - ui_rows_shown(id)
+    if room <= 0 {
+        return 0
+    }
+    return divide((bar_span(id) - bar_height(id)) * list_top[id], room)
+}
+
+func draw_bar(id) {
+    if needs_bar(id) == 0 {
+        return
+    }
+    let x = wid_x[id] + wid_w[id] - LIST_EDGE - BAR_WIDTH
+    let y = wid_y[id] + LIST_EDGE
+    fill(x, y, BAR_WIDTH, bar_span(id), ui_paper)
+    fill(x + 2, y + bar_offset(id), BAR_WIDTH - 4, bar_height(id), ui_face_lit)
+}
+
+// The mark in front of a tree row: pointing right when shut, down when open.
+// Drawn rather than lettered, because two characters that mean "open" and
+// "shut" are two characters somebody has to be told about.
+func draw_twist(id, row, x, y) {
+    if row_depth[id] == 0 {
+        return
+    }
+    if row_open[id] == 0 {
+        return
+    }
+    let state = @(row_open[id] + row * 3)
+    if state == 0 {
+        return                         // nothing under it; no mark at all
+    }
+    let middle = y + divide(cell_h, 2)
+    var i = 0
+    while i < 5 {
+        if state > 0 {
+            // Open: a triangle pointing down.
+            fill(x + 2 + i, middle - 2 + i, (5 - i) * 2, 1, ui_ink)
+        } else {
+            // Shut: pointing right.
+            fill(x + 3 + i, middle - 5 + i, 1, (5 - i) * 2, ui_ink)
+        }
+        i = i + 1
+    }
+}
+
+func ui_row_at(id, row, ry) {
+    var behind = ui_well
+    if row_float[id] != 0 {
+        behind = ui_face
+    }
+    if row == wid_value[id] {
+        behind = ui_choice
+    }
+    let left = row_left(id, row)
+    let width = item_width(id)
+    fill(left, ry, width, cell_h, behind)
+
+    // The pad is measured from the list's frame, not from the row's fill, so
+    // a row sits exactly where it always did. Two pixels, and every screen
+    // case reads text off the pixels.
+    var text_x = left + LIST_PAD - LIST_EDGE
+    var room = width - LIST_PAD * 2
+    if row_depth[id] != 0 {
+        let deep = @(row_depth[id] + row * 3)
+        text_x = text_x + deep * INDENT
+        room = room - deep * INDENT
+        draw_twist(id, row, text_x, ry)
+        text_x = text_x + TWIST_WIDTH
+        room = room - TWIST_WIDTH
+    }
+    if list_kinds[id] != 0 {
+        let kind = @(list_kinds[id] + row * 3)
+        ui_icon(kind, text_x, ry + divide(cell_h - ICON_SIDE, 2), ui_ink)
+        text_x = text_x + ICON_SIDE + 6
+        room = room - ICON_SIDE - 6
+    }
+
+    // Two more columns, laid out from the right so the name never runs into
+    // them: a details view whose columns move as names get longer is a details
+    // view nobody can read down.
+    if row_second[id] != 0 {
+        var right = left + width - LIST_PAD
+        if row_third[id] != 0 {
+            let third = @(row_third[id] + row * 3)
+            let third_wide = cell_w * 10
+            draw_text_within(right - third_wide, ry, third, third_wide, ui_dim)
+            right = right - third_wide
+        }
+        let second = @(row_second[id] + row * 3)
+        let second_wide = cell_w * 12
+        draw_text_within(right - second_wide, ry, second, second_wide, ui_dim)
+        right = right - second_wide
+        room = right - text_x - LIST_PAD
+    }
+    if room > 0 {
+        draw_text_within(text_x, ry, @(list_rows[id] + row * 3), room, ui_ink)
+    }
+}
+
+// A menu is not a list you are looking into, it is a thing lying on top of
+// one. Same rows, different surface: without this it is drawn in the colour of
+// what is underneath it and reads as part of it.
+func ui_list_floats(id) {
+    row_float[id] = 1
+}
+
+func draw_rows(id) {
+    var behind = ui_well
+    if row_float[id] != 0 {
+        behind = ui_face
+    }
+    ui_frame(wid_x[id], wid_y[id], wid_w[id], wid_h[id], behind)
+    if row_float[id] != 0 {
+        // A line down the right and along the bottom: the cheapest thing that
+        // reads as "above", and it costs two fills.
+        fill(wid_x[id] + wid_w[id], wid_y[id] + 3, 3, wid_h[id], ui_edge)
+        fill(wid_x[id] + 3, wid_y[id] + wid_h[id], wid_w[id], 3, ui_edge)
+    }
+    let first = list_top[id] * across_of(id)
+    var i = first
+    while i < list_count[id] {
+        let ry = row_top(id, i)
+        if ry < 0 {
+            break
+        }
+        ui_row_at(id, i, ry)
+        i = i + 1
+    }
+    draw_bar(id)
+}
+
+// ── scrolling ────────────────────────────────────────────────────────────
+
+func scroll_to(id, top) -> word {
+    var want = top
+    let most = rows_total(id) - ui_rows_shown(id)
+    if want > most {
+        want = most
+    }
+    if want < 0 {
+        want = 0
+    }
+    if want == list_top[id] {
+        return 0
+    }
+    list_top[id] = want
+    return 1
+}
+
+// The wheel, to whatever it is over. Three rows a notch, which is what feels
+// like the page moving rather than crawling.
+func ui_wheeled(x, y, notches) -> word {
+    let over = ui_at(x, y)
+    if over < 0 {
+        return UI_NOTHING
+    }
+    if wid_kind[over] != KIND_LIST {
+        return UI_NOTHING
+    }
+    if scroll_to(over, list_top[over] - notches * 3) == 0 {
+        return UI_NOTHING
+    }
+    ui_paint(over)
+    ui_what = UI_SCROLLED
+    return over
+}
+
+const UI_SCROLLED = 6
+
+// ── the pointer on a list ────────────────────────────────────────────────
+
+func in_bar(id, x) -> word {
+    if needs_bar(id) == 0 {
+        return 0
+    }
+    if x >= wid_x[id] + wid_w[id] - LIST_EDGE - BAR_WIDTH {
+        return 1
+    }
+    return 0
+}
+
+// Was this press on a tree's open/shut mark?
+func on_twist(id, row, x) -> word {
+    if row_depth[id] == 0 {
+        return 0
+    }
+    if row_open[id] == 0 {
+        return 0
+    }
+    if @(row_open[id] + row * 3) == 0 {
+        return 0
+    }
+    let deep = @(row_depth[id] + row * 3)
+    let mark = row_left(id, row) + LIST_PAD + deep * INDENT
+    if x < mark {
+        return 0
+    }
+    if x >= mark + TWIST_WIDTH {
+        return 0
+    }
+    return 1
+}
+
+func rows_pressed(id, x, y, buttons) -> word {
+    let right = (buttons >> 2) % 3
+    if in_bar(id, x) != 0 {
+        bar_widget = id
+        bar_grab = y - (wid_y[id] + LIST_EDGE + bar_offset(id))
+        if bar_grab < 0 {
+            bar_grab = 0
+        }
+        if bar_grab > bar_height(id) {
+            bar_grab = 0
+        }
+        return UI_NOTHING
+    }
+    let row = item_at(id, x, y)
+    if row < 0 {
+        // Below the last row. Asking for a menu there is asking about the
+        // folder itself, which is how you paste into an empty one -- so it is
+        // reported, with no row, rather than ignored.
+        if right > 0 {
+            wid_focus = id
+            ui_row = -1
+            ui_what = UI_ASKED
+            return id
+        }
+        return UI_NOTHING
+    }
+    wid_focus = id
+    let was = wid_value[id]
+    wid_value[id] = row
+    ui_row = row
+
+    if right > 0 {
+        // Selecting first is deliberate: a menu that acts on something other
+        // than what is highlighted is a menu that does the wrong thing.
+        ui_show_choice_change(id, was)
+        ui_what = UI_ASKED
+        return id
+    }
+    if on_twist(id, row, x) != 0 {
+        ui_show_choice_change(id, was)
+        ui_what = UI_TWISTED
+        return id
+    }
+
+    press_widget = id
+    press_row = row
+    press_x = x
+    press_y = y
+    dragging = 0
+
+    let when = ticks()
+    var second = 0
+    if click_widget == id {
+        if click_row == row {
+            if when - click_when <= DOUBLE_MS {
+                second = 1
+            }
+        }
+    }
+    click_when = when
+    click_widget = id
+    click_row = row
+    ui_show_choice_change(id, was)
+    if second != 0 {
+        // The first click already chose it; this one says what to do with it.
+        click_widget = -1
+        ui_what = UI_OPENED
+        return id
+    }
+    ui_what = UI_CHOSE
+    return id
+}
+
+func rows_dragged(x, y) -> word {
+    if bar_widget >= 0 {
+        let id = bar_widget
+        let room = rows_total(id) - ui_rows_shown(id)
+        let travel = bar_span(id) - bar_height(id)
+        if travel <= 0 {
+            return UI_NOTHING
+        }
+        let want = divide((y - bar_grab - wid_y[id] - LIST_EDGE) * room, travel)
+        if scroll_to(id, want) == 0 {
+            return UI_NOTHING
+        }
+        ui_paint(id)
+        ui_what = UI_SCROLLED
+        return id
+    }
+    if press_widget < 0 {
+        return UI_NOTHING
+    }
+    if dragging == 0 {
+        var far = x - press_x
+        if far < 0 {
+            far = -far
+        }
+        var down = y - press_y
+        if down < 0 {
+            down = -down
+        }
+        if far < DRAG_SLIP {
+            if down < DRAG_SLIP {
+                return UI_NOTHING
+            }
+        }
+        dragging = 1
+    }
+    return UI_NOTHING
+}
+
+// A release. If something was being carried and it landed on a row, say so.
+func rows_released(x, y) -> word {
+    bar_widget = -1
+    if dragging == 0 {
+        press_widget = -1
+        return UI_NOTHING
+    }
+    let from_widget = press_widget
+    let from_row = press_row
+    dragging = 0
+    press_widget = -1
+    let over = ui_at(x, y)
+    if over < 0 {
+        return UI_NOTHING
+    }
+    if wid_kind[over] != KIND_LIST {
+        return UI_NOTHING
+    }
+    let row = item_at(over, x, y)
+    if row < 0 {
+        return UI_NOTHING
+    }
+    if over == from_widget {
+        if row == from_row {
+            return UI_NOTHING          // dropped on itself, which is nothing
+        }
+    }
+    ui_from = from_row
+    ui_row = row
+    ui_what = UI_DROPPED
+    return over
+}
+
+// Is something being carried? A program shows it in its status line rather
+// than under the pointer: there is one pointer bitmap and it belongs to the
+// window system.
+func ui_carrying() -> word {
+    return dragging
+}
+
+// ── showing and hiding ───────────────────────────────────────────────────
+//
+// A pop-up menu is an ordinary list made last, so it is on top for both
+// drawing and hit-testing, and put away between times. Hiding is a kind rather
+// than a flag because `ui_at` and `ui_draw` already skip a widget with no kind,
+// and a second thing to check in both would be a second thing to forget.
+
+func ui_hide(id) {
+    if id < 0 {
+        return
+    }
+    if wid_kind[id] == KIND_NONE {
+        return
+    }
+    hidden_kind[id] = wid_kind[id]
+    wid_kind[id] = KIND_NONE
+}
+
+func ui_unhide(id) {
+    if id < 0 {
+        return
+    }
+    if hidden_kind[id] == 0 {
+        return
+    }
+    wid_kind[id] = hidden_kind[id]
+    hidden_kind[id] = 0
+}
+
+func ui_hidden(id) -> word {
+    if id < 0 {
+        return 1
+    }
+    return wid_kind[id] == KIND_NONE
+}
+
+// Put back whatever a rectangle was covering. Used when a menu goes away: a
+// full redraw would work and would flicker, because the timer can flush the
+// screen halfway through one.
+func ui_repair(x, y, w, h) {
+    draw_on(win_id)
+    fill(x, y, w, h, ui_paper)
+    var i = 0
+    while i < wid_count {
+        if wid_kind[i] != KIND_NONE {
+            if wid_x[i] < x + w {
+                if wid_y[i] < y + h {
+                    if wid_x[i] + wid_w[i] > x {
+                        if wid_y[i] + wid_h[i] > y {
+                            ui_paint(i)
+                        }
+                    }
+                }
+            }
+        }
+        i = i + 1
+    }
+    present()
+}
+
+// Where a menu should sit so that all of it is inside the window.
+func ui_place(id, x, y) {
+    var px = x
+    var py = y
+    if px + wid_w[id] > win_w {
+        px = win_w - wid_w[id]
+    }
+    if py + wid_h[id] > win_h {
+        py = win_h - wid_h[id]
+    }
+    if px < 0 {
+        px = 0
+    }
+    if py < 0 {
+        py = 0
+    }
+    wid_x[id] = px
+    wid_y[id] = py
+}

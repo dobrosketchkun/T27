@@ -1,0 +1,13 @@
+# Which program opens which kind of file.
+#
+# One rule a line: an ending, then the program that takes a path as its one
+# argument. The first rule that matches wins, and `*` matches anything, so the
+# last line is the answer for everything nobody claimed.
+#
+# This copy is the build's and is replaced whenever the system is rebuilt. A
+# copy called `openwith` in the root is yours and is looked at first, so a rule
+# you add survives.
+png  view
+tfont  write
+txt  write
+*  write

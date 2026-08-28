@@ -1800,6 +1800,10 @@ func handle_syscall(slot, number) {
         saved[base + SLOT_A0] = 0
         return
     }
+    if number == SYS_TICKS {
+        saved[base + SLOT_A0] = floor_div(now_ns(), 1000000)
+        return
+    }
     if number == SYS_PROC {
         saved[base + SLOT_A0] = sys_proc(slot, a0, a1)
         return
