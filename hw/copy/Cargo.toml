@@ -1,0 +1,13 @@
+[package]
+name = "t27-copy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Move a file between this computer and a T27 machine running `share`."
+
+[[bin]]
+name = "t27-copy"
+path = "src/main.rs"
+
+[dependencies]
+t27-core.workspace = true

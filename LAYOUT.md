@@ -81,6 +81,9 @@ trinary/
 │   ├── emu/                CPU loop, memory, traps, the device bus and the
 │   │                       devices themselves, reverse-execution history
 │   ├── debug/              breakpoints, watchpoints, the debugger
+│   ├── copy/               this computer as a machine on a T27 segment, so a
+│   │                       file can be moved in or out. Host-side, but Rust
+│   │                       and in this workspace — see below
 │   ├── frontend-cli/       headless: serial → stdout. The test target.
 │   ├── frontend-gui/       winit window, real framebuffer + input
 │   └── frontend-wasm/      browser build
@@ -92,8 +95,6 @@ trinary/
 │   ├── tdump/              disassembler / object+image inspector
 │   ├── mkimage/            .texe + files   → .timg disk image
 │   ├── tfont/              host font       → guest glyph tables
-│   ├── wire/               this computer as a machine on a T27 segment:
-│   │                       frames, and the file-moving protocol
 │   ├── budgets.py          what each screen case needs, measured
 │   └── tcomp/              compiler backend, later — see PROJECT.md §6
 │
@@ -127,6 +128,19 @@ trinary/
 
 Unit tests live inside their own Rust crates and Python packages as usual;
 `tests/` is only for the cross-zone kinds that have nowhere else to go.
+
+**Why `hw/copy` is not in `tools/`.** It is host-side, so by the description
+above it belongs with the toolchain. It is here instead for one reason: it has
+to ship. `do.py package` produces an archive for somebody with no Python, and a
+file-moving tool written in Python cannot go in it. It was Python first, in
+`tools/`, and worked, and could not be handed to anyone.
+
+The zone rule in §2 is about dependencies, and this does not bend it: `hw/copy`
+depends on `t27-core` for the tables generated from `spec/`, on nothing in
+`tools/`, and on nothing in `hw/emu`. What it agrees with the guest about is
+written down in `spec/network.toml` and `spec/transfer.toml`, and the two
+independent implementations that check each other are this one and the guest's
+— which is the arrangement §2 exists to produce.
 
 ---
 
@@ -245,6 +259,8 @@ python do.py test             spec checks, unit tests, conformance
 python do.py network          two machines on one segment, both transcripts
 python do.py install <file>   put a program or a file on the disk `boot` keeps
 python do.py copy <from> <to> move a file to or from a machine running `share`
+                              (a thin wrapper on hw/copy's t27-copy, which is
+                              what the package ships)
 python do.py package          the system, for somebody with no toolchain
 python do.py fuzz [rounds]    soak the differential fuzzer
 python do.py clean            rm -rf build/

@@ -384,6 +384,57 @@ pub mod net {
     pub const MTU_TRYTES: i64 = 2187;
 }
 
+/// What travels on the wire, from spec/network.toml.
+pub mod frame {
+    pub const HEADER_WORDS: i64 = 9;
+    /// who it is for, low word; 0,0 means every machine on the segment
+    pub const DESTINATION_LO: usize = 0;
+    /// who it is for, high word
+    pub const DESTINATION_HI: usize = 1;
+    /// who sent it, low word
+    pub const SOURCE_LO: usize = 2;
+    /// who sent it, high word
+    pub const SOURCE_HI: usize = 3;
+    /// what the rest of the frame is; +1 is a datagram and the only one so far
+    pub const KIND: usize = 4;
+    /// the sender's port, so an answer has somewhere to go
+    pub const FROM_PORT: usize = 5;
+    /// which socket on the receiving machine it is for
+    pub const TO_PORT: usize = 6;
+    /// payload length in words; the frame may be longer, and the rest is ignored
+    pub const WORDS: usize = 7;
+    /// the payload's words added together, wrapped; a frame that fails this is dropped
+    pub const CHECK: usize = 8;
+    /// +1 is a datagram. Nothing else is defined yet, and unknown kinds are dropped
+    pub const DATAGRAM: i64 = 1;
+    pub const BROADCAST: i64 = 0;
+    pub const LOWEST_FREE_PORT: i64 = 100;
+    pub const PAYLOAD_WORDS: usize = 243;
+}
+
+/// Moving a file, from spec/transfer.toml.
+pub mod move_file {
+    pub const KIND_WORD: usize = 0;
+    pub const NUMBER_WORD: usize = 1;
+    pub const BODY_WORD: usize = 2;
+    pub const HELLO: i64 = 1;
+    pub const HERE: i64 = 2;
+    pub const OPEN: i64 = 3;
+    pub const OPENED: i64 = 4;
+    pub const READ: i64 = 5;
+    pub const BLOCK: i64 = 6;
+    pub const WRITE: i64 = 7;
+    pub const WROTE: i64 = 8;
+    pub const CLOSE: i64 = 9;
+    pub const CLOSED: i64 = 10;
+    pub const PROBLEM: i64 = 11;
+    pub const BLOCK_WORDS: i64 = 240;
+    pub const PORT: i64 = 7;
+    pub const OPEN_FILES: i64 = 1;
+    pub const WAIT_MS: i64 = 400;
+    pub const ATTEMPTS: i64 = 8;
+}
+
 /// How a pixel is laid out. A channel is balanced like everything
 /// else, so black is the most negative value, not zero.
 pub mod pixel {

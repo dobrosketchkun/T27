@@ -1354,6 +1354,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "t27-copy"
+version = "0.1.0"
+dependencies = [
+ "t27-core",
+]
+
+[[package]]
 name = "t27-core"
 version = "0.1.0"
 

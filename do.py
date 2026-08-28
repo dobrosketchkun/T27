@@ -24,6 +24,8 @@ EXE = "t27.exe" if os.name == "nt" else "t27"
 CLI = BUILD / "rust" / "debug" / EXE
 FAST_CLI = BUILD / "rust" / "release" / EXE
 GUI_EXE = "t27-gui.exe" if os.name == "nt" else "t27-gui"
+COPY_EXE = "t27-copy.exe" if os.name == "nt" else "t27-copy"
+FAST_COPY = BUILD / "rust" / "release" / COPY_EXE
 FAST_GUI = BUILD / "rust" / "release" / GUI_EXE
 GUI = BUILD / "rust" / "debug" / ("t27-gui.exe" if os.name == "nt" else "t27-gui")
 LIB = ROOT / "sw" / "lib"
@@ -117,9 +119,29 @@ What is here
 
     {gui}          the machine, with a screen, a keyboard and a mouse
     {cli}              the machine, on this terminal
+    {copy}         files, to and from a machine that is running `share`
     rom.bin              the boot ROM, loaded at address 0
     system.timg          the disk: kernel, programs, font, a test picture
     disk.timg            yours, made on the first run
+
+Moving a file in or out
+-----------------------
+
+The machine has to offer its files before anything can take one, and it does
+that over the same network. Start it with a segment and run `share` on it:
+
+    {gui} --rom rom.bin --disk disk.timg --disk-out disk.timg --time now ^
+        --net 9001 --net-peer 9002
+
+Then, in another terminal here:
+
+    {copy} --who                          which machines answer
+    {copy} --list t27:/system             what is on it
+    {copy} notes.txt t27:/notes.txt       onto the machine
+    {copy} t27:/system/testcard.png .     off it
+
+`t27:` marks the side that is on the machine. It works the other way round too
+-- `--peer host:port` reaches a machine on a different computer.
 
 Two machines
 ------------
@@ -146,12 +168,8 @@ Things worth knowing
 The clock is UTC. The machine has no idea what a time zone is yet, so the
 panel's clock is hours out unless you happen to live on the meridian.
 
-Moving a file between this machine and yours: run `share` on the machine, and
-`do.py copy` on the other side. That second half lives in the repository this
-was built from and is not in this archive -- so with only what is here, files
-go in and out by starting a second machine and using `net`, or not at all.
+`--help` on any of the three binaries lists everything else they take.
 
-`--help` on either binary lists everything else they take.
 """
 
 
@@ -791,54 +809,61 @@ NETWORK_PORTS = (9601, 9602)
 def _network_with_host(case: dict, emulator: Path, rom: Path, image: Path) -> int:
     """One machine, and this computer as the other end of the wire.
 
-    The far end is `tools/wire` -- a machine on the segment that happens to be
-    written in Python. What is checked is that the bytes come back identical,
-    not that some words were exchanged: a transfer that mangled one word of a
-    real picture would pass the weaker test.
+    The far end is `t27-copy`, run exactly as somebody would run it -- so what
+    is checked is the binary that ships, not a second implementation kept
+    alive for testing. What it checks is that the bytes come back identical: a
+    transfer that mangled one word of a real picture would pass a weaker test.
     """
-    sys.path.insert(0, str(ROOT / "tools"))
-    import wire  # noqa: PLC0415
-
     disk = BUILD / "net-host.timg"
     disk.write_bytes(image.read_bytes())
-    out = open(BUILD / "net-host.out", "w+b")
+    said = open(BUILD / "net-host.out", "w+b")
     mine, theirs = NETWORK_PORTS[1], NETWORK_PORTS[0]
     machine = subprocess.Popen(
         [str(emulator), "--rom", str(rom), "--disk", str(disk), "--disk-out", str(disk),
          "--max-steps", "0", "--net", str(theirs), "--net-peer", str(mine),
          "--net-address", "5"],
-        stdin=subprocess.PIPE, stdout=out, stderr=subprocess.DEVNULL)
+        stdin=subprocess.PIPE, stdout=said, stderr=subprocess.DEVNULL)
     machine.stdin.write(case["type"].encode("utf-8"))
     machine.stdin.close()
     time.sleep(case.get("head_start", 4))
 
+    def copy(*args) -> tuple[int, str]:
+        done = subprocess.run(
+            [str(FAST_COPY), "--port", str(mine), "--peer", str(theirs), *args],
+            capture_output=True, text=True, timeout=case.get("seconds", 90))
+        return done.returncode, (done.stdout + done.stderr).strip()
+
     trouble = None
-    link = None
+    came_back = BUILD / "net-host-back"
     try:
-        link = wire.Machine(mine, theirs)
-        sent = (ROOT / case["send"]).read_bytes()
-        link.write(case["onto"], wire.host_bytes_to_words(sent))
-        back = wire.words_to_host_bytes(link.read(case["onto"]))
-        if back != sent:
-            trouble = f"{len(sent)} bytes went out and {len(back)} came back, not the same"
-        else:
-            names = wire.words_to_text(link.read(case["listing"], listing=True)).split()
-            if case["expect"] not in names:
-                trouble = f"{case['expect']} is not in {case['listing']}: {names}"
-    except Exception as error:  # noqa: BLE001 - a case reports, it does not raise
-        trouble = f"{type(error).__name__}: {error}"
+        sent = ROOT / case["send"]
+        code, output = copy(str(sent), "t27:" + case["onto"])
+        if code:
+            trouble = f"sending it up: {output}"
+        if trouble is None:
+            code, output = copy("t27:" + case["onto"], str(came_back))
+            if code:
+                trouble = f"reading it back: {output}"
+        if trouble is None and came_back.read_bytes() != sent.read_bytes():
+            trouble = "what came back is not what went out"
+        if trouble is None:
+            code, output = copy("--list", "t27:" + case["listing"])
+            if code:
+                trouble = f"listing it: {output}"
+            elif case["expect"] not in output.split():
+                trouble = f"{case['expect']} is not in {case['listing']}: {output!r}"
+    except subprocess.TimeoutExpired:
+        trouble = "t27-copy did not finish"
     finally:
-        if link is not None:
-            link.close()
         machine.kill()
-        out.close()
+        said.close()
 
     if trouble:
         print(f"  FAIL {case['name']}")
         print(f"       {trouble}")
-        said = (BUILD / "net-host.out").read_text(encoding="utf-8", errors="replace")
-        if said.strip():
-            print(f"       the machine said {said.strip()!r}")
+        transcript = (BUILD / "net-host.out").read_text(encoding="utf-8", errors="replace")
+        if transcript.strip():
+            print(f"       the machine said {transcript.strip()!r}")
         return 1
     print(f"  ok   {case['name']}")
     return 0
@@ -945,7 +970,7 @@ def cmd_package(argv: list[str]) -> int:
         shutil.rmtree(out)
     out.mkdir(parents=True)
 
-    for source, name in ((FAST_CLI, EXE), (FAST_GUI, GUI_EXE)):
+    for source, name in ((FAST_CLI, EXE), (FAST_GUI, GUI_EXE), (FAST_COPY, COPY_EXE)):
         if not source.exists():
             sys.exit(f"do.py package: {source} was not built")
         shutil.copy2(source, out / name)
@@ -958,7 +983,11 @@ def cmd_package(argv: list[str]) -> int:
     script.chmod(0o755)
     (out / "README.txt").write_text(
         README.format(
-            version=version, rule="=" * len(f"T27 {version}"), cli=EXE, gui=GUI_EXE
+            version=version,
+            rule="=" * len(f"T27 {version}"),
+            cli=EXE,
+            gui=GUI_EXE,
+            copy=COPY_EXE,
         ),
         encoding="utf-8",
         newline="\n",
@@ -988,90 +1017,13 @@ def cmd_copy(argv: list[str]) -> int:
         do.py copy --list t27:/system            what is there
         do.py copy --who                         which machines answer
 
-    `t27:` marks the side that is on the machine. Start the machine with
-
-        --net 9001 --net-peer 9002
-
-    and run `share` on it; this listens on 9002 and talks to 9001 unless
-    --port and --peer say otherwise.
-
-    The transfer itself is the protocol in spec/transfer.toml: a question and
-    an answer a block, with the asking done from here so that the program on
-    the machine needs no timers. Nothing about it is special-cased on this
-    side -- another T27 machine could do the same thing with the same messages.
+    A thin wrapper around `t27-copy`, which is a native binary so that the
+    archive `do.py package` makes can move files too. This exists so that
+    somebody working in the repository does not have to know where the build
+    put it; everything it does, the binary does.
     """
-    sys.path.insert(0, str(ROOT / "tools"))
-    import wire  # noqa: PLC0415
-
-    port, peer, host = COPY_PORT, COPY_PEER, "127.0.0.1"
-    address = None
-    rest = []
-    argv = list(argv)
-    while argv:
-        arg = argv.pop(0)
-        if arg == "--port":
-            port = int(argv.pop(0))
-        elif arg == "--peer":
-            # `host:port`, so the machine may be on another computer, exactly
-            # as spec/devices.toml allows for a segment.
-            where = argv.pop(0)
-            host, _, text = where.rpartition(":")
-            host = host or "127.0.0.1"
-            peer = int(text)
-        elif arg == "--machine":
-            address = (int(argv.pop(0)), 0)
-        else:
-            rest.append(arg)
-
-    listing = "--list" in rest
-    who = "--who" in rest
-    rest = [a for a in rest if not a.startswith("--")]
-
-    try:
-        link = wire.Machine(port, peer, address=address, host=host)
-    except OSError as error:
-        sys.exit(f"do.py copy: cannot listen on port {port}: {error}")
-
-    try:
-        if who:
-            print(f"  {link.hello()[0]}")
-            return 0
-        if listing:
-            if not rest:
-                sys.exit("do.py copy --list: which directory?")
-            text = wire.words_to_text(link.read(_machine_path(rest[0]), listing=True))
-            print("".join(f"  {line}\n" for line in text.splitlines()), end="")
-            return 0
-        if len(rest) != 2:
-            sys.exit("usage: do.py copy <from> <to>   (one side prefixed t27:)")
-
-        source, destination = rest
-        if source.startswith("t27:") == destination.startswith("t27:"):
-            sys.exit("do.py copy: exactly one side is on the machine, marked t27:")
-
-        if source.startswith("t27:"):
-            words = link.read(_machine_path(source))
-            out = Path(destination)
-            if out.is_dir():
-                out = out / _machine_path(source).rpartition("/")[2]
-            out.write_bytes(wire.words_to_host_bytes(words))
-            print(f"  {out} — {len(words)} words")
-        else:
-            raw = Path(source).read_bytes()
-            words = wire.host_bytes_to_words(raw)
-            link.write(_machine_path(destination), words)
-            print(f"  {destination} — {len(words)} words")
-    except wire.WireError as error:
-        sys.exit(f"do.py copy: {error}")
-    except OSError as error:
-        sys.exit(f"do.py copy: {error}")
-    finally:
-        link.close()
-    return 0
-
-
-def _machine_path(text: str) -> str:
-    return text[4:] if text.startswith("t27:") else text
+    cargo_build_fast()
+    return subprocess.call([str(FAST_COPY), *argv])
 
 
 def cmd_test(argv: list[str]) -> int:
@@ -1090,7 +1042,7 @@ def cmd_test(argv: list[str]) -> int:
         (
             "python",
             subprocess.call(
-                [sys.executable, "-m", "pytest", "-q", "--no-header", "tas", "tcomp", "mkimage", "wire"],
+                [sys.executable, "-m", "pytest", "-q", "--no-header", "tas", "tcomp", "mkimage"],
                 cwd=ROOT / "tools",
             ),
         )

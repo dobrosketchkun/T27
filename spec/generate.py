@@ -342,7 +342,7 @@ def version_parts(version: str) -> tuple[int, int, int]:
 
 
 def gen_rust(
-    isa: dict, devices: dict, traps: dict, abi: dict, formats: dict, mmu: dict
+    isa: dict, devices: dict, traps: dict, abi: dict, formats: dict, mmu: dict, network: dict, transfer: dict
 ) -> str:
     meta, sizes = isa["meta"], isa["sizes"]
     opcode_lo, opcode_width = opcode_placement(isa)
@@ -476,6 +476,41 @@ def gen_rust(
             "}",
             "",
         ]
+
+    # What is in a frame, and the protocol on top of it. Emitted for Rust as
+    # well as for the guest because a host program that moves files speaks both
+    # -- see hw/copy -- and a second copy of these numbers typed by hand is a
+    # second copy to get wrong.
+    out += [
+        "/// What travels on the wire, from spec/network.toml.",
+        "pub mod frame {",
+        f"    pub const HEADER_WORDS: i64 = {network['frame']['header_words']};",
+    ]
+    for f in network["frame"]["fields"]:
+        out.append(f"    /// {f['summary']}")
+        out.append(f"    pub const {f['name']}: usize = {f['word']};")
+    out += [
+        f"    /// {network['kind']['summary']}",
+        f"    pub const DATAGRAM: i64 = {network['kind']['datagram']};",
+        f"    pub const BROADCAST: i64 = {network['address']['broadcast']};",
+        f"    pub const LOWEST_FREE_PORT: i64 = {network['port']['lowest_free']};",
+        f"    pub const PAYLOAD_WORDS: usize = {network['limits']['payload_words']};",
+        "}",
+        "",
+        "/// Moving a file, from spec/transfer.toml.",
+        "pub mod move_file {",
+    ]
+    for key in ("kind", "number", "body"):
+        out.append(f"    pub const {key.upper()}_WORD: usize = "
+                   f"{transfer['message'][f'{key}_word']};")
+    for key, value in transfer["kind"].items():
+        if key != "summary":
+            out.append(f"    pub const {key.upper()}: i64 = {value};")
+    for key in ("block_words", "port", "open_files"):
+        out.append(f"    pub const {key.upper()}: i64 = {transfer['limits'][key]};")
+    for key in ("wait_ms", "attempts"):
+        out.append(f"    pub const {key.upper()}: i64 = {transfer['retry'][key]};")
+    out += ["}", ""]
 
     if "pixel" in devices:
         pixel = devices["pixel"]
@@ -1533,7 +1568,7 @@ def main(check_only: bool = False) -> int:
 
     outputs = {
         ROOT / "hw" / "core" / "src" / "generated" / "isa.rs": gen_rust(
-            isa, devices, traps, abi, formats, mmu
+            isa, devices, traps, abi, formats, mmu, network, transfer
         ),
         ROOT / "tools" / "tas" / "generated" / "isa.py": gen_python(
             isa, devices, traps, abi, formats, syscalls, filesystem, mmu, windows,

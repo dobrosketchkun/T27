@@ -986,10 +986,13 @@ the network was worth having, and is `spec/transfer.toml`:
   the one that must stay small -- as a loop that reads a request and answers
   it. It keeps no timers and cannot tell a retry from a first attempt.
 - `share` on the machine, in a window when there is a screen and on the
-  terminal when there is not. `do.py copy` on this computer, which is
-  `tools/wire`: a machine on the segment that happens to be written in Python.
-  It reads its own directories and opens its own files at the far end; this is
-  the other end of a conversation, not the host doing the machine's work.
+  terminal when there is not. `t27-copy` on this computer, which is `hw/copy`:
+  a machine on the segment that happens to be a native binary. It reads its own
+  directories and opens its own files at the far end; this is the other end of
+  a conversation, not the host doing the machine's work.
+- It is Rust rather than Python because it has to ship. `do.py package` makes
+  an archive for somebody with no toolchain, and a machine in that archive can
+  now talk to the computer it is running on.
 - A repeated write is answered and not written twice, which is the whole of
   what makes the asker's retries safe.
 - Tested by sending a real picture up, reading it back, and comparing bytes.
@@ -998,8 +1001,7 @@ the network was worth having, and is `spec/transfer.toml`:
 
 - Nothing resolves a name. Machines are numbers.
 - No routing: one segment, and every machine on it hears everything.
-- The host tool is Python, so it is not in `do.py package`. A machine in the
-  archive can talk to another machine, and not to the computer it is on.
+- Nothing moves a *directory*, only a file at a time.
 
 ---
 
