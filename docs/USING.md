@@ -239,6 +239,9 @@ does not. `.` is here and `..` is above.
 | `launcher` | what there is to run, read off the disk |
 | `files` | a file manager |
 | `write` | a text editor in a window |
+| `view <picture>` | look at a PNG or a JPEG |
+| `share` | send and fetch files over the network |
+| `net` | what the machine can see on the wire |
 | `settings` | change the desktop background, and keep it |
 | `ask <question>` | a yes/no window; its exit status is the answer |
 | `demo` | one of every widget, for looking at |
@@ -274,6 +277,53 @@ letter: 24 words
 It saves in place: the file is opened without being emptied, written from the
 start, and then cut to the new length. There is no moment where it is empty,
 which matters when the thing that stops the machine is not you.
+
+On a screen there is `write`, which is the editor somebody who has used Notepad
+expects: a window, a caret you put where you like with the mouse, a selection
+you drag, and both scrollbars.
+
+| | |
+|---|---|
+| `F2` | save |
+| `F3` | find the same thing again; the edit menu is where you say what |
+| `F4` | open |
+| `F5` | undo |
+| `file`, `edit`, `view` | new, save as, cut, copy, paste, select all, go to line, wrapping |
+
+Wrapping is on to start with, so a line longer than the window folds instead of
+running off it; turning it off makes the page slide sideways instead, with a
+bar along the bottom to slide it by. Undo takes back a whole run of typing, a
+paste or a deleted selection rather than a letter at a time.
+
+Open and save do not have dialogs of their own: they run `files` with
+`--choose`, so the browser somebody already knows how to use is the one that
+opens a file here. What that means from a terminal is that `files --choose
+open` prints nothing, puts what was chosen on the clipboard and exits 0, or
+exits 1 if nobody chose anything.
+
+## Looking at a picture
+
+```
+/ $ view /system/testcard.jpg &
+```
+
+`view` opens a window the size of the picture, up to what the screen holds, and
+the arrow keys scroll a picture larger than that. It reads PNG and baseline
+JPEG -- the files any other computer writes, decoded here rather than converted
+anywhere: the decoders are `sw/app/view/png.t27` and `sw/app/view/jpeg.t27`, and
+nothing on the host takes part.
+
+Which one runs is decided by what the file begins with, not by what it is
+called. A JPEG that is progressive, lossless or arithmetic coded says so and
+stops, because half decoding one would show a picture that was half right.
+
+A 160 by 120 JPEG takes about three seconds to appear. Nearly all of that is
+the inverse cosine transform, which is written to be read rather than to be
+quick.
+
+Double-clicking a picture in `files` does the same thing. What opens what is a
+file: `/system/openwith`, one rule a line, and a copy called `openwith` in the
+root is yours and is read first.
 
 ## Processes
 
@@ -358,14 +408,13 @@ exactly the way it does when a person is at the keyboard.
 - no links, so `LINKS` in a directory entry is always 1
 - windows do not remember where they were: a new one lands where the pile of
   them says, and nothing is saved when the machine stops
-- a program that draws its own pixels still draws on the whole screen rather
-  than into its window; only a console knows how to live in one
-- no icons, no menus, no minimising, and no keyboard way to change windows ---
-  the mouse is the only way to the one behind
+- no minimising, and no keyboard way to change windows --- the mouse is the
+  only way to the one behind
+- nothing writes a picture: `view` reads PNG and JPEG, and `draw` cannot save
+  what it drew as either
 - the scrollback is a hundred and twenty lines a window and the history two
   dozen; neither is written anywhere, so both go when the machine stops
 - nine consoles and twenty-seven windows at once, and a window's pixels are
   reserved for the largest one there can be however small it is
 - no editing within a line: the arrows walk the history, not the cursor
-- the pointer is an arrow and nothing else; it never changes shape
 - the font is one size, and `screen` is the only one on the disk
