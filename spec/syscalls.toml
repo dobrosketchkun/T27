@@ -494,4 +494,13 @@ number  = 148
 args    = "none"
 summary = "milliseconds since this machine started"
 
-# Numbers 11..99 and 149.. are unassigned.
+# WINDOW_TITLE reads a title; this writes one. A window whose name was fixed
+# when it opened cannot say which file it is showing or whether that file has
+# been saved, which is most of what a title bar is for.
+[[calls]]
+name    = "WINDOW_RENAME"
+number  = 149
+args    = "a0 = a window this process owns, a1 = the new title"
+summary = "change what a window is called. Returns 0, or -1 if it is not yours"
+
+# Numbers 11..99 and 150.. are unassigned.

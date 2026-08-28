@@ -844,6 +844,11 @@ func window_title(id, into) -> word {
     return syscall(SYS_WINDOW_TITLE, id, into)
 }
 
+// What this window is called. Only its own program may say.
+func window_rename(id, title) -> word {
+    return syscall(SYS_WINDOW_RENAME, id, title)
+}
+
 func window_raise(id) -> word {
     return syscall(SYS_WINDOW_RAISE, id)
 }

@@ -27,6 +27,9 @@ const UI_OPENED  = 2                   // a second click on it, quickly
 const UI_ASKED   = 3                   // the right button: a menu is wanted
 const UI_DROPPED = 4                   // something was dragged onto this row
 const UI_TWISTED = 5                   // a tree's open/shut mark was clicked
+const UI_PRESSED = 7                   // in an area the program draws itself
+const UI_DRAGGED = 8
+const UI_RELEASED = 9
 
 // How quickly a second click has to come to be part of the first, and how far
 // the pointer may move first. Both are what other systems use, near enough:
@@ -58,6 +61,8 @@ var ui_clicked = 0
 // somebody chose once.
 var ui_pointer_x = 0
 var ui_pointer_y = 0
+var ui_wheel = 0                       // notches, when ui_what is UI_SCROLLED
+var area_held = -1                     // an area with the button down on it
 var ui_from = -1                       // the row a drop started on
 
 // Telling one click from two, and a press from a drag.
@@ -190,14 +195,66 @@ func bar_offset(id) -> word {
     return divide((bar_span(id) - bar_height(id)) * list_top[id], room)
 }
 
+// A scrollbar, anywhere, for anything that has a first-visible, a how-many-fit
+// and a total. The list uses it; so does a page of text, which is not a list
+// and should not have to pretend to be one to get a bar drawn.
+func ui_bar_high(span, shown, total) -> word {
+    if total <= 0 {
+        return span
+    }
+    var high = divide(span * shown, total)
+    if high < 24 {
+        high = 24
+    }
+    if high > span {
+        high = span
+    }
+    return high
+}
+
+func ui_bar_offset(span, top, shown, total) -> word {
+    let room = total - shown
+    if room <= 0 {
+        return 0
+    }
+    return divide((span - ui_bar_high(span, shown, total)) * top, room)
+}
+
+// The trough and the thumb. Where the thumb goes and how tall it is are worked
+// out by the caller with the two above -- a call here takes six things at most,
+// which is the ABI, and seven is what it would take to do the arithmetic too.
+func ui_bar(x, y, w, h, offset, high) {
+    fill(x, y, w, h, ui_paper)
+    fill(x + 2, y + offset, w - 4, high, ui_face_lit)
+}
+
+// Where a grab at `y` inside a bar of `h` puts the first visible row.
+func ui_bar_to_top(y, h, shown, total) -> word {
+    let travel = h - ui_bar_high(h, shown, total)
+    if travel <= 0 {
+        return 0
+    }
+    var want = divide(y * (total - shown), travel)
+    if want < 0 {
+        want = 0
+    }
+    if want > total - shown {
+        want = total - shown
+    }
+    return want
+}
+
 func draw_bar(id) {
     if needs_bar(id) == 0 {
         return
     }
-    let x = wid_x[id] + wid_w[id] - LIST_EDGE - BAR_WIDTH
-    let y = wid_y[id] + LIST_EDGE
-    fill(x, y, BAR_WIDTH, bar_span(id), ui_paper)
-    fill(x + 2, y + bar_offset(id), BAR_WIDTH - 4, bar_height(id), ui_face_lit)
+    let span = bar_span(id)
+    let shown = ui_rows_shown(id)
+    let total = rows_total(id)
+    ui_bar(wid_x[id] + wid_w[id] - LIST_EDGE - BAR_WIDTH,
+           wid_y[id] + LIST_EDGE, BAR_WIDTH, span,
+           ui_bar_offset(span, list_top[id], shown, total),
+           ui_bar_high(span, shown, total))
 }
 
 // The mark in front of a tree row: pointing right when shut, down when open.

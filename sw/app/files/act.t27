@@ -253,6 +253,46 @@ func remove_chosen() {
     present()
 }
 
+// ── being asked to pick a file ───────────────────────────────────────────
+
+// What was picked, on the clipboard, and a status of 0 to say so. Whoever ran
+// this is waiting on exactly that.
+func choose_done() {
+    if @field_at(name_field) == 0 {
+        say("no name")
+        present()
+        return
+    }
+    // A name is taken as being in this folder; something beginning with a
+    // separator is taken as it stands, so a path can be typed straight in.
+    if @field_at(name_field) == PATH_SEPARATOR {
+        ui_copy(path, field_at(name_field))
+    } else {
+        join(path, here, field_at(name_field))
+    }
+    let n = ui_append(path, "")
+    clip_put(path, n)
+    exit(0)
+}
+
+// A row was chosen while picking: its name goes in the box, so that opening is
+// click then Open, and saving over something is click then Save.
+func chose_while_picking(row) {
+    if row < 0 {
+        return
+    }
+    if row >= found {
+        return
+    }
+    if row_is_dir[row] != 0 {
+        return
+    }
+    ui_copy(field_at(name_field), name_at[row])
+    field_length[name_field] = ui_append(field_at(name_field), "")
+    ui_paint(name_field)
+    present()
+}
+
 // ── asking for a name ────────────────────────────────────────────────────
 
 // A box in the middle of the window, with the name already in it when there is

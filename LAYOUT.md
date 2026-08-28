@@ -104,7 +104,8 @@ trinary/
 │   ├── ulib/               user-side runtime: system calls, line editing
 │   ├── wlib/               widgets, for programs that draw their own window:
 │   │                       widget.t27 holds the state, views.t27 what a list
-│   │                       grew into -- scrolling, trees, columns, menus
+│   │                       grew into -- scrolling, trees, columns, menus --
+│   │                       and an area a program draws inside itself
 │   ├── font/               fonts, as pictures, compiled by tools/tfont
 │   ├── pictures/           what the build ships to look at
 │   ├── system/             plain text the system reads -- which program opens

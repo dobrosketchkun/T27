@@ -58,9 +58,11 @@ E12 The network        ── a link, frames, datagrams ──┐
                                                       ▼
 E13 Pictures           ── inflate, PNG, a viewer ─────┐
                                                       ▼
-E14 A file manager     ── the toolkit grows up ───────┘
+E14 A file manager     ── the toolkit grows up ───────┐
+                                                      ▼
+E15 A text editor      ── display lines, dialogs ─────┘
 
-E15 Habitability       ── ongoing, never "done"
+E16 Habitability       ── ongoing, never "done"
 ```
 
 | # | Epoch             | Weight | Ends when you can…                            |
@@ -80,7 +82,8 @@ E15 Habitability       ── ongoing, never "done"
 | 12 | The network      | **L**  | make two machines talk, in guest code         |
 | 13 | Pictures         | M      | read a PNG anybody else could read            |
 | 14 | A file manager   | **L**  | work in a window without being told how        |
-| 15 | Habitability     | ∞      | —                                             |
+| 15 | A text editor    | M      | write a file without being shown a key first   |
+| 16 | Habitability     | ∞      | —                                             |
 
 E0 to E6 are done: there is a machine, a language, a kernel, and a prompt you
 can sit down at.
@@ -1111,7 +1114,71 @@ once.
 
 ---
 
-## E15 — Habitability
+## E15 — A text editor
+
+**Goal:** a program somebody can write a file in, rather than one that
+demonstrates that a file can be written.
+
+The old `write` was the second kind. It held one screen of text, opened only
+what the command line named, saved with a key nobody was told about, and had no
+selection, no clipboard, no scrolling that was not a page at a time, and no
+idea what to do with a line longer than the window. Every one of those is
+missing the same thing: an editor is not a program that displays text, it is a
+program that displays a *view* of text, and none of the view existed.
+
+**Display lines are the whole design.** A document line and a line on the
+screen are not the same thing once wrapping is on, so the editor keeps a table
+of display lines -- which document line each one shows, and which column of it
+starts there -- and rebuilds it when the text or the width changes. The caret,
+the selection, the mouse, the scrollbars and page up all work in display lines,
+so turning wrapping off changes one flag and nothing else: with it off a
+display line is a document line and the page slides sideways instead.
+
+**The dialogs are the file manager.** `write` does not browse the disk. It runs
+`files --choose open` or `--choose save`, which is the same file manager with
+the same tree and search box, and which puts what was chosen on the clipboard
+and stops. Two file browsers in one system are two to keep in step, and the
+second one is always the worse. `--choose` cost the manager about thirty lines.
+
+**What the toolkit was still missing.** A list is not enough for a program that
+draws its own content: the editor needed a rectangle it could paint itself and
+be told about presses, drags, releases and the wheel inside. That is `ui_area`,
+and it is what anything that is not a list will want -- a drawing program, a
+picture viewer, a plot. The scrollbar drawing came out of the list at the same
+time (`ui_bar`), because the editor's two bars would otherwise have been a
+third and fourth implementation of a trough with a block in it.
+
+**Undo, out of four primitives.** Everything that changes the text goes
+through exactly four operations -- put a character in, take one out, split a
+line, join two -- and each is reversed by another of the four. So the journal
+is four kinds of entry, five words each, and undoing is walking it backwards.
+Entries carry a group number and one press takes back a whole group, because
+undoing a paste a character at a time is not undoing a paste; a run of ordinary
+typing is one group too, ending at a space, so `hello world again` goes back to
+`hello world ` rather than to `hello world agai`.
+
+**A window says what it is showing.** `WINDOW_RENAME` exists because a title
+that says `write` while three of them are open is a title that says nothing.
+It shows the path, and a `*` while there is something unsaved.
+
+**The bug worth keeping.** The first version declared the document as
+`var text[LINES * COLUMNS]` -- 177,147 words, larger than the program image
+could hold. Nothing said so: the image was written truncated, and the program
+ran off the end of its own code into its own text, which surfaced as an
+unexplained trap 427 somewhere unrelated. The document is now asked for with
+`alloc` at startup, which is what a variable-sized thing should always have
+been, and the image went from 1.37 MB to 304 KB. A build that silently ships
+less than it was asked to is worth a check of its own.
+
+**One from the test harness, not the system.** The screen case that pastes
+across programs held a key down to pass the time between clicks, and the
+editor -- correctly -- closes an open menu when a key arrives. The case had
+been failing for the reason the editor was right. Filler keystrokes are not a
+way to wait; frames are.
+
+---
+
+## E16 — Habitability
 
 Never finished, and that's correct. More applications. Better tooling.
 Documentation. Self-hosting, *if* you decide you want the machine to feel

@@ -1,0 +1,339 @@
+// c_view.t27 — turning a document into what is on the screen.
+//
+// With wrapping off, a display line is a document line and the page slides
+// sideways. With it on, a long line becomes several display lines and there is
+// nothing to slide. Everything else -- the caret, the selection, the mouse, the
+// scrollbars -- works in display lines, so it does not care which is on.
+
+func page_geometry() {
+    page_x = wid_x[page] + LIST_EDGE + 4
+    page_y = wid_y[page] + LIST_EDGE + 2
+    page_cols = divide(wid_w[page] - LIST_EDGE * 2 - BAR - 8, cell_w)
+    page_rows = divide(wid_h[page] - LIST_EDGE * 2 - BAR - 4, cell_h)
+    if page_cols < 1 {
+        page_cols = 1
+    }
+    if page_rows < 1 {
+        page_rows = 1
+    }
+}
+
+// Every display line, in order. Rebuilt whenever the text or the width
+// changes, which is cheap enough at this size and is the only way to make a
+// wrapped document scroll like an unwrapped one.
+func relayout() {
+    shown_count = 0
+    var i = 0
+    while i < line_count {
+        if shown_count >= SHOWN_MAX {
+            return
+        }
+        if wrapping == 0 {
+            shown_line[shown_count] = i
+            shown_from[shown_count] = 0
+            shown_count = shown_count + 1
+        } else {
+            var at = 0
+            while 1 == 1 {
+                if shown_count >= SHOWN_MAX {
+                    return
+                }
+                shown_line[shown_count] = i
+                shown_from[shown_count] = at
+                shown_count = shown_count + 1
+                let next = wrap_after(i, at)
+                if next <= at {
+                    break                  // nothing more fits, and never will
+                }
+                at = next
+                if at >= row_len[i] {
+                    break
+                }
+            }
+        }
+        i = i + 1
+    }
+}
+
+// Where the piece starting at `at` should end, so that a word is not cut in
+// half. Back to the last space if there is one on the line; through the middle
+// of it if there is not, because a word longer than the page has to break
+// somewhere.
+func wrap_after(l, at) -> word {
+    let limit = at + page_cols
+    if limit >= row_len[l] {
+        return row_len[l]
+    }
+    var back = limit
+    while back > at {
+        if @(line_at(l) + back * 3) == 32 {
+            return back + 1            // the space stays on the line it ends
+        }
+        back = back - 1
+    }
+    return limit
+}
+
+// How many columns of a document line the display line `which` holds.
+func shown_length(which) -> word {
+    let l = shown_line[which]
+    var run = row_len[l] - shown_from[which]
+    if wrapping != 0 {
+        // To wherever the next piece of the same line starts, which is where
+        // the wrap put it and not a fixed number of columns.
+        if which + 1 < shown_count {
+            if shown_line[which + 1] == l {
+                run = shown_from[which + 1] - shown_from[which]
+            }
+        }
+        if run > page_cols {
+            run = page_cols
+        }
+    }
+    if run < 0 {
+        run = 0
+    }
+    return run
+}
+
+// Which display line holds (line, col). The caret is always on exactly one.
+func shown_of(l, c) -> word {
+    var i = 0
+    while i < shown_count {
+        if shown_line[i] == l {
+            let start = shown_from[i]
+            if c >= start {
+                if c <= start + shown_length(i) {
+                    // The end of a wrapped piece and the start of the next are
+                    // the same place; the earlier one wins, so a caret at the
+                    // wrap point sits at the end of the line it finishes.
+                    if c < start + shown_length(i) {
+                        return i
+                    }
+                    if i + 1 >= shown_count {
+                        return i
+                    }
+                    if shown_line[i + 1] != l {
+                        return i
+                    }
+                }
+            }
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+// ── keeping the caret in sight ───────────────────────────────────────────
+
+func scroll_into_view() {
+    let where = shown_of(caret_line, caret_col)
+    if where < top_shown {
+        top_shown = where
+    }
+    if where >= top_shown + page_rows {
+        top_shown = where - page_rows + 1
+    }
+    if top_shown > shown_count - page_rows {
+        top_shown = shown_count - page_rows
+    }
+    if top_shown < 0 {
+        top_shown = 0
+    }
+    if wrapping == 0 {
+        let column = caret_col - left_col
+        if column < 0 {
+            left_col = caret_col
+        }
+        if column >= page_cols {
+            left_col = caret_col - page_cols + 1
+        }
+        if left_col < 0 {
+            left_col = 0
+        }
+    } else {
+        left_col = 0
+    }
+}
+
+// ── drawing ──────────────────────────────────────────────────────────────
+
+// One display line, in up to three pieces: what is before the selection, what
+// is in it, and what is after. Three because `draw_text` paints one run in one
+// pair of colours, and a selection that stopped at the end of a line would be
+// a selection that lies about what it holds.
+func draw_shown(which, y) {
+    let l = shown_line[which]
+    let start = shown_from[which] + left_col
+    var run = shown_length(which)
+    if wrapping == 0 {
+        run = row_len[l] - start
+        if run > page_cols {
+            run = page_cols
+        }
+        if run < 0 {
+            run = 0
+        }
+    }
+    fill(page_x - 4, y, page_cols * cell_w + 8, cell_h, ui_well)
+    if run <= 0 {
+        return
+    }
+
+    var sel_from = run
+    var sel_to = run
+    if has_selection() != 0 {
+        order_selection()
+        if l >= from_line {
+            if l <= to_line {
+                var a = 0
+                var b = run
+                if l == from_line {
+                    a = from_col - start
+                }
+                if l == to_line {
+                    b = to_col - start
+                }
+                if a < 0 {
+                    a = 0
+                }
+                if b > run {
+                    b = run
+                }
+                if b > a {
+                    sel_from = a
+                    sel_to = b
+                }
+            }
+        }
+    }
+
+    run_line = l
+    if sel_from > 0 {
+        put_run(page_x, y, start, sel_from, ui_ink, -1)
+    }
+    if sel_to > sel_from {
+        put_run(page_x + sel_from * cell_w, y, start + sel_from,
+                sel_to - sel_from, ui_paper, ui_choice)
+    }
+    if run > sel_to {
+        put_run(page_x + sel_to * cell_w, y, start + sel_to, run - sel_to,
+                ui_ink, -1)
+    }
+}
+
+// `count` characters of `run_line` from `at`, drawn as one run. Which line is
+// a global because a call takes six things at most and this wants seven.
+var run_line = 0
+
+func put_run(x, y, at, count, ink, paper) {
+    var i = 0
+    while i < count {
+        if i >= COLUMNS - 1 {
+            break
+        }
+        piece[i] = @(line_at(run_line) + (at + i) * 3)
+        i = i + 1
+    }
+    piece[i] = 0
+    draw_text(x, y, piece, ink, paper)
+}
+
+func draw_caret() {
+    let where = shown_of(caret_line, caret_col)
+    if where < top_shown {
+        return
+    }
+    if where >= top_shown + page_rows {
+        return
+    }
+    let column = caret_col - shown_from[where] - left_col
+    if column < 0 {
+        return
+    }
+    if column > page_cols {
+        return
+    }
+    fill(page_x + column * cell_w, page_y + (where - top_shown) * cell_h,
+         2, cell_h, ui_ink)
+}
+
+// The widest line there is, for the sideways bar. Only asked when wrapping is
+// off, because with it on nothing is wider than the page.
+func widest_line() -> word {
+    var widest = 1
+    var i = 0
+    while i < line_count {
+        if row_len[i] > widest {
+            widest = row_len[i]
+        }
+        i = i + 1
+    }
+    return widest
+}
+
+func draw_bars() {
+    let bx = wid_x[page] + wid_w[page] - LIST_EDGE - BAR
+    let by = wid_y[page] + LIST_EDGE
+    let high = wid_h[page] - LIST_EDGE * 2 - BAR
+    ui_bar(bx, by, BAR, high,
+           ui_bar_offset(high, top_shown, page_rows, shown_count),
+           ui_bar_high(high, page_rows, shown_count))
+
+    let wide = wid_w[page] - LIST_EDGE * 2 - BAR
+    let ly = wid_y[page] + wid_h[page] - LIST_EDGE - BAR
+    if wrapping != 0 {
+        // Nothing to slide, so the trough is drawn empty rather than left
+        // showing whatever was there when wrapping was turned on.
+        fill(wid_x[page] + LIST_EDGE, ly, wide, BAR, ui_paper)
+        return
+    }
+    let across = widest_line()
+    ui_bar(wid_x[page] + LIST_EDGE, ly, wide, BAR,
+           ui_bar_offset(wide, left_col, page_cols, across),
+           ui_bar_high(wide, page_cols, across))
+}
+
+func draw_page() {
+    draw_on(win_id)
+    page_geometry()
+    fill(wid_x[page], wid_y[page], wid_w[page], wid_h[page], ui_well)
+    ui_frame(wid_x[page], wid_y[page], wid_w[page], wid_h[page], ui_well)
+    var row = 0
+    while row < page_rows {
+        let which = top_shown + row
+        if which >= shown_count {
+            break
+        }
+        draw_shown(which, page_y + row * cell_h)
+        row = row + 1
+    }
+    draw_caret()
+    draw_bars()
+}
+
+// Where in the document a point on the page is.
+func place_at(x, y) {
+    typing_run = 0
+    let row = divide(y - page_y, cell_h)
+    var which = top_shown + row
+    if which < 0 {
+        which = 0
+    }
+    if which >= shown_count {
+        which = shown_count - 1
+    }
+    if which < 0 {
+        return
+    }
+    caret_line = shown_line[which]
+    var column = divide(x - page_x + divide(cell_w, 2), cell_w)
+    if column < 0 {
+        column = 0
+    }
+    caret_col = shown_from[which] + left_col + column
+    if caret_col > row_len[caret_line] {
+        caret_col = row_len[caret_line]
+    }
+    wanted_col = caret_col
+}

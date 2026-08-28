@@ -1,0 +1,338 @@
+// e_main.t27 — the window, the menus, and what the editor does when you use it.
+
+// ── opening and saving through the file manager ──────────────────────────
+//
+// The dialogs are not written here. `files` already browses the disk, with a
+// tree and a search box and everything else somebody expects, so it is asked:
+// it runs with `--choose`, puts what was chosen on the clipboard and stops.
+// Two file browsers in one system would be two to keep in step, and the second
+// one is always the worse.
+
+func choose_file(how, suggestion) -> word {
+    ui_copy(command, "files --choose ")
+    ui_append(command, how)
+    if @suggestion != 0 {
+        ui_append(command, " ")
+        ui_append(command, suggestion)
+    }
+    let pid = spawn("files", command, -1, -1, -1)
+    if pid < 0 {
+        say("cannot start the file browser")
+        return -1
+    }
+    if wait(pid) != 0 {
+        return -1                      // cancelled, which is not a failure
+    }
+    let n = clip_get(clip, PATH_MAX_WORDS - 1)
+    if n <= 0 {
+        return -1
+    }
+    var i = 0
+    while i < n {
+        if i >= PATH_MAX_WORDS - 1 {
+            break
+        }
+        @(scratch + i * 3) = clip[i]
+        i = i + 1
+    }
+    @(scratch + i * 3) = 0
+    return 0
+}
+
+func set_title() {
+    ui_copy(heading, "")
+    if changed != 0 {
+        ui_append(heading, "* ")
+    }
+    if @path == 0 {
+        ui_append(heading, "untitled")
+    } else {
+        ui_append(heading, path)
+    }
+    window_rename(win_id, heading)
+}
+
+func after_change() {
+    relayout()
+    scroll_into_view()
+    draw_page()
+    show_where()
+    present()
+}
+
+func show_where() {
+    ui_copy(status_text, "line ")
+    ui_number(status_text, ui_append(status_text, ""), caret_line + 1)
+    ui_append(status_text, ", column ")
+    ui_number(status_text, ui_append(status_text, ""), caret_col + 1)
+    ui_append(status_text, "   of ")
+    ui_number(status_text, ui_append(status_text, ""), line_count)
+    ui_append(status_text, " lines")
+    if wrapping != 0 {
+        ui_append(status_text, "   wrapped")
+    }
+    if changed != 0 {
+        ui_append(status_text, "   not saved")
+    }
+    wid_label[status] = status_text
+    ui_paint(status)
+}
+
+// ── what the menus do ────────────────────────────────────────────────────
+
+func do_open() {
+    if choose_file("open", "") < 0 {
+        return
+    }
+    ui_copy(path, scratch)
+    load(path)
+    top_shown = 0
+    left_col = 0
+    set_title()
+    after_change()
+}
+
+func do_save_as() {
+    if choose_file("save", path) < 0 {
+        return
+    }
+    ui_copy(path, scratch)
+    do_save()
+}
+
+func do_save() {
+    if @path == 0 {
+        do_save_as()
+        return
+    }
+    if save(path) < 0 {
+        say("cannot write that")
+        present()
+        return
+    }
+    set_title()
+    say("saved")
+    present()
+}
+
+func do_undo() {
+    if undo() == 0 {
+        say("nothing to undo")
+        present()
+        return
+    }
+    set_title()
+    after_change()
+}
+
+func do_new() {
+    clear_document()
+    @path = 0
+    set_title()
+    after_change()
+}
+
+// ── the menus ────────────────────────────────────────────────────────────
+
+func menu_item_of(index) -> word {
+    return menu_names + index * 20 * 3
+}
+
+func set_menu(which) {
+    menu_which = which
+    menu_count = 0
+    var i = 0
+    while i < MENU_MOST {
+        menu_at[i] = menu_item_of(i)
+        i = i + 1
+    }
+    if which == MENU_FILE {
+        ui_copy(menu_item_of(0), "new")
+        ui_copy(menu_item_of(1), "open   F4")
+        ui_copy(menu_item_of(2), "save   F2")
+        ui_copy(menu_item_of(3), "save as")
+        ui_copy(menu_item_of(4), "close")
+        menu_count = 5
+    }
+    if which == MENU_EDIT {
+        ui_copy(menu_item_of(0), "undo   F5")
+        ui_copy(menu_item_of(1), "cut")
+        ui_copy(menu_item_of(2), "copy")
+        ui_copy(menu_item_of(3), "paste")
+        ui_copy(menu_item_of(4), "select all")
+        ui_copy(menu_item_of(5), "find   F3")
+        ui_copy(menu_item_of(6), "go to line")
+        menu_count = 7
+    }
+    if which == MENU_VIEW {
+        if wrapping != 0 {
+            ui_copy(menu_item_of(0), "do not wrap")
+        } else {
+            ui_copy(menu_item_of(0), "wrap")
+        }
+        menu_count = 1
+    }
+    ui_list_rows(menu, menu_at, menu_count)
+}
+
+func show_menu(which, x) {
+    set_menu(which)
+    wid_value[menu] = -1
+    wid_h[menu] = menu_count * cell_h + LIST_EDGE * 2
+    ui_place(menu, x, TOP_HIGH)
+    ui_unhide(menu)
+    ui_paint(menu)
+    present()
+}
+
+func hide_menu() {
+    if ui_hidden(menu) != 0 {
+        return
+    }
+    menu_which = MENU_NONE
+    let x = wid_x[menu]
+    let y = wid_y[menu]
+    let w = wid_w[menu]
+    let h = wid_h[menu]
+    ui_hide(menu)
+    ui_repair(x, y, w + 3, h + 3)
+    draw_page()
+    present()
+}
+
+func chose_from_menu(item) {
+    let which = menu_which
+    hide_menu()
+    if which == MENU_FILE {
+        if item == 0 {
+            do_new()
+        }
+        if item == 1 {
+            do_open()
+        }
+        if item == 2 {
+            do_save()
+        }
+        if item == 3 {
+            do_save_as()
+        }
+        if item == 4 {
+            exit(0)
+        }
+        return
+    }
+    if which == MENU_EDIT {
+        if item == 0 {
+            do_undo()
+        }
+        if item == 1 {
+            edit_begins()
+            copy_selection()
+            delete_selection()
+            after_change()
+        }
+        if item == 2 {
+            copy_selection()
+            say("copied")
+            present()
+        }
+        if item == 3 {
+            paste_clipboard()
+            after_change()
+        }
+        if item == 4 {
+            select_all()
+            after_change()
+        }
+        if item == 5 {
+            ask_for(ASK_FIND, "find what")
+        }
+        if item == 6 {
+            ask_for(ASK_LINE, "go to which line")
+        }
+        return
+    }
+    if which == MENU_VIEW {
+        wrapping = 1 - wrapping
+        left_col = 0
+        after_change()
+    }
+}
+
+// ── a box to type in ─────────────────────────────────────────────────────
+
+func ask_for(what, title) {
+    asking_for = what
+    ui_copy(ask_text, title)
+    wid_label[ask_label] = ask_text
+    let wide = 340
+    let high = 110
+    wid_x[ask_panel] = divide(win_w - wide, 2)
+    wid_y[ask_panel] = divide(win_h - high, 2)
+    wid_w[ask_panel] = wide
+    wid_h[ask_panel] = high
+    wid_x[ask_label] = wid_x[ask_panel] + PAD * 2
+    wid_y[ask_label] = wid_y[ask_panel] + PAD * 2
+    wid_w[ask_label] = wide - PAD * 4
+    wid_x[ask_field] = wid_x[ask_panel] + PAD * 2
+    wid_y[ask_field] = wid_y[ask_panel] + 40
+    wid_w[ask_field] = wide - PAD * 4
+    wid_x[ask_ok] = wid_x[ask_panel] + PAD * 2
+    wid_y[ask_ok] = wid_y[ask_panel] + high - 34
+    wid_x[ask_cancel] = wid_x[ask_ok] + wid_w[ask_ok] + PAD
+    wid_y[ask_cancel] = wid_y[ask_ok]
+    @field_at(ask_field) = 0
+    field_length[ask_field] = 0
+    wid_focus = ask_field
+    ui_unhide(ask_panel)
+    ui_unhide(ask_label)
+    ui_unhide(ask_field)
+    ui_unhide(ask_ok)
+    ui_unhide(ask_cancel)
+    ui_paint(ask_panel)
+    ui_paint(ask_label)
+    ui_paint(ask_field)
+    ui_paint(ask_ok)
+    ui_paint(ask_cancel)
+    present()
+}
+
+func stop_asking() {
+    if asking_for == ASK_NOTHING {
+        return
+    }
+    asking_for = ASK_NOTHING
+    let x = wid_x[ask_panel]
+    let y = wid_y[ask_panel]
+    let w = wid_w[ask_panel]
+    let h = wid_h[ask_panel]
+    ui_hide(ask_panel)
+    ui_hide(ask_label)
+    ui_hide(ask_field)
+    ui_hide(ask_ok)
+    ui_hide(ask_cancel)
+    wid_focus = page
+    ui_repair(x, y, w, h)
+    draw_page()
+}
+
+func answered() {
+    let what = asking_for
+    ui_copy(scratch, field_at(ask_field))
+    stop_asking()
+    if what == ASK_FIND {
+        ui_copy(find_text, scratch)
+        if find_next() == 0 {
+            say("not found")
+        } else {
+            say("found")
+        }
+    }
+    if what == ASK_LINE {
+        let want = text_number(scratch)
+        if want > 0 {
+            go_to_line(want)
+        }
+    }
+    after_change()
+}

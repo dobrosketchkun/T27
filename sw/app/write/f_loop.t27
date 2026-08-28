@@ -1,0 +1,264 @@
+// f_loop.t27 — the window, and the loop that keeps it.
+
+func lay_out() {
+    let bottom = win_h - FOOT
+    wid_x[file_button] = PAD
+    wid_y[file_button] = 4
+    wid_x[edit_button] = wid_x[file_button] + wid_w[file_button] + 4
+    wid_y[edit_button] = 4
+    wid_x[view_button] = wid_x[edit_button] + wid_w[edit_button] + 4
+    wid_y[view_button] = 4
+
+    wid_x[page] = PAD
+    wid_y[page] = TOP_HIGH
+    wid_w[page] = win_w - PAD * 2
+    wid_h[page] = bottom - TOP_HIGH - 4
+
+    wid_x[status] = PAD
+    wid_y[status] = bottom + 2
+    wid_w[status] = win_w - PAD * 2
+}
+
+// A press, a drag or a release in the page. The bars are part of it, so which
+// of the three things under the pointer was meant is decided here.
+var dragging_down = 0
+var dragging_across = 0
+
+func in_down_bar(x) -> word {
+    if x >= wid_x[page] + wid_w[page] - LIST_EDGE - BAR {
+        return 1
+    }
+    return 0
+}
+
+func in_across_bar(y) -> word {
+    if y >= wid_y[page] + wid_h[page] - LIST_EDGE - BAR {
+        return 1
+    }
+    return 0
+}
+
+func page_pressed(x, y) {
+    if in_down_bar(x) != 0 {
+        dragging_down = 1
+        page_dragged(x, y)
+        return
+    }
+    if in_across_bar(y) != 0 {
+        dragging_across = 1
+        page_dragged(x, y)
+        return
+    }
+    place_at(x, y)
+    drop_mark()
+    draw_page()
+    show_where()
+    present()
+}
+
+func page_dragged(x, y) {
+    if dragging_down != 0 {
+        let high = wid_h[page] - LIST_EDGE * 2 - BAR
+        top_shown = ui_bar_to_top(y - wid_y[page] - LIST_EDGE, high,
+                                  page_rows, shown_count)
+        draw_page()
+        present()
+        return
+    }
+    if dragging_across != 0 {
+        let wide = wid_w[page] - LIST_EDGE * 2 - BAR
+        left_col = ui_bar_to_top(x - wid_x[page] - LIST_EDGE, wide,
+                                 page_cols, widest_line())
+        draw_page()
+        present()
+        return
+    }
+    // Selecting: the mark stays where the press was and the caret follows.
+    place_at(x, y)
+    draw_page()
+    show_where()
+    present()
+}
+
+func page_scrolled(notches) {
+    top_shown = top_shown - notches * 3
+    if top_shown > shown_count - page_rows {
+        top_shown = shown_count - page_rows
+    }
+    if top_shown < 0 {
+        top_shown = 0
+    }
+    draw_page()
+    present()
+}
+
+// The shortcuts a text editor is expected to answer, and then whatever is left
+// is something to type.
+func a_key_arrived() {
+    if ui_key == 0 {
+        return
+    }
+    if ui_key == KEY_F2 {
+        do_save()
+        return
+    }
+    if ui_key == KEY_F3 {
+        find_next()
+        after_change()
+        return
+    }
+    if ui_key == KEY_F4 {
+        do_open()
+        return
+    }
+    if ui_key == KEY_F5 {
+        do_undo()
+        return
+    }
+    let was = changed
+    if typed(ui_key) != 0 {
+        if was == 0 {
+            set_title()
+        }
+    }
+    after_change()
+}
+
+func build_window() {
+    file_button = ui_button_fit(PAD, 4, "file")
+    edit_button = ui_button_fit(0, 0, "edit")
+    view_button = ui_button_fit(0, 0, "view")
+    page = ui_area(0, 0, 100, 100)
+    status = ui_label(PAD, 0, "")
+    menu = ui_list(0, 0, 160, 100)
+    ui_list_floats(menu)
+    ui_hide(menu)
+    ask_panel = ui_panel(0, 0, 340, 110)
+    ask_label = ui_label(0, 0, "")
+    ask_field = ui_field(0, 0, 300)
+    ask_ok = ui_button_fit(0, 0, "yes")
+    ask_cancel = ui_button_fit(0, 0, "cancel")
+    ui_hide(ask_panel)
+    ui_hide(ask_label)
+    ui_hide(ask_field)
+    ui_hide(ask_ok)
+    ui_hide(ask_cancel)
+}
+
+// The box, when one is up, has the window until it is answered.
+func in_the_box(what) -> word {
+    if what == ask_ok {
+        answered()
+        return 1
+    }
+    if what == ask_field {
+        answered()
+        return 1
+    }
+    if what == ask_cancel {
+        stop_asking()
+        present()
+        return 1
+    }
+    if ui_key == KEY_ESCAPE {
+        stop_asking()
+        present()
+        return 1
+    }
+    return 1
+}
+
+func in_the_page() {
+    if ui_what == UI_PRESSED {
+        page_pressed(ui_pointer_x, ui_pointer_y)
+        return
+    }
+    if ui_what == UI_DRAGGED {
+        page_dragged(ui_pointer_x, ui_pointer_y)
+        return
+    }
+    if ui_what == UI_RELEASED {
+        dragging_down = 0
+        dragging_across = 0
+        return
+    }
+    if ui_what == UI_SCROLLED {
+        page_scrolled(ui_wheel)
+    }
+}
+
+func main() {
+    var wanted = arg_tail(1)
+    if ui_open("write", 820, 560) < 0 {
+        warn("write: no window")
+        exit(1)
+    }
+
+    text = alloc(LINES * COLUMNS * 3)
+    if text == 0 {
+        warn("write: no room for a document")
+        exit(1)
+    }
+    // Without it the editor still works; it just cannot take anything back.
+    undo_at = alloc(JOURNAL * ENTRY * 3)
+    build_window()
+    lay_out()
+    page_geometry()
+    clear_document()
+    if wanted != 0 {
+        ui_copy(path, wanted)
+        load(path)
+    }
+    set_title()
+    relayout()
+    wid_focus = page
+    ui_draw()
+    draw_page()
+    show_where()
+    present()
+
+    while 1 == 1 {
+        let what = ui_event()
+        if what == UI_CLOSED {
+            exit(0)
+        }
+
+        if asking_for != ASK_NOTHING {
+            in_the_box(what)
+            continue
+        }
+
+        if ui_hidden(menu) == 0 {
+            if what == menu {
+                chose_from_menu(ui_row)
+                continue
+            }
+            if ui_clicked != 0 {
+                hide_menu()
+            }
+            if ui_key != 0 {
+                hide_menu()
+            }
+        }
+
+        if what == file_button {
+            show_menu(MENU_FILE, wid_x[file_button])
+            continue
+        }
+        if what == edit_button {
+            show_menu(MENU_EDIT, wid_x[edit_button])
+            continue
+        }
+        if what == view_button {
+            show_menu(MENU_VIEW, wid_x[view_button])
+            continue
+        }
+        if what == page {
+            in_the_page()
+            continue
+        }
+        if what == UI_NOTHING {
+            a_key_arrived()
+        }
+    }
+}

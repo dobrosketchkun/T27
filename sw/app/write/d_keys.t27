@@ -1,0 +1,338 @@
+// d_keys.t27 — moving about, typing, and the clipboard.
+
+// Shift is not something this machine's keyboard reports separately, so a
+// selection is made by dragging with the mouse or by holding nothing and using
+// the marks: `select all`, or clicking one place and shift-clicking another,
+// which there is no shift for. What there is: dragging, select all, and the
+// fact that any movement without a drag drops the mark, which is what makes
+// typing after a selection replace it.
+
+func moved_without_selecting() {
+    typing_run = 0
+    drop_mark()
+    wanted_col = caret_col
+}
+
+func go_left() {
+    if caret_col > 0 {
+        caret_col = caret_col - 1
+    } else {
+        if caret_line > 0 {
+            caret_line = caret_line - 1
+            caret_col = row_len[caret_line]
+        }
+    }
+    moved_without_selecting()
+}
+
+func go_right() {
+    if caret_col < row_len[caret_line] {
+        caret_col = caret_col + 1
+    } else {
+        if caret_line < line_count - 1 {
+            caret_line = caret_line + 1
+            caret_col = 0
+        }
+    }
+    moved_without_selecting()
+}
+
+// Up and down move by *display* line, which is what a wrapped document has to
+// do: moving by document line through a paragraph that fills the window would
+// jump a page at a time.
+func go_by_shown(step) {
+    let where = shown_of(caret_line, caret_col)
+    var want = where + step
+    if want < 0 {
+        want = 0
+    }
+    if want >= shown_count {
+        want = shown_count - 1
+    }
+    if want < 0 {
+        return
+    }
+    let column = caret_col - shown_from[where]
+    var keep = wanted_col
+    if keep < column {
+        keep = column
+    }
+    caret_line = shown_line[want]
+    var into = shown_from[want] + keep
+    if into > row_len[caret_line] {
+        into = row_len[caret_line]
+    }
+    if wrapping != 0 {
+        let room = shown_from[want] + shown_length(want)
+        if into > room {
+            into = room
+        }
+    }
+    caret_col = into
+    drop_mark()
+}
+
+func go_up() {
+    let column = caret_col - shown_from[shown_of(caret_line, caret_col)]
+    if column > wanted_col {
+        wanted_col = column
+    }
+    go_by_shown(-1)
+}
+
+func go_down() {
+    let column = caret_col - shown_from[shown_of(caret_line, caret_col)]
+    if column > wanted_col {
+        wanted_col = column
+    }
+    go_by_shown(1)
+}
+
+func go_home() {
+    let where = shown_of(caret_line, caret_col)
+    caret_col = shown_from[where]
+    moved_without_selecting()
+}
+
+func go_end() {
+    let where = shown_of(caret_line, caret_col)
+    caret_col = shown_from[where] + shown_length(where)
+    moved_without_selecting()
+}
+
+func go_to_line(want) {
+    var l = want - 1
+    if l < 0 {
+        l = 0
+    }
+    if l >= line_count {
+        l = line_count - 1
+    }
+    caret_line = l
+    caret_col = 0
+    moved_without_selecting()
+}
+
+// ── the clipboard ────────────────────────────────────────────────────────
+
+// The same clipboard the console and the file manager use, so a line cut here
+// can be pasted into a terminal. Held as text with newlines between lines,
+// which is what everything else on this machine means by text.
+func copy_selection() -> word {
+    if has_selection() == 0 {
+        return 0
+    }
+    order_selection()
+    var n = 0
+    var l = from_line
+    while l <= to_line {
+        var a = 0
+        var b = row_len[l]
+        if l == from_line {
+            a = from_col
+        }
+        if l == to_line {
+            b = to_col
+        }
+        var i = a
+        while i < b {
+            if n >= CLIP_WORDS - 2 {
+                break
+            }
+            clip[n] = @(line_at(l) + i * 3)
+            n = n + 1
+            i = i + 1
+        }
+        if l < to_line {
+            if n < CLIP_WORDS - 2 {
+                clip[n] = 10
+                n = n + 1
+            }
+        }
+        l = l + 1
+    }
+    clip[n] = 0
+    clip_put(clip, n)
+    return n
+}
+
+func paste_clipboard() {
+    typing_run = 0
+    let n = clip_get(clip, CLIP_WORDS - 1)
+    if n <= 0 {
+        return
+    }
+    edit_begins()
+    delete_selection()
+    var i = 0
+    while i < n {
+        if i >= CLIP_WORDS - 1 {
+            break
+        }
+        let c = clip[i]
+        if c == 10 {
+            split_line()
+        } else {
+            if c >= 32 {
+                insert_char(c)
+            }
+        }
+        i = i + 1
+    }
+    drop_mark()
+}
+
+func select_all() {
+    mark_line = 0
+    mark_col = 0
+    caret_line = line_count - 1
+    caret_col = row_len[caret_line]
+}
+
+// ── finding ──────────────────────────────────────────────────────────────
+
+var find_text[81]
+
+// From just after the caret, wrapping round to the start. Returns +1 if it
+// found something, and leaves it selected.
+func find_next() -> word {
+    if @find_text == 0 {
+        return 0
+    }
+    var l = caret_line
+    var c = caret_col
+    var tries = 0
+    let total = line_count
+    while tries <= total {
+        let length = row_len[l]
+        var start = c
+        while start <= length {
+            var i = 0
+            while 1 == 1 {
+                let want = @(find_text + i * 3)
+                if want == 0 {
+                    mark_line = l
+                    mark_col = start
+                    caret_line = l
+                    caret_col = start + i
+                    return 1
+                }
+                if start + i >= length {
+                    break
+                }
+                if @(line_at(l) + (start + i) * 3) != want {
+                    break
+                }
+                i = i + 1
+            }
+            start = start + 1
+        }
+        l = l + 1
+        if l >= line_count {
+            l = 0
+        }
+        c = 0
+        tries = tries + 1
+    }
+    return 0
+}
+
+// ── typing ───────────────────────────────────────────────────────────────
+
+// Returns +1 if the document changed, so the caller knows whether the layout
+// has to be worked out again.
+func typed(c) -> word {
+    if c == KEY_LEFT {
+        go_left()
+        return 0
+    }
+    if c == KEY_RIGHT {
+        go_right()
+        return 0
+    }
+    if c == KEY_UP {
+        go_up()
+        return 0
+    }
+    if c == KEY_DOWN {
+        go_down()
+        return 0
+    }
+    if c == KEY_HOME {
+        go_home()
+        return 0
+    }
+    if c == KEY_END {
+        go_end()
+        return 0
+    }
+    if c == KEY_PAGE_UP {
+        wanted_col = 0
+        go_by_shown(1 - page_rows)
+        return 0
+    }
+    if c == KEY_PAGE_DOWN {
+        wanted_col = 0
+        go_by_shown(page_rows - 1)
+        return 0
+    }
+    if c == KEY_DELETE {
+        edit_begins()
+        typing_run = 0
+        if has_selection() != 0 {
+            delete_selection()
+        } else {
+            delete_forward()
+        }
+        return 1
+    }
+    if c == 8 {
+        edit_begins()
+        typing_run = 0
+        if has_selection() != 0 {
+            delete_selection()
+        } else {
+            delete_back()
+        }
+        return 1
+    }
+    if c == 10 {
+        edit_begins()
+        typing_run = 0
+        delete_selection()
+        split_line()
+        return 1
+    }
+    if c == 13 {
+        edit_begins()
+        typing_run = 0
+        delete_selection()
+        split_line()
+        return 1
+    }
+    if c == 9 {
+        edit_begins()
+        typing_run = 0
+        delete_selection()
+        insert_char(32)
+        insert_char(32)
+        insert_char(32)
+        insert_char(32)
+        drop_mark()
+        return 1
+    }
+    if c >= 32 {
+        if typing_run == 0 {
+            edit_begins()
+        }
+        typing_run = 1
+        if c == 32 {
+            typing_run = 0             // the space ends the word it follows
+        }
+        delete_selection()
+        insert_char(c)
+        drop_mark()
+        return 1
+    }
+    return 0
+}

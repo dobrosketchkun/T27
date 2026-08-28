@@ -1,0 +1,148 @@
+// a_state.t27 — the editor's document, and everything it is drawn with.
+//
+// A text editor, meant to be used rather than demonstrated: it opens and saves
+// through a dialog rather than only from a command line, wraps or does not,
+// scrolls with a bar and a wheel, selects with the mouse and the keyboard, and
+// cuts, copies and pastes through the same clipboard everything else here uses.
+//
+// The document is lines of words, which is what the filesystem stores and what
+// the console draws, so a file written here is the file a terminal sees.
+//
+// Named to sort first: an array's size has to be a constant the compiler has
+// already read, and the files of a program are compiled in the order their
+// names sort. Everything sized lives here.
+
+const LINES = 729                      // in a document
+const COLUMNS = 243                    // in a line
+const SHOWN_MAX = 2187                 // display lines, which wrapping makes more
+const CHUNK = 243
+
+// ── the document ─────────────────────────────────────────────────────────
+
+// The document's characters, asked for when the program starts rather than
+// carved out of the program itself. A static array this size is a static array
+// in the file on the disk: half a megabyte of zeroes shipped, loaded and
+// mapped every time. Worse, it was silently larger than the image could hold,
+// so the program ran off the end of its own code and into its text.
+var text = 0
+var row_len[LINES]
+var line_count = 1                     // a document always has at least one line
+
+// ── what can be taken back ───────────────────────────────────────────────
+//
+// Every change to the text goes through four primitives -- put a character in,
+// take one out, split a line, join two -- so remembering how to reverse those
+// four is remembering how to reverse everything. An entry is five words:
+// which of the four, where, the character if one was lost, and which group of
+// them one press of undo should take back together.
+//
+// Allocated rather than declared, for the reason `text` is: an array this size
+// inside the program is an array this size in the file on the disk.
+
+const JOURNAL = 2187                   // primitive edits remembered
+const ENTRY = 5                        // words in one
+
+const U_PUT = 1                        // a character went in here
+const U_TOOK = 2                       // one came out
+const U_SPLIT = 3                      // a line was cut in two here
+const U_JOINED = 4                     // two were made one
+
+var undo_at = 0
+var undo_count = 0
+var undo_group = 0                     // which group is being recorded now
+var recording = 1                      // off while undoing, so undo is not undone
+
+// Undo a character at a time and undoing a sentence is a chore, so a run of
+// ordinary typing is one group: it ends at a space, at anything that is not
+// typing, and wherever the caret is moved.
+var typing_run = 0
+
+func undo_slot(index) -> word {
+    return undo_at + index * ENTRY * 3
+}
+
+var path[PATH_MAX_WORDS]
+var chunk[CHUNK]
+var changed = 0                        // edited since it was last saved
+
+// Where the caret is, and where a selection started. When they are equal there
+// is no selection, which is why there is no separate flag for one.
+var caret_line = 0
+var caret_col = 0
+var mark_line = 0
+var mark_col = 0
+
+// The column the caret would like to be in when it moves up or down. Without
+// it, going down through a short line and back up loses the column, which is
+// the single most irritating thing a text editor can get wrong.
+var wanted_col = 0
+
+// ── how it is laid out ───────────────────────────────────────────────────
+
+var wrapping = 1
+var shown_line[SHOWN_MAX]              // which document line a display line is
+var shown_from[SHOWN_MAX]              // which column of it starts there
+var shown_count = 0
+var top_shown = 0                      // first display line drawn
+var left_col = 0                       // first column drawn, when not wrapping
+
+// ── the window ───────────────────────────────────────────────────────────
+
+var page = -1                          // the area the text is drawn in
+var status = -1
+var file_button = -1
+var edit_button = -1
+var view_button = -1
+var menu = -1
+
+var status_text[81]
+var heading[PATH_MAX_WORDS]
+
+const MENU_MOST = 9
+var menu_names[MENU_MOST * 20]
+var menu_at[MENU_MOST]
+var menu_count = 0
+var menu_which = 0                     // which of the three is open
+
+const MENU_NONE = 0
+const MENU_FILE = 1
+const MENU_EDIT = 2
+const MENU_VIEW = 3
+
+// Asking for something in a box: a name to find, mostly.
+const ASK_NOTHING = 0
+const ASK_FIND = 1
+const ASK_LINE = 2
+
+var asking_for = ASK_NOTHING
+var ask_panel = -1
+var ask_label = -1
+var ask_field = -1
+var ask_ok = -1
+var ask_cancel = -1
+var ask_text[81]
+
+var clip[CLIP_WORDS]
+var scratch[PATH_MAX_WORDS]
+var command[PATH_MAX_WORDS]
+var piece[COLUMNS]
+
+// Geometry of the text page, worked out once a redraw.
+var page_x = 0
+var page_y = 0
+var page_cols = 0
+var page_rows = 0
+
+const BAR = 12                         // a scrollbar's thickness
+const TOP_HIGH = 34                    // the row of menu buttons
+const FOOT = 26                        // the status line
+
+func line_at(index) -> word {
+    return text + index * COLUMNS * 3
+}
+
+func say(what) {
+    ui_copy(status_text, what)
+    wid_label[status] = status_text
+    ui_paint(status)
+}

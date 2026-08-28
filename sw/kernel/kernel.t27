@@ -1595,6 +1595,34 @@ func sys_window_list(slot, into, limit) -> word {
     return written
 }
 
+// Only the window's own program may rename it. A title is what a window says
+// it is, and a window that anything could rename is a window that says nothing
+// dependable.
+func sys_window_rename(slot, id, from) -> word {
+    if id < 0 {
+        return -1
+    }
+    if id >= WIN_WINDOWS {
+        return -1
+    }
+    if win_state[id] != WINDOW_LIVE {
+        return -1
+    }
+    if win_owner[id] != slot {
+        return -1
+    }
+    copy_in(proc_root[slot], from, spawn_name, WIN_TITLE_WORDS)
+    var i = 0
+    while i < WIN_TITLE_WORDS {
+        @(win_title_at(id) + i * 3) = @(spawn_name + i * 3)
+        i = i + 1
+    }
+    win_draw_frame(id)
+    screen_show_soon()
+    screen_dirty = 1
+    return 0
+}
+
 func sys_window_title(slot, id, into) -> word {
     if id < 0 {
         return -1
@@ -1987,6 +2015,10 @@ func handle_syscall(slot, number) {
     }
     if number == SYS_WINDOW_TITLE {
         saved[base + SLOT_A0] = sys_window_title(slot, a0, a1)
+        return
+    }
+    if number == SYS_WINDOW_RENAME {
+        saved[base + SLOT_A0] = sys_window_rename(slot, a0, a1)
         return
     }
     if number == SYS_WINDOW_RAISE {

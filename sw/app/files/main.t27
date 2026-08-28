@@ -7,9 +7,29 @@ const FOOT_HIGH = 28
 // Everything is placed from the window's size rather than from numbers, so
 // that resizing it puts things where they should be instead of leaving them
 // where they were.
+const PICK_HIGH = 38                   // the strip with the name and the buttons
+
 func lay_out() {
     let inner_top = TOP_HIGH
-    let bottom = win_h - FOOT_HIGH
+    // The status line keeps the foot; the picking strip goes above it, and the
+    // lists give up the room. Both used to sit at the same height, one on top
+    // of the other.
+    let foot = win_h - FOOT_HIGH
+    var bottom = foot
+    if choosing != CHOOSE_NOTHING {
+        bottom = bottom - PICK_HIGH
+        wid_x[choose_label] = PAD
+        wid_y[choose_label] = bottom + 10
+        wid_w[choose_label] = 60
+        wid_x[name_field] = PAD + 64
+        wid_y[name_field] = bottom + 4
+        wid_w[name_field] = win_w - 64 - PAD * 3 - wid_w[choose_ok]
+                            - wid_w[choose_cancel] - PAD * 2
+        wid_x[choose_ok] = wid_x[name_field] + wid_w[name_field] + PAD
+        wid_y[choose_ok] = bottom + 2
+        wid_x[choose_cancel] = wid_x[choose_ok] + wid_w[choose_ok] + PAD
+        wid_y[choose_cancel] = bottom + 2
+    }
 
     wid_x[up_button] = PAD
     wid_y[up_button] = PAD
@@ -35,16 +55,67 @@ func lay_out() {
     wid_h[main_list] = bottom - inner_top - PAD
 
     wid_x[view_button] = win_w - wid_w[view_button] - PAD
-    wid_y[view_button] = bottom - 4
+    wid_y[view_button] = foot - 4
     wid_x[status] = PAD
-    wid_y[status] = bottom
+    wid_y[status] = foot
     // Stopping before the button, not at the window's edge: a label draws as
     // far as it is allowed, and this one was running underneath it.
     wid_w[status] = wid_x[view_button] - PAD * 2
 }
 
+var suggested[PATH_MAX_WORDS]
+var an_arg[PATH_MAX_WORDS]
+
+// `--choose open` or `--choose save [name]`. Anything else is a directory to
+// start in, which is what a person typing `files /system` means.
+func read_arguments() {
+    @suggested = 0
+    if arg(1, an_arg, PATH_MAX_WORDS) < 0 {
+        return
+    }
+    if ui_same(an_arg, "--choose") == 0 {
+        return
+    }
+    if arg(2, an_arg, PATH_MAX_WORDS) < 0 {
+        return
+    }
+    if ui_same(an_arg, "save") != 0 {
+        choosing = CHOOSE_SAVE
+        ui_copy(choose_text, "save")
+    } else {
+        choosing = CHOOSE_OPEN
+        ui_copy(choose_text, "open")
+    }
+    if arg(3, an_arg, PATH_MAX_WORDS) >= 0 {
+        // A path was suggested; only its last part goes in the box, and the
+        // rest is where to start looking.
+        var last = 0
+        var i = 0
+        while @(an_arg + i * 3) != 0 {
+            if @(an_arg + i * 3) == PATH_SEPARATOR {
+                last = i + 1
+            }
+            i = i + 1
+        }
+        ui_copy(suggested, an_arg + last * 3)
+    }
+}
+
 func in_the_list() {
     if ui_what == UI_OPENED {
+        if choosing != CHOOSE_NOTHING {
+            if ui_row >= 0 {
+                if ui_row < found {
+                    if row_is_dir[ui_row] != 0 {
+                        open_row(ui_row)   // a folder still opens
+                        return
+                    }
+                }
+            }
+            chose_while_picking(ui_row)
+            choose_done()
+            return
+        }
         open_row(ui_row)
         return
     }
@@ -61,6 +132,9 @@ func in_the_list() {
         return
     }
     if ui_what == UI_CHOSE {
+        if choosing != CHOOSE_NOTHING {
+            chose_while_picking(ui_row)
+        }
         say_count()
         present()
     }
@@ -118,6 +192,7 @@ func main() {
         exit(1)
     }
     load_rules()
+    read_arguments()
 
     up_button = ui_button_fit(PAD, PAD, "up")
     path_field = ui_field(0, 0, 200)
@@ -138,6 +213,22 @@ func main() {
     ask_field = ui_field(0, 0, 300)
     ask_ok = ui_button_fit(0, 0, "yes")
     ask_cancel = ui_button_fit(0, 0, "cancel")
+    choose_label = ui_label(0, 0, "name")
+    name_field = ui_field(0, 0, 200)
+    choose_ok = ui_button_fit(0, 0, choose_text)
+    choose_cancel = ui_button_fit(0, 0, "cancel")
+    if choosing == CHOOSE_NOTHING {
+        ui_hide(choose_label)
+        ui_hide(name_field)
+        ui_hide(choose_ok)
+        ui_hide(choose_cancel)
+    } else {
+        ui_copy(field_at(name_field), suggested)
+        field_length[name_field] = ui_append(field_at(name_field), "")
+        // Ready to type in. Somebody asked to pick a file; the box for its
+        // name is the one thing they are certain to want.
+        wid_focus = name_field
+    }
     ui_hide(ask_panel)
     ui_hide(ask_label)
     ui_hide(ask_field)
@@ -203,6 +294,15 @@ func main() {
             }
         }
 
+        if what == choose_ok {
+            choose_done()
+        }
+        if what == name_field {
+            choose_done()              // Enter, in the name
+        }
+        if what == choose_cancel {
+            exit(1)                    // cancelled, and whoever asked is told
+        }
         if what == up_button {
             parent_of(other, here)
             go_to(other)

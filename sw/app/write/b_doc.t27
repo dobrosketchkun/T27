@@ -1,0 +1,385 @@
+// b_doc.t27 — the document: what is in it, and how it changes.
+//
+// Nothing here knows there is a window. Editing a line, splitting one, joining
+// two and putting a file on the disk are the same operations whether or not
+// anybody is looking, and keeping them apart from the drawing is what makes
+// either of them readable.
+
+func clear_document() {
+    line_count = 1
+    row_len[0] = 0
+    @line_at(0) = 0
+    caret_line = 0
+    caret_col = 0
+    mark_line = 0
+    mark_col = 0
+    top_shown = 0
+    left_col = 0
+    changed = 0
+    forget_edits()
+}
+
+// ── reading and writing ──────────────────────────────────────────────────
+
+func add_char(c) {
+    if line_count > LINES {
+        return
+    }
+    let at = line_count - 1
+    if c == 10 {
+        @(line_at(at) + row_len[at] * 3) = 0
+        if line_count < LINES {
+            line_count = line_count + 1
+            row_len[line_count - 1] = 0
+            @line_at(line_count - 1) = 0
+        }
+        return
+    }
+    if row_len[at] >= COLUMNS - 1 {
+        return                         // a line longer than this is truncated
+    }
+    @(line_at(at) + row_len[at] * 3) = c
+    row_len[at] = row_len[at] + 1
+    @(line_at(at) + row_len[at] * 3) = 0
+}
+
+func load(where) -> word {
+    clear_document()
+    let fd = open(where, OPEN_READ)
+    if fd < 0 {
+        return -1                      // a new file, which is not an error
+    }
+    while 1 == 1 {
+        let got = read(fd, chunk, CHUNK)
+        if got <= 0 {
+            break
+        }
+        var i = 0
+        while i < got {
+            add_char(chunk[i])
+            i = i + 1
+        }
+    }
+    close(fd)
+    // A file that ends in a newline leaves an empty line behind it, which is
+    // not a line somebody wrote.
+    if line_count > 1 {
+        if row_len[line_count - 1] == 0 {
+            line_count = line_count - 1
+        }
+    }
+    changed = 0
+    return 0
+}
+
+func save(where) -> word {
+    let fd = open(where, OPEN_WRITE)
+    if fd < 0 {
+        return -1
+    }
+    var i = 0
+    while i < line_count {
+        if row_len[i] > 0 {
+            if write(fd, line_at(i), row_len[i]) < 0 {
+                close(fd)
+                return -1
+            }
+        }
+        chunk[0] = 10
+        if write(fd, chunk, 1) < 0 {
+            close(fd)
+            return -1
+        }
+        i = i + 1
+    }
+    close(fd)
+    changed = 0
+    return 0
+}
+
+// ── the selection ────────────────────────────────────────────────────────
+
+func has_selection() -> word {
+    if mark_line != caret_line {
+        return 1
+    }
+    if mark_col != caret_col {
+        return 1
+    }
+    return 0
+}
+
+func drop_mark() {
+    mark_line = caret_line
+    mark_col = caret_col
+}
+
+// Is (line, col) before (other_line, other_col)?
+func before(l, c, ol, oc) -> word {
+    if l < ol {
+        return 1
+    }
+    if l > ol {
+        return 0
+    }
+    if c < oc {
+        return 1
+    }
+    return 0
+}
+
+// The selection with its ends the right way round, in four globals: a function
+// cannot hand back four numbers, and the alternative is working out which end
+// is which at every place that asks.
+var from_line = 0
+var from_col = 0
+var to_line = 0
+var to_col = 0
+
+func order_selection() {
+    if before(mark_line, mark_col, caret_line, caret_col) != 0 {
+        from_line = mark_line
+        from_col = mark_col
+        to_line = caret_line
+        to_col = caret_col
+        return
+    }
+    from_line = caret_line
+    from_col = caret_col
+    to_line = mark_line
+    to_col = mark_col
+}
+
+// ── remembering how to undo ──────────────────────────────────────────────
+
+// One press of undo takes back one thing somebody did, which is usually
+// several of these: a typed character over a selection is a run of removals
+// and then an insertion. `edit_begins` is called once per press of a key or
+// pick from a menu, and everything recorded until the next one goes back
+// together.
+func edit_begins() {
+    undo_group = undo_group + 1
+}
+
+func remember(kind, l, c, ch) {
+    if recording == 0 {
+        return
+    }
+    if undo_at == 0 {
+        return
+    }
+    if undo_count >= JOURNAL {
+        // Full. Everything is forgotten rather than the oldest quarter of it,
+        // because a half-remembered document undoes into a state that never
+        // existed, and that is worse than not undoing at all.
+        undo_count = 0
+    }
+    let at = undo_slot(undo_count)
+    @at = kind
+    @(at + 3) = l
+    @(at + 6) = c
+    @(at + 9) = ch
+    @(at + 12) = undo_group
+    undo_count = undo_count + 1
+}
+
+func forget_edits() {
+    undo_count = 0
+    undo_group = 0
+}
+
+// ── changing the text ────────────────────────────────────────────────────
+
+func insert_char(c) {
+    let at = caret_line
+    if row_len[at] >= COLUMNS - 1 {
+        return
+    }
+    var i = row_len[at]
+    while i > caret_col {
+        @(line_at(at) + i * 3) = @(line_at(at) + (i - 1) * 3)
+        i = i - 1
+    }
+    remember(U_PUT, at, caret_col, c)
+    @(line_at(at) + caret_col * 3) = c
+    row_len[at] = row_len[at] + 1
+    @(line_at(at) + row_len[at] * 3) = 0
+    caret_col = caret_col + 1
+    changed = 1
+}
+
+// Split the line at the caret, which is what Enter does.
+func split_line() {
+    if line_count >= LINES {
+        return
+    }
+    remember(U_SPLIT, caret_line, caret_col, 0)
+    var i = line_count
+    while i > caret_line + 1 {
+        // The lines below move down one. Copied rather than a list of
+        // pointers, because a line is a fixed slab and moving the slab is what
+        // keeps the whole document one array.
+        take_line(i, i - 1)
+        i = i - 1
+    }
+    line_count = line_count + 1
+    let rest = row_len[caret_line] - caret_col
+    var j = 0
+    while j < rest {
+        @(line_at(caret_line + 1) + j * 3) = @(line_at(caret_line) + (caret_col + j) * 3)
+        j = j + 1
+    }
+    row_len[caret_line + 1] = rest
+    @(line_at(caret_line + 1) + rest * 3) = 0
+    row_len[caret_line] = caret_col
+    @(line_at(caret_line) + caret_col * 3) = 0
+    caret_line = caret_line + 1
+    caret_col = 0
+    changed = 1
+}
+
+func take_line(into, from) {
+    var i = 0
+    while i <= row_len[from] {
+        @(line_at(into) + i * 3) = @(line_at(from) + i * 3)
+        i = i + 1
+    }
+    row_len[into] = row_len[from]
+}
+
+// Join this line with the one after it, which is what deleting a newline does.
+func join_line(at) {
+    if at + 1 >= line_count {
+        return
+    }
+    remember(U_JOINED, at, row_len[at], 0)
+    var room = COLUMNS - 1 - row_len[at]
+    var take = row_len[at + 1]
+    if take > room {
+        take = room
+    }
+    var i = 0
+    while i < take {
+        @(line_at(at) + (row_len[at] + i) * 3) = @(line_at(at + 1) + i * 3)
+        i = i + 1
+    }
+    row_len[at] = row_len[at] + take
+    @(line_at(at) + row_len[at] * 3) = 0
+    var j = at + 1
+    while j < line_count - 1 {
+        take_line(j, j + 1)
+        j = j + 1
+    }
+    line_count = line_count - 1
+    changed = 1
+}
+
+// One character before the caret.
+func delete_back() {
+    if caret_col > 0 {
+        remember(U_TOOK, caret_line, caret_col - 1,
+                 @(line_at(caret_line) + (caret_col - 1) * 3))
+        var i = caret_col
+        while i < row_len[caret_line] {
+            @(line_at(caret_line) + (i - 1) * 3) = @(line_at(caret_line) + i * 3)
+            i = i + 1
+        }
+        row_len[caret_line] = row_len[caret_line] - 1
+        @(line_at(caret_line) + row_len[caret_line] * 3) = 0
+        caret_col = caret_col - 1
+        changed = 1
+        return
+    }
+    if caret_line == 0 {
+        return
+    }
+    caret_line = caret_line - 1
+    caret_col = row_len[caret_line]
+    join_line(caret_line)
+}
+
+func delete_forward() {
+    if caret_col < row_len[caret_line] {
+        caret_col = caret_col + 1
+        delete_back()
+        return
+    }
+    join_line(caret_line)
+}
+
+// Everything between the two ends of the selection.
+func delete_selection() {
+    if has_selection() == 0 {
+        return
+    }
+    order_selection()
+    caret_line = to_line
+    caret_col = to_col
+    while 1 == 1 {
+        if caret_line == from_line {
+            if caret_col <= from_col {
+                break
+            }
+        }
+        delete_back()
+    }
+    drop_mark()
+}
+
+// ── taking it back ───────────────────────────────────────────────────────
+
+// One entry, reversed. Each of the four is undone by another of the four,
+// which is why there are only four.
+func undo_one(index) {
+    let at = undo_slot(index)
+    let kind = @at
+    let l = @(at + 3)
+    let c = @(at + 6)
+    if kind == U_PUT {
+        caret_line = l
+        caret_col = c + 1
+        delete_back()
+        return
+    }
+    if kind == U_TOOK {
+        caret_line = l
+        caret_col = c
+        insert_char(@(at + 9))
+        return
+    }
+    if kind == U_SPLIT {
+        caret_line = l
+        caret_col = c
+        join_line(l)
+        return
+    }
+    if kind == U_JOINED {
+        caret_line = l
+        caret_col = c
+        split_line()
+        caret_line = l
+        caret_col = c
+    }
+}
+
+// Everything recorded since the last `edit_begins`, newest first. Returns 0 if
+// there was nothing left to take back.
+func undo() -> word {
+    typing_run = 0
+    if undo_count <= 0 {
+        return 0
+    }
+    let group = @(undo_slot(undo_count - 1) + 12)
+    recording = 0
+    while undo_count > 0 {
+        if @(undo_slot(undo_count - 1) + 12) != group {
+            break
+        }
+        undo_count = undo_count - 1
+        undo_one(undo_count)
+    }
+    recording = 1
+    drop_mark()
+    changed = 1
+    return 1
+}

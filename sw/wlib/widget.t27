@@ -21,6 +21,12 @@ const KIND_BUTTON = 2
 const KIND_FIELD  = 3                  // a line of text you can type in
 const KIND_LIST   = 4                  // one column of choosable rows
 const KIND_PANEL  = 5                  // a filled rectangle to sit things on
+// A rectangle the program draws itself and is told about. Everything else here
+// knows what it looks like and what a click on it means; this one does not, so
+// a program that has its own idea -- a page of text with a caret in it -- can
+// have the toolkit's frame, its scrollbars and its events without pretending
+// to be a list.
+const KIND_AREA   = 6
 
 // How much room things get. Written down once, because a window where every
 // gap is a different number picked in the moment is what "ugly" looks like
@@ -265,6 +271,10 @@ func ui_field(x, y, w) -> word {
     return id
 }
 
+func ui_area(x, y, w, h) -> word {
+    return ui_add(KIND_AREA, x, y, w, h, 0)
+}
+
 func ui_list(x, y, w, h) -> word {
     return ui_add(KIND_LIST, x, y, w, h, 0)
 }
@@ -373,6 +383,11 @@ func ui_draw_one(id) {
     }
     if kind == KIND_LIST {
         draw_rows(id)
+        return
+    }
+    if kind == KIND_AREA {
+        // Its frame, and nothing inside it: what is inside is the program's.
+        ui_frame(wid_x[id], wid_y[id], wid_w[id], wid_h[id], ui_well)
         return
     }
 }
@@ -672,6 +687,14 @@ func ui_moused(x, y, buttons, wheel) -> word {
     // The wheel first: it arrives with whatever the buttons happen to be, and
     // is not a press.
     if wheel != 0 {
+        let over_now = ui_at(x, y)
+        if over_now >= 0 {
+            if wid_kind[over_now] == KIND_AREA {
+                ui_what = UI_SCROLLED
+                ui_wheel = wheel
+                return over_now
+            }
+        }
         return ui_wheeled(x, y, wheel)
     }
     // Whatever the last event meant, this one has not meant it yet.
@@ -700,6 +723,10 @@ func ui_moused(x, y, buttons, wheel) -> word {
     var was_row = -1
 
     if left > 0 {
+        if area_held >= 0 {
+            ui_what = UI_DRAGGED
+            return area_held
+        }
         // Already down from an earlier event, so this is a move and not a
         // second press. Falling through to the press path meant a drag was
         // read as a double click, and dragging a file opened it instead.
@@ -737,9 +764,22 @@ func ui_moused(x, y, buttons, wheel) -> word {
                         return outcome
                     }
                 }
+                if wid_kind[over] == KIND_AREA {
+                    wid_focus = over
+                    area_held = over
+                    ui_what = UI_PRESSED
+                    return over
+                }
             }
         }
     } else {
+        if area_held >= 0 {
+            let was = area_held
+            area_held = -1
+            wid_pressed = -1
+            ui_what = UI_RELEASED
+            return was
+        }
         // A release. Anything being carried lands here, before the button
         // logic: a drop is not a press taken back.
         let dropped = rows_released(x, y)
