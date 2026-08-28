@@ -1157,6 +1157,16 @@ undoing a paste a character at a time is not undoing a paste; a run of ordinary
 typing is one group too, ending at a space, so `hello world again` goes back to
 `hello world ` rather than to `hello world agai`.
 
+**Drawing is the expensive thing, so an edit draws what it changed.** Typing a
+character repainted every row on the page -- twenty lines of glyphs, one pixel
+block at a time in the kernel, to make nineteen of them look exactly as they
+already did. An edit now repaints the display lines of the document line the
+caret is on, plus the row it came from, and the whole page only when the layout
+moved under it: a different number of display lines, a scroll sideways or down,
+a selection on the screen before or after, or a different document altogether.
+On a wrapped paragraph that saves little, because the paragraph really does
+reflow; on line-oriented text it is one row drawn instead of twenty.
+
 **A window says what it is showing.** `WINDOW_RENAME` exists because a title
 that says `write` while three of them are open is a title that says nothing.
 It shows the path, and a `*` while there is something unsaved.

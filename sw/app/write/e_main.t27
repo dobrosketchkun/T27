@@ -52,10 +52,64 @@ func set_title() {
     window_rename(win_id, heading)
 }
 
-func after_change() {
+// Anything that moves every row: the page scrolled, the number of display
+// lines changed under it, or a selection appeared or went away.
+func page_moved(was_count, was_top, was_left) -> word {
+    if shown_count != was_count {
+        return 1
+    }
+    if top_shown != was_top {
+        return 1
+    }
+    if left_col != was_left {
+        return 1
+    }
+    if has_selection() != 0 {
+        return 1
+    }
+    return selection_shown
+}
+
+// When what is on the page is a different document altogether. `after_change`
+// works out how little has to be drawn again by comparing the layout with the
+// one before it, and a new file with the same number of display lines as the
+// old one would slip through that as "nothing moved".
+func redraw_all() {
     relayout()
     scroll_into_view()
     draw_page()
+    show_where()
+    present()
+}
+
+// After an edit. The expensive thing an editor does is drawing, so this works
+// out how little of the page has to be drawn again: usually the one display
+// line the caret is on, and the one it came from.
+func after_change() {
+    let was_count = shown_count
+    let was_top = top_shown
+    let was_left = left_col
+    let was_caret = caret_drawn_row
+    relayout()
+    scroll_into_view()
+    if page_moved(was_count, was_top, was_left) != 0 {
+        draw_page()
+    } else {
+        var lo = first_shown_of(caret_line)
+        var hi = last_shown_of(caret_line)
+        if was_caret >= 0 {
+            if was_caret < lo {
+                lo = was_caret
+            }
+            if was_caret > hi {
+                hi = was_caret
+            }
+        }
+        draw_between(lo, hi)
+        draw_caret()
+        draw_bars()
+        selection_shown = 0
+    }
     show_where()
     present()
 }
@@ -89,7 +143,7 @@ func do_open() {
     top_shown = 0
     left_col = 0
     set_title()
-    after_change()
+    redraw_all()
 }
 
 func do_save_as() {
@@ -129,7 +183,7 @@ func do_new() {
     clear_document()
     @path = 0
     set_title()
-    after_change()
+    redraw_all()
 }
 
 // ── the menus ────────────────────────────────────────────────────────────

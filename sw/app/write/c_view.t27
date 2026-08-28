@@ -239,14 +239,20 @@ func put_run(x, y, at, count, ink, paper) {
     draw_text(x, y, piece, ink, paper)
 }
 
+// Where the caret was drawn last, so the row it left can be repaired without
+// redrawing the ones it never touched.
+var caret_drawn_row = -1
+
 func draw_caret() {
     let where = shown_of(caret_line, caret_col)
+    caret_drawn_row = -1
     if where < top_shown {
         return
     }
     if where >= top_shown + page_rows {
         return
     }
+    caret_drawn_row = where
     let column = caret_col - shown_from[where] - left_col
     if column < 0 {
         return
@@ -294,6 +300,55 @@ func draw_bars() {
            ui_bar_high(wide, page_cols, across))
 }
 
+// The display lines one document line takes up: a paragraph, when it is
+// wrapped. `last_shown_of` is one past nothing -- it is the last, inclusive.
+func first_shown_of(l) -> word {
+    var i = 0
+    while i < shown_count {
+        if shown_line[i] == l {
+            return i
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+func last_shown_of(l) -> word {
+    var i = first_shown_of(l)
+    while i + 1 < shown_count {
+        if shown_line[i + 1] != l {
+            return i
+        }
+        i = i + 1
+    }
+    return i
+}
+
+// Only the display lines between `first` and `last`. Typing a character
+// changes one of them; drawing all twenty is why the editor could not keep up
+// with somebody typing at speed, and every glyph of the other nineteen was
+// drawn again to look exactly as it already did.
+func draw_between(first, last) {
+    draw_on(win_id)
+    var row = 0
+    while row < page_rows {
+        let which = top_shown + row
+        if which >= shown_count {
+            break
+        }
+        if which >= first {
+            if which <= last {
+                draw_shown(which, page_y + row * cell_h)
+            }
+        }
+        row = row + 1
+    }
+}
+
+// Whether a selection was on the screen when it was last drawn: one going away
+// changes rows the caret is nowhere near.
+var selection_shown = 0
+
 func draw_page() {
     draw_on(win_id)
     page_geometry()
@@ -310,6 +365,7 @@ func draw_page() {
     }
     draw_caret()
     draw_bars()
+    selection_shown = has_selection()
 }
 
 // Where in the document a point on the page is.
