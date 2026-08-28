@@ -596,7 +596,7 @@ def gen_rust(
 
 def gen_python(
     isa: dict, devices: dict, traps: dict, abi: dict, formats: dict,
-    syscalls: dict, filesystem: dict, mmu: dict, windows: dict, network: dict
+    syscalls: dict, filesystem: dict, mmu: dict, windows: dict, network: dict, transfer: dict
 ) -> str:
     meta, sizes = isa["meta"], isa["sizes"]
     opcode_lo, opcode_width = opcode_placement(isa)
@@ -892,6 +892,25 @@ def gen_python(
     )
     out.append("")
 
+    out.append("# Moving a file, from spec/transfer.toml.")
+    move_names = []
+
+    def emit_move(name: str, value: int) -> None:
+        move_names.append(name)
+        out.append(f"{name} = {value}")
+
+    for key in ("kind", "number", "body"):
+        emit_move(f"MSG_OFF_{key.upper()}",
+                  transfer["message"][f"{key}_word"] * isa["sizes"]["trytes_per_word"])
+    for key, value in transfer["kind"].items():
+        if key != "summary":
+            emit_move(f"MSG_{key.upper()}", value)
+    for key in ("block_words", "port", "open_files"):
+        emit_move(f"MOVE_{key.upper()}", transfer["limits"][key])
+    for key in ("wait_ms", "attempts"):
+        emit_move(f"MOVE_{key.upper()}", transfer["retry"][key])
+    out.append("")
+
     out.append("# Paging and privilege, from spec/mmu.toml.")
     mmu_names = []
     for key, value in (
@@ -925,6 +944,7 @@ def gen_python(
         + fs_names
         + window_names
         + net_names
+        + move_names
         + mmu_names
         + pixel_names
         + key_names
@@ -1508,6 +1528,7 @@ def main(check_only: bool = False) -> int:
     filesystem = load("filesystem.toml")
     windows = load("windows.toml")
     network = load("network.toml")
+    transfer = load("transfer.toml")
     validate(isa, devices, traps, abi, formats, mmu)
 
     outputs = {
@@ -1515,7 +1536,8 @@ def main(check_only: bool = False) -> int:
             isa, devices, traps, abi, formats, mmu
         ),
         ROOT / "tools" / "tas" / "generated" / "isa.py": gen_python(
-            isa, devices, traps, abi, formats, syscalls, filesystem, mmu, windows, network
+            isa, devices, traps, abi, formats, syscalls, filesystem, mmu, windows,
+            network, transfer,
         ),
         ROOT / "docs" / "ISA.md": gen_isa_doc(isa),
         ROOT / "docs" / "TRAPS.md": gen_traps_doc(traps),

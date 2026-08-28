@@ -92,6 +92,8 @@ trinary/
 │   ├── tdump/              disassembler / object+image inspector
 │   ├── mkimage/            .texe + files   → .timg disk image
 │   ├── tfont/              host font       → guest glyph tables
+│   ├── wire/               this computer as a machine on a T27 segment:
+│   │                       frames, and the file-moving protocol
 │   ├── budgets.py          what each screen case needs, measured
 │   └── tcomp/              compiler backend, later — see PROJECT.md §6
 │
@@ -112,8 +114,9 @@ trinary/
 │   ├── conformance/        guest programs + expected output/final state
 │   ├── screen/             what is on the screen, read back off the pixels
 │   │                       by matching each cell against a glyph
-│   └── network/            two machines on one segment, and both transcripts:
-│                           a network cannot be tested with one machine
+│   └── network/            two machines on one segment, or one machine and
+│                           this computer: a network cannot be tested with
+│                           one machine
 │
 ├── docs/                   ISA.md, DEVICES.md, ABI.md, BOOT.md, FORMATS.md
 │                           (tables generated from spec/, prose hand-written)
@@ -241,6 +244,7 @@ python do.py conformance      run the conformance suite
 python do.py test             spec checks, unit tests, conformance
 python do.py network          two machines on one segment, both transcripts
 python do.py install <file>   put a program or a file on the disk `boot` keeps
+python do.py copy <from> <to> move a file to or from a machine running `share`
 python do.py package          the system, for somebody with no toolchain
 python do.py fuzz [rounds]    soak the differential fuzzer
 python do.py clean            rm -rf build/

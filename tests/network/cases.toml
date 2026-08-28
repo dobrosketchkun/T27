@@ -52,3 +52,27 @@ T27. `help` for what there is.
 / $ exit
 bye
 """
+
+
+# A machine and this computer, moving a file both ways.
+#
+# The other case here is two machines; this one is a machine and the host tool
+# in tools/wire, which is a machine on the segment that happens to be written
+# in Python. It checks the thing that actually matters -- that what comes back
+# is byte for byte what went out -- rather than that some words were exchanged.
+[[case]]
+name       = "a file crosses both ways"
+kind       = "host"
+head_start = 4
+seconds    = 90
+type       = """
+share
+"""
+# Sent up, read back down, and compared. The picture is a real file with a real
+# format, so a transfer that mangled one word in it would be caught.
+send       = "sw/pictures/testcard.png"
+onto       = "/apps/crossed.png"
+# And what the machine says is in that directory afterwards.
+listing    = "/apps"
+expect     = "crossed.png"
+

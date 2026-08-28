@@ -136,7 +136,8 @@ A disk each. Two machines sharing one file would be two machines with the same
 files, which is not what a network is for.
 
 Then `net` says where each of them is, `net listen <port>` waits, and
-`net send <address> <port> ...` sends. `chat` is the same thing in a window.
+`net send <address> <port> ...` sends. `chat` is the same thing in a window,
+and `share` offers one machine's files to the other.
 A peer may be `host:port`, so the two machines need not be on one computer.
 
 Things worth knowing
@@ -145,8 +146,10 @@ Things worth knowing
 The clock is UTC. The machine has no idea what a time zone is yet, so the
 panel's clock is hours out unless you happen to live on the meridian.
 
-There is no way to move a file between this machine and yours from in here.
-That takes the build tools, which are not in this archive.
+Moving a file between this machine and yours: run `share` on the machine, and
+`do.py copy` on the other side. That second half lives in the repository this
+was built from and is not in this archive -- so with only what is here, files
+go in and out by starting a second machine and using `net`, or not at all.
 
 `--help` on either binary lists everything else they take.
 """
@@ -785,6 +788,62 @@ def cmd_screen(argv: list[str]) -> int:
 NETWORK_PORTS = (9601, 9602)
 
 
+def _network_with_host(case: dict, emulator: Path, rom: Path, image: Path) -> int:
+    """One machine, and this computer as the other end of the wire.
+
+    The far end is `tools/wire` -- a machine on the segment that happens to be
+    written in Python. What is checked is that the bytes come back identical,
+    not that some words were exchanged: a transfer that mangled one word of a
+    real picture would pass the weaker test.
+    """
+    sys.path.insert(0, str(ROOT / "tools"))
+    import wire  # noqa: PLC0415
+
+    disk = BUILD / "net-host.timg"
+    disk.write_bytes(image.read_bytes())
+    out = open(BUILD / "net-host.out", "w+b")
+    mine, theirs = NETWORK_PORTS[1], NETWORK_PORTS[0]
+    machine = subprocess.Popen(
+        [str(emulator), "--rom", str(rom), "--disk", str(disk), "--disk-out", str(disk),
+         "--max-steps", "0", "--net", str(theirs), "--net-peer", str(mine),
+         "--net-address", "5"],
+        stdin=subprocess.PIPE, stdout=out, stderr=subprocess.DEVNULL)
+    machine.stdin.write(case["type"].encode("utf-8"))
+    machine.stdin.close()
+    time.sleep(case.get("head_start", 4))
+
+    trouble = None
+    link = None
+    try:
+        link = wire.Machine(mine, theirs)
+        sent = (ROOT / case["send"]).read_bytes()
+        link.write(case["onto"], wire.host_bytes_to_words(sent))
+        back = wire.words_to_host_bytes(link.read(case["onto"]))
+        if back != sent:
+            trouble = f"{len(sent)} bytes went out and {len(back)} came back, not the same"
+        else:
+            names = wire.words_to_text(link.read(case["listing"], listing=True)).split()
+            if case["expect"] not in names:
+                trouble = f"{case['expect']} is not in {case['listing']}: {names}"
+    except Exception as error:  # noqa: BLE001 - a case reports, it does not raise
+        trouble = f"{type(error).__name__}: {error}"
+    finally:
+        if link is not None:
+            link.close()
+        machine.kill()
+        out.close()
+
+    if trouble:
+        print(f"  FAIL {case['name']}")
+        print(f"       {trouble}")
+        said = (BUILD / "net-host.out").read_text(encoding="utf-8", errors="replace")
+        if said.strip():
+            print(f"       the machine said {said.strip()!r}")
+        return 1
+    print(f"  ok   {case['name']}")
+    return 0
+
+
 def cmd_network(argv: list[str]) -> int:
     """Start two machines on one segment and check what each of them said.
 
@@ -804,6 +863,10 @@ def cmd_network(argv: list[str]) -> int:
 
     failures = 0
     for case in load_toml(manifest)["case"]:
+        # Two kinds of case: two machines, or a machine and this computer.
+        if case.get("kind") == "host":
+            failures += _network_with_host(case, emulator, rom, image)
+            continue
         parts = []
         for which, side in (("first", case["first"]), ("second", case["second"])):
             disk = BUILD / f"net-{which}.timg"
@@ -910,6 +973,107 @@ def cmd_package(argv: list[str]) -> int:
     return 0
 
 
+# Where the tool listens and where it expects the machine, when nobody says.
+# A machine started `--net 9001 --net-peer 9002` and this started with nothing
+# find each other, which is the case worth making effortless.
+COPY_PORT = 9002
+COPY_PEER = 9001
+
+
+def cmd_copy(argv: list[str]) -> int:
+    """Move a file between this computer and a machine that is running `share`.
+
+        do.py copy notes.txt t27:/notes.txt      onto the machine
+        do.py copy t27:/system/testcard.png .    off it
+        do.py copy --list t27:/system            what is there
+        do.py copy --who                         which machines answer
+
+    `t27:` marks the side that is on the machine. Start the machine with
+
+        --net 9001 --net-peer 9002
+
+    and run `share` on it; this listens on 9002 and talks to 9001 unless
+    --port and --peer say otherwise.
+
+    The transfer itself is the protocol in spec/transfer.toml: a question and
+    an answer a block, with the asking done from here so that the program on
+    the machine needs no timers. Nothing about it is special-cased on this
+    side -- another T27 machine could do the same thing with the same messages.
+    """
+    sys.path.insert(0, str(ROOT / "tools"))
+    import wire  # noqa: PLC0415
+
+    port, peer, host = COPY_PORT, COPY_PEER, "127.0.0.1"
+    address = None
+    rest = []
+    argv = list(argv)
+    while argv:
+        arg = argv.pop(0)
+        if arg == "--port":
+            port = int(argv.pop(0))
+        elif arg == "--peer":
+            # `host:port`, so the machine may be on another computer, exactly
+            # as spec/devices.toml allows for a segment.
+            where = argv.pop(0)
+            host, _, text = where.rpartition(":")
+            host = host or "127.0.0.1"
+            peer = int(text)
+        elif arg == "--machine":
+            address = (int(argv.pop(0)), 0)
+        else:
+            rest.append(arg)
+
+    listing = "--list" in rest
+    who = "--who" in rest
+    rest = [a for a in rest if not a.startswith("--")]
+
+    try:
+        link = wire.Machine(port, peer, address=address, host=host)
+    except OSError as error:
+        sys.exit(f"do.py copy: cannot listen on port {port}: {error}")
+
+    try:
+        if who:
+            print(f"  {link.hello()[0]}")
+            return 0
+        if listing:
+            if not rest:
+                sys.exit("do.py copy --list: which directory?")
+            text = wire.words_to_text(link.read(_machine_path(rest[0]), listing=True))
+            print("".join(f"  {line}\n" for line in text.splitlines()), end="")
+            return 0
+        if len(rest) != 2:
+            sys.exit("usage: do.py copy <from> <to>   (one side prefixed t27:)")
+
+        source, destination = rest
+        if source.startswith("t27:") == destination.startswith("t27:"):
+            sys.exit("do.py copy: exactly one side is on the machine, marked t27:")
+
+        if source.startswith("t27:"):
+            words = link.read(_machine_path(source))
+            out = Path(destination)
+            if out.is_dir():
+                out = out / _machine_path(source).rpartition("/")[2]
+            out.write_bytes(wire.words_to_host_bytes(words))
+            print(f"  {out} — {len(words)} words")
+        else:
+            raw = Path(source).read_bytes()
+            words = wire.host_bytes_to_words(raw)
+            link.write(_machine_path(destination), words)
+            print(f"  {destination} — {len(words)} words")
+    except wire.WireError as error:
+        sys.exit(f"do.py copy: {error}")
+    except OSError as error:
+        sys.exit(f"do.py copy: {error}")
+    finally:
+        link.close()
+    return 0
+
+
+def _machine_path(text: str) -> str:
+    return text[4:] if text.startswith("t27:") else text
+
+
 def cmd_test(argv: list[str]) -> int:
     """Spec check, Rust and Python unit tests, then conformance."""
     stages = []
@@ -926,7 +1090,7 @@ def cmd_test(argv: list[str]) -> int:
         (
             "python",
             subprocess.call(
-                [sys.executable, "-m", "pytest", "-q", "--no-header", "tas", "tcomp", "mkimage"],
+                [sys.executable, "-m", "pytest", "-q", "--no-header", "tas", "tcomp", "mkimage", "wire"],
                 cwd=ROOT / "tools",
             ),
         )
@@ -1057,6 +1221,7 @@ def cmd_install(argv: list[str]) -> int:
 COMMANDS = {
     "gen": cmd_gen,
     "install": cmd_install,
+    "copy": cmd_copy,
     "check": cmd_check,
     "asm": cmd_asm,
     "run": cmd_run,

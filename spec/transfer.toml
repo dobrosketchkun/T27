@@ -1,0 +1,62 @@
+# Moving a file between this machine and another.
+#
+# It runs over the datagrams in spec/network.toml, which may be lost, so
+# something here has to make it reliable. That something is the *asking* side:
+# every exchange is one question and one answer, the asker retries a question
+# it gets no answer to, and the answering side keeps no timers and no idea that
+# a retry has happened.
+#
+# That split is the whole design. It puts every timeout in one place, and it
+# means the program running on the machine -- which is the one that must stay
+# small -- is a loop that reads a request and answers it.
+#
+# The price is one round trip a block, so a file crosses at the speed of the
+# round trip rather than the wire. For files of the size this machine holds,
+# that is a second or two, and the alternative is a window, acknowledgement
+# numbers and a retransmission queue in guest code.
+
+[message]
+# A datagram's payload: what it is, one number whose meaning depends on that,
+# and then the body.
+kind_word   = 0
+number_word = 1
+body_word   = 2
+summary     = "kind, a number, then the body"
+
+[kind]
+# Asked, then answered. Nothing here is sent unprompted -- a machine that spoke
+# first would need the other end to be listening, and it has no way to know.
+hello   = 1     # who is there?
+here    = 2     # answering it; the sender's address says which machine
+open    = 3     # number: 0 to read, 1 to write, 2 to list. body: the path
+opened  = 4     # number: how many words there are to read, or 0 for a write
+read    = 5     # number: which block
+block   = 6     # number: which block. body: that block
+write   = 7     # number: which block. body: that block
+wrote   = 8     # number: which block, so a repeat can be told from the next
+close   = 9
+closed  = 10
+problem = 11    # body: what went wrong, in words somebody can read
+summary = "every kind but `problem` comes in pairs: asked, then answered"
+
+[limits]
+# A block is what fits in a datagram with the two header words taken off, less
+# a little, so that the message never has to be exactly the largest a datagram
+# can hold. See spec/network.toml -- payload_words is 243.
+block_words = 240
+# The well-known port the program on the machine listens on. Below 100, which
+# spec/network.toml reserves for things a caller has to be able to find without
+# being told.
+port        = 7
+# One file at a time. A server that can hold several open is a server with a
+# table of them, and nothing here needs two at once.
+open_files  = 1
+summary     = "240 words a block, port 7, one file open at a time"
+
+[retry]
+# How the asking side makes an unreliable thing reliable. Written down because
+# the two ends must agree about how long the answering side may take, and only
+# one of them can see the clock.
+wait_ms  = 400
+attempts = 8
+summary  = "ask again after 400 ms, up to eight times, then give up and say so"

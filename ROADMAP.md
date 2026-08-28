@@ -978,13 +978,28 @@ all of which are in `sw/kernel/net.t27`, in the guest, where they are real.
   other wait, so a program listening to the network costs nothing.
 - `net` from a prompt, `chat` in a window.
 
+**Moving a file**, which is the thing above datagrams that had to exist before
+the network was worth having, and is `spec/transfer.toml`:
+
+- Every exchange is one question and one answer, and the *asking* side retries.
+  That puts every timeout in one place and leaves the program on the machine --
+  the one that must stay small -- as a loop that reads a request and answers
+  it. It keeps no timers and cannot tell a retry from a first attempt.
+- `share` on the machine, in a window when there is a screen and on the
+  terminal when there is not. `do.py copy` on this computer, which is
+  `tools/wire`: a machine on the segment that happens to be written in Python.
+  It reads its own directories and opens its own files at the far end; this is
+  the other end of a conversation, not the host doing the machine's work.
+- A repeated write is answered and not written twice, which is the whole of
+  what makes the asker's retries safe.
+- Tested by sending a real picture up, reading it back, and comparing bytes.
+
 **Left, and named rather than implied:**
 
-- Nothing retransmits. A datagram that is lost is lost, which is honest for a
-  datagram and not enough for a file. Anything that has to arrive needs
-  something above this, in the guest, and that is the next thing worth building.
 - Nothing resolves a name. Machines are numbers.
 - No routing: one segment, and every machine on it hears everything.
+- The host tool is Python, so it is not in `do.py package`. A machine in the
+  archive can talk to another machine, and not to the computer it is on.
 
 ---
 

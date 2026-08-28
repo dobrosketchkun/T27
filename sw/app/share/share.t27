@@ -1,0 +1,380 @@
+// share.t27 — this machine's files, to anyone on the segment.
+//
+//     share            answer until stopped
+//
+// A server, and deliberately the dull half of the protocol. It reads a
+// request, does it, and answers; it keeps no timers, counts no retries, and
+// has no idea that the other end ever asked twice. Everything that makes an
+// unreliable wire reliable is in the asking side -- see spec/transfer.toml,
+// which says so and says why.
+//
+// One file open at a time. A server holding several would need a table of
+// them, and nothing has yet wanted two at once.
+
+var from[3]
+var request[NET_PAYLOAD_WORDS]
+var reply[NET_PAYLOAD_WORDS]
+var path[PATH_MAX_WORDS]
+
+var sock = -1
+var open_fd = -1
+var open_writing = 0
+var open_words = 0
+var wrote_block = -1                   // so a repeated write is not done twice
+
+// How long to wait for the next request inside a burst, and how many to take
+// before the window gets a turn. Both small: a transfer is a question and an
+// answer a block, so the machine spends its time waiting either way.
+const BRIEF = 25
+const BURST = 64
+const SHOWN = 8
+const LINE = 56
+
+var break_line[2]
+var facts[5]
+var lines[SHOWN * LINE]
+var line_at[SHOWN]
+var kinds[SHOWN]
+var held = 0
+var moved = 0
+var list = -1
+var status = -1
+var close_button = -1
+var heading_text[81]
+var status_text[81]
+
+var entry[DIR_ENTRY_WORDS]
+var listing = 0                        // the listing being read, as words
+var listing_words = 0
+
+func line_of(index) -> word {
+    return lines + index * LINE * 3
+}
+
+// One line, on the end, the oldest falling off. The addresses move rather than
+// the text: eight pointers are cheaper to shuffle than eight lines.
+func remember(number) {
+    if held >= SHOWN {
+        let oldest = line_at[0]
+        var i = 0
+        while i < SHOWN - 1 {
+            line_at[i] = line_at[i + 1]
+            kinds[i] = kinds[i + 1]
+            i = i + 1
+        }
+        line_at[SHOWN - 1] = oldest
+        held = SHOWN - 1
+    }
+    if number == 1 {
+        ui_copy(line_at[held], "took  ")
+        kinds[held] = ICON_ADDED
+    } else {
+        ui_copy(line_at[held], "gave  ")
+        kinds[held] = ICON_FILE
+    }
+    ui_append(line_at[held], path)
+    held = held + 1
+    moved = 0
+    if list >= 0 {
+        ui_list_rows(list, line_at, held)
+    }
+}
+
+func show_progress() {
+    if status < 0 {
+        return
+    }
+    ui_copy(status_text, "")
+    ui_number(status_text, 0, moved)
+    ui_append(status_text, " blocks moved")
+    wid_label[status] = status_text
+    ui_show(status)
+    ui_show(list)
+}
+
+func body_of(message) -> word {
+    return message + MSG_OFF_BODY
+}
+
+// A reply of `words` body words, sent back to whoever asked.
+func answer(kind, number, words) -> word {
+    reply[MSG_OFF_KIND / 3] = kind
+    reply[MSG_OFF_NUMBER / 3] = number
+    return net_send(sock, from, reply, MSG_OFF_BODY / 3 + words)
+}
+
+func complain(what) -> word {
+    var i = 0
+    while i < 64 {
+        let c = @(what + i * 3)
+        @(body_of(reply) + i * 3) = c
+        if c == 0 {
+            break
+        }
+        i = i + 1
+    }
+    return answer(MSG_PROBLEM, 0, i)
+}
+
+// ── what is open ─────────────────────────────────────────────────────────
+
+func let_go() {
+    if open_fd >= 0 {
+        close(open_fd)
+    }
+    open_fd = -1
+    open_writing = 0
+    open_words = 0
+    wrote_block = -1
+    listing = 0
+    listing_words = 0
+}
+
+// A directory, as the text somebody would want to read: one name a line, with
+// a mark for the ones that are directories. Built in memory because a listing
+// is answered block by block like a file, and the two then share every line of
+// code below this.
+func build_listing(where) -> word {
+    let fd = open(where, OPEN_READ)
+    if fd < 0 {
+        return -1
+    }
+    // Room for the names: a directory holds at most what its chain holds, and
+    // asking for a generous slab once is cheaper than growing it.
+    listing = alloc(NET_PAYLOAD_WORDS * 27 * 3)
+    listing_words = 0
+    while 1 == 1 {
+        if read_entry(fd, entry) == 0 {
+            break
+        }
+        if is_self_or_parent(entry) != 0 {
+            continue
+        }
+        var i = 0
+        while i < DIR_NAME_WORDS {
+            let c = @(entry + DIR_OFF_NAME + i * 3)
+            if c == 0 {
+                break
+            }
+            @(listing + listing_words * 3) = c
+            listing_words = listing_words + 1
+            i = i + 1
+        }
+        if @(entry + DIR_OFF_KIND) == KIND_DIRECTORY {
+            @(listing + listing_words * 3) = 47      // a trailing slash says so
+            listing_words = listing_words + 1
+        }
+        @(listing + listing_words * 3) = 10
+        listing_words = listing_words + 1
+    }
+    close(fd)
+    return listing_words
+}
+
+// ── the requests ─────────────────────────────────────────────────────────
+
+func do_open(number) -> word {
+    let_go()
+    var i = 0
+    while i < PATH_MAX_WORDS - 1 {
+        let c = @(body_of(request) + i * 3)
+        @(path + i * 3) = c
+        if c == 0 {
+            break
+        }
+        i = i + 1
+    }
+    @(path + (PATH_MAX_WORDS - 1) * 3) = 0
+
+    if number == 2 {
+        if build_listing(path) < 0 {
+            return complain("no such directory")
+        }
+        open_words = listing_words
+        return answer(MSG_OPENED, open_words, 0)
+    }
+    if number == 1 {
+        open_fd = open(path, OPEN_WRITE)
+        if open_fd < 0 {
+            return complain("cannot write there")
+        }
+        open_writing = 1
+        wrote_block = -1
+        return answer(MSG_OPENED, 0, 0)
+    }
+    open_fd = open(path, OPEN_READ)
+    if open_fd < 0 {
+        return complain("no such file")
+    }
+    open_words = seek(open_fd, 0, SEEK_END)
+    seek(open_fd, 0, SEEK_START)
+    return answer(MSG_OPENED, open_words, 0)
+}
+
+func do_read(block) -> word {
+    if block < 0 {
+        return complain("that is not a block")
+    }
+    let at = block * MOVE_BLOCK_WORDS
+    if at > open_words {
+        return complain("past the end")
+    }
+    var want = open_words - at
+    if want > MOVE_BLOCK_WORDS {
+        want = MOVE_BLOCK_WORDS
+    }
+    if listing != 0 {
+        var i = 0
+        while i < want {
+            @(body_of(reply) + i * 3) = @(listing + (at + i) * 3)
+            i = i + 1
+        }
+        return answer(MSG_BLOCK, block, want)
+    }
+    if open_fd < 0 {
+        return complain("nothing is open")
+    }
+    // Seek every time rather than trusting where the last read left off: a
+    // repeated request must give the same answer, and that is the whole of
+    // what makes the other end's retries safe.
+    if seek(open_fd, at, SEEK_START) < 0 {
+        return complain("cannot seek there")
+    }
+    let got = read(open_fd, body_of(reply), want)
+    if got < 0 {
+        return complain("cannot read that")
+    }
+    return answer(MSG_BLOCK, block, got)
+}
+
+func do_write(block, words) -> word {
+    if open_fd < 0 {
+        return complain("nothing is open for writing")
+    }
+    if open_writing == 0 {
+        return complain("that was opened to read")
+    }
+    if block == wrote_block {
+        // Asked twice. The first one landed and the answer was lost, so answer
+        // again and write nothing: writing again would double the file.
+        return answer(MSG_WROTE, block, 0)
+    }
+    if block != wrote_block + 1 {
+        return complain("blocks out of order")
+    }
+    if write(open_fd, body_of(request), words) < 0 {
+        return complain("cannot write that")
+    }
+    wrote_block = block
+    return answer(MSG_WROTE, block, 0)
+}
+
+// One request, waiting up to `wait_ms` for one. Returns 0 if none came.
+func serve(wait_ms) -> word {
+    let words = net_recv(sock, from, request, NET_PAYLOAD_WORDS, wait_ms)
+    if words < MSG_OFF_BODY / 3 {
+        return 0
+    }
+    let kind = request[MSG_OFF_KIND / 3]
+    let number = request[MSG_OFF_NUMBER / 3]
+    let body = words - MSG_OFF_BODY / 3
+    if kind == MSG_HELLO {
+        answer(MSG_HERE, 0, 0)
+    }
+    if kind == MSG_OPEN {
+        do_open(number)
+        remember(number)
+    }
+    if kind == MSG_READ {
+        do_read(number)
+        moved = moved + 1
+    }
+    if kind == MSG_WRITE {
+        do_write(number, body)
+        moved = moved + 1
+    }
+    if kind == MSG_CLOSE {
+        let_go()
+        answer(MSG_CLOSED, 0, 0)
+    }
+    return 1
+}
+
+// A burst, at the speed it arrives. Between bursts the window gets a turn;
+// during one it must not, or a file would cross at one block a frame.
+func serve_burst() -> word {
+    var done = 0
+    while done < BURST {
+        if serve(BRIEF) == 0 {
+            return done
+        }
+        done = done + 1
+    }
+    return done
+}
+
+func main() {
+    break_line[0] = 10
+    break_line[1] = 0
+    if net_open(0) < 0 {
+        warn("share: this machine is not on a network")
+        warn(break_line)
+        exit(1)
+    }
+    // Bound to the well-known port, not to whatever was free: the whole point
+    // is that somebody who has never spoken to this machine can find it.
+    sock = net_open(MOVE_PORT)
+    if sock < 0 {
+        warn("share: something is already answering on that port")
+        warn(break_line)
+        exit(1)
+    }
+    net_info(facts)
+    // Before the window is asked for, not after: without a screen there is no
+    // window and these are still used -- `remember` runs either way, and it
+    // wrote through a zero the first time this ran headless.
+    var i = 0
+    while i < SHOWN {
+        line_at[i] = line_of(i)
+        kinds[i] = ICON_FILE
+        i = i + 1
+    }
+
+    // A window if anything is showing the screen; without one, the same
+    // program with nowhere to draw. That is the state every test runs it in,
+    // so the useful half is never the untested half.
+    if ui_open("share", 420, 300) < 0 {
+        puts("sharing this machine's files; stop it with the interrupt key")
+        putc(10)
+        while 1 == 1 {
+            serve(60000)
+        }
+    }
+
+    ui_copy(heading_text, "this machine is ")
+    ui_number(heading_text, ui_append(heading_text, ""), facts[1])
+    ui_append(heading_text, ", on port ")
+    ui_number(heading_text, ui_append(heading_text, ""), MOVE_PORT)
+    ui_label(PAD * 2, PAD * 2, heading_text)
+    list = ui_list(PAD * 2, 40, 396, 176)
+    ui_list_icons(list, kinds)
+    status = ui_label(PAD * 2, 228, "waiting; nothing has asked yet")
+    close_button = ui_button_fit(PAD * 2, 252, "stop sharing")
+    ui_draw()
+
+    while 1 == 1 {
+        // Short: a request arriving during this wait is answered as soon as it
+        // ends, and the far end waits four hundred milliseconds before asking
+        // again, so this has to stay well inside that.
+        let what = ui_event_within(BRIEF * 4)
+        if what == UI_CLOSED {
+            exit(0)
+        }
+        if what == close_button {
+            exit(0)
+        }
+        if serve_burst() > 0 {
+            show_progress()
+        }
+    }
+}
