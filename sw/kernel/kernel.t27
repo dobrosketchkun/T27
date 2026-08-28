@@ -983,7 +983,12 @@ func schedule() {
         if graphical != 0 {
             screen_keys()
             screen_mouse()
-            screen_flush()
+            // Only what somebody has said is ready. A program reading a
+            // directory blocks on the disk halfway through drawing its window,
+            // and nothing else is runnable while it waits -- so compositing
+            // here unconditionally put half-drawn windows on the screen, which
+            // is most of what the blinking was.
+            screen_flush_wanted()
         }
         // Everyone is waiting for something. A real machine waits for an
         // interrupt here rather than spinning a core to discover there is
@@ -1935,6 +1940,11 @@ func handle_syscall(slot, number) {
             return
         }
         if proc_waiting_time[slot] == 0 {
+            // About to wait, so whatever it drew is finished: this is the
+            // moment to put it on the screen, and it is a better moment than
+            // the scheduler running out of work, because something else may be
+            // runnable and this window would sit half drawn until it was not.
+            screen_flush()
             // First time round: set the deadline and sleep. The call is run
             // again when something arrives or the time is up, and answers
             // itself then.
@@ -2059,7 +2069,17 @@ func handle_syscall(slot, number) {
         return
     }
     if number == SYS_PRESENT {
-        screen_flush()
+        // What a program drew is finished, so say so. Nothing is composited
+        // here: the picture goes up on the next tick, whole.
+        screen_show_soon()
+        // Nothing is put on the screen here. What a program drew is already
+        // recorded as damage; the compositor runs when the guest has stopped
+        // having things to say, which is what makes a redraw arrive whole.
+        //
+        // It used to composite on the spot, so a program that showed four
+        // widgets put four half-finished windows on the screen -- and each of
+        // those repaints reaches every window the changed rectangle touches,
+        // which is what the blinking and the shuffling z-order actually were.
         saved[base + SLOT_A0] = 0
         return
     }
@@ -2099,9 +2119,12 @@ func kernel_trap() {
     }
     if cause == CAUSE_INTERRUPT {
         if graphical != 0 {
+            // Keys and the mouse every tick, because input must not wait. The
+            // screen only when something has said it is ready -- compositing
+            // every tick meant compositing in the middle of a redraw.
             screen_keys()
             screen_mouse()
-            screen_flush()
+            screen_flush_wanted()
         }
         schedule()
         if value == 1 {

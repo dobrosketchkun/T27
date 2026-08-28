@@ -255,7 +255,7 @@ func ui_row_at(id, row, ry) {
     }
     if list_kinds[id] != 0 {
         let kind = @(list_kinds[id] + row * 3)
-        ui_icon(kind, text_x, ry + divide(cell_h - ICON_SIDE, 2), ui_ink)
+        ui_icon_on(kind, text_x, ry + divide(cell_h - ICON_SIDE, 2), ui_ink, behind)
         text_x = text_x + ICON_SIDE + 6
         room = room - ICON_SIDE - 6
     }

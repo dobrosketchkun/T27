@@ -292,10 +292,11 @@ func go_to(where) {
         ui_copy(scratch, other)
     }
     build_tree()
-    ui_show(path_field)
-    ui_show(tree_list)
-    ui_show(main_list)
     say_count()
+    ui_paint(path_field)
+    ui_paint(tree_list)
+    ui_paint(main_list)
+    present()
 }
 
 func say_count() {
@@ -313,5 +314,9 @@ func say_count() {
         ui_append(status_text, held_path)
     }
     wid_label[status] = status_text
-    ui_show(status)
+    // Painted, not shown: whatever changed it presents once, with everything
+    // else that changed at the same moment. A navigation used to be four
+    // pictures -- path, tree, list, status -- and the screen could be
+    // composited between any two of them.
+    ui_paint(status)
 }

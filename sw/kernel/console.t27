@@ -93,6 +93,7 @@ func con_draw_cell(con, c, col, row, inverted) {
     blit_copy(atlas_at(glyph * cell_w, inverted * cell_h), atlas_stride,
               con_cell_at(con, col, row), con_stride(con), cell_w, cell_h)
     win_damage_rect(con_window[con], col * cell_w, row * cell_h, cell_w, cell_h)
+    screen_show_soon()
 }
 
 // Everything the console occupies, for the two things that move all of it at
@@ -100,6 +101,7 @@ func con_draw_cell(con, c, col, row, inverted) {
 // down the right and bottom edges -- and those never change, so they are not
 // worth including.
 func con_damage_all(con) {
+    screen_show_soon()
     win_damage_rect(con_window[con], 0, 0, con_columns[con] * cell_w,
                     con_lines[con] * cell_h)
 }
@@ -111,6 +113,7 @@ func con_hide_cursor(con) {
     }
     blit_fill(con_cell_at(con, con_x[con], row), cell_w, cell_h, con_stride(con), paper)
     win_damage_rect(con_window[con], con_x[con] * cell_w, row * cell_h, cell_w, cell_h)
+    screen_show_soon()
 }
 
 func con_show_cursor(con) {
@@ -121,6 +124,7 @@ func con_show_cursor(con) {
     blit_fill(con_cell_at(con, con_x[con], row), cell_w, cell_h, con_stride(con),
               cursor_colour)
     win_damage_rect(con_window[con], con_x[con] * cell_w, row * cell_h, cell_w, cell_h)
+    screen_show_soon()
 }
 
 // Everything the view shows, drawn from the ring. Needed when the *view* moves
@@ -268,6 +272,7 @@ func con_draw(con, c) {
         if back >= 0 {
             blit_fill(con_cell_at(con, con_x[con], back), cell_w, cell_h,
                       con_stride(con), paper)
+            screen_show_soon()
             win_damage_rect(con_window[con], con_x[con] * cell_w, back * cell_h,
                             cell_w, cell_h)
         }

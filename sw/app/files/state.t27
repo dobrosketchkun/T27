@@ -117,7 +117,10 @@ func opened_at(index) -> word {
 func say(what) {
     ui_copy(status_text, what)
     wid_label[status] = status_text
-    ui_show(status)
+    // Painted, not shown: whatever changed it presents once, with everything
+    // else that changed at the same moment.
+    ui_paint(status)
+    present()
 }
 
 // ── paths ────────────────────────────────────────────────────────────────

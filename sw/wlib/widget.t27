@@ -984,6 +984,14 @@ func ui_icons() {
     icon_bits[ICON_ADDED * ICON_ROWS + 7] = across
 }
 
+// A trit a pixel, drawn at twice the size. A blitter operation is a few device
+// register writes, so a fill for each set trit is cheaper than it looks --
+// cheaper, measured, than laying the whole square out in memory and handing it
+// over in one call, which was tried and cost four times as much.
+func ui_icon_on(kind, x, y, colour, behind) {
+    ui_icon(kind, x, y, colour)
+}
+
 func ui_icon(kind, x, y, colour) {
     if kind <= ICON_NONE {
         return

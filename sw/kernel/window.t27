@@ -487,6 +487,9 @@ func win_composite() {
         pass = pass + 1
     }
     screen_dirty = 1
+    // A whole recomposite is by definition something to show: it is what
+    // happens when a window opens, moves, is raised or goes away.
+    screen_show_soon()
 }
 
 // Which window is under a point, or -1. Topmost first, because that is the one
@@ -738,16 +741,26 @@ func win_repair() {
         }
     }
     hide_pointer()
-    i = 0
-    while i < win_count {
-        let over = win_order[i]
-        if win_state[over] == WINDOW_LIVE {
-            if win_frame_touched(over, x0, y0, x1, y1) != 0 {
-                win_draw_frame(over)
+    // Ordinary windows, then docks -- the same two passes `win_composite`
+    // makes, and for the same reason. Repairing in plain order put the panel
+    // underneath whatever overlapped it, while a full composite put it on top,
+    // so the two disagreed and the panel flickered between them.
+    var layer = 0
+    while layer < 2 {
+        i = 0
+        while i < win_count {
+            let over = win_order[i]
+            if win_state[over] == WINDOW_LIVE {
+                if win_is_dock(over) == layer {
+                    if win_frame_touched(over, x0, y0, x1, y1) != 0 {
+                        win_draw_frame(over)
+                    }
+                    win_paint_within(over, x0, y0, x1, y1)
+                }
             }
-            win_paint_within(over, x0, y0, x1, y1)
+            i = i + 1
         }
-        i = i + 1
+        layer = layer + 1
     }
 }
 

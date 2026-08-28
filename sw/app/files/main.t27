@@ -59,6 +59,7 @@ func in_the_list() {
     }
     if ui_what == UI_CHOSE {
         say_count()
+        present()
     }
 }
 
@@ -89,8 +90,9 @@ func a_key() {
     if ui_key == KEY_F5 {
         gather()
         build_tree()
-        ui_show(main_list)
-        ui_show(tree_list)
+        ui_paint(main_list)
+        ui_paint(tree_list)
+        present()
     }
     if ui_key == KEY_DELETE {
         remove_chosen()
@@ -167,8 +169,9 @@ func main() {
                 view_mode = VIEW_DETAILS
             }
             apply_view()
-            ui_show(main_list)
-            ui_show(view_button)
+            ui_paint(main_list)
+            ui_paint(view_button)
+            present()
         }
         if what == path_field {
             go_to(field_at(path_field))

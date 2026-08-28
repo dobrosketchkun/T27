@@ -165,7 +165,32 @@ func render_atlas() {
 // Presenting costs the host a whole screen, so it happens when the guest has
 // stopped having things to say -- at a time slice or when nothing can run --
 // rather than after every character.
+// Whether anything is waiting to be shown. A program's drawing calls do not
+// set it; `present` does, and so does the console, because those are the two
+// ways of saying "that is the picture now".
+//
+// Without it the timer composited whatever was on the surfaces every tick, so
+// a window being filled in was photographed a dozen times half-drawn -- rows
+// appearing one at a time, frames of other windows redrawn around them. That
+// is what the blinking and the shuffling z-order were.
+var flush_wanted = 0
+
+func screen_show_soon() {
+    flush_wanted = 1
+}
+
+// Put it on the screen if something asked. The timer calls this; the idle path
+// calls `screen_flush` outright, because a program that drew and then stopped
+// without saying so should not leave the screen stale for ever.
+func screen_flush_wanted() {
+    if flush_wanted == 0 {
+        return
+    }
+    screen_flush()
+}
+
 func screen_flush() {
+    flush_wanted = 0
     win_repair()
     // Last thing on, so it is on top of whatever the repair just drew.
     show_pointer()
@@ -403,9 +428,10 @@ func sys_image(root, x, y, w, h, from) -> word {
         copy_from_user(root, image_row, source, clip_w)
         var i = 0
         while i < clip_w {
-            // One blit a pixel. The blitter is a device, so this is a handful
-            // of register writes rather than a system call, and the pixels
-            // themselves were worked out by the program that is drawing them.
+            // One blit a pixel. A blitter operation is a handful of device
+            // register writes, which is cheaper than it sounds -- laying the
+            // row out as trytes first and moving it in one go was tried, and
+            // two `store_tryte` calls a pixel cost more than the blit did.
             blit_fill(draw_at(clip_x + i, clip_y + row), 1, 1, draw_stride,
                       image_row[i])
             i = i + 1
@@ -759,10 +785,12 @@ func screen_keys() {
         if event == KEY_PAGE_UP {
             con_scroll_view(con, 1 - con_lines[con])
             win_damage(win_focus)
+            screen_show_soon()
         } else {
             if event == KEY_PAGE_DOWN {
                 con_scroll_view(con, con_lines[con] - 1)
                 win_damage(win_focus)
+            screen_show_soon()
             } else {
                 con_follow_view(con)
                 con_key_push(con, event)

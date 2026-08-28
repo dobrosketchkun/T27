@@ -134,6 +134,7 @@ func hold(cut) {
     // clipboard is its name, which is the useful thing to paste elsewhere.
     clip_put(held_path, ui_append(held_path, ""))
     say_count()
+    present()
 }
 
 func paste() {
@@ -174,9 +175,10 @@ func paste() {
     }
     gather()
     build_tree()
-    ui_show(main_list)
-    ui_show(tree_list)
+    ui_paint(main_list)
+    ui_paint(tree_list)
     say_count()
+    present()
 }
 
 func remove_chosen() {
@@ -204,9 +206,10 @@ func remove_chosen() {
     }
     gather()
     build_tree()
-    ui_show(main_list)
-    ui_show(tree_list)
+    ui_paint(main_list)
+    ui_paint(tree_list)
     say_count()
+    present()
 }
 
 // The search box doubles as the place to type a new name: it is the only text
@@ -230,8 +233,9 @@ func rename_chosen() {
     field_length[search_field] = 0
     ui_show(search_field)
     gather()
-    ui_show(main_list)
+    ui_paint(main_list)
     say_count()
+    present()
 }
 
 func new_folder() {
@@ -249,10 +253,11 @@ func new_folder() {
     ui_show(search_field)
     gather()
     build_tree()
-    ui_show(main_list)
-    ui_show(tree_list)
-    ui_show(search_field)
+    ui_paint(main_list)
+    ui_paint(tree_list)
+    ui_paint(search_field)
     say_count()
+    present()
 }
 
 func menu_chose(item) {
@@ -317,9 +322,10 @@ func dropped_on(target_list, target_row) {
     }
     gather()
     build_tree()
-    ui_show(main_list)
-    ui_show(tree_list)
+    ui_paint(main_list)
+    ui_paint(tree_list)
     say_count()
+    present()
 }
 
 // ── the two views ────────────────────────────────────────────────────────
