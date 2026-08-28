@@ -31,6 +31,36 @@ max_height   = 520
 events       = 81
 summary      = "27 windows, 9 to a process, none larger than 800 by 520"
 
+[dock]
+# A window fastened to an edge of the screen: a panel, a dock, a strip of
+# buttons. It is not a special kind of program -- any program may ask for one --
+# but it is a special kind of *window*, and the compositor has to know three
+# things about it that are not true of the others.
+#
+# It keeps its edge. Ordinary windows are laid out in what is left, so a panel
+# across the top is not something every window opens underneath and covers.
+#
+# It is in front. A taskbar you cannot see is not a taskbar.
+#
+# It does not take the keyboard. Clicking a panel button while typing in an
+# editor must not take the keyboard away from the editor -- which is what
+# happens if a panel is an ordinary window that gets raised when clicked.
+#
+# And it has no frame. A strip with a title bar and a close box on it looks
+# like a window somebody left open, and can be dragged into the middle of the
+# screen, where it is no longer a panel.
+edges   = 4
+summary = "a window fastened to an edge, in front, without the keyboard"
+
+  [dock.edge]
+  # A direction and a sign: the axis says which way the strip runs, the sign
+  # says which end of it. Nought is an ordinary window.
+  none   = 0
+  top    = 1
+  bottom = -1
+  left   = 2
+  right  = -2
+
 [decoration]
 # Drawn by the compositor, not by the program: a window that draws its own
 # frame can lie about which one has focus, and every program then has to agree

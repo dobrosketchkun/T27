@@ -535,6 +535,20 @@ def cmd_conformance(argv: list[str]) -> int:
     return 1 if failures else 0
 
 
+# Where a window lands, which is the one thing every screen case needs to know
+# and the one thing no program is allowed to ask. It is written here rather
+# than as pixel coordinates in each case, because the layout moved twice in E10
+# -- once when the panel started keeping the top of the screen -- and each move
+# meant rewriting a number in twenty places, most of them wrong the first time.
+#
+# Window 0 is the console the kernel opens for itself, which the panel pushes
+# down when it docks. After that they cascade, and the count includes the panel.
+def window_origin(index: int) -> tuple[int, int]:
+    if index == 0:
+        return (22, 66)
+    return (22 + index * 28, 86 + index * 24)
+
+
 def cmd_screen(argv: list[str]) -> int:
     """Run every graphical case and compare what is on the screen.
 
@@ -584,9 +598,20 @@ def cmd_screen(argv: list[str]) -> int:
         # known place, so a case that says nothing gets that one; a case about
         # a second window says where it is, because only the case knows what it
         # asked for.
-        at = tuple(case.get("at", (40, 40)))
+        at = tuple(case.get("at", window_origin(case.get("window", 0))))
+        if "offset" in case:
+            at = (at[0] + case["offset"][0], at[1] + case["offset"][1])
         size = tuple(case.get("size", (63, 23)))
-        got = "\n".join(read_screen(shot, font, at=at, size=size))
+        try:
+            got = "\n".join(read_screen(shot, font, at=at, size=size))
+        except IndexError:
+            # The case asked to read off the edge of the screen, which means the
+            # window is not where it thought. That is a failure, not a crash: a
+            # suite that stops on the first bad case hides every case after it.
+            print(f"  FAIL {name}")
+            print(f"       {size[0]}x{size[1]} cells at {at} runs off the screen")
+            failures += 1
+            continue
 
         # How hard the guest worked. A case that says `busiest` is asserting
         # that the machine had time left over -- which is the only way to catch

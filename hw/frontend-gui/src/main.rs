@@ -417,6 +417,14 @@ impl ApplicationHandler for App {
         // enough to feel immediate and rarely enough not to spin a core: this
         // is the moment a keystroke arrives, and the machine gave it up on
         // purpose so that it could.
+        if idle {
+            // The guest gave up its slice to wait. Time passed while it did,
+            // and the machine is told so -- otherwise a clock stops whenever
+            // nobody is typing, which is exactly when a clock is being looked
+            // at. A fixed amount per turn, so a scripted run is still the same
+            // run every time.
+            self.machine.waited(FRAME.as_nanos() as i128);
+        }
         event_loop.set_control_flow(if idle {
             ControlFlow::WaitUntil(std::time::Instant::now() + FRAME)
         } else {

@@ -814,9 +814,11 @@ func mouse_press(x, y) {
         return
     }
     hide_pointer()
-    if id != win_focus {
-        win_raise(id)
-        win_composite()
+    if win_is_dock(id) == 0 {
+        if id != win_focus {
+            win_raise(id)
+            win_composite()
+        }
     }
     if win_in_close(id, x, y) != 0 {
         // Ask the program to go away rather than taking its window from under

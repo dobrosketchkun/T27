@@ -27,6 +27,9 @@ from tfont.reader import read as read_screen
 
 import tomllib
 
+sys.path.insert(0, str(ROOT))
+import do
+
 GUI = str(ROOT / "build" / "rust" / "release" / "t27-gui.exe")
 ROM = str(ROOT / "build" / "rom.bin")
 DISK = str(ROOT / "build" / "kernel.timg")
@@ -50,7 +53,11 @@ def passes(case, frames):
         return False
     if not shot.exists():
         return False
-    at = tuple(case.get("at", (40, 40)))
+    # The same rule do.py uses, taken from do.py: two copies of where a window
+    # lands is two things to get wrong.
+    at = tuple(case.get("at", do.window_origin(case.get("window", 0))))
+    if "offset" in case:
+        at = (at[0] + case["offset"][0], at[1] + case["offset"][1])
     size = tuple(case.get("size", (63, 23)))
     try:
         got = "\n".join(read_screen(SHOT, FONT, at=at, size=size))

@@ -90,6 +90,40 @@ func ui_colours() {
 // ── starting ─────────────────────────────────────────────────────────────
 
 // Ask for a window and find out how big a character is. Returns its id, or -1.
+// A window fastened to an edge. Everything else about it is an ordinary
+// window: the same widgets, the same events, the same drawing.
+func ui_dock(title, edge, thickness) -> word {
+    ui_colours()
+    if font_metrics(metrics) < 0 {
+        return -1
+    }
+    cell_w = metrics[0]
+    cell_h = metrics[1]
+    win_id = dock(title, edge, thickness)
+    if win_id < 0 {
+        return -1
+    }
+    ui_measure()
+    ui_forget()
+    return win_id
+}
+
+// Throw the widgets away and start again. A panel rebuilds itself whenever the
+// list of windows changes, because what is on it *is* that list.
+func ui_forget() {
+    var i = 0
+    while i < WIDGETS {
+        wid_kind[i] = KIND_NONE
+        field_of[i] = -1
+        i = i + 1
+    }
+    wid_count = 0
+    field_used = 0
+    wid_focus = -1
+    wid_hover = -1
+    wid_pressed = -1
+}
+
 func ui_open(title, w, h) -> word {
     ui_colours()
     if font_metrics(metrics) < 0 {
@@ -102,14 +136,7 @@ func ui_open(title, w, h) -> word {
         return -1
     }
     ui_measure()
-    var i = 0
-    while i < WIDGETS {
-        wid_kind[i] = KIND_NONE
-        field_of[i] = -1
-        i = i + 1
-    }
-    wid_count = 0
-    field_used = 0
+    ui_forget()
     return win_id
 }
 

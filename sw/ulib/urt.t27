@@ -770,6 +770,12 @@ func surface(title, w, h) -> word {
 
 // Which of this program's windows the drawing calls paint into. Only needed
 // once there are two -- a dialog, say.
+// A window fastened to an edge of the screen: a panel, a strip of buttons. It
+// keeps its edge, it is drawn in front, and it never takes the keyboard.
+func dock(title, edge, thickness) -> word {
+    return syscall(SYS_DOCK, title, edge, thickness)
+}
+
 func draw_on(id) -> word {
     return syscall(SYS_DRAW_ON, id)
 }

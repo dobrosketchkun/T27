@@ -857,13 +857,43 @@ exists to make that failure impossible to pass.
   and the toolkit repainted the whole window for every event it received. Both
   now ask whether anything actually changed.
 
-**What it leaves behind.** The desktop is a program you start, not what the
-machine comes up in. Making it the session is one line in the kernel; what it
-costs is rebasing every screen case that measures where a window is, because a
-panel opened at boot shifts the cascade under all of them. That belongs with
-E11, which is about habitability and will want to look at those cases anyway.
-Said here rather than quietly, because "someone can use it without instruction"
-is an exit criterion and this is one instruction.
+**What it took a second pass to get right.** The first version of this was
+marked finished with the desktop as a program you had to know to start, and the
+note here said the rebasing it would cost belonged to E11. That was the wrong
+call, and looking at a screenshot of it settled the matter: the panel was an
+ordinary window in the cascade, so the first terminal anybody opened covered it
+up, and every window piled into the top-left corner of an otherwise empty
+screen. It did not read as a desktop because it was not one.
+
+- **A window can be fastened to an edge.** `DOCK` -- see spec/windows.toml --
+  gives a window an edge, puts it in front, and keeps the keyboard away from it.
+  Ordinary windows are then laid out in what is left. It is not a special kind
+  of program: any program may ask, and what makes the panel a panel is that
+  call rather than who is making it.
+- **The kernel starts the session on a screen.** It knows there is one; the
+  shell does not. What it starts is an ordinary program, and if that program is
+  missing the machine still comes up with a shell in a window, which is what a
+  session failing should look like.
+- **Idling stopped the clock.** Time advances a fixed amount per instruction --
+  deliberately, because that is what makes a run reproducible -- so a machine
+  with nothing to do stopped time, and a panel that asked to be woken in a
+  quarter of a second waited for as many instructions as a quarter second would
+  have taken. The clock never moved and the taskbar never noticed a window
+  opening. A front end that waits now says how long it waited; determinism
+  survives because what is charged is a fixed amount per idle turn.
+- **Closing a window handed the keyboard to the taskbar.** Focus went to the
+  topmost remaining window, and after docking the topmost is the panel. It goes
+  to the topmost that is not a dock.
+- **A screen case says which window it reads, not which pixels.** The layout
+  moved twice and each move meant rewriting coordinates in twenty places. The
+  rule lives in `do.py` now, and cases say `window = 2`.
+
+**What it still leaves behind**, and this is E11's by the roadmap's own words:
+networking, and more applications than a desktop needs to be called one --
+an image viewer, something to look at processes with, more than one setting to
+change. What is here is a taskbar, a launcher that reads the disk, a file
+manager, an editor, settings that stick, and dialogs. That is a small desktop,
+not a full one.
 
 ---
 

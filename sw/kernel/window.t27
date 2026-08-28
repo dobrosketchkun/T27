@@ -120,14 +120,131 @@ func win_unlist(id) {
     }
     win_count = win_count - 1
     if win_focus == id {
-        win_focus = -1
-        if win_count > 0 {
-            win_focus = win_order[win_count - 1]
-        }
+        win_focus = win_topmost()
     }
 }
 
+// The window that should have the keyboard: the highest one that is not a
+// dock. A panel is drawn in front of everything and must still never hold the
+// keyboard, so "the one on top" is the wrong answer to this question -- and
+// was, until closing a window handed the keyboard to the taskbar and typing
+// stopped reaching anything.
+func win_topmost() -> word {
+    var i = win_count - 1
+    while i >= 0 {
+        let id = win_order[i]
+        if win_state[id] == WINDOW_LIVE {
+            if win_is_dock(id) == 0 {
+                return id
+            }
+        }
+        i = i - 1
+    }
+    return -1
+}
+
 // ── making and unmaking ──────────────────────────────────────────────────
+
+// What is left of the screen once the docks have had their edges. Ordinary
+// windows are placed in here, so a panel across the top is not something every
+// window opens underneath.
+var work_x = 0
+var work_y = 0
+var work_w = 0
+var work_h = 0
+
+func win_work_area() {
+    work_x = 0
+    work_y = 0
+    work_w = screen_width
+    work_h = screen_height
+    var i = 0
+    while i < win_count {
+        let id = win_order[i]
+        if win_state[id] == WINDOW_LIVE {
+            if win_edge[id] == DOCK_TOP {
+                work_y = work_y + win_h[id]
+                work_h = work_h - win_h[id]
+            }
+            if win_edge[id] == DOCK_BOTTOM {
+                work_h = work_h - win_h[id]
+            }
+            if win_edge[id] == DOCK_LEFT {
+                work_x = work_x + win_w[id]
+                work_w = work_w - win_w[id]
+            }
+            if win_edge[id] == DOCK_RIGHT {
+                work_w = work_w - win_w[id]
+            }
+        }
+        i = i + 1
+    }
+}
+
+// A docked window has no frame, so its content is its whole rectangle.
+func win_is_dock(id) -> word {
+    if win_edge[id] == DOCK_NONE {
+        return 0
+    }
+    return 1
+}
+
+// Move whatever is now under a dock out from under it. A panel can appear
+// after the windows it has to share the screen with -- the shell's window is
+// opened at boot and the panel is started afterwards -- and a window whose
+// title bar is behind a strip is a window nobody can move.
+func win_respect_docks() {
+    win_work_area()
+    var i = 0
+    while i < win_count {
+        let id = win_order[i]
+        if win_state[id] == WINDOW_LIVE {
+            if win_is_dock(id) == 0 {
+                var x = win_x[id]
+                var y = win_y[id]
+                if win_frame_x(id) < work_x {
+                    x = work_x + WIN_BORDER
+                }
+                if win_frame_y(id) < work_y {
+                    y = work_y + WIN_TITLE_HEIGHT + WIN_BORDER
+                }
+                if x != win_x[id] {
+                    win_x[id] = x
+                }
+                if y != win_y[id] {
+                    win_y[id] = y
+                }
+            }
+        }
+        i = i + 1
+    }
+}
+
+// Fasten a window to an edge and give it the whole of that edge.
+func win_place_dock(id) {
+    let edge = win_edge[id]
+    if edge == DOCK_TOP {
+        win_x[id] = 0
+        win_y[id] = 0
+        win_w[id] = screen_width
+        return
+    }
+    if edge == DOCK_BOTTOM {
+        win_x[id] = 0
+        win_y[id] = screen_height - win_h[id]
+        win_w[id] = screen_width
+        return
+    }
+    if edge == DOCK_LEFT {
+        win_x[id] = 0
+        win_y[id] = 0
+        win_h[id] = screen_height
+        return
+    }
+    win_x[id] = screen_width - win_w[id]
+    win_y[id] = 0
+    win_h[id] = screen_height
+}
 
 func win_open(owner, title, w, h) -> word {
     if screen_base == 0 {
@@ -173,13 +290,20 @@ func win_open(owner, title, w, h) -> word {
     win_console[id] = -1
     // Stepped down and across from the last one, the way a pile of paper
     // lands, so a second window is not exactly on top of the first.
-    win_x[id] = 40 + win_count * 28
-    win_y[id] = 40 + win_count * 24
-    if win_x[id] + width + WIN_BORDER * 2 > screen_width {
-        win_x[id] = 40
+    win_edge[id] = DOCK_NONE
+    win_work_area()
+    // Stepped down and across from the last one, the way a pile of paper
+    // lands, and inside what the docks have left.
+    let step = win_count
+    let first_x = work_x + 20 + WIN_BORDER
+    let first_y = work_y + 20 + WIN_TITLE_HEIGHT + WIN_BORDER
+    win_x[id] = first_x + step * 28
+    win_y[id] = first_y + step * 24
+    if win_x[id] + width + WIN_BORDER > work_x + work_w {
+        win_x[id] = first_x
     }
-    if win_y[id] + height + WIN_TITLE_HEIGHT + WIN_BORDER * 2 > screen_height {
-        win_y[id] = 40
+    if win_y[id] + height + WIN_BORDER > work_y + work_h {
+        win_y[id] = first_y
     }
     name_copy(win_title_at(id), title)
 
@@ -245,19 +369,34 @@ var frame_ink = 0
 var frame_focus = 0
 var frame_text = 0
 
+// A docked window is drawn without a frame: a strip with a title bar and a
+// close box on it looks like a window somebody left open, and can be dragged
+// into the middle of the screen, where it stops being a panel.
 func win_frame_x(id) -> word {
+    if win_is_dock(id) != 0 {
+        return win_x[id]
+    }
     return win_x[id] - WIN_BORDER
 }
 
 func win_frame_y(id) -> word {
+    if win_is_dock(id) != 0 {
+        return win_y[id]
+    }
     return win_y[id] - WIN_TITLE_HEIGHT - WIN_BORDER
 }
 
 func win_frame_w(id) -> word {
+    if win_is_dock(id) != 0 {
+        return win_w[id]
+    }
     return win_w[id] + WIN_BORDER * 2
 }
 
 func win_frame_h(id) -> word {
+    if win_is_dock(id) != 0 {
+        return win_h[id]
+    }
     return win_h[id] + WIN_TITLE_HEIGHT + WIN_BORDER * 2
 }
 
@@ -265,6 +404,9 @@ func win_frame_h(id) -> word {
 // compositor: a window that draws its own frame can say it has the focus when
 // it has not, and then the frame stops meaning anything.
 func win_draw_frame(id) {
+    if win_is_dock(id) != 0 {
+        return
+    }
     var colour = frame_ink
     if id == win_focus {
         colour = frame_focus
@@ -303,18 +445,28 @@ func win_draw_frame(id) {
 // so the pointer has to come off first: it is not part of any window, and
 // painting over it would lose the pixels it is standing on. screen_flush puts
 // it back once the drawing has settled.
+// Two passes: everything, then the docks again on top. A taskbar you cannot
+// see is not a taskbar, and the stacking order is about which *window* is in
+// front -- an edge is not in that argument.
 func win_composite() {
     hide_pointer()
     blit_fill(screen_base, screen_width, screen_height, screen_stride, desktop)
-    var i = 0
-    while i < win_count {
-        let id = win_order[i]
-        if win_state[id] == WINDOW_LIVE {
-            win_draw_frame(id)
-            blit_copy(win_base[id], win_stride(id), screen_at(win_x[id], win_y[id]),
-                      screen_stride, win_w[id], win_h[id])
+    var pass = 0
+    while pass < 2 {
+        var i = 0
+        while i < win_count {
+            let id = win_order[i]
+            if win_state[id] == WINDOW_LIVE {
+                if win_is_dock(id) == pass {
+                    win_draw_frame(id)
+                    blit_copy(win_base[id], win_stride(id),
+                              screen_at(win_x[id], win_y[id]),
+                              screen_stride, win_w[id], win_h[id])
+                }
+            }
+            i = i + 1
         }
-        i = i + 1
+        pass = pass + 1
     }
     screen_dirty = 1
 }
@@ -322,15 +474,25 @@ func win_composite() {
 // Which window is under a point, or -1. Topmost first, because that is the one
 // somebody means.
 func win_under(x, y) -> word {
+    let found = win_under_layer(x, y, 1)
+    if found >= 0 {
+        return found
+    }
+    return win_under_layer(x, y, 0)
+}
+
+func win_under_layer(x, y, docked) -> word {
     var i = win_count - 1
     while i >= 0 {
         let id = win_order[i]
         if win_state[id] == WINDOW_LIVE {
-            if x >= win_frame_x(id) {
-                if y >= win_frame_y(id) {
-                    if x < win_frame_x(id) + win_frame_w(id) {
-                        if y < win_frame_y(id) + win_frame_h(id) {
-                            return id
+            if win_is_dock(id) == docked {
+                if x >= win_frame_x(id) {
+                    if y >= win_frame_y(id) {
+                        if x < win_frame_x(id) + win_frame_w(id) {
+                            if y < win_frame_y(id) + win_frame_h(id) {
+                                return id
+                            }
                         }
                     }
                 }
@@ -368,6 +530,7 @@ func win_in_close(id, x, y) -> word {
 // The cost is what changed plus what covers it, rather than the screen.
 
 
+var win_edge[27]                       // which edge it is fastened to, or 0
 var win_dirty[27]
 
 // Where in the window it changed, in the window's own coordinates. A whole

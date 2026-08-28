@@ -57,11 +57,10 @@ rectangle can become something you can paste.
 
 ### The desktop
 
-```
-/ $ panel &
-```
+On a screen the machine comes up with one: a strip across the top, and a shell
+in a window below it. Nothing has to be typed to get there.
 
-puts a strip across the top with three things on it: **programs**, which opens
+The strip has three things on it: **programs**, which opens
 a launcher; **terminal**, which opens one; and the list of windows that are
 open, which raises one when you click it. There is a clock at the right.
 
@@ -95,10 +94,10 @@ itself that changed rather than all of it. `do.py screen` measures
 that -- a case can say how many instructions a frame it is allowed, and one
 does.
 
-**The desktop is not yet what the machine comes up in.** It is a program you
-start. Making it the session is a small change and a large rearrangement of
-the tests that measure where windows are, and it is the one thing E10 leaves
-behind; see `ROADMAP.md`.
+The panel is fastened to the top of the screen: it keeps that edge, is drawn in
+front of everything, and never takes the keyboard. Windows are laid out in what
+is left. Any program can ask for a window like that -- what makes the panel a
+panel is the asking, not who it is.
 
 ### More than one of them
 

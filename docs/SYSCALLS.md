@@ -47,6 +47,7 @@ Arguments in `a0..a5`, result in `a0`.
 | `EVENT` | 132 | a0 = a buffer of six words | the next thing that happened to this window; returns 1, or 0 if nothing has |
 | `MODE` | 116 | a0 = path, a1 = the permission word | set what may be done with a file. Returns 0, or -1 |
 | `SURFACE` | 133 | a0 = title, a1 = width, a2 = height | ask for a window with nothing in it; returns its id, or -1 |
+| `DOCK` | 142 | a0 = title, a1 = an edge, a2 = how thick | ask for a window fastened to an edge of the screen; returns its id, or -1 |
 | `DRAW_ON` | 134 | a0 = a window this process owns, or -1 for the topmost | choose the surface the drawing calls paint into. Returns 0, or -1 |
 | `WINDOW_CLOSE` | 135 | a0 = a window | take a window away. Its owner is asked first, and told if it will not go |
 | `WINDOW_LIST` | 136 | a0 = a buffer, a1 = how many ids it holds | the windows there are, bottom of the stacking order first. Returns how many were written |

@@ -56,6 +56,7 @@ var spawn_args[128]
 var path_buffer[243]
 var path_other[243]
 var first_program = "sh"
+var desktop_program = "panel"
 
 // ── physical pages ───────────────────────────────────────────────────────
 //
@@ -1403,6 +1404,57 @@ func sys_surface(slot, title, w, h) -> word {
     return id
 }
 
+// A window fastened to an edge of the screen. Any program may ask for one --
+// what makes a panel a panel is this call, not who is calling it.
+func sys_dock(slot, title, edge, thickness) -> word {
+    if graphical == 0 {
+        return -1
+    }
+    if edge == DOCK_NONE {
+        return -1
+    }
+    copy_in(proc_root[slot], title, spawn_name, WIN_TITLE_WORDS)
+    // Thickness one way, the whole screen the other. win_open clamps to the
+    // smallest window there can be, so a strip asks for the screen's measure
+    // and is trimmed to the edge afterwards.
+    var w = screen_width
+    var h = thickness
+    if edge == DOCK_LEFT {
+        w = thickness
+        h = screen_height
+    }
+    if edge == DOCK_RIGHT {
+        w = thickness
+        h = screen_height
+    }
+    let was = win_focus
+    let id = win_open(slot, spawn_name, w, h)
+    if id < 0 {
+        return -1
+    }
+    win_edge[id] = edge
+    // The smallest a *window* may be does not apply to a strip: a panel is
+    // meant to be thin, and win_open would otherwise round it up to something
+    // that takes a tenth of the screen.
+    if edge == DOCK_LEFT {
+        win_w[id] = thickness
+    } else {
+        if edge == DOCK_RIGHT {
+            win_w[id] = thickness
+        } else {
+            win_h[id] = thickness
+        }
+    }
+    win_place_dock(id)
+    win_respect_docks()
+    // It does not take the keyboard. Clicking a panel while typing in an
+    // editor must not take the keyboard away from the editor, and neither must
+    // opening one.
+    win_focus = was
+    win_composite()
+    return id
+}
+
 // Which of this process's windows the drawing calls paint into. Only its own:
 // a program that could draw in somebody else's window is a program that can
 // forge anything on the screen.
@@ -1802,6 +1854,10 @@ func handle_syscall(slot, number) {
         saved[base + SLOT_A0] = sys_surface(slot, a0, a1, a2)
         return
     }
+    if number == SYS_DOCK {
+        saved[base + SLOT_A0] = sys_dock(slot, a0, a1, a2)
+        return
+    }
     if number == SYS_DRAW_ON {
         saved[base + SLOT_A0] = sys_draw_on(slot, a0)
         return
@@ -1991,6 +2047,28 @@ func kernel_main() {
     fd_put(slot, FD_STDIN, console_stream)
     fd_put(slot, FD_STDOUT, console_stream)
     fd_put(slot, FD_STDERR, console_stream)
+
+    // On a screen, the session as well: a desktop somebody has to know to type
+    // the name of is a desktop with an instruction in front of it, and the
+    // second thing E10 asks for is that there is not one.
+    //
+    // The kernel starts it rather than the shell, because the kernel is what
+    // knows there is a screen. What it starts is an ordinary program, and if it
+    // is not on the disk the machine still comes up with a shell in a window --
+    // which is what a session failing should look like.
+    if graphical != 0 {
+        let session = path_lookup(fs_root, desktop_program)
+        if session >= 0 {
+            let running = load_program(session, desktop_program)
+            if running >= 0 {
+                proc_dir[running] = fs_root
+                proc_parent[running] = running
+                fd_put(running, FD_STDIN, console_stream)
+                fd_put(running, FD_STDOUT, console_stream)
+                fd_put(running, FD_STDERR, console_stream)
+            }
+        }
+    }
 
     // A slice, in nanoseconds; the machine runs at 100 ns an instruction, so
     // this is 20000 of them. Long enough that saving and restoring 27

@@ -897,6 +897,29 @@ impl Machine {
         Ok(())
     }
 
+    /// Charge the guest for waiting.
+    ///
+    /// Time here advances a fixed amount per instruction, which is what makes
+    /// a run reproducible -- but it means that a guest which asks to be left
+    /// alone stops time while it waits. A clock on a panel then never moves,
+    /// and a program that asked to be woken in a quarter second waits for as
+    /// many instructions as a quarter second would have taken, which on an idle
+    /// machine is a very long time.
+    ///
+    /// So a front end that waits says how long it waited. Determinism survives
+    /// because what is charged is a fixed amount per idle turn, and a scripted
+    /// run has a fixed number of turns -- not because the host clock is read,
+    /// which it is not.
+    pub fn waited(&mut self, nanoseconds: i128) {
+        self.now_ns += nanoseconds;
+        for i in 0..self.ticking.len() {
+            let slot = self.ticking[i];
+            if let Some(device) = self.slots[slot].as_mut() {
+                device.tick(self.now_ns);
+            }
+        }
+    }
+
     /// Instructions this machine has never executed.
     pub fn unexecuted(&self) -> Vec<&'static str> {
         isa::INSNS

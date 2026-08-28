@@ -831,6 +831,8 @@ def gen_python(
     for key in ("none", "key", "mouse", "resize", "close", "focus"):
         emit_win(f"EVENT_{key.upper()}", windows["kind"][key])
     emit_win("CLIP_WORDS", windows["clipboard"]["words"])
+    for key in ("none", "top", "bottom", "left", "right"):
+        emit_win(f"DOCK_{key.upper()}", windows["dock"]["edge"][key])
     out.append("")
 
     out.append("# Paging and privilege, from spec/mmu.toml.")

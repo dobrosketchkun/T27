@@ -350,6 +350,14 @@ summary = "ask for a window with nothing in it; returns its id, or -1"
 # one window never needs this; a program with a dialog open has two, and the
 # drawing calls have no room left for an argument saying which -- COPY already
 # uses all six.
+# A window fastened to an edge -- see spec/windows.toml. Any program may ask
+# for one; what makes a panel a panel is this call, not who is calling it.
+[[calls]]
+name    = "DOCK"
+number  = 142
+args    = "a0 = title, a1 = an edge, a2 = how thick"
+summary = "ask for a window fastened to an edge of the screen; returns its id, or -1"
+
 [[calls]]
 name    = "DRAW_ON"
 number  = 134
@@ -429,4 +437,4 @@ number  = 141
 args    = "a0 = a buffer, a1 = how many words it holds"
 summary = "take what is on the clipboard. Returns how many words there were, which may be more than fitted"
 
-# Numbers 11..99 and 142.. are unassigned.
+# Numbers 11..99 and 143.. are unassigned.
