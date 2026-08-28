@@ -1,0 +1,93 @@
+// demo.t27 — a window with widgets in it, to prove there are widgets.
+//
+// Not part of the desktop: this exists so that the toolkit has something that
+// exercises every kind of widget it has, and so a screen case can read one back
+// off the pixels. It is the toolkit's conformance case wearing a window.
+
+var rows[4]
+var demo_digits[12]
+var counter = 0
+var shown[24]
+
+func main() {
+    if ui_open("widgets", 420, 260) < 0 {
+        warn("demo: no window\n")
+        exit(1)
+    }
+    ui_label(16, 16, "buttons, a field and a list:")
+
+    let less = ui_button(16, 44, 90, 30, "less")
+    let more = ui_button(116, 44, 90, 30, "more")
+    let count = ui_label(220, 52, "0")
+
+    let name = ui_field(16, 90, 190)
+    let list = ui_list(220, 90, 184, 100)
+
+    rows[0] = "alpha"
+    rows[1] = "beta"
+    rows[2] = "gamma"
+    ui_list_rows(list, rows, 3)
+
+    let quit = ui_button(16, 200, 90, 30, "quit")
+
+    ui_draw()
+    while 1 == 1 {
+        let what = ui_event()
+        if what == UI_CLOSED {
+            exit(0)
+        }
+        if what == quit {
+            exit(0)
+        }
+        if what == less {
+            counter = counter - 1
+            show(count)
+        }
+        if what == more {
+            counter = counter + 1
+            show(count)
+        }
+        if what == UI_NOTHING {
+            // Nothing to do until something happens, and a program that spins
+            // for it takes the processor away from everything else.
+            yield()
+        }
+    }
+}
+
+func show(label) {
+    number_into(counter, shown)
+    wid_label[label] = shown
+    ui_draw()
+}
+
+func number_into(value, into) {
+    var n = value
+    var negative = 0
+    if n < 0 {
+        negative = 1
+        n = 0 - n
+    }
+    var count = 0
+    if n == 0 {
+        demo_digits[0] = 48
+        count = 1
+    }
+    while n > 0 {
+        demo_digits[count] = 48 + n % 10
+        n = n / 10
+        count = count + 1
+    }
+    var at = 0
+    if negative != 0 {
+        @(into) = 45
+        at = 1
+    }
+    var i = count - 1
+    while i >= 0 {
+        @(into + at * 3) = demo_digits[i]
+        at = at + 1
+        i = i - 1
+    }
+    @(into + at * 3) = 0
+}

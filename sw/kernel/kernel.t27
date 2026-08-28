@@ -1723,6 +1723,14 @@ func handle_syscall(slot, number) {
         saved[base + SLOT_A0] = sys_clip_get(slot, a0, a1)
         return
     }
+    if number == SYS_FONT {
+        saved[base + SLOT_A0] = sys_font(slot, a0)
+        return
+    }
+    if number == SYS_TEXT {
+        saved[base + SLOT_A0] = sys_text(slot, a0, a1, a2, a3, a4)
+        return
+    }
     if number == SYS_PRESENT {
         screen_flush()
         saved[base + SLOT_A0] = 0

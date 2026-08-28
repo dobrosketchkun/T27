@@ -281,3 +281,36 @@ screen = """
 after
 / $
 """
+
+# ─── E10: the widget toolkit ───────────────────────────────────────────────
+
+# A program that draws its own window rather than writing to a console. It asks
+# the kernel for a surface, describes what is in it, and then loops on events.
+# The label is read back off the pixels like everything else here; what it
+# proves is that a program with no console can put words on the screen, which
+# is the whole of what the toolkit sits on.
+[[case]]
+name   = "widgets"
+frames = 130
+mouse  = ""
+type   = "demo &\n"
+at     = [84, 80]
+size   = [30, 1]
+screen = """
+buttons, a field and a list:
+"""
+
+# The same window, clicked twice on `more`. A press is delivered to the window
+# under the pointer, the toolkit works out which widget it landed in, the
+# program counts, and the number on the screen changes -- which is the shortest
+# path through every part of this that could be wrong.
+[[case]]
+name   = "pressing"
+frames = 170
+mouse  = "1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;229,123,l;229,123,l;229,123,l;229,123,l;229,123,-;229,123,-;229,123,-;229,123,-;229,123,l;229,123,l;229,123,l;229,123,l;229,123,-;229,123,-;229,123,-;229,123,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-"
+type   = "demo &\n"
+at     = [288, 116]
+size   = [3, 1]
+screen = """
+2
+"""

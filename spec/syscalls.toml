@@ -240,6 +240,30 @@ number  = 123
 args    = "a0 = x, a1 = y"
 summary = "the colour at a point, or -1 outside the screen"
 
+# Text, drawn by the kernel into the caller's surface.
+#
+# The font is a system resource: one file on the disk, loaded once at boot and
+# rasterised once into an atlas the compositor already draws consoles from.
+# Handing every program its own copy of that -- the file, the rasteriser, the
+# atlas -- would cost each of them several pages to say the same thing the
+# kernel is already saying, and would let two programs on one screen disagree
+# about what a letter looks like.
+#
+# It is still the guest doing the work. The kernel is guest code; what it must
+# never do is ask the host.
+
+[[calls]]
+name    = "FONT"
+number  = 125
+args    = "a0 = a buffer of three words"
+summary = "cell width, cell height, and how many characters the font has. Returns 0, or -1 if there is no font"
+
+[[calls]]
+name    = "TEXT"
+number  = 126
+args    = "a0 = x, a1 = y, a2 = a string, a3 = ink, a4 = paper"
+summary = "draw text into this program's surface; returns the width drawn, or -1. A paper of -1 leaves what is behind it"
+
 [[calls]]
 name    = "PRESENT"
 number  = 124

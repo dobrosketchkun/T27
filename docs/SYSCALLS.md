@@ -37,6 +37,8 @@ Arguments in `a0..a5`, result in `a0`.
 | `FILL` | 121 | a0 = x, a1 = y, a2 = width, a3 = height, a4 = colour | fill a rectangle; returns 0, or -1 if there is no screen |
 | `COPY` | 122 | a0 = from x, a1 = from y, a2 = to x, a3 = to y, a4 = width, a5 = height | copy a rectangle within the screen; returns 0, or -1 |
 | `PIXEL` | 123 | a0 = x, a1 = y | the colour at a point, or -1 outside the screen |
+| `FONT` | 125 | a0 = a buffer of three words | cell width, cell height, and how many characters the font has. Returns 0, or -1 if there is no font |
+| `TEXT` | 126 | a0 = x, a1 = y, a2 = a string, a3 = ink, a4 = paper | draw text into this program's surface; returns the width drawn, or -1. A paper of -1 leaves what is behind it |
 | `PRESENT` | 124 | none | put what has been drawn on the screen. Returns 0 |
 | `WINDOW` | 130 | a0 = title, a1 = width, a2 = height | ask for a window with a console in it; returns a descriptor for that console, or -1 |
 | `WINDOW_INFO` | 131 | a0 = a window, or -1 for this process's own; a1 = a buffer of six words | what a window is, as spec/windows.toml lays it out. Returns 0, or -1 if there is no such window |

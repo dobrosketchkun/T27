@@ -1,0 +1,434 @@
+// widget.t27 — enough of a toolkit to build a desktop out of.
+//
+// A program that uses this asks for a surface, describes what is in it once,
+// and then loops: take an event, hand it to the widgets, redraw whatever
+// changed. The widgets are a flat array rather than a tree, because nothing
+// here nests yet and a tree with one level is a list with ceremony.
+//
+// What a widget is: a rectangle, a kind, a label, and two numbers whose
+// meaning depends on the kind. That is deliberately not an object -- there is
+// no way to attach code to one in this language, so a program asks "which
+// widget was pressed" and decides for itself what that means.
+//
+// Colours live here rather than in each program, so that two windows on one
+// screen look like they belong to the same system.
+
+const WIDGETS = 81                     // in one window
+
+const KIND_NONE   = 0
+const KIND_LABEL  = 1
+const KIND_BUTTON = 2
+const KIND_FIELD  = 3                  // a line of text you can type in
+const KIND_LIST   = 4                  // one column of choosable rows
+const KIND_PANEL  = 5                  // a filled rectangle to sit things on
+
+const FIELD_MAX = 81                   // words a field can hold
+const LIST_MAX  = 243                  // rows a list can hold
+
+var wid_kind[WIDGETS]
+var wid_x[WIDGETS]
+var wid_y[WIDGETS]
+var wid_w[WIDGETS]
+var wid_h[WIDGETS]
+var wid_label[WIDGETS]                 // an address, or 0
+var wid_value[WIDGETS]                 // a list's chosen row, a button's state
+var wid_enabled[WIDGETS]
+var wid_count = 0
+
+// The one widget that has the keyboard, and the one the pointer is over.
+var wid_focus = -1
+var wid_hover = -1
+var wid_pressed = -1
+
+// A field's text, one buffer per field, allocated as fields are made.
+const FIELDS = 9
+var field_text[FIELDS * FIELD_MAX]
+var field_of[WIDGETS]                  // which field buffer, or -1
+var field_length[WIDGETS]
+var field_used = 0
+
+// A list's rows: an array of string addresses the program owns.
+var list_rows[WIDGETS]                 // address of an array of addresses
+var list_count[WIDGETS]
+var list_top[WIDGETS]                  // first visible row
+
+// ── how it looks ─────────────────────────────────────────────────────────
+
+var ui_paper = 0
+var ui_ink = 0
+var ui_face = 0                        // a button, unpressed
+var ui_face_lit = 0                    // under the pointer
+var ui_face_down = 0
+var ui_edge = 0
+var ui_well = 0                        // the inside of a field or a list
+var ui_choice = 0                      // a chosen row
+var ui_dim = 0                         // something switched off
+
+var cell_w = 0
+var cell_h = 0
+var win_id = -1
+var win_w = 0
+var win_h = 0
+
+var metrics[3]
+var info[WIN_RECORD_WORDS]
+var event[EVENT_WORDS]
+
+func ui_colours() {
+    ui_paper     = rgb(-250, -244, -228)
+    ui_ink       = rgb(292, 316, 292)
+    ui_face      = rgb(-150, -140, -110)
+    ui_face_lit  = rgb(-90, -80, -40)
+    ui_face_down = rgb(-40, 60, 140)
+    ui_edge      = rgb(-330, -330, -320)
+    ui_well      = rgb(-300, -296, -280)
+    ui_choice    = rgb(-40, 60, 140)
+    ui_dim       = rgb(60, 66, 60)
+}
+
+// ── starting ─────────────────────────────────────────────────────────────
+
+// Ask for a window and find out how big a character is. Returns its id, or -1.
+func ui_open(title, w, h) -> word {
+    ui_colours()
+    if font_metrics(metrics) < 0 {
+        return -1
+    }
+    cell_w = metrics[0]
+    cell_h = metrics[1]
+    win_id = surface(title, w, h)
+    if win_id < 0 {
+        return -1
+    }
+    ui_measure()
+    var i = 0
+    while i < WIDGETS {
+        wid_kind[i] = KIND_NONE
+        field_of[i] = -1
+        i = i + 1
+    }
+    wid_count = 0
+    field_used = 0
+    return win_id
+}
+
+func ui_measure() {
+    if window_info(win_id, info) < 0 {
+        return
+    }
+    win_w = info[WIN_OFF_WIDTH / 3]
+    win_h = info[WIN_OFF_HEIGHT / 3]
+}
+
+// ── making widgets ───────────────────────────────────────────────────────
+
+func ui_add(kind, x, y, w, h, label) -> word {
+    if wid_count >= WIDGETS {
+        return -1
+    }
+    let id = wid_count
+    wid_count = wid_count + 1
+    wid_kind[id] = kind
+    wid_x[id] = x
+    wid_y[id] = y
+    wid_w[id] = w
+    wid_h[id] = h
+    wid_label[id] = label
+    wid_value[id] = 0
+    wid_enabled[id] = 1
+    field_of[id] = -1
+    field_length[id] = 0
+    list_rows[id] = 0
+    list_count[id] = 0
+    list_top[id] = 0
+    return id
+}
+
+func ui_label(x, y, text_at) -> word {
+    return ui_add(KIND_LABEL, x, y, 0, cell_h, text_at)
+}
+
+func ui_button(x, y, w, h, text_at) -> word {
+    return ui_add(KIND_BUTTON, x, y, w, h, text_at)
+}
+
+func ui_panel(x, y, w, h) -> word {
+    return ui_add(KIND_PANEL, x, y, w, h, 0)
+}
+
+func ui_field(x, y, w) -> word {
+    if field_used >= FIELDS {
+        return -1
+    }
+    let id = ui_add(KIND_FIELD, x, y, w, cell_h + 8, 0)
+    if id < 0 {
+        return -1
+    }
+    field_of[id] = field_used
+    field_used = field_used + 1
+    field_length[id] = 0
+    @field_at(id) = 0
+    return id
+}
+
+func ui_list(x, y, w, h) -> word {
+    return ui_add(KIND_LIST, x, y, w, h, 0)
+}
+
+func field_at(id) -> word {
+    return field_text + field_of[id] * FIELD_MAX * 3
+}
+
+// The rows are an array of string addresses the program keeps; the list only
+// remembers where it is and which row is chosen.
+func ui_list_rows(id, rows, count) {
+    list_rows[id] = rows
+    list_count[id] = count
+    list_top[id] = 0
+    if wid_value[id] >= count {
+        wid_value[id] = count - 1
+    }
+}
+
+func ui_rows_shown(id) -> word {
+    return (wid_h[id] - 4) / cell_h
+}
+
+// ── drawing ──────────────────────────────────────────────────────────────
+
+func ui_frame(x, y, w, h, face) {
+    fill(x, y, w, h, face)
+    fill(x, y, w, 2, ui_edge)
+    fill(x, y + h - 2, w, 2, ui_edge)
+    fill(x, y, 2, h, ui_edge)
+    fill(x + w - 2, y, 2, h, ui_edge)
+}
+
+func ui_draw_one(id) {
+    let kind = wid_kind[id]
+    if kind == KIND_NONE {
+        return
+    }
+    if kind == KIND_PANEL {
+        fill(wid_x[id], wid_y[id], wid_w[id], wid_h[id], ui_face)
+        return
+    }
+    if kind == KIND_LABEL {
+        var colour = ui_ink
+        if wid_enabled[id] == 0 {
+            colour = ui_dim
+        }
+        draw_text(wid_x[id], wid_y[id], wid_label[id], colour, -1)
+        return
+    }
+    if kind == KIND_BUTTON {
+        var face = ui_face
+        if wid_enabled[id] == 0 {
+            face = ui_face
+        } else {
+            if id == wid_pressed {
+                face = ui_face_down
+            } else {
+                if id == wid_hover {
+                    face = ui_face_lit
+                }
+            }
+        }
+        ui_frame(wid_x[id], wid_y[id], wid_w[id], wid_h[id], face)
+        if wid_label[id] != 0 {
+            var ink = ui_ink
+            if wid_enabled[id] == 0 {
+                ink = ui_dim
+            }
+            // Centred, which is what makes a row of buttons look like a row.
+            let width = string_width(wid_label[id])
+            let tx = wid_x[id] + (wid_w[id] - width) / 2
+            let ty = wid_y[id] + (wid_h[id] - cell_h) / 2
+            draw_text(tx, ty, wid_label[id], ink, -1)
+        }
+        return
+    }
+    if kind == KIND_FIELD {
+        ui_frame(wid_x[id], wid_y[id], wid_w[id], wid_h[id], ui_well)
+        draw_text(wid_x[id] + 4, wid_y[id] + 4, field_at(id), ui_ink, -1)
+        if id == wid_focus {
+            let caret = wid_x[id] + 4 + field_length[id] * cell_w
+            fill(caret, wid_y[id] + 4, 2, cell_h, ui_ink)
+        }
+        return
+    }
+    if kind == KIND_LIST {
+        ui_frame(wid_x[id], wid_y[id], wid_w[id], wid_h[id], ui_well)
+        let shown = ui_rows_shown(id)
+        var row = 0
+        while row < shown {
+            let which = list_top[id] + row
+            if which >= list_count[id] {
+                break
+            }
+            let ry = wid_y[id] + 2 + row * cell_h
+            if which == wid_value[id] {
+                fill(wid_x[id] + 2, ry, wid_w[id] - 4, cell_h, ui_choice)
+            }
+            draw_text(wid_x[id] + 4, ry, @(list_rows[id] + which * 3), ui_ink, -1)
+            row = row + 1
+        }
+        return
+    }
+}
+
+func string_width(at) -> word {
+    var n = 0
+    while @(at + n * 3) != 0 {
+        n = n + 1
+    }
+    return n * cell_w
+}
+
+// Everything, on a clean background. Cheap enough that nothing here tracks
+// which widget changed: a window is a few dozen rectangles and the compositor
+// only puts it on the screen once.
+func ui_draw() {
+    draw_on(win_id)
+    fill(0, 0, win_w, win_h, ui_paper)
+    var i = 0
+    while i < wid_count {
+        ui_draw_one(i)
+        i = i + 1
+    }
+    present()
+}
+
+// ── what happened ────────────────────────────────────────────────────────
+
+func ui_at(x, y) -> word {
+    // Backwards, so the last widget added is the one on top.
+    var i = wid_count - 1
+    while i >= 0 {
+        if wid_kind[i] != KIND_NONE {
+            if wid_kind[i] != KIND_LABEL {
+                if x >= wid_x[i] {
+                    if y >= wid_y[i] {
+                        if x < wid_x[i] + wid_w[i] {
+                            if y < wid_y[i] + wid_h[i] {
+                                return i
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        i = i - 1
+    }
+    return -1
+}
+
+// One event, applied. Returns the widget that was activated -- a button
+// released over itself, or a row chosen in a list -- and -1 if nothing was.
+//
+// UI_CLOSED comes back when the window manager asked the window to go.
+const UI_NOTHING = -1
+const UI_CLOSED  = -2
+
+var ui_key = 0                         // the key, when one was pressed
+
+func ui_event() -> word {
+    if window_event(event) == 0 {
+        return UI_NOTHING
+    }
+    let kind = event[EVENT_OFF_KIND / 3]
+    if kind == EVENT_CLOSE {
+        return UI_CLOSED
+    }
+    if kind == EVENT_RESIZE {
+        ui_measure()
+        ui_draw()
+        return UI_NOTHING
+    }
+    if kind == EVENT_KEY {
+        ui_key = event[EVENT_OFF_A / 3]
+        return ui_typed(ui_key)
+    }
+    if kind == EVENT_MOUSE {
+        return ui_moused(event[EVENT_OFF_A / 3], event[EVENT_OFF_B / 3],
+                         event[EVENT_OFF_C / 3])
+    }
+    return UI_NOTHING
+}
+
+func ui_typed(c) -> word {
+    if wid_focus < 0 {
+        return UI_NOTHING
+    }
+    if wid_kind[wid_focus] != KIND_FIELD {
+        return UI_NOTHING
+    }
+    if c == 10 {
+        ui_draw()
+        return wid_focus                // Enter in a field activates it
+    }
+    if c == 13 {
+        ui_draw()
+        return wid_focus
+    }
+    if c == 8 {
+        if field_length[wid_focus] > 0 {
+            field_length[wid_focus] = field_length[wid_focus] - 1
+            @(field_at(wid_focus) + field_length[wid_focus] * 3) = 0
+            ui_draw()
+        }
+        return UI_NOTHING
+    }
+    if c >= 32 {
+        if field_length[wid_focus] < FIELD_MAX - 1 {
+            @(field_at(wid_focus) + field_length[wid_focus] * 3) = c
+            field_length[wid_focus] = field_length[wid_focus] + 1
+            @(field_at(wid_focus) + field_length[wid_focus] * 3) = 0
+            ui_draw()
+        }
+    }
+    return UI_NOTHING
+}
+
+func ui_moused(x, y, buttons) -> word {
+    let over = ui_at(x, y)
+    let left = buttons % 3
+    var activated = UI_NOTHING
+
+    if left > 0 {
+        // A press.
+        if over >= 0 {
+            if wid_enabled[over] != 0 {
+                wid_pressed = over
+                if wid_kind[over] == KIND_FIELD {
+                    wid_focus = over
+                }
+                if wid_kind[over] == KIND_LIST {
+                    let row = list_top[over] + (y - wid_y[over] - 2) / cell_h
+                    if row >= 0 {
+                        if row < list_count[over] {
+                            wid_value[over] = row
+                            activated = over
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        // A release. A button counts only if it comes up over the same one it
+        // went down on, which is how a press can be taken back.
+        if wid_pressed >= 0 {
+            if wid_pressed == over {
+                if wid_kind[over] == KIND_BUTTON {
+                    activated = over
+                }
+            }
+            wid_pressed = -1
+        }
+    }
+    if over != wid_hover {
+        wid_hover = over
+    }
+    ui_draw()
+    return activated
+}

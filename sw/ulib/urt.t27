@@ -720,6 +720,20 @@ func present() -> word {
     return syscall(SYS_PRESENT)
 }
 
+// Three words: how wide a character cell is, how tall, and how many characters
+// the font has. A program that lays anything out needs the first two.
+func font_metrics(into) -> word {
+    return syscall(SYS_FONT, into)
+}
+
+// Text into this program's surface. A paper of -1 leaves what is behind it,
+// which is what to pass when drawing over something already there. Returns how
+// wide the drawn text was.
+func draw_text(x, y, string, ink_colour, paper_colour) -> word {
+    return syscall(SYS_TEXT, x, y, string, ink_colour, paper_colour)
+}
+
+
 // ── windows ──────────────────────────────────────────────────────────────
 //
 // A window with a console in it is something you read from and write to, so

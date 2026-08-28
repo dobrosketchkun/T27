@@ -31,6 +31,8 @@ ULIB = ROOT / "sw" / "ulib"
 BOOT = ROOT / "sw" / "boot"
 KERNEL = ROOT / "sw" / "kernel"
 USER = ROOT / "sw" / "user"
+APP = ROOT / "sw" / "app"
+WLIB = ROOT / "sw" / "wlib"
 
 # CLAUDE.md: every Python process in this repository runs inside one of these.
 # Matching on the directory name rather than a hardcoded absolute path keeps
@@ -138,17 +140,24 @@ def program_sources(target: str) -> tuple[str, list[Path]]:
     if not sources:
         sys.exit(f"nothing to build in {target}")
 
-    # Which runtime a program gets. Anything under sw/user runs in user mode
-    # and reaches the console through system calls; everything else runs in
-    # kernel mode and writes to the device directly. One runtime cannot do
-    # both, which is the separation working rather than an inconvenience.
-    library = None
+    # Which runtime a program gets. Anything under sw/user or sw/app runs in
+    # user mode and reaches the console through system calls; everything else
+    # runs in kernel mode and writes to the device directly. One runtime cannot
+    # do both, which is the separation working rather than an inconvenience.
+    #
+    # sw/app is sw/user plus the widget library. The split is only about what
+    # gets linked: `ls` has no use for a button and should not carry the code
+    # for one, and every program image is a file on a disk that is not large.
+    libraries: list[Path] = []
     if directory.parent == USER:
-        library = ULIB
-    elif directory not in (LIB, ULIB, BOOT):
-        library = LIB
-    if library is not None and library.is_dir():
-        sources += sorted(library.glob("*.t27")) + sorted(library.glob("*.tasm"))
+        libraries = [ULIB]
+    elif directory.parent == APP:
+        libraries = [WLIB, ULIB]
+    elif directory not in (LIB, ULIB, WLIB, BOOT):
+        libraries = [LIB]
+    for library in libraries:
+        if library.is_dir():
+            sources += sorted(library.glob("*.t27")) + sorted(library.glob("*.tasm"))
     return directory.name, sources
 
 
@@ -188,7 +197,10 @@ def user_programs() -> list[tuple[str, bytes]]:
     if not USER.is_dir():
         return []
     out = []
-    for directory in sorted(USER.iterdir()):
+    directories = list(USER.iterdir())
+    if APP.is_dir():
+        directories += list(APP.iterdir())
+    for directory in sorted(directories, key=lambda p: p.name):
         if directory.is_dir() and any(directory.glob("*.t27")):
             name, texe, _ = build_texe(str(directory))
             out.append((name, texe))
