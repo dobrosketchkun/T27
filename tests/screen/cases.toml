@@ -529,3 +529,26 @@ screen = """
 1   panel  -- waiting for a wi
 2   tasks  -- running
 """
+
+# A real PNG, unpacked by the machine and put on the screen.
+#
+# Checked by its pixels rather than by reading text off it, because there is no
+# text in a picture -- and a case that read the window's title instead would
+# pass whether or not anything had been drawn at all. The colours are the ones
+# in sw/pictures/testcard.png, exactly: eight bits a channel survives the trip
+# through this machine's balanced channels without losing anything.
+[[case]]
+name    = "a picture"
+frames  = 200
+mouse   = ""
+type    = "view /system/testcard.png &\n"
+pixel   = [
+  [ 85, 150, 200,  40,  40],
+  [110, 150, 220, 180,  40],
+  [135, 150,  60, 170,  90],
+  [165, 150,  50, 110, 200],
+  [195, 150, 150,  70, 180],
+  [225, 150, 230, 230, 230],
+  [ 85, 210,  11,  11,  11],
+  [225, 210, 235, 235, 235],
+]

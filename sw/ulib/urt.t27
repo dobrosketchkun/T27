@@ -9,6 +9,7 @@ extern var heap_start
 extern var heap_end
 
 var heap_next = 0
+var heap_limit = 0
 var digits[17]
 var one[2]
 
@@ -95,20 +96,43 @@ func yield() {
     syscall(SYS_YIELD)
 }
 
+// A bump allocator, and nothing gives anything back. That is not a
+// simplification waiting to be fixed: the programs here that allocate at all
+// need their memory once and then exit, and a free list would be code with no
+// caller.
+//
+// What it will do is ask for more. The room the linker leaves runs out --
+// which used to be the end of the program, printed as "out of memory" -- so
+// past that it grows the data area a page at a time. Whole pages, because a
+// program allocating in small pieces should not make a system call for each.
 func alloc(trytes) -> word {
     if heap_next == 0 {
         heap_next = heap_start
+        heap_limit = heap_end
     }
-    let p = heap_next
     var n = trytes
     if n < 3 {
         n = 3
     }
-    heap_next = p + n
-    if heap_next > heap_end {
-        puts("out of memory\n")
-        exit(1)
+    if heap_next + n > heap_limit {
+        var want = n
+        if want < PAGE_TRYTES {
+            want = PAGE_TRYTES
+        }
+        let got = syscall(SYS_SBRK, want)
+        if got < 0 {
+            puts("out of memory")
+            putc(10)
+            exit(1)
+        }
+        // What was left of the old run is abandoned. It is at most one
+        // allocation's worth, once, and keeping it would mean two runs to
+        // choose between on every call.
+        heap_next = got
+        heap_limit = got + want
     }
+    let p = heap_next
+    heap_next = p + n
     return p
 }
 
@@ -731,6 +755,13 @@ func pixel(x, y) -> word {
 // business; the kernel holds a colour.
 func set_desktop(colour) -> word {
     return syscall(SYS_DESKTOP, colour)
+}
+
+// A block of pixels this program worked out, into its own surface. Every other
+// drawing call says what to draw; this one says nothing, which is what a
+// picture needs.
+func draw_image(x, y, w, h, from) -> word {
+    return syscall(SYS_IMAGE, x, y, w, h, from)
 }
 
 func present() -> word {

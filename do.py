@@ -210,11 +210,21 @@ def user_programs() -> list[tuple[str, bytes]]:
 def system_files() -> list[tuple[str, bytes]]:
     """What the build produces that is not a program.
 
-    The font, so far. It goes on the disk as an ordinary file rather than into
-    the kernel, because a font is data and the whole point of E7 was that data
-    lives in files.
+    The font and the pictures. They go on the disk as ordinary files rather
+    than into the kernel, because they are data and the whole point of E7 was
+    that data lives in files.
     """
     out = []
+    # Pictures, as they are. Nothing converts them: the machine reads the PNG
+    # that any other computer would read, which is the whole reason there is a
+    # decoder in sw/app/view.
+    pictures = ROOT / "sw" / "pictures"
+    if pictures.is_dir():
+        sys.path.insert(0, str(ROOT / "tools"))
+        import mkimage  # noqa: PLC0415
+
+        for source in sorted(pictures.glob("*.png")):
+            out.append((source.name, mkimage.from_host_bytes(source.read_bytes())))
     fonts = ROOT / "sw" / "font"
     if fonts.is_dir():
         sys.path.insert(0, str(ROOT / "tools"))
@@ -543,6 +553,16 @@ def cmd_conformance(argv: list[str]) -> int:
 #
 # Window 0 is the console the kernel opens for itself, which the panel pushes
 # down when it docks. After that they cascade, and the count includes the panel.
+def read_ppm(path: Path) -> tuple[int, int, bytes]:
+    """A screenshot, as width, height and three bytes a pixel."""
+    raw = path.read_bytes()
+    if not raw.startswith(b"P6"):
+        raise ValueError(f"{path} is not a binary PPM")
+    parts = raw.split(b"\n", 3)
+    width, height = (int(n) for n in parts[1].split())
+    return width, height, parts[3]
+
+
 def window_origin(index: int) -> tuple[int, int]:
     if index == 0:
         return (22, 66)
@@ -594,6 +614,29 @@ def cmd_screen(argv: list[str]) -> int:
             print(f"       nothing was presented: {result.stderr.decode('utf-8', 'replace').strip()}")
             failures += 1
             continue
+        # Pixels, for what has no text in it. A picture cannot be read back by
+        # matching glyphs, and a case that checked the window's title instead
+        # would pass whatever the picture looked like -- including nothing.
+        if "pixel" in case:
+            wide, _, raw = read_ppm(shot)
+            wrong = []
+            for x, y, want_r, want_g, want_b in case["pixel"]:
+                got_at = (y * wide + x) * 3
+                got_rgb = tuple(raw[got_at : got_at + 3])
+                # A tolerance, because a channel here is a trit-quantised
+                # balanced value and the round trip through it is not exact.
+                if max(abs(a - b) for a, b in zip(got_rgb, (want_r, want_g, want_b))) > 12:
+                    wrong.append((x, y, got_rgb, (want_r, want_g, want_b)))
+            if wrong:
+                print(f"  FAIL {name}")
+                for x, y, got_rgb, want_rgb in wrong[:4]:
+                    print(f"       at {x},{y} the screen is {got_rgb}, wanted {want_rgb}")
+                failures += 1
+                continue
+            if "screen" not in case:
+                print(f"  ok   {name}")
+                continue
+
         # Which console to read. The kernel's own comes up in a window at a
         # known place, so a case that says nothing gets that one; a case about
         # a second window says where it is, because only the case knows what it
@@ -814,6 +857,14 @@ def cmd_install(argv: list[str]) -> int:
         disk.parent.mkdir(parents=True, exist_ok=True)
         disk.write_bytes(built.read_bytes())
 
+    # A disk written before the build had a directory of its own has no system
+    # on it, and installing into one would produce a disk that mounts and then
+    # will not start. `boot` puts the system back, so say so rather than
+    # quietly making a disk that cannot boot.
+    if mkimage.SYSTEM not in mkimage.read_tree(disk.read_bytes()):
+        print(f"  {disk.name} has no system on it; run `do.py boot` once to put one there")
+        return 1
+
     try:
         if "--list" in argv:
             for name, runnable in mkimage.installed(disk.read_bytes()):
@@ -845,8 +896,11 @@ def cmd_install(argv: list[str]) -> int:
         else:
             if not source.exists():
                 sys.exit(f"do.py install: no {source}")
-            data = source.read_bytes()
-            runs = mkimage.is_program(data)
+            raw = source.read_bytes()
+            # A .texe is already in this machine's units; anything else is a
+            # host file and arrives a word a byte.
+            runs = mkimage.is_program(raw)
+            data = raw if runs else mkimage.from_host_bytes(raw)
             name = name or source.stem
         disk.write_bytes(mkimage.install(disk.read_bytes(), name, data, runs))
     except mkimage.ImageError as error:

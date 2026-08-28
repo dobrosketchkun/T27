@@ -404,6 +404,21 @@ def read_tree(image: bytes) -> dict:
     return _Reader(image).tree()
 
 
+def from_host_bytes(data: bytes) -> bytes:
+    """A file from the host, as this machine stores one.
+
+    A word a byte. This machine has no byte-addressable files -- `read` hands
+    over words, and text has been one word a character since E6 -- so a picture
+    or anything else binary is one word a byte, and a program reading it takes
+    it apart in whatever the format's own units are.
+
+    It costs three trytes where the host used one. The alternative is packing
+    bytes into words, which would mean every program that reads a file knowing
+    which kind of file it is before it has read it.
+    """
+    return _words(list(data))
+
+
 def is_program(data: bytes) -> bool:
     """Does this file start the way the ROM expects a program to?
 

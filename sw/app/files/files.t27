@@ -152,6 +152,30 @@ func go_to(path) {
 
 // ── what the buttons do ──────────────────────────────────────────────────
 
+// Does this name end in that? Used for deciding what opens a file, which is
+// the only kind of file type this system has and is enough for four programs.
+func ends_with(name, tail) -> word {
+    var n = 0
+    while @(name + n * 3) != 0 {
+        n = n + 1
+    }
+    var t = 0
+    while @(tail + t * 3) != 0 {
+        t = t + 1
+    }
+    if t > n {
+        return 0
+    }
+    var i = 0
+    while i < t {
+        if @(name + (n - t + i) * 3) != @(tail + i * 3) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
 func open_chosen() {
     let row = wid_value[list]
     if row < 0 {
@@ -168,12 +192,21 @@ func open_chosen() {
     if path == 0 {
         return
     }
-    // An editor is a program, started the way the shell starts one: a name to
-    // run and a command line for it to read its arguments out of.
-    ui_copy(command, "write ")
+    // Which program opens it is decided by the end of its name. A short list
+    // and a plain rule: anything not named as a picture is text, because
+    // everything else on this disk is, and a file opened in the editor can at
+    // least be looked at rather than refused.
+    var program = "write"
+    if ends_with(name_at[wid_value[list]], ".png") != 0 {
+        program = "view"
+    }
+    // A program, started the way the shell starts one: a name to run and a
+    // command line for it to read its arguments out of.
+    ui_copy(command, program)
+    ui_append(command, " ")
     ui_append(command, path)
-    if spawn("write", command, -1, -1, -1) < 0 {
-        say_about("cannot start an editor for ", name_at[wid_value[list]])
+    if spawn(program, command, -1, -1, -1) < 0 {
+        say_about("cannot open ", name_at[wid_value[list]])
         return
     }
     say_about("opened ", name_at[wid_value[list]])

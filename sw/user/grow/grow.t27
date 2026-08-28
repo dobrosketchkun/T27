@@ -1,0 +1,62 @@
+// grow.t27 — asking for memory, and proving it is there.
+//
+// A conformance case with a prompt in front of it. `sbrk` hands out pages the
+// program did not have when it started, and the thing worth checking is not
+// that it returns an address but that the address survives being written to,
+// across a page boundary, after another allocation has moved the break.
+
+const RUN = 8000                       // words: more than a page holds
+
+func lay(at, words, seed) {
+    var i = 0
+    while i < words {
+        @(at + i * 3) = seed + i
+        i = i + 1
+    }
+}
+
+func check(at, words, seed) -> word {
+    var i = 0
+    while i < words {
+        if @(at + i * 3) != seed + i {
+            return i
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+func main() {
+    let first = alloc(RUN * 3)
+    if first == 0 {
+        puts("grow: nothing to be had\n")
+        exit(1)
+    }
+    lay(first, RUN, 100)
+
+    // A second run, which forces more pages and must not disturb the first.
+    let second = alloc(RUN * 3)
+    if second == 0 {
+        puts("grow: no second run\n")
+        exit(1)
+    }
+    if second <= first {
+        puts("grow: the break went backwards\n")
+        exit(1)
+    }
+    lay(second, RUN, 900000)
+
+    let bad = check(first, RUN, 100)
+    if bad >= 0 {
+        puts("grow: the first run was disturbed at word ")
+        putnum(bad)
+        putc(10)
+        exit(1)
+    }
+    if check(second, RUN, 900000) >= 0 {
+        puts("grow: the second run does not hold\n")
+        exit(1)
+    }
+    puts("grew twice, and both runs hold what was put in them\n")
+    exit(0)
+}

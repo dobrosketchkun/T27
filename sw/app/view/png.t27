@@ -1,0 +1,353 @@
+// png.t27 — a PNG, taken apart.
+//
+// Chunks, then a zlib stream inside the IDATs, then a filter byte in front of
+// every row. None of it is invented here: this is the format everybody else
+// uses, which is the point. A picture format of our own would have been an
+// afternoon's work and would have meant this machine could only look at
+// pictures it had made.
+//
+// Eight bits a channel, no interlacing. Both are the common case; a file that
+// is neither is refused by name rather than decoded wrongly.
+
+const PNG_GREY = 0
+const PNG_RGB = 2
+const PNG_PALETTE = 3
+const PNG_GREY_ALPHA = 4
+const PNG_RGBA = 6
+
+var png_width = 0
+var png_height = 0
+var png_depth = 0
+var png_colour = 0
+var png_channels = 0
+
+// The decoded picture: one word a pixel, ready for the screen.
+var png_pixels = 0
+
+var palette = 0                        // 256 * 3 bytes, when there is one
+var have_palette = 0
+
+var png_trouble[81]
+var mark[8]
+
+func png_says(what) -> word {
+    ui_copy(png_trouble, what)
+    return -1
+}
+
+// Four bytes, most significant first, the way every length and dimension in
+// this format is written.
+func big_word(base, at) -> word {
+    return item(base, at) * 16777216 + item(base, at + 1) * 65536
+         + item(base, at + 2) * 256 + item(base, at + 3)
+}
+
+func is_type(base, at, name) -> word {
+    var i = 0
+    while i < 4 {
+        if item(base, at + i) != @(name + i * 3) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func channels_of(colour) -> word {
+    if colour == PNG_GREY {
+        return 1
+    }
+    if colour == PNG_RGB {
+        return 3
+    }
+    if colour == PNG_PALETTE {
+        return 1
+    }
+    if colour == PNG_GREY_ALPHA {
+        return 2
+    }
+    if colour == PNG_RGBA {
+        return 4
+    }
+    return 0
+}
+
+// 0..255 to a channel of this machine's pixels, which are balanced and run
+// from PIXEL_BLACK to PIXEL_WHITE with zero in the middle.
+func level_of(byte) -> word {
+    return divide(byte * (PIXEL_WHITE - PIXEL_BLACK), 255) + PIXEL_BLACK
+}
+
+// ── the filters ──────────────────────────────────────────────────────────
+
+// Every row is preceded by a byte saying how it was predicted from the row
+// above and the pixels to its left. Undoing that is most of what decoding a
+// PNG is, once the bytes are unpacked.
+func paeth(a, b, c) -> word {
+    let p = a + b - c
+    var pa = p - a
+    if pa < 0 {
+        pa = -pa
+    }
+    var pb = p - b
+    if pb < 0 {
+        pb = -pb
+    }
+    var pc = p - c
+    if pc < 0 {
+        pc = -pc
+    }
+    if pa <= pb {
+        if pa <= pc {
+            return a
+        }
+    }
+    if pb <= pc {
+        return b
+    }
+    return c
+}
+
+// In place: `raw` holds every row as it came out of the stream, each with its
+// filter byte in front. Afterwards the same memory holds the rows unfiltered.
+func unfilter(raw, stride, bpp) -> word {
+    var y = 0
+    while y < png_height {
+        let row = raw + y * (stride + 1) * 3
+        let kind = @row
+        let here = row + 3
+        let above = row - stride * 3   // the previous row, past its filter byte
+        var x = 0
+        while x < stride {
+            let value = @(here + x * 3)
+            var left = 0
+            if x >= bpp {
+                left = @(here + (x - bpp) * 3)
+            }
+            var up = 0
+            if y > 0 {
+                up = @(above + x * 3)
+            }
+            var corner = 0
+            if y > 0 {
+                if x >= bpp {
+                    corner = @(above + (x - bpp) * 3)
+                }
+            }
+            var out = value
+            if kind == 1 {
+                out = value + left
+            }
+            if kind == 2 {
+                out = value + up
+            }
+            if kind == 3 {
+                out = value + divide(left + up, 2)
+            }
+            if kind == 4 {
+                out = value + paeth(left, up, corner)
+            }
+            if kind > 4 {
+                return png_says("a row is filtered in a way PNG does not have")
+            }
+            @(here + x * 3) = modulo(out, 256)
+            x = x + 1
+        }
+        y = y + 1
+    }
+    return 0
+}
+
+// ── colour ───────────────────────────────────────────────────────────────
+
+func pixel_from(row, x, bpp) -> word {
+    let at = row + x * bpp * 3
+    if png_colour == PNG_GREY {
+        let grey = level_of(@at)
+        return rgb(grey, grey, grey)
+    }
+    if png_colour == PNG_GREY_ALPHA {
+        // The alpha byte is read past rather than blended: there is nothing
+        // behind a picture in this window to blend it with.
+        let shade = level_of(@at)
+        return rgb(shade, shade, shade)
+    }
+    if png_colour == PNG_RGB {
+        return rgb(level_of(@at), level_of(@(at + 3)), level_of(@(at + 6)))
+    }
+    if png_colour == PNG_RGBA {
+        return rgb(level_of(@at), level_of(@(at + 3)), level_of(@(at + 6)))
+    }
+    // Palette: the byte is an index into the colours the file carried.
+    let index = @at
+    return rgb(level_of(item(palette, index * 3)),
+               level_of(item(palette, index * 3 + 1)),
+               level_of(item(palette, index * 3 + 2)))
+}
+
+// ── the file ─────────────────────────────────────────────────────────────
+
+// IHDR: the size, and every choice about how the pixels are stored. Anything
+// this decoder does not do is refused here, by name, rather than further in
+// where it would come out as a picture that is wrong instead of absent.
+func read_header(file, body, size) -> word {
+    if size < 13 {
+        return png_says("its header is too short")
+    }
+    png_width = big_word(file, body)
+    png_height = big_word(file, body + 4)
+    png_depth = item(file, body + 8)
+    png_colour = item(file, body + 9)
+    if item(file, body + 12) != 0 {
+        return png_says("interlaced pictures are not read here")
+    }
+    if png_depth != 8 {
+        return png_says("only eight bits a channel are read here")
+    }
+    png_channels = channels_of(png_colour)
+    if png_channels == 0 {
+        return png_says("its colours are of a kind not read here")
+    }
+    if png_width <= 0 {
+        return png_says("it has no width")
+    }
+    if png_height <= 0 {
+        return png_says("it has no height")
+    }
+    return 0
+}
+
+// PLTE: up to 256 colours, three bytes each.
+func read_palette(file, body, size) {
+    if palette == 0 {
+        palette = alloc(768 * 3)
+    }
+    var i = 0
+    while i < size {
+        if i >= 768 {
+            break
+        }
+        @(palette + i * 3) = item(file, body + i)
+        i = i + 1
+    }
+    have_palette = 1
+}
+
+// zlib: two bytes of wrapper, then DEFLATE, then a four-byte Adler checksum
+// that is not looked at -- the picture is either right on the screen or it is
+// not, and a checksum would only say so twice.
+func decode_picture(packed, packed_length) -> word {
+    let stride = png_width * png_channels
+    let room = png_height * (stride + 1)
+    let raw = alloc(room * 3)
+    inflate_ready()
+    let got = inflate(packed + 2 * 3, packed_length - 2, raw, room)
+    if got < 0 {
+        return png_says("its picture will not unpack")
+    }
+    if got < room {
+        return png_says("its picture stops early")
+    }
+    if unfilter(raw, stride, png_channels) < 0 {
+        return -1
+    }
+    png_pixels = alloc(png_width * png_height * 3)
+    var y = 0
+    while y < png_height {
+        let row = raw + (y * (stride + 1) + 1) * 3
+        var x = 0
+        while x < png_width {
+            @(png_pixels + (y * png_width + x) * 3) = pixel_from(row, x, png_channels)
+            x = x + 1
+        }
+        y = y + 1
+    }
+    return 0
+}
+
+// `file` is the whole file, a byte to a word. Fills in the size and leaves the
+// picture in `png_pixels`. Returns 0, or -1 with a reason in `png_trouble`.
+func png_read(file, length) -> word {
+    ui_copy(png_trouble, "")
+    if length < 8 {
+        return png_says("that file is too short to be a picture")
+    }
+    // The signature, as numbers rather than a string: the first byte is above 127 and the middle
+    // is a carriage return and a newline, chosen exactly so that a file mangled
+    // by something that thinks it is text fails here instead of halfway
+    // through -- and none of those is a character to write in a string.
+    mark[0] = 137
+    mark[1] = 80
+    mark[2] = 78
+    mark[3] = 71
+    mark[4] = 13
+    mark[5] = 10
+    mark[6] = 26
+    mark[7] = 10
+    var i = 0
+    while i < 8 {
+        if item(file, i) != mark[i] {
+            return png_says("that is not a PNG")
+        }
+        i = i + 1
+    }
+
+    // The compressed data arrives in as many IDAT chunks as the writer felt
+    // like, and is one stream across all of them.
+    var packed = 0
+    var packed_length = 0
+    var at = 8
+    var seen_header = 0
+    while at + 8 <= length {
+        let size = big_word(file, at)
+        let body = at + 8
+        if size < 0 {
+            return png_says("a chunk in that file claims an impossible size")
+        }
+        if body + size + 4 > length {
+            return png_says("that file stops in the middle of a chunk")
+        }
+        if is_type(file, at + 4, "IHDR") != 0 {
+            if read_header(file, body, size) < 0 {
+                return -1
+            }
+            seen_header = 1
+            // Sized from the header, so nothing is allocated before it has
+            // been read and nothing is sized by guesswork. The compressed data
+            // cannot be longer than the file it came in.
+            packed = alloc(length * 3)
+        }
+        if is_type(file, at + 4, "PLTE") != 0 {
+            read_palette(file, body, size)
+        }
+        if is_type(file, at + 4, "IDAT") != 0 {
+            if seen_header == 0 {
+                return png_says("its data comes before its header")
+            }
+            i = 0
+            while i < size {
+                @(packed + (packed_length + i) * 3) = item(file, body + i)
+                i = i + 1
+            }
+            packed_length = packed_length + size
+        }
+        if is_type(file, at + 4, "IEND") != 0 {
+            break
+        }
+        at = body + size + 4
+    }
+
+    if seen_header == 0 {
+        return png_says("that file has no header")
+    }
+    if packed_length < 3 {
+        return png_says("that file has no picture in it")
+    }
+    if png_colour == PNG_PALETTE {
+        if have_palette == 0 {
+            return png_says("it uses a palette and does not carry one")
+        }
+    }
+
+    return decode_picture(packed, packed_length)
+}

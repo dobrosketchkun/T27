@@ -41,6 +41,12 @@ var proc_parent[NPROC]             // who started it, so a window can take its o
 var draw_choice[NPROC]             // which of its windows it draws in, or -1
 var proc_until[NPROC]              // when a bounded wait gives up
 var proc_waiting_time[NPROC]       // is a deadline running for this process
+// Where a program's memory ends, and the first page above it nobody has mapped.
+// Two numbers rather than one because a break can move within a page, and a
+// page here is 19683 trytes -- mapping one per call would be most of a
+// megabyte for a program that asked for nine words.
+var proc_break[NPROC]
+var proc_break_page[NPROC]
 var saved[NPROC * REGS]
 var graphical = 0                  // is anything showing the screen
 
@@ -153,6 +159,12 @@ func pow3(n) -> word {
 
 func field(value, lo, width) -> word {
     return (value >> lo) % pow3(width)
+}
+
+// The lowest address a page holds. A page is centred on its address, so this
+// is not the page number times the size -- that is the middle.
+func page_bottom(page) -> word {
+    return page * PAGE_TRYTES - (PAGE_TRYTES - 1) / 2
 }
 
 func page_of(address) -> word {
@@ -723,6 +735,12 @@ func load_program(ref, name) -> word {
         at = table_get(at)
         left = left - SECTOR_TRYTES
     }
+
+    // Growing room starts above everything the image was given, at the bottom
+    // of the first page nobody has mapped. Nothing is mapped there yet: the
+    // first `sbrk` maps it, and a program that never asks never pays.
+    proc_break_page[slot] = last + 1
+    proc_break[slot] = page_bottom(last + 1)
 
     proc_state[slot] = READY
     proc_root[slot] = page_address(root)
@@ -1316,6 +1334,43 @@ func search_dir(where, name) -> word {
     return dir_lookup(dir, name)
 }
 
+// More memory, in trytes. Returns the old end, which is where the caller's new
+// room begins -- the same shape the call has had since it was written down in
+// spec/syscalls.toml and never implemented, because until something needed to
+// hold a picture whose size it could not know, nothing needed it.
+//
+// Nothing gives memory back. A program that has finished gives all of it back
+// at once, which is the only moment this system has ever needed.
+func sys_sbrk(slot, trytes) -> word {
+    let old = proc_break[slot]
+    if trytes <= 0 {
+        return old
+    }
+    let want = old + trytes
+    let root = proc_root[slot]
+    var page = proc_break_page[slot]
+    let needed = page_of(want - 1)
+    while page <= needed {
+        let fresh = alloc_page()
+        if fresh < 0 {
+            // Whatever was mapped stays mapped and the break does not move, so
+            // a refused request leaves the program exactly as it was.
+            proc_break_page[slot] = page
+            return -1
+        }
+        clear_page(fresh)
+        if map_page(root, page, fresh) < 0 {
+            free_page(fresh)
+            proc_break_page[slot] = page
+            return -1
+        }
+        page = page + 1
+    }
+    proc_break_page[slot] = page
+    proc_break[slot] = want
+    return old
+}
+
 func sys_spawn(slot, path, command, in, out, err) -> word {
     let root = proc_root[slot]
     copy_in(root, path, spawn_name, PATH_MAX_WORDS)
@@ -1842,6 +1897,13 @@ func handle_syscall(slot, number) {
         }
         return
     }
+    if number == SYS_IMAGE {
+        saved[base + SLOT_A0] = -1
+        if draw_target(slot) == 0 {
+            saved[base + SLOT_A0] = sys_image(proc_root[slot], a0, a1, a2, a3, a4)
+        }
+        return
+    }
     if number == SYS_PIXEL {
         saved[base + SLOT_A0] = -1
         if draw_target(slot) == 0 {
@@ -1915,6 +1977,10 @@ func handle_syscall(slot, number) {
     }
     if number == SYS_WINDOW_RAISE {
         saved[base + SLOT_A0] = sys_window_raise(slot, a0)
+        return
+    }
+    if number == SYS_SBRK {
+        saved[base + SLOT_A0] = sys_sbrk(slot, a0)
         return
     }
     if number == SYS_NET_INFO {

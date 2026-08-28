@@ -60,3 +60,4 @@ Arguments in `a0..a5`, result in `a0`.
 | `NET_OPEN` | 144 | a0 = a port number, or 0 to be given a free one | a datagram socket bound to a port; returns a descriptor, or -1 if the port is taken |
 | `NET_SEND` | 145 | a0 = socket, a1 = where to (address low, high, port), a2 = a buffer, a3 = words | send one datagram. Returns the words sent, or -1. Address 0,0 reaches every machine on the segment |
 | `NET_RECV` | 146 | a0 = socket, a1 = who from (filled in: address low, high, port), a2 = a buffer, a3 = words it holds, a4 = milliseconds to wait | take one datagram, waiting up to a4 milliseconds. Returns its length in words, or -1 if none came |
+| `IMAGE` | 147 | a0 = x, a1 = y, a2 = how wide, a3 = how tall, a4 = that many pixel values, row by row | put a block of pixels into this program's surface. Returns 0, or -1 if it has none |

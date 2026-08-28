@@ -324,6 +324,10 @@ func draw_at(x, y) -> word {
     return draw_base + y * draw_stride + x * PIXEL_TRYTES
 }
 
+// One row of a picture, on its way from a program's memory into its surface.
+// As wide as a window may be, because that is the most of a row that can land.
+var image_row[WIN_MAX_WIDTH]
+
 var clip_x = 0
 var clip_y = 0
 var clip_w = 0
@@ -377,6 +381,37 @@ func sys_fill(x, y, w, h, colour) -> word {
         return 0
     }
     blit_fill(draw_at(clip_x, clip_y), clip_w, clip_h, draw_stride, colour)
+    win_touch(draw_slot, clip_x, clip_y, clip_w, clip_h)
+    return 0
+}
+
+// Pixels the program worked out, into the surface it owns. Clipped like every
+// other drawing call, and copied a row at a time so that a picture wider than
+// the window costs only what fits.
+func sys_image(root, x, y, w, h, from) -> word {
+    if w <= 0 {
+        return 0
+    }
+    if clip(x, y, w, h) < 0 {
+        return 0
+    }
+    var row = 0
+    while row < clip_h {
+        // Which row of the caller's block this is: clipping may have moved the
+        // top edge down and the left edge right, and the block did not move.
+        let source = from + ((clip_y - y + row) * w + (clip_x - x)) * 3
+        copy_from_user(root, image_row, source, clip_w)
+        var i = 0
+        while i < clip_w {
+            // One blit a pixel. The blitter is a device, so this is a handful
+            // of register writes rather than a system call, and the pixels
+            // themselves were worked out by the program that is drawing them.
+            blit_fill(draw_at(clip_x + i, clip_y + row), 1, 1, draw_stride,
+                      image_row[i])
+            i = i + 1
+        }
+        row = row + 1
+    }
     win_touch(draw_slot, clip_x, clip_y, clip_w, clip_h)
     return 0
 }

@@ -469,4 +469,20 @@ number  = 146
 args    = "a0 = socket, a1 = who from (filled in: address low, high, port), a2 = a buffer, a3 = words it holds, a4 = milliseconds to wait"
 summary = "take one datagram, waiting up to a4 milliseconds. Returns its length in words, or -1 if none came"
 
-# Numbers 11..99 and 147.. are unassigned.
+# A block of pixels a program has worked out for itself, moved into the surface
+# in one call. Every other way of drawing here says *what* to draw -- a
+# rectangle, a glyph, a line of text -- and this one says nothing at all: the
+# guest decided every pixel, and the kernel moves them because the surface is
+# the kernel's memory and not the program's.
+#
+# It exists because a picture is a third of a million pixels and a system call
+# each would be a minute a frame. The work is still the guest's; only the
+# handover is not.
+
+[[calls]]
+name    = "IMAGE"
+number  = 147
+args    = "a0 = x, a1 = y, a2 = how wide, a3 = how tall, a4 = that many pixel values, row by row"
+summary = "put a block of pixels into this program's surface. Returns 0, or -1 if it has none"
+
+# Numbers 11..99 and 148.. are unassigned.

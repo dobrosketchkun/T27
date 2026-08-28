@@ -54,9 +54,11 @@ E10 A desktop          ── toolkit, panel, apps ───────┐   th
                                                       ▼
 E11 Where programs come from ── /system, /apps, install ┐
                                                       ▼
-E12 The network        ── a link, frames, datagrams ──┘
+E12 The network        ── a link, frames, datagrams ──┐
+                                                      ▼
+E13 Pictures           ── inflate, PNG, a viewer ─────┘
 
-E13 Habitability       ── ongoing, never "done"
+E14 Habitability       ── ongoing, never "done"
 ```
 
 | # | Epoch             | Weight | Ends when you can…                            |
@@ -74,7 +76,8 @@ E13 Habitability       ── ongoing, never "done"
 | 10 | A desktop        | **XL** | **use it the way you use a small Linux one**  |
 | 11 | Programs' origin | S      | install one without rebuilding the system     |
 | 12 | The network      | **L**  | make two machines talk, in guest code         |
-| 13 | Habitability     | ∞      | —                                             |
+| 13 | Pictures         | M      | read a PNG anybody else could read            |
+| 14 | Habitability     | ∞      | —                                             |
 
 E0 to E6 are done: there is a machine, a language, a kernel, and a prompt you
 can sit down at.
@@ -985,12 +988,55 @@ all of which are in `sw/kernel/net.t27`, in the guest, where they are real.
 
 ---
 
-## E13 — Habitability
+## E13 — Pictures
 
-Never finished, and that's correct. More applications. An image format and
-something to look at one with. Better tooling. Documentation. Self-hosting,
-*if* you decide you want the machine to feel alive — see `PROJECT.md` §6; it
-remains an aesthetic choice, not an engineering requirement.
+**Goal:** the machine reads a picture file that every other computer also
+reads, and shows it.
+
+The tempting version of this epoch is a picture format of our own: an
+afternoon's work, and the machine could then look at pictures it had made and
+nothing else. So it is PNG, which means DEFLATE, which means Huffman codes and
+back-references written out in guest code.
+
+- `sw/app/view/inflate.t27` — DEFLATE, following the shape of `puff`: a bit at
+  a time, no lookup tables. There is no AND, no OR, and `<<` shifts by threes
+  because a trit is not a bit, so every shift is a multiply or a floor divide
+  and every mask is a `modulo`. It is base two carried out in base three rather
+  than pretended.
+- `sw/app/view/png.t27` — chunks, the palette, and the five row filters.
+  Eight bits a channel and no interlacing; anything else is refused by name
+  rather than decoded wrongly.
+- `SBRK`, at last. It had been a number in `spec/syscalls.toml` since E4 with
+  nothing behind it. A decoder cannot know how much memory it needs until it
+  has read the header, and `alloc` now grows instead of printing "out of
+  memory" and stopping.
+- `IMAGE`: a block of pixels the guest worked out, moved into its surface in
+  one call. Every other drawing call says *what* to draw; this one says
+  nothing. It exists because a picture is a third of a million pixels and a
+  system call each would be a minute a frame — the work is still the guest's,
+  only the handover is not.
+- The file manager opens a `.png` with the viewer and everything else with the
+  editor.
+- A screen case that checks pixels rather than text, because a picture has no
+  text in it and a case that read the window's title would pass whether or not
+  anything had been drawn.
+
+The bug worth remembering: `/` on this machine rounds to *nearest*, so the
+length table's `(i - 4) / 4` landed on a half at every fourth code and went
+wherever rounding sent it. The picture then decoded to the wrong size rather
+than to nonsense, which is a much quieter kind of wrong.
+
+**Left:** JPEG, which is a discrete cosine transform and a different epoch.
+Nothing writes a PNG yet, so `draw` cannot save what it drew.
+
+---
+
+## E14 — Habitability
+
+Never finished, and that's correct. More applications. Better tooling.
+Documentation. Self-hosting, *if* you decide you want the machine to feel
+alive — see `PROJECT.md` §6; it remains an aesthetic choice, not an
+engineering requirement.
 
 ---
 
