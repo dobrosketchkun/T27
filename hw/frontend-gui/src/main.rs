@@ -42,6 +42,10 @@ usage: t27-gui [options]
     --mouse <script>      x,y,buttons;... one step a frame, for driving it
                           without a hand. buttons: l, m, r, or - for none
     --restore <file>      start from a snapshot taken by any front end
+    --net <port>          put this machine on a segment, listening on this port
+    --net-peer <where>    another machine on the segment: host:port, or a bare
+                          port on this computer. May be repeated
+    --net-address <n>     this link's own address (default: the listening port)
 ";
 
 #[derive(Default)]
@@ -57,6 +61,9 @@ struct Options {
     frames: Option<u64>,
     screenshot: Option<String>,
     restore: Option<String>,
+    net: Option<u16>,
+    net_peers: Vec<String>,
+    net_address: Option<i64>,
 }
 
 fn parse_options() -> Result<Options, String> {
@@ -82,6 +89,11 @@ fn parse_options() -> Result<Options, String> {
             "--steps" => options.steps = Some(parse(value("--steps")?, "--steps")?),
             "--stats" => options.stats = true,
             "--frames" => options.frames = Some(parse(value("--frames")?, "--frames")?),
+            "--net" => options.net = Some(parse(value("--net")?, "--net")?),
+            "--net-peer" => options.net_peers.push(value("--net-peer")?),
+            "--net-address" => {
+                options.net_address = Some(parse(value("--net-address")?, "--net-address")?)
+            }
             other => return Err(format!("unknown option {other}")),
         }
     }
@@ -423,6 +435,10 @@ impl ApplicationHandler for App {
             // nobody is typing, which is exactly when a clock is being looked
             // at. A fixed amount per turn, so a scripted run is still the same
             // run every time.
+            // Nothing to run, so this is exactly when to look at the wire:
+            // a machine waiting at a prompt is not executing the instructions
+            // that would otherwise poll it.
+            self.machine.pump_wire();
             self.machine.waited(FRAME.as_nanos() as i128);
         }
         event_loop.set_control_flow(if idle {
@@ -451,6 +467,14 @@ fn main() -> Result<(), String> {
         None => Block::empty(),
     };
     let mut machine = Machine::standard(ram, Box::new(NullConsole), disk);
+    if let Some(port) = options.net {
+        // The port doubles as the address unless one is given: two machines on
+        // one host cannot share a port, so they cannot collide by accident.
+        let address = options.net_address.unwrap_or(port as i64);
+        machine
+            .attach_wire(port, &options.net_peers, (address, 0))
+            .map_err(|e| format!("cannot listen on port {port}: {e}"))?;
+    }
 
     match (&options.rom, &options.load, &options.restore) {
         // A snapshot is the whole machine, wherever it was taken — the point

@@ -56,3 +56,7 @@ Arguments in `a0..a5`, result in `a0`.
 | `WAIT_EVENT` | 139 | a0 = a buffer of six words, a1 = milliseconds to wait at most | the next thing that happened to this window, waiting for it. Returns 1, or 0 if the time ran out first |
 | `CLIP_PUT` | 140 | a0 = a buffer, a1 = how many words of it | put text on the clipboard, replacing what was there. Returns how many words were kept |
 | `CLIP_GET` | 141 | a0 = a buffer, a1 = how many words it holds | take what is on the clipboard. Returns how many words there were, which may be more than fitted |
+| `NET_INFO` | 143 | a0 = a buffer of 5 words | link (+1 attached, 0 not), address low, address high, datagrams waiting in sockets, frames the link lost. Returns +1 if there is a link |
+| `NET_OPEN` | 144 | a0 = a port number, or 0 to be given a free one | a datagram socket bound to a port; returns a descriptor, or -1 if the port is taken |
+| `NET_SEND` | 145 | a0 = socket, a1 = where to (address low, high, port), a2 = a buffer, a3 = words | send one datagram. Returns the words sent, or -1. Address 0,0 reaches every machine on the segment |
+| `NET_RECV` | 146 | a0 = socket, a1 = who from (filled in: address low, high, port), a2 = a buffer, a3 = words it holds, a4 = milliseconds to wait | take one datagram, waiting up to a4 milliseconds. Returns its length in words, or -1 if none came |

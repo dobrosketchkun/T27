@@ -9,6 +9,7 @@
 pub mod alu;
 pub mod devices;
 pub mod history;
+pub mod net;
 pub mod paging;
 pub mod screen;
 pub mod snapshot;
@@ -21,6 +22,9 @@ pub use devices::{
     Block, BufferConsole, Console, HostBridge, MachineInfo, NullConsole, Rtc, Serial, Timer,
 };
 pub use history::{Change, History};
+pub use net::{Net, Wire};
+#[cfg(not(target_arch = "wasm32"))]
+pub use net::UdpWire;
 pub use paging::{Access, Entry};
 pub use screen::{Blitter, Framebuffer, Keyboard, Mouse};
 
@@ -139,7 +143,38 @@ impl Machine {
         machine.attach(Box::new(Blitter::default()));
         machine.attach(Box::new(Keyboard::default()));
         machine.attach(Box::new(Mouse::default()));
+        // The hardware is always there and the wire usually is not, so that a
+        // guest can tell an unplugged machine from one whose kernel was built
+        // before there was a network at all.
+        machine.attach(Box::new(net::Net::unattached(isa::net::MTU_TRYTES)));
         machine
+    }
+
+    /// Put this machine on a segment: it listens on `port` and every frame it
+    /// sends goes to each of `peers`.
+    ///
+    /// A front end's whole part in the network. What travels on the wire, and
+    /// what any of it means, is decided by guest code.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn attach_wire(
+        &mut self,
+        port: u16,
+        peers: &[String],
+        hardware: (i64, i64),
+    ) -> std::io::Result<()> {
+        let wire = net::UdpWire::bind(port, peers, isa::net::MTU_TRYTES)?;
+        if let Some(link) = self.device_as::<net::Net>(isa::dev::NET_SLOT as usize) {
+            link.attach(Box::new(wire), hardware);
+        }
+        Ok(())
+    }
+
+    /// Ask the wire for anything that has arrived. A front end about to wait
+    /// calls this, so a machine idling at a prompt still hears the network.
+    pub fn pump_wire(&mut self) {
+        if let Some(link) = self.device_as::<net::Net>(isa::dev::NET_SLOT as usize) {
+            link.pump();
+        }
     }
 
     /// Borrow an attached device as its concrete type — for a front end that

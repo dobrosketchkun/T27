@@ -1,0 +1,177 @@
+// net.t27 — the network from a prompt.
+//
+//     net                          what this machine's link is and where it is
+//     net listen <port> [how many] print datagrams as they arrive
+//     net send <address> <port> …  send the rest of the line
+//     net send all <port> …        send it to every machine on the segment
+//
+// Deliberately thin. It opens a socket, sends words, receives words, and shows
+// what came back -- there is no protocol in here beyond the one the kernel
+// already speaks, because the point is that the kernel speaks one.
+
+const MOST_WORDS = 243                 // a datagram's payload, from spec/
+
+var facts[5]
+var where[3]
+var from[3]
+var body[MOST_WORDS]
+var word_buffer[64]
+
+func show_info() {
+    if net_info(facts) == 0 {
+        puts("no network: nothing is attached to this machine's link\n")
+        return
+    }
+    puts("link      attached\n")
+    puts("address   ")
+    putnum(facts[1])
+    if facts[2] != 0 {
+        putc(32)
+        putnum(facts[2])
+    }
+    putc(10)
+    puts("waiting   ")
+    putnum(facts[3])
+    putc(10)
+    puts("lost      ")
+    putnum(facts[4])
+    putc(10)
+}
+
+// The words of a string, for sending. A word per character is how text is held
+// everywhere else in this system, so nothing is packed or unpacked here.
+func text_into(at, limit) -> word {
+    var i = 0
+    while i < limit {
+        let c = @(at + i * 3)
+        if c == 0 {
+            return i
+        }
+        body[i] = c
+        i = i + 1
+    }
+    return limit
+}
+
+func print_words(count) {
+    var i = 0
+    while i < count {
+        putc(body[i])
+        i = i + 1
+    }
+}
+
+func listen() -> word {
+    if arg(2, word_buffer, 64) < 0 {
+        puts("net: listen needs a port\n")
+        return 1
+    }
+    let port = text_number(word_buffer)
+    if port <= 0 {
+        puts("net: that is not a port\n")
+        return 1
+    }
+    let sock = net_open(port)
+    if sock < 0 {
+        puts("net: cannot listen on that port\n")
+        return 1
+    }
+    // A count, so this can be run by something that has to see it finish.
+    // Without one it listens until it is stopped, which is what a person wants.
+    var wanted = -1
+    if arg(3, word_buffer, 64) >= 0 {
+        wanted = text_number(word_buffer)
+    }
+    var heard = 0
+    puts("listening on ")
+    putnum(port)
+    putc(10)
+    while 1 == 1 {
+        // A long wait rather than a short one in a loop: the process is asleep
+        // in the kernel either way, and a shorter one would only mean waking up
+        // to discover the same nothing more often.
+        let words = net_recv(sock, from, body, MOST_WORDS, 60000)
+        if words >= 0 {
+            putnum(from[0])
+            putc(58)
+            putnum(from[2])
+            puts("  ")
+            print_words(words)
+            putc(10)
+            heard = heard + 1
+            if wanted > 0 {
+                if heard >= wanted {
+                    close(sock)
+                    return 0
+                }
+            }
+        }
+    }
+    return 0
+}
+
+func send() -> word {
+    if arg(2, word_buffer, 64) < 0 {
+        puts("net: send needs an address\n")
+        return 1
+    }
+    if same_line(word_buffer, "all") != 0 {
+        where[0] = 0                   // the broadcast, from spec/network.toml
+        where[1] = 0
+    } else {
+        let lo = text_number(word_buffer)
+        if lo < 0 {
+            puts("net: that is not an address\n")
+            return 1
+        }
+        where[0] = lo
+        where[1] = 0
+    }
+    if arg(3, word_buffer, 64) < 0 {
+        puts("net: send needs a port\n")
+        return 1
+    }
+    let port = text_number(word_buffer)
+    if port <= 0 {
+        puts("net: that is not a port\n")
+        return 1
+    }
+    where[2] = port
+
+    let text = arg_tail(4)
+    if text == 0 {
+        puts("net: send needs something to send\n")
+        return 1
+    }
+    let words = text_into(text, MOST_WORDS)
+
+    // Any port will do to send from: a reply comes back to whatever this is,
+    // and nothing is waiting for one.
+    let sock = net_open(0)
+    if sock < 0 {
+        puts("net: no socket\n")
+        return 1
+    }
+    let sent = net_send(sock, where, body, words)
+    close(sock)
+    if sent < 0 {
+        puts("net: cannot send\n")
+        return 1
+    }
+    return 0
+}
+
+func main() {
+    if arg(1, word_buffer, 64) < 0 {
+        show_info()
+        exit(0)
+    }
+    if same_line(word_buffer, "listen") != 0 {
+        exit(listen())
+    }
+    if same_line(word_buffer, "send") != 0 {
+        exit(send())
+    }
+    puts("usage: net | net listen <port> | net send <address|all> <port> ...\n")
+    exit(1)
+}

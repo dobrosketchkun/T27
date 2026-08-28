@@ -437,4 +437,36 @@ number  = 141
 args    = "a0 = a buffer, a1 = how many words it holds"
 summary = "take what is on the clipboard. Returns how many words there were, which may be more than fitted"
 
-# Numbers 11..99 and 143.. are unassigned.
+# ─── the network ───────────────────────────────────────────────────────────
+#
+# A socket is a descriptor, like everything else that can be read from and
+# written to, so it is closed by `close` and inherited by a child the same way
+# a pipe is. What it carries is datagrams and not a stream, so it has calls of
+# its own rather than `read` and `write`: a datagram has a sender, and losing
+# that on the way to a buffer would leave a program that cannot answer.
+
+[[calls]]
+name    = "NET_INFO"
+number  = 143
+args    = "a0 = a buffer of 5 words"
+summary = "link (+1 attached, 0 not), address low, address high, datagrams waiting in sockets, frames the link lost. Returns +1 if there is a link"
+
+[[calls]]
+name    = "NET_OPEN"
+number  = 144
+args    = "a0 = a port number, or 0 to be given a free one"
+summary = "a datagram socket bound to a port; returns a descriptor, or -1 if the port is taken"
+
+[[calls]]
+name    = "NET_SEND"
+number  = 145
+args    = "a0 = socket, a1 = where to (address low, high, port), a2 = a buffer, a3 = words"
+summary = "send one datagram. Returns the words sent, or -1. Address 0,0 reaches every machine on the segment"
+
+[[calls]]
+name    = "NET_RECV"
+number  = 146
+args    = "a0 = socket, a1 = who from (filled in: address low, high, port), a2 = a buffer, a3 = words it holds, a4 = milliseconds to wait"
+summary = "take one datagram, waiting up to a4 milliseconds. Returns its length in words, or -1 if none came"
+
+# Numbers 11..99 and 147.. are unassigned.

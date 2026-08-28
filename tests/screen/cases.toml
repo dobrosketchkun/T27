@@ -335,8 +335,8 @@ size   = [20, 4]
 screen = """
 ask
 cat
+chat
 clear
-cp
 """
 
 # The same launcher, after the machine has copied a program onto its own disk.
@@ -502,12 +502,12 @@ busiest = 30000
 screen  = """
 ask
 
+chat
 clear
 cp
 crash
 demo
 df
-draw
 """
 
 # What is running, in a window. The same call `ps` makes from a terminal --

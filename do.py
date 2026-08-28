@@ -646,6 +646,82 @@ def cmd_screen(argv: list[str]) -> int:
     return 1 if failures else 0
 
 
+# Ports for the test segment. High, fixed, and used by nothing else here: a
+# case that picks a port at random is a case that fails on somebody's machine
+# for a reason nobody can reproduce.
+NETWORK_PORTS = (9601, 9602)
+
+
+def cmd_network(argv: list[str]) -> int:
+    """Start two machines on one segment and check what each of them said.
+
+    A network cannot be tested with one machine. This is the only part of the
+    suite that runs two, which is also why it is a command of its own rather
+    than another kind of conformance case.
+    """
+    manifest = ROOT / "tests" / "network" / "cases.toml"
+    if not manifest.exists():
+        print("  no network cases yet")
+        return 0
+
+    cargo_build_fast()
+    rom = build_rom()
+    image, _ = assemble("sw/kernel")
+    emulator = BUILD / "rust" / "release" / ("t27.exe" if os.name == "nt" else "t27")
+
+    failures = 0
+    for case in load_toml(manifest)["case"]:
+        parts = []
+        for which, side in (("first", case["first"]), ("second", case["second"])):
+            disk = BUILD / f"net-{which}.timg"
+            disk.write_bytes(image.read_bytes())
+            parts.append((which, side, disk))
+
+        started = []
+        for index, (which, side, disk) in enumerate(parts):
+            mine, theirs = NETWORK_PORTS[index], NETWORK_PORTS[1 - index]
+            # Output goes to files rather than pipes. A pipe nobody is reading
+            # fills up, and a machine blocked writing to one is a machine that
+            # has stopped -- which looks exactly like a network that lost the
+            # frame, and took an afternoon to tell apart.
+            out = open(BUILD / f"net-{which}.out", "w+b")
+            started.append((which, side, out, subprocess.Popen(
+                [str(emulator), "--rom", str(rom), "--disk", str(disk),
+                 "--max-steps", "0", "--net", str(mine), "--net-peer", str(theirs),
+                 "--net-address", str(side["address"])],
+                stdin=subprocess.PIPE, stdout=out, stderr=open(BUILD / f"net-{which}.err", "wb"))))
+            # Closed at once, not left open. With a pipe rather than a
+            # terminal the emulator drains stdin until it ends before it runs
+            # anything at all -- so a harness that holds the pipe open holds
+            # the machine at its first instruction, which looks exactly like a
+            # network that lost every frame.
+            started[-1][3].stdin.write(side["type"].encode("utf-8"))
+            started[-1][3].stdin.close()
+            if index == 0:
+                time.sleep(case.get("head_start", 4))
+
+        for which, side, out, process in started:
+            try:
+                process.wait(timeout=case.get("seconds", 60))
+            except subprocess.TimeoutExpired:
+                process.kill()
+            out.flush()
+            got = (BUILD / f"net-{which}.out").read_text(encoding="utf-8", errors="replace")
+            out.close()
+            got = got.replace("\r\n", "\n").strip("\n")
+            want = side["stdout"].strip("\n")
+            if got != want:
+                failures += 1
+                print(f"  FAIL {case['name']} — the {which} machine")
+                print(f"       said   {got!r}")
+                print(f"       wanted {want!r}")
+                break
+        else:
+            print(f"  ok   {case['name']}")
+
+    return 1 if failures else 0
+
+
 def cmd_test(argv: list[str]) -> int:
     """Spec check, Rust and Python unit tests, then conformance."""
     stages = []
@@ -673,6 +749,9 @@ def cmd_test(argv: list[str]) -> int:
 
     print("\nscreen")
     stages.append(("screen", cmd_screen([])))
+
+    print("\nnetwork")
+    stages.append(("network", cmd_network([])))
 
     failed = [name for name, rc in stages if rc]
     print("\nFAILED: " + ", ".join(failed) if failed else "\nok")
@@ -787,6 +866,7 @@ COMMANDS = {
     "wasm": cmd_wasm,
     "conformance": cmd_conformance,
     "screen": cmd_screen,
+    "network": cmd_network,
     "test": cmd_test,
     "fuzz": cmd_fuzz,
     "clean": cmd_clean,

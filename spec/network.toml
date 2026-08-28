@@ -1,0 +1,98 @@
+# What travels on the wire.
+#
+# The device in spec/devices.toml carries frames and knows nothing about them.
+# This is what is in one, and it is a contract in the strongest sense the
+# project has: it is the only one where the two parties are different machines,
+# which may be running builds from different days. Everything else can be
+# changed by rebuilding both sides at once, and this cannot.
+#
+# So it is laid out generously and with room left over: a spare word costs 3
+# trytes of a 2187-tryte frame, and a missing one costs a format version and
+# every machine on the segment.
+
+[frame]
+# Words, not trytes: everything above the link counts in words, and a header
+# measured in one unit and a payload in another is a mistake waiting to be made.
+header_words = 9
+summary      = "nine words of header, then the payload"
+
+  [[frame.fields]]
+  name = "DESTINATION_LO"
+  word = 0
+  summary = "who it is for, low word; 0,0 means every machine on the segment"
+
+  [[frame.fields]]
+  name = "DESTINATION_HI"
+  word = 1
+  summary = "who it is for, high word"
+
+  [[frame.fields]]
+  name = "SOURCE_LO"
+  word = 2
+  summary = "who sent it, low word"
+
+  [[frame.fields]]
+  name = "SOURCE_HI"
+  word = 3
+  summary = "who sent it, high word"
+
+  [[frame.fields]]
+  name = "KIND"
+  word = 4
+  summary = "what the rest of the frame is; +1 is a datagram and the only one so far"
+
+  [[frame.fields]]
+  name = "FROM_PORT"
+  word = 5
+  summary = "the sender's port, so an answer has somewhere to go"
+
+  [[frame.fields]]
+  name = "TO_PORT"
+  word = 6
+  summary = "which socket on the receiving machine it is for"
+
+  [[frame.fields]]
+  name = "WORDS"
+  word = 7
+  summary = "payload length in words; the frame may be longer, and the rest is ignored"
+
+  [[frame.fields]]
+  name = "CHECK"
+  word = 8
+  summary = "the payload's words added together, wrapped; a frame that fails this is dropped"
+
+[kind]
+# A word rather than a trit. Three kinds is not many, and the last time a field
+# was made a trit because three seemed like enough -- spec/filesystem.toml's
+# `kind` -- all three values were spent within a day.
+datagram = 1
+summary  = "+1 is a datagram. Nothing else is defined yet, and unknown kinds are dropped"
+
+[address]
+# Two words, so that machines which pick their own addresses are unlikely to
+# collide, and so an address can carry something structured later without the
+# format moving.
+words     = 2
+broadcast = 0
+summary   = "two words. 0,0 is every machine on the segment and may not be a machine's own"
+
+[port]
+# Ports are the guest's own idea -- the wire has never heard of one. Small
+# numbers are left for things that have to be found without being told.
+lowest_free = 100
+most        = 9841
+summary     = "1 to 9841. Below 100 is for services a caller has to be able to guess"
+
+[limits]
+# What a kernel must be able to hold. Generous where it is cheap and honest
+# where it is not: a socket that quietly grows without bound is a machine that
+# dies when somebody points a sender at it.
+sockets            = 9
+queued_per_socket  = 4
+# A datagram's payload, which is well short of what a frame could carry. The
+# gap is deliberate: the frame is the contract between machines and is sized for
+# whatever gets put in it later, while this is what a kernel must find room for
+# nine times over, four deep. Raising it costs memory on every machine; the
+# frame having room costs nothing until somebody uses it.
+payload_words      = 243
+summary            = "nine sockets, four datagrams each waiting; the oldest is lost after that"

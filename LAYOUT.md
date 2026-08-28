@@ -69,6 +69,8 @@ trinary/
 │   ├── traps.toml          trap/interrupt numbers and entry conventions
 │   ├── abi.toml            register roles, calling convention, stack layout
 │   ├── formats.toml        object / executable / disk-image headers
+│   ├── network.toml        what is in a frame -- the one contract whose two
+│   │                       parties are different machines
 │   └── generate.py         emits the Rust tables, Python tables, doc tables
 │
 ├── hw/                     ── THE MACHINE (Rust workspace) ─────────
@@ -108,8 +110,10 @@ trinary/
 │
 ├── tests/                  ── MAY DEPEND ON EVERYTHING ─────────────
 │   ├── conformance/        guest programs + expected output/final state
-│   └── screen/             what is on the screen, read back off the pixels
-│                           by matching each cell against a glyph
+│   ├── screen/             what is on the screen, read back off the pixels
+│   │                       by matching each cell against a glyph
+│   └── network/            two machines on one segment, and both transcripts:
+│                           a network cannot be tested with one machine
 │
 ├── docs/                   ISA.md, DEVICES.md, ABI.md, BOOT.md, FORMATS.md
 │                           (tables generated from spec/, prose hand-written)

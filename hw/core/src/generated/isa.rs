@@ -200,12 +200,16 @@ pub const INSNS: &[InsnDef] = &[
 /// RAM (>= 0) and devices (< 0). See spec/devices.toml.
 pub mod dev {
     pub const TRYTES_PER_SLOT: i64 = 729;
+    /// console. One Unicode scalar per access, one word wide.
+    pub const SERIAL_SLOT: i64 = 0;
     /// write transmits one Unicode scalar; read receives one, 0 if none is waiting, -1 once input has ended
     pub const SERIAL_DATA: i64 = -1;
     /// +1 a scalar is waiting, 0 none yet, -1 input has ended and none ever will be
     pub const SERIAL_RX_READY: i64 = -2;
     /// +1 to assert slot 0 whenever RX_READY is not 0 -- the end of input is news too
     pub const SERIAL_IRQ_ENABLE: i64 = -3;
+    /// nanosecond clock and periodic interrupt
+    pub const TIMER_SLOT: i64 = 1;
     /// nanoseconds since reset, low word; reading latches NOW_HI
     pub const TIMER_NOW_LO: i64 = -730;
     /// high word of the latched reading — 54 trits of nanoseconds is 10^18 years
@@ -216,6 +220,8 @@ pub mod dev {
     pub const TIMER_IRQ_ENABLE: i64 = -733;
     /// write anything to lower slot 1 and arm the next period
     pub const TIMER_IRQ_ACK: i64 = -734;
+    /// disk image, addressed in fixed-size sectors
+    pub const BLOCK_SLOT: i64 = 2;
     /// how many sectors the attached image holds, or 0 if none
     pub const BLOCK_SECTOR_COUNT: i64 = -1459;
     /// trytes per sector — 729, but read it rather than assuming
@@ -232,10 +238,14 @@ pub mod dev {
     pub const BLOCK_IRQ_ENABLE: i64 = -1465;
     /// write anything to lower slot 2
     pub const BLOCK_IRQ_ACK: i64 = -1466;
+    /// wall clock, seconds since the Unix epoch
+    pub const RTC_SLOT: i64 = 3;
     /// low word; reading latches SECONDS_HI
     pub const RTC_SECONDS_LO: i64 = -2188;
     /// high word of the latched reading
     pub const RTC_SECONDS_HI: i64 = -2189;
+    /// debug only. Nothing a real machine would have; nothing an OS may rely on.
+    pub const HOST_SLOT: i64 = 4;
     /// stop the machine and make this the process exit status
     pub const HOST_EXIT: i64 = -2917;
     /// write one Unicode scalar to the host's stderr, bypassing the console
@@ -244,6 +254,8 @@ pub mod dev {
     pub const HOST_BREAK: i64 = -2919;
     /// nothing to run; wait briefly for something to happen
     pub const HOST_IDLE: i64 = -2920;
+    /// the screen. The guest paints into its own RAM; FLUSH presents it.
+    pub const FB_SLOT: i64 = 5;
     /// pixels across
     pub const FB_WIDTH: i64 = -3646;
     /// pixels down
@@ -258,6 +270,8 @@ pub mod dev {
     pub const FB_ATTACHED: i64 = -3652;
     /// write anything to put the current contents on the screen
     pub const FB_FLUSH: i64 = -3651;
+    /// rectangle fill and copy, done by the host at host speed
+    pub const BLIT_SLOT: i64 = 6;
     /// address of the destination rectangle's first pixel
     pub const BLIT_DST: i64 = -4375;
     /// address of the source rectangle's first pixel, for a copy
@@ -278,6 +292,8 @@ pub mod dev {
     pub const BLIT_KEYED: i64 = -4383;
     /// +1 copies, -1 fills with VALUE, 0 does nothing
     pub const BLIT_OP: i64 = -4384;
+    /// keys, as characters where there is one and as codes where there is not
+    pub const KBD_SLOT: i64 = 7;
     /// pops one: >0 a Unicode scalar, <0 a special key, 0 nothing waiting
     pub const KBD_EVENT: i64 = -5104;
     /// +1 when an event is waiting
@@ -288,6 +304,8 @@ pub mod dev {
     pub const KBD_IRQ_ENABLE: i64 = -5107;
     /// write anything to lower slot 7
     pub const KBD_IRQ_ACK: i64 = -5108;
+    /// absolute position and buttons, polled
+    pub const MOUSE_SLOT: i64 = 8;
     /// pixels from the left
     pub const MOUSE_X: i64 = -5833;
     /// pixels from the top
@@ -300,6 +318,34 @@ pub mod dev {
     pub const MOUSE_IRQ_ENABLE: i64 = -5837;
     /// write anything to lower slot 8
     pub const MOUSE_IRQ_ACK: i64 = -5838;
+    /// a link. Frames in, frames out; what is in them is the guest's business.
+    pub const NET_SLOT: i64 = 10;
+    /// largest frame this link will carry, in trytes
+    pub const NET_MTU: i64 = -7291;
+    /// RAM address a frame is transferred to or from
+    pub const NET_BUFFER: i64 = -7292;
+    /// trytes: set before a send, set by the device after a receive
+    pub const NET_LENGTH: i64 = -7293;
+    /// +1 receives the oldest waiting frame, -1 sends LENGTH trytes, 0 does nothing
+    pub const NET_COMMAND: i64 = -7294;
+    /// 0 idle, +1 the last command was accepted, -1 it was refused
+    pub const NET_STATUS: i64 = -7295;
+    /// frames the wire has delivered that the guest has not taken
+    pub const NET_WAITING: i64 = -7296;
+    /// +1 a wire is attached, 0 none is
+    pub const NET_LINK: i64 = -7297;
+    /// +1 to assert slot 10 while a frame is waiting
+    pub const NET_IRQ_ENABLE: i64 = -7298;
+    /// write anything to lower slot 10
+    pub const NET_IRQ_ACK: i64 = -7299;
+    /// this link's own address, low word
+    pub const NET_HARDWARE_LO: i64 = -7300;
+    /// high word of this link's own address
+    pub const NET_HARDWARE_HI: i64 = -7301;
+    /// frames lost since the machine started, in either direction
+    pub const NET_DROPPED: i64 = -7302;
+    /// what this machine is, for an OS that has to fit itself into it
+    pub const MACHINE_SLOT: i64 = 9;
     /// how many trytes of RAM there are, starting at address 0
     pub const MACHINE_RAM_TRYTES: i64 = -6562;
 }
@@ -330,6 +376,12 @@ pub mod sysreg {
     pub const SCRATCH: i64 = 10;
     /// One past the highest assigned number.
     pub const COUNT: usize = 11;
+}
+
+/// The link, from spec/devices.toml.
+pub mod net {
+    /// a frame is at most 2187 trytes, header and all
+    pub const MTU_TRYTES: i64 = 2187;
 }
 
 /// How a pixel is laid out. A channel is balanced like everything

@@ -38,6 +38,10 @@ usage: t27 [options]
     --lines <file>        .tline file, to break on a source line
     --debug               stop at the first instruction and take commands
     --history <n>         instructions to remember for `back` (default 200000)
+    --net <port>          put this machine on a segment, listening on this port
+    --net-peer <where>    another machine on the segment: host:port, or a bare
+                          port on this computer. May be repeated
+    --net-address <n>     this link's own address (default: the listening port)
 ";
 
 fn main() -> ExitCode {
@@ -69,6 +73,9 @@ struct Options {
     restore: Option<String>,
     debug: bool,
     history: Option<usize>,
+    net: Option<u16>,
+    net_peers: Vec<String>,
+    net_address: Option<i64>,
 }
 
 fn parse_options() -> Result<Options, String> {
@@ -117,6 +124,18 @@ fn parse_options() -> Result<Options, String> {
                     .parse()
                     .map_err(|_| "--trace-from needs a number")?;
             }
+            "--net" => {
+                options.net =
+                    Some(value("--net")?.parse().map_err(|_| "--net needs a port number")?)
+            }
+            "--net-peer" => options.net_peers.push(value("--net-peer")?),
+            "--net-address" => {
+                options.net_address = Some(
+                    value("--net-address")?
+                        .parse()
+                        .map_err(|_| "--net-address needs a number")?,
+                )
+            }
             "--debug" => options.debug = true,
             "--history" => {
                 options.history = Some(
@@ -164,6 +183,15 @@ fn run() -> Result<ExitCode, String> {
         && let Some(rtc) = machine.device_as::<Rtc>(3)
     {
         *rtc = Rtc::new(seconds as i128);
+    }
+
+    if let Some(port) = options.net {
+        // The port doubles as the address unless one is given: two machines on
+        // one host cannot share a port, so they cannot collide by accident.
+        let address = options.net_address.unwrap_or(port as i64);
+        machine
+            .attach_wire(port, &options.net_peers, (address, 0))
+            .map_err(|e| format!("cannot listen on port {port}: {e}"))?;
     }
 
     match (&options.rom, &options.load, &options.restore) {
@@ -296,6 +324,10 @@ fn run_waiting(machine: &mut Machine, max_steps: u64) -> Result<(), Fault> {
         if machine.halted || !machine.idle {
             return Ok(());
         }
+        // The guest has nothing to do, which is exactly when a frame arriving
+        // is the only thing that could give it something. Waiting without
+        // looking at the wire is how a machine sleeps through its own mail.
+        machine.pump_wire();
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
 }

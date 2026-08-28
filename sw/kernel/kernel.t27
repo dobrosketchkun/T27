@@ -18,6 +18,7 @@ const BLOCKED_IO = 2               // waiting on a stream
 const BLOCKED_ON = 3               // waiting for another process to end
 const FINISHED   = 4
 const BLOCKED_EVENT = 5            // waiting for its window, or for a deadline
+const BLOCKED_NET = 6              // waiting for a datagram, or for a deadline
 
 // Slots in a saved context. Slot 0 is r0's, which never needs saving, so the
 // stub keeps EPC there.
@@ -875,8 +876,28 @@ func io_would_answer(slot) -> word {
     return 1
 }
 
+// Its window has something to say, or the time it asked for has passed.
+// Either way the call runs again and answers itself.
+func event_would_answer(i) -> word {
+    let id = win_of(i)
+    if id >= 0 {
+        if win_count_of[id] > 0 {
+            return 1
+        }
+    } else {
+        return 1                       // no window left; do not wait for one
+    }
+    if time_reached(proc_until[i]) != 0 {
+        return 1
+    }
+    return 0
+}
+
 // Anything whose reason for waiting has gone away becomes runnable again.
 func wake_blocked() {
+    // Before anything is decided: a datagram that has arrived is the only kind
+    // of news that can change who is runnable without a process asking.
+    net_poll()
     var i = 0
     while i < NPROC {
         if proc_state[i] == BLOCKED_IO {
@@ -886,21 +907,17 @@ func wake_blocked() {
             }
         }
         if proc_state[i] == BLOCKED_EVENT {
-            // Its window has something to say, or the time it asked for has
-            // passed. Either way the call runs again and answers itself.
-            var ready = 0
-            let id = win_of(i)
-            if id >= 0 {
-                if win_count_of[id] > 0 {
-                    ready = 1
-                }
-            } else {
-                ready = 1              // no window left; do not wait for one
+            if event_would_answer(i) != 0 {
+                proc_state[i] = READY
+            }
+        }
+        if proc_state[i] == BLOCKED_NET {
+            // A datagram for the socket it is waiting on, or the time it asked
+            // for has passed. Either way the call runs again and answers.
+            if net_would_answer(i) != 0 {
+                proc_state[i] = READY
             }
             if time_reached(proc_until[i]) != 0 {
-                ready = 1
-            }
-            if ready != 0 {
                 proc_state[i] = READY
             }
         }
@@ -1900,6 +1917,51 @@ func handle_syscall(slot, number) {
         saved[base + SLOT_A0] = sys_window_raise(slot, a0)
         return
     }
+    if number == SYS_NET_INFO {
+        saved[base + SLOT_A0] = sys_net_info(slot, a0)
+        return
+    }
+    if number == SYS_NET_OPEN {
+        saved[base + SLOT_A0] = sys_net_open(slot, a0)
+        return
+    }
+    if number == SYS_NET_SEND {
+        saved[base + SLOT_A0] = sys_net_send(slot, a0, a1, a2, a3)
+        return
+    }
+    if number == SYS_NET_RECV {
+        // The same shape as WAIT_EVENT, for the same reason: the call cannot
+        // wait, because only the scheduler can put a process down. It answers
+        // itself when it is run again.
+        let sk = net_socket_of(slot, a0)
+        if sk < 0 {
+            saved[base + SLOT_A0] = -1
+            return
+        }
+        let came = net_deliver(slot, sk, a1, a2, a3)
+        if came >= 0 {
+            proc_waiting_time[slot] = 0
+            saved[base + SLOT_A0] = came
+            return
+        }
+        if a4 <= 0 {
+            saved[base + SLOT_A0] = -1
+            return
+        }
+        if proc_waiting_time[slot] == 0 {
+            proc_until[slot] = now_ns() + a4 * 1000000
+            proc_waiting_time[slot] = 1
+            block(slot, BLOCKED_NET, sk, 0)
+            return
+        }
+        if time_reached(proc_until[slot]) != 0 {
+            proc_waiting_time[slot] = 0
+            saved[base + SLOT_A0] = -1
+            return
+        }
+        block(slot, BLOCKED_NET, sk, 0)
+        return
+    }
     if number == SYS_CLIP_PUT {
         saved[base + SLOT_A0] = sys_clip_put(slot, a0, a1)
         return
@@ -2014,6 +2076,12 @@ func kernel_main() {
         console_write("kernel: this disk is not one of ours\n")
         return
     }
+
+    // A wire if one is plugged in. There is always a link device; whether
+    // anything is on the other end is the front end's business, and a machine
+    // with no network has to be a state programs can ask about rather than one
+    // that faults.
+    net_start()
 
     // A screen if one is plugged in, the serial line otherwise. This is the
     // whole of the choice: everything above console_put is the same either way,

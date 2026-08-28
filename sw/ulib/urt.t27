@@ -823,6 +823,64 @@ func window_close(id) -> word {
 
 // ── the clipboard ────────────────────────────────────────────────────────
 
+// The number a string spells, or -1 if it does not spell one. Decimal: this is
+// for something a person typed, and nobody types balanced ternary at a prompt.
+func text_number(at) -> word {
+    var value = 0
+    var seen = 0
+    var i = 0
+    while 1 == 1 {
+        let c = @(at + i * 3)
+        if c == 0 {
+            break
+        }
+        if c < 48 {
+            return -1
+        }
+        if c > 57 {
+            return -1
+        }
+        value = value * 10 + (c - 48)
+        seen = seen + 1
+        i = i + 1
+    }
+    if seen == 0 {
+        return -1
+    }
+    return value
+}
+
+// ── the network ──────────────────────────────────────────────────────────
+//
+// An address is two words and a port is a third, so anywhere a datagram is
+// going or coming from is three words in a row. Passing them as a buffer keeps
+// every one of these calls inside the five arguments a syscall has, and means
+// what came back from a receive can be handed straight to a send.
+
+// Fills in five words: link, address low, address high, frames waiting, frames
+// lost. Returns +1 if this machine is on a network at all.
+func net_info(into) -> word {
+    return syscall(SYS_NET_INFO, into)
+}
+
+// A socket bound to `port`, or to one nobody is using if `port` is 0. It is an
+// ordinary descriptor: `close` closes it, and a child inherits it.
+func net_open(port) -> word {
+    return syscall(SYS_NET_OPEN, port)
+}
+
+// `to` is three words: address low, address high, port. Address 0, 0 reaches
+// every machine on the segment.
+func net_send(sock, to, from, words) -> word {
+    return syscall(SYS_NET_SEND, sock, to, from, words)
+}
+
+// Waits up to `wait_ms` for one datagram. `who` is filled in with the three
+// words a reply would be sent to. Returns its length in words, or -1.
+func net_recv(sock, who, into, words, wait_ms) -> word {
+    return syscall(SYS_NET_RECV, sock, who, into, words, wait_ms)
+}
+
 func clip_put(from, count) -> word {
     return syscall(SYS_CLIP_PUT, from, count)
 }

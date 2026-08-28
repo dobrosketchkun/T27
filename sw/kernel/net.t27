@@ -1,0 +1,369 @@
+// net.t27 — the network, as far as the kernel is concerned.
+//
+// The device carries frames and knows nothing about them. Everything that
+// makes a network a network is here, in guest code: who a frame is for, which
+// socket it belongs to, whether it arrived intact, and what happens to it when
+// nobody is listening.
+//
+// A socket is a descriptor, so `close` closes one and a child inherits one the
+// same way it inherits a pipe. It carries datagrams rather than a stream, so it
+// is read with a call of its own: a datagram has a sender, and dropping that on
+// the way into a buffer would leave a program that cannot answer.
+
+var net_have = 0                       // is there a wire in this machine
+var net_lo = 0
+var net_hi = 0
+
+// One frame, as it arrives. Sized for the largest the link will carry rather
+// than the largest this kernel will keep: the device writes the frame it has,
+// and a buffer smaller than that is a buffer the network can write past.
+var net_frame[NET_MTU_WORDS]
+
+// ── sockets ──────────────────────────────────────────────────────────────
+
+var sock_port[NET_SOCKETS]             // 0 while free
+var sock_count[NET_SOCKETS]            // datagrams waiting
+var sock_head[NET_SOCKETS]             // the oldest of them
+var sock_from_lo[NET_SOCKETS * NET_QUEUED]
+var sock_from_hi[NET_SOCKETS * NET_QUEUED]
+var sock_from_port[NET_SOCKETS * NET_QUEUED]
+var sock_words[NET_SOCKETS * NET_QUEUED]
+var sock_data[NET_SOCKETS * NET_QUEUED * NET_PAYLOAD_WORDS]
+
+var net_next_port = NET_PORT_LOWEST_FREE
+
+func sock_slot(sk, which) -> word {
+    return sk * NET_QUEUED + floor_rem(sock_head[sk] + which, NET_QUEUED)
+}
+
+func sock_buffer(place) -> word {
+    return sock_data + place * NET_PAYLOAD_WORDS * 3
+}
+
+func sock_free(sk) {
+    sock_port[sk] = 0
+    sock_count[sk] = 0
+    sock_head[sk] = 0
+}
+
+// Is anything already bound here? Two sockets on one port would mean a
+// datagram arriving with two places to go and no way to choose.
+func sock_bound(port) -> word {
+    var sk = 0
+    while sk < NET_SOCKETS {
+        if sock_port[sk] == port {
+            return sk
+        }
+        sk = sk + 1
+    }
+    return -1
+}
+
+func sock_alloc(port) -> word {
+    var sk = 0
+    while sk < NET_SOCKETS {
+        if sock_port[sk] == 0 {
+            sock_port[sk] = port
+            sock_count[sk] = 0
+            sock_head[sk] = 0
+            return sk
+        }
+        sk = sk + 1
+    }
+    return -1
+}
+
+// A port nobody is using. Counting upward and wrapping is enough: a machine
+// with nine sockets will not exhaust nine thousand ports, and the alternative
+// is a number that has to be remembered across a restart.
+func sock_free_port() -> word {
+    var tries = 0
+    while tries < NET_PORT_MOST {
+        let port = net_next_port
+        net_next_port = net_next_port + 1
+        if net_next_port > NET_PORT_MOST {
+            net_next_port = NET_PORT_LOWEST_FREE
+        }
+        if sock_bound(port) < 0 {
+            return port
+        }
+        tries = tries + 1
+    }
+    return -1
+}
+
+// ── the wire ─────────────────────────────────────────────────────────────
+
+func net_start() {
+    net_have = @NET_LINK
+    if net_have == 0 {
+        return
+    }
+    net_lo = @NET_HARDWARE_LO
+    net_hi = @NET_HARDWARE_HI
+    var sk = 0
+    while sk < NET_SOCKETS {
+        sock_free(sk)
+        sk = sk + 1
+    }
+}
+
+func frame_word(offset) -> word {
+    return @(net_frame + offset)
+}
+
+// The payload's words added together. Not a strong check and not meant to be
+// one: it catches a frame that arrived bent, which on a wire made of sockets is
+// rare and on any other kind of wire is not.
+func net_check(at, words) -> word {
+    var total = 0
+    var i = 0
+    while i < words {
+        total = total + @(at + i * 3)
+        i = i + 1
+    }
+    return total
+}
+
+// Is this frame ours? Its own address, or the broadcast that everybody hears.
+func net_for_us() -> word {
+    let lo = frame_word(FRAME_OFF_DESTINATION_LO)
+    let hi = frame_word(FRAME_OFF_DESTINATION_HI)
+    if lo == NET_BROADCAST {
+        if hi == NET_BROADCAST {
+            return 1
+        }
+    }
+    if lo == net_lo {
+        if hi == net_hi {
+            return 1
+        }
+    }
+    return 0
+}
+
+// One frame, sorted. Anything the machine cannot place is dropped without a
+// word: a network where every unwanted frame produces a complaint is a network
+// that shouts at every machine on the segment.
+func net_take() {
+    if frame_word(FRAME_OFF_KIND) != FRAME_DATAGRAM {
+        return
+    }
+    if net_for_us() == 0 {
+        return
+    }
+    let words = frame_word(FRAME_OFF_WORDS)
+    if words < 0 {
+        return
+    }
+    if words > NET_PAYLOAD_WORDS {
+        return
+    }
+    let body = net_frame + FRAME_HEADER_WORDS * 3
+    if net_check(body, words) != frame_word(FRAME_OFF_CHECK) {
+        return
+    }
+    let sk = sock_bound(frame_word(FRAME_OFF_TO_PORT))
+    if sk < 0 {
+        return                         // nobody is listening on that port
+    }
+    if sock_count[sk] >= NET_QUEUED {
+        // The oldest goes. A program that has stopped reading is not helped by
+        // being handed a stale datagram before a fresh one.
+        sock_head[sk] = floor_rem(sock_head[sk] + 1, NET_QUEUED)
+        sock_count[sk] = sock_count[sk] - 1
+    }
+    let place = sock_slot(sk, sock_count[sk])
+    sock_from_lo[place] = frame_word(FRAME_OFF_SOURCE_LO)
+    sock_from_hi[place] = frame_word(FRAME_OFF_SOURCE_HI)
+    sock_from_port[place] = frame_word(FRAME_OFF_FROM_PORT)
+    sock_words[place] = words
+    let into = sock_buffer(place)
+    var i = 0
+    while i < words {
+        @(into + i * 3) = @(body + i * 3)
+        i = i + 1
+    }
+    sock_count[sk] = sock_count[sk] + 1
+}
+
+// Everything the wire has delivered. Called wherever the kernel is about to
+// decide who runs next, which is the only moment at which a datagram arriving
+// can change the answer.
+func net_poll() {
+    if net_have == 0 {
+        return
+    }
+    while @NET_WAITING > 0 {
+        @NET_BUFFER = net_frame
+        @NET_COMMAND = 1
+        if @NET_STATUS < 0 {
+            return
+        }
+        if @NET_LENGTH >= FRAME_HEADER_WORDS * 3 {
+            net_take()
+        }
+    }
+}
+
+// ── the calls ────────────────────────────────────────────────────────────
+
+func sys_net_info(slot, into) -> word {
+    let root = proc_root[slot]
+    // Datagrams waiting in sockets, not frames waiting in the device: the
+    // kernel empties the device on the way round the scheduler, so that number
+    // is always zero and would say nothing.
+    var waiting = 0
+    var lost = 0
+    if net_have != 0 {
+        var sk = 0
+        while sk < NET_SOCKETS {
+            waiting = waiting + sock_count[sk]
+            sk = sk + 1
+        }
+        lost = @NET_DROPPED
+    }
+    user_write(root, into, net_have)
+    user_write(root, into + 3, net_lo)
+    user_write(root, into + 6, net_hi)
+    user_write(root, into + 9, waiting)
+    user_write(root, into + 12, lost)
+    return net_have
+}
+
+func sys_net_open(slot, port) -> word {
+    if net_have == 0 {
+        return -1
+    }
+    var want = port
+    if want == 0 {
+        want = sock_free_port()
+    }
+    if want <= 0 {
+        return -1
+    }
+    if want > NET_PORT_MOST {
+        return -1
+    }
+    if sock_bound(want) >= 0 {
+        return -1
+    }
+    let fd = fd_claim(slot)
+    if fd < 0 {
+        return -1
+    }
+    let s = stream_alloc()
+    if s < 0 {
+        return -1
+    }
+    let sk = sock_alloc(want)
+    if sk < 0 {
+        stream_kind[s] = STREAM_FREE
+        return -1
+    }
+    stream_kind[s] = STREAM_SOCKET
+    stream_socket[s] = sk
+    fd_put(slot, fd, s)
+    return fd
+}
+
+// The socket behind a descriptor, or -1 if that is not what it names.
+func net_socket_of(slot, fd) -> word {
+    let s = fd_stream(slot, fd)
+    if s < 0 {
+        return -1
+    }
+    if stream_kind[s] != STREAM_SOCKET {
+        return -1
+    }
+    return stream_socket[s]
+}
+
+func sys_net_send(slot, fd, to, from, words) -> word {
+    let sk = net_socket_of(slot, fd)
+    if sk < 0 {
+        return -1
+    }
+    if net_have == 0 {
+        return -1
+    }
+    if words < 0 {
+        return -1
+    }
+    if words > NET_PAYLOAD_WORDS {
+        return -1
+    }
+    let root = proc_root[slot]
+    let lo = user_word(root, to)
+    let hi = user_word(root, to + 3)
+    let port = user_word(root, to + 6)
+
+    @(net_frame + FRAME_OFF_DESTINATION_LO) = lo
+    @(net_frame + FRAME_OFF_DESTINATION_HI) = hi
+    @(net_frame + FRAME_OFF_SOURCE_LO) = net_lo
+    @(net_frame + FRAME_OFF_SOURCE_HI) = net_hi
+    @(net_frame + FRAME_OFF_KIND) = FRAME_DATAGRAM
+    @(net_frame + FRAME_OFF_FROM_PORT) = sock_port[sk]
+    @(net_frame + FRAME_OFF_TO_PORT) = port
+    @(net_frame + FRAME_OFF_WORDS) = words
+
+    let body = net_frame + FRAME_HEADER_WORDS * 3
+    copy_from_user(root, body, from, words)
+    @(net_frame + FRAME_OFF_CHECK) = net_check(body, words)
+
+    @NET_BUFFER = net_frame
+    @NET_LENGTH = (FRAME_HEADER_WORDS + words) * 3
+    @NET_COMMAND = -1
+    if @NET_STATUS < 0 {
+        return -1
+    }
+    // A frame put on the wire has been sent whether or not it arrives. Saying
+    // otherwise would be the kernel promising something no network can.
+    return words
+}
+
+// Hand over the oldest datagram, if there is one. Returns -1 when there is not,
+// which is what makes waiting the syscall layer's business rather than this
+// function's -- the same division `read` already lives under.
+func net_deliver(slot, sk, who, into, room) -> word {
+    if sock_count[sk] <= 0 {
+        return -1
+    }
+    let place = sock_slot(sk, 0)
+    let root = proc_root[slot]
+    user_write(root, who, sock_from_lo[place])
+    user_write(root, who + 3, sock_from_hi[place])
+    user_write(root, who + 6, sock_from_port[place])
+    var words = sock_words[place]
+    if words > room {
+        words = room               // the rest is lost, as it would be on a wire
+    }
+    copy_to_user(root, into, sock_buffer(place), words)
+    sock_head[sk] = floor_rem(sock_head[sk] + 1, NET_QUEUED)
+    sock_count[sk] = sock_count[sk] - 1
+    return words
+}
+
+// Is there anything for this process to wake up for? Asked by the scheduler,
+// which is why it takes a process and not a socket.
+func net_would_answer(slot) -> word {
+    let sk = proc_waiting[slot]
+    if sk < 0 {
+        return 1                       // the socket went away; do not wait on it
+    }
+    if sock_port[sk] == 0 {
+        return 1
+    }
+    if sock_count[sk] > 0 {
+        return 1
+    }
+    return 0
+}
+
+func net_release(s) {
+    let sk = stream_socket[s]
+    if sk >= 0 {
+        sock_free(sk)
+    }
+    stream_socket[s] = -1
+}

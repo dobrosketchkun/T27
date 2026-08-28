@@ -510,6 +510,132 @@ summary = "absolute position and buttons, polled"
 
 # ─── the pixel ─────────────────────────────────────────────────────────────
 
+
+# ─── slot 10: network link ──────────────────────────────────────────────────
+
+[[devices]]
+name    = "net"
+slot    = 10
+summary = "a link. Frames in, frames out; what is in them is the guest's business."
+
+# The device carries frames and does nothing else. It does not know an address
+# from a checksum, it will not answer a name, and it has never heard of a
+# connection -- all of that is the guest's, in guest code, or the machine does
+# not have a network and the host does.
+#
+# It is a shared segment: every frame put on the wire reaches every other
+# machine attached to it, and a machine that does not want a frame drops it
+# itself. That is the least the hardware can do while still being a network,
+# which is what makes the part above it real work.
+#
+# Frames may be dropped, and DROPPED says how many. A link that never loses
+# anything is a link that lets a guest ship a protocol which cannot cope with
+# loss, and then it is not a network protocol.
+
+  [[devices.registers]]
+  name    = "MTU"
+  index   = 0
+  address = -7291
+  width   = "word"
+  access  = "r"
+  summary = "largest frame this link will carry, in trytes"
+
+  [[devices.registers]]
+  name    = "BUFFER"
+  index   = 1
+  address = -7292
+  width   = "word"
+  access  = "rw"
+  summary = "RAM address a frame is transferred to or from"
+
+  [[devices.registers]]
+  name    = "LENGTH"
+  index   = 2
+  address = -7293
+  width   = "word"
+  access  = "rw"
+  summary = "trytes: set before a send, set by the device after a receive"
+
+  [[devices.registers]]
+  name    = "COMMAND"
+  index   = 3
+  address = -7294
+  width   = "word"
+  access  = "w"
+  summary = "+1 receives the oldest waiting frame, -1 sends LENGTH trytes, 0 does nothing"
+
+  [[devices.registers]]
+  name    = "STATUS"
+  index   = 4
+  address = -7295
+  width   = "word"
+  access  = "r"
+  summary = "0 idle, +1 the last command was accepted, -1 it was refused"
+
+  [[devices.registers]]
+  name    = "WAITING"
+  index   = 5
+  address = -7296
+  width   = "word"
+  access  = "r"
+  summary = "frames the wire has delivered that the guest has not taken"
+
+  [[devices.registers]]
+  name    = "LINK"
+  index   = 6
+  address = -7297
+  width   = "word"
+  access  = "r"
+  summary = "+1 a wire is attached, 0 none is"
+
+  [[devices.registers]]
+  name    = "IRQ_ENABLE"
+  index   = 7
+  address = -7298
+  width   = "word"
+  access  = "rw"
+  summary = "+1 to assert slot 10 while a frame is waiting"
+
+  [[devices.registers]]
+  name    = "IRQ_ACK"
+  index   = 8
+  address = -7299
+  width   = "word"
+  access  = "w"
+  summary = "write anything to lower slot 10"
+
+  [[devices.registers]]
+  name    = "HARDWARE_LO"
+  index   = 9
+  address = -7300
+  width   = "word"
+  access  = "r"
+  summary = "this link's own address, low word"
+
+  [[devices.registers]]
+  name    = "HARDWARE_HI"
+  index   = 10
+  address = -7301
+  width   = "word"
+  access  = "r"
+  summary = "high word of this link's own address"
+
+  [[devices.registers]]
+  name    = "DROPPED"
+  index   = 11
+  address = -7302
+  width   = "word"
+  access  = "r"
+  summary = "frames lost since the machine started, in either direction"
+
+[net]
+# The largest frame the link will carry. Generous on purpose: an undersized
+# frame is a format change and a rewrite of everything above it, while frame
+# space nobody uses costs nothing -- see CLAUDE.md, "build late, specify early".
+mtu_trytes = 2187
+summary    = "a frame is at most 2187 trytes, header and all"
+
+
 [pixel]
 # Six trits a channel: 729 levels each, 387 million colours, finer than
 # 24-bit RGB. Two trytes a pixel, which is what "we do not economise" buys

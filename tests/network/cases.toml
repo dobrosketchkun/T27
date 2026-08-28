@@ -1,0 +1,54 @@
+# Two machines on one segment.
+#
+# A network cannot be tested with one machine, and a case here therefore starts
+# two and reads both transcripts. The second is started after the first, because
+# a datagram sent to a machine whose kernel has not finished booting is a
+# datagram nobody is listening for -- which is correct behaviour and a useless
+# test.
+#
+# Everything is said twice for the same reason: this runs over a real socket,
+# frames may be lost, and a case that fails when one is lost is a case that
+# says the network is broken when it is behaving.
+
+[[case]]
+name    = "one machine hears another"
+# Seconds to let the first machine boot and bind its port before the second
+# starts. Measured, not guessed: booting is about a second and a half.
+head_start = 4
+seconds    = 60
+
+  [case.first]
+  address = 11
+  type    = """
+net
+net listen 500 1
+exit
+"""
+  stdout  = """
+T27. `help` for what there is.
+/ $ net
+link      attached
+address   11
+waiting   0
+lost      0
+/ $ net listen 500 1
+listening on 500
+22:100  a word from the other machine
+/ $ exit
+bye
+"""
+
+  [case.second]
+  address = 22
+  type    = """
+net send 11 500 a word from the other machine
+net send 11 500 a word from the other machine
+exit
+"""
+  stdout  = """
+T27. `help` for what there is.
+/ $ net send 11 500 a word from the other machine
+/ $ net send 11 500 a word from the other machine
+/ $ exit
+bye
+"""

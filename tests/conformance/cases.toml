@@ -290,10 +290,14 @@ bye
 # the directory it goes in is on the kernel's search path. No installer, no
 # registry, no database that can disagree with the disk.
 #
-# The second half is the reason the added directory is searched first: a program
-# with the same name as one of ours replaces it while it is there, and taking it
-# away puts ours back. That is what makes the system something you can change
-# rather than something you have to rebuild.
+# The middle is the reason the added directory is searched first: a program with
+# the same name as one of ours replaces it while it is there, and taking it away
+# puts ours back. That is what makes the system something you can change rather
+# than something you have to rebuild.
+#
+# Nothing here prints a file's size. It used to, and then every change to the
+# runtime made every program a few trytes bigger and this case failed for a
+# reason that had nothing to do with it.
 name    = "installing"
 program = "sw/kernel"
 steps   = 200000000
@@ -301,11 +305,12 @@ stdin   = """
 ls /
 cp /system/echo /apps/greet
 greet installed and running
-ls /apps
 cp /system/echo /apps/echo
 echo this one is mine now
 rm /apps/echo
 echo and ours again
+rm /apps/greet
+greet gone now
 exit
 """
 stdout  = """
@@ -316,14 +321,15 @@ dir  0       system
 / $ cp /system/echo /apps/greet
 / $ greet installed and running
 installed and running
-/ $ ls /apps
-run  16281   greet
 / $ cp /system/echo /apps/echo
 / $ echo this one is mine now
 this one is mine now
 / $ rm /apps/echo
 / $ echo and ours again
 and ours again
+/ $ rm /apps/greet
+/ $ greet gone now
+greet: no such program
 / $ exit
 bye
 """

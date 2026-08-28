@@ -63,6 +63,18 @@ owning 729 tryte addresses.
 | mouse | 8 | `MOVED` | `-5836` | r | +1 if anything changed since this was last read; reading clears it |
 | mouse | 8 | `IRQ_ENABLE` | `-5837` | rw | +1 to assert slot 8 when something changes |
 | mouse | 8 | `IRQ_ACK` | `-5838` | w | write anything to lower slot 8 |
+| net | 10 | `MTU` | `-7291` | r | largest frame this link will carry, in trytes |
+| net | 10 | `BUFFER` | `-7292` | rw | RAM address a frame is transferred to or from |
+| net | 10 | `LENGTH` | `-7293` | rw | trytes: set before a send, set by the device after a receive |
+| net | 10 | `COMMAND` | `-7294` | w | +1 receives the oldest waiting frame, -1 sends LENGTH trytes, 0 does nothing |
+| net | 10 | `STATUS` | `-7295` | r | 0 idle, +1 the last command was accepted, -1 it was refused |
+| net | 10 | `WAITING` | `-7296` | r | frames the wire has delivered that the guest has not taken |
+| net | 10 | `LINK` | `-7297` | r | +1 a wire is attached, 0 none is |
+| net | 10 | `IRQ_ENABLE` | `-7298` | rw | +1 to assert slot 10 while a frame is waiting |
+| net | 10 | `IRQ_ACK` | `-7299` | w | write anything to lower slot 10 |
+| net | 10 | `HARDWARE_LO` | `-7300` | r | this link's own address, low word |
+| net | 10 | `HARDWARE_HI` | `-7301` | r | high word of this link's own address |
+| net | 10 | `DROPPED` | `-7302` | r | frames lost since the machine started, in either direction |
 | machine | 9 | `RAM_TRYTES` | `-6562` | r | how many trytes of RAM there are, starting at address 0 |
 
 ## Interrupts

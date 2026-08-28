@@ -450,6 +450,10 @@ def gen_rust(
         f"    pub const TRYTES_PER_SLOT: i64 = {devices['address_space']['trytes_per_slot']};",
     ]
     for d in devices["devices"]:
+        # The slot as well as the registers: a device that spells its own slot
+        # number into a `match` arm is an address written outside spec/.
+        out.append(f"    /// {d['summary']}")
+        out.append(f"    pub const {d['name'].upper()}_SLOT: i64 = {d['slot']};")
         for r in d.get("registers", []):
             out.append(f"    /// {r['summary']}")
             out.append(f"    pub const {d['name'].upper()}_{r['name']}: i64 = {r['address']};")
@@ -462,6 +466,16 @@ def gen_rust(
     out.append(f"    /// One past the highest assigned number.")
     out.append(f"    pub const COUNT: usize = {max(r['number'] for r in traps['registers']) + 1};")
     out += ["}", ""]
+
+    if "net" in devices:
+        out += [
+            "/// The link, from spec/devices.toml.",
+            "pub mod net {",
+            f"    /// {devices['net']['summary']}",
+            f"    pub const MTU_TRYTES: i64 = {devices['net']['mtu_trytes']};",
+            "}",
+            "",
+        ]
 
     if "pixel" in devices:
         pixel = devices["pixel"]
@@ -582,7 +596,7 @@ def gen_rust(
 
 def gen_python(
     isa: dict, devices: dict, traps: dict, abi: dict, formats: dict,
-    syscalls: dict, filesystem: dict, mmu: dict, windows: dict
+    syscalls: dict, filesystem: dict, mmu: dict, windows: dict, network: dict
 ) -> str:
     meta, sizes = isa["meta"], isa["sizes"]
     opcode_lo, opcode_width = opcode_placement(isa)
@@ -635,6 +649,8 @@ def gen_python(
     ]
     device_names = []
     for d in devices["devices"]:
+        device_names.append(f"{d['name'].upper()}_SLOT")
+        out.append(f"{d['name'].upper()}_SLOT = {d['slot']}")
         for r in d.get("registers", []):
             name = f"{d['name'].upper()}_{r['name']}"
             device_names.append(name)
@@ -688,6 +704,11 @@ def gen_python(
     ]
 
     pixel_names = []
+    if "net" in devices:
+        pixel_names.append("NET_MTU_TRYTES")
+        out.append("# The largest frame the link carries, from spec/devices.toml.")
+        out.append(f"NET_MTU_TRYTES = {devices['net']['mtu_trytes']}")
+        out.append("")
     if "pixel" in devices:
         pixel = devices["pixel"]
         out.append("# How a pixel is laid out, from spec/devices.toml.")
@@ -845,6 +866,32 @@ def gen_python(
         emit_win(f"DOCK_{key.upper()}", windows["dock"]["edge"][key])
     out.append("")
 
+    out.append("# The network, from spec/network.toml.")
+    net_names = []
+
+    def emit_net(name: str, value: int) -> None:
+        net_names.append(name)
+        out.append(f"{name} = {value}")
+
+    emit_net("FRAME_HEADER_WORDS", network["frame"]["header_words"])
+    for f in network["frame"]["fields"]:
+        emit_net(f"FRAME_OFF_{f['name']}", f["word"] * isa["sizes"]["trytes_per_word"])
+    emit_net("FRAME_DATAGRAM", network["kind"]["datagram"])
+    emit_net("NET_ADDRESS_WORDS", network["address"]["words"])
+    emit_net("NET_BROADCAST", network["address"]["broadcast"])
+    emit_net("NET_PORT_LOWEST_FREE", network["port"]["lowest_free"])
+    emit_net("NET_PORT_MOST", network["port"]["most"])
+    emit_net("NET_SOCKETS", network["limits"]["sockets"])
+    emit_net("NET_QUEUED", network["limits"]["queued_per_socket"])
+    emit_net("NET_PAYLOAD_WORDS", network["limits"]["payload_words"])
+    # A frame arrives by being written into RAM, so whatever receives one needs
+    # room for the largest the link will carry -- in the unit it will count in.
+    emit_net(
+        "NET_MTU_WORDS",
+        devices["net"]["mtu_trytes"] // isa["sizes"]["trytes_per_word"],
+    )
+    out.append("")
+
     out.append("# Paging and privilege, from spec/mmu.toml.")
     mmu_names = []
     for key, value in (
@@ -877,6 +924,7 @@ def gen_python(
         + syscall_names
         + fs_names
         + window_names
+        + net_names
         + mmu_names
         + pixel_names
         + key_names
@@ -1310,6 +1358,48 @@ def gen_windows_doc(windows: dict) -> str:
     return "\n".join(out)
 
 
+def gen_network_doc(network: dict) -> str:
+    frame, kind = network["frame"], network["kind"]
+    address, port, limits = network["address"], network["port"], network["limits"]
+    out = [
+        f"<!-- {BANNER.format(source='spec/network.toml')} -->",
+        "",
+        "# What travels on the wire",
+        "",
+        "The device carries frames and knows nothing about them — see",
+        "`docs/DEVICES.md`. This is what is in one.",
+        "",
+        "It is the only contract in this project whose two parties are",
+        "different machines, which may be running builds from different days.",
+        "Everything else can be changed by rebuilding both sides at once.",
+        "",
+        "## A frame",
+        "",
+        f"{frame['summary'].capitalize()}.",
+        "",
+        "| word | field | meaning |",
+        "|------|-------|---------|",
+    ]
+    for f in frame["fields"]:
+        out.append(f"| {f['word']} | `{f['name']}` | {f['summary']} |")
+    out += [
+        "",
+        f"Kind: {kind['summary']}.",
+        "",
+        "## Addresses and ports",
+        "",
+        f"{address['summary'].capitalize()}.",
+        "",
+        f"{port['summary'].capitalize()}.",
+        "",
+        "## What a kernel must hold",
+        "",
+        f"{limits['summary'].capitalize()}.",
+        "",
+    ]
+    return "\n".join(out)
+
+
 def gen_filesystem_doc(filesystem: dict) -> str:
     layout, directory = filesystem["layout"], filesystem["directory"]
     table, kind = filesystem["table"], filesystem["kind"]
@@ -1417,6 +1507,7 @@ def main(check_only: bool = False) -> int:
     syscalls = load("syscalls.toml")
     filesystem = load("filesystem.toml")
     windows = load("windows.toml")
+    network = load("network.toml")
     validate(isa, devices, traps, abi, formats, mmu)
 
     outputs = {
@@ -1424,7 +1515,7 @@ def main(check_only: bool = False) -> int:
             isa, devices, traps, abi, formats, mmu
         ),
         ROOT / "tools" / "tas" / "generated" / "isa.py": gen_python(
-            isa, devices, traps, abi, formats, syscalls, filesystem, mmu, windows
+            isa, devices, traps, abi, formats, syscalls, filesystem, mmu, windows, network
         ),
         ROOT / "docs" / "ISA.md": gen_isa_doc(isa),
         ROOT / "docs" / "TRAPS.md": gen_traps_doc(traps),
@@ -1435,6 +1526,7 @@ def main(check_only: bool = False) -> int:
         ROOT / "docs" / "SYSCALLS.md": gen_syscalls_doc(syscalls),
         ROOT / "docs" / "DISK.md": gen_filesystem_doc(filesystem),
         ROOT / "docs" / "WINDOWS.md": gen_windows_doc(windows),
+        ROOT / "docs" / "NETWORK.md": gen_network_doc(network),
     }
 
     changed = []

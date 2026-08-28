@@ -1,0 +1,178 @@
+// chat.t27 — the network, in a window.
+//
+// Every machine on the segment runs this and hears the others. It is the
+// smallest program that makes a network worth having: nothing is stored, there
+// is no server, and what appears in the list arrived from another machine a
+// moment ago.
+//
+// It broadcasts. That is not a shortcut around addressing -- a datagram is
+// addressed here like any other -- it is what makes the program useful before
+// anybody has told it who else exists, which is the state a machine on a new
+// segment is actually in.
+
+const PORT = 27                        // a service, so a fixed number: see spec/
+const SHOWN = 14                       // lines it keeps
+const LINE = 72
+
+var lines[SHOWN * LINE]
+var line_at[SHOWN]
+var kinds[SHOWN]
+var held = 0
+
+var facts[5]
+var where[3]
+var from[3]
+var body[LINE]
+
+var sock = -1
+var list = -1
+var field = -1
+var send_button = -1
+var close_button = -1
+var status = -1
+var status_text[81]
+var heading_text[81]
+var heading = -1
+
+func line_of(index) -> word {
+    return lines + index * LINE * 3
+}
+
+// A line, pushed on the end, the oldest falling off. The addresses are shuffled
+// rather than the text: a list is an array of pointers, and moving fourteen of
+// those is cheaper than moving fourteen lines of text.
+func remember(text, kind) {
+    if held >= SHOWN {
+        let oldest = line_at[0]
+        var i = 0
+        while i < SHOWN - 1 {
+            line_at[i] = line_at[i + 1]
+            kinds[i] = kinds[i + 1]
+            i = i + 1
+        }
+        line_at[SHOWN - 1] = oldest
+        held = SHOWN - 1
+    }
+    ui_copy(line_at[held], text)
+    kinds[held] = kind
+    held = held + 1
+    ui_list_rows(list, line_at, held)
+}
+
+var said[LINE]
+
+// What arrived, as a line: who said it, then what they said.
+func heard(words) {
+    ui_copy(said, "")
+    var at = ui_number(said, 0, from[0])
+    @(said + at * 3) = 0
+    ui_append(said, ": ")
+    var i = 0
+    while i < words {
+        if i >= LINE - 24 {
+            break
+        }
+        let c = body[i]
+        let n = ui_append(said, "")
+        @(said + n * 3) = c
+        @(said + (n + 1) * 3) = 0
+        i = i + 1
+    }
+    remember(said, ICON_FILE)
+}
+
+func say() {
+    let text = field_at(field)
+    if @text == 0 {
+        return
+    }
+    var words = 0
+    while words < LINE {
+        let c = @(text + words * 3)
+        if c == 0 {
+            break
+        }
+        body[words] = c
+        words = words + 1
+    }
+    where[0] = 0                       // everyone on the segment
+    where[1] = 0
+    where[2] = PORT
+    if net_send(sock, where, body, words) < 0 {
+        ui_copy(status_text, "nothing went out")
+        wid_label[status] = status_text
+        ui_show(status)
+        return
+    }
+    // Shown here as well as sent: a broadcast does not come back to the
+    // machine that made it, and a program that only shows other people's words
+    // looks broken to the person typing.
+    ui_copy(said, "you: ")
+    ui_append(said, text)
+    remember(said, ICON_PROGRAM)
+    @text = 0
+    field_length[field] = 0
+    ui_show(field)
+}
+
+func main() {
+    if net_info(facts) == 0 {
+        warn("chat: this machine is not on a network\n")
+        exit(1)
+    }
+    if ui_open("chat", 460, 400) < 0 {
+        warn("chat: no window\n")
+        exit(1)
+    }
+    sock = net_open(PORT)
+    if sock < 0 {
+        warn("chat: something is already using that port\n")
+        exit(1)
+    }
+
+    ui_copy(heading_text, "this machine is ")
+    ui_number(heading_text, ui_append(heading_text, ""), facts[1])
+    heading = ui_label(PAD * 2, PAD * 2, heading_text)
+    list = ui_list(PAD * 2, 40, 436, 240)
+    ui_list_icons(list, kinds)
+    field = ui_field(PAD * 2, 292, 436)
+    send_button = ui_button_fit(PAD * 2, 336, "send")
+    close_button = ui_button_fit(wid_x[send_button] + wid_w[send_button] + PAD,
+                                 336, "close")
+    status = ui_label(PAD * 2, 380, "")
+
+    var i = 0
+    while i < SHOWN {
+        line_at[i] = line_of(i)
+        kinds[i] = ICON_FILE
+        i = i + 1
+    }
+    ui_draw()
+
+    while 1 == 1 {
+        // Short, because two things can happen here and only one of them is a
+        // key: a datagram may arrive while nobody is touching this window.
+        let what = ui_event_within(120)
+        if what == UI_CLOSED {
+            exit(0)
+        }
+        if what == close_button {
+            exit(0)
+        }
+        if what == send_button {
+            say()
+        }
+        if what == field {
+            say()                      // the return key, in the field
+        }
+        // Everything waiting, not just one: a burst of datagrams should appear
+        // as a burst rather than one every eighth of a second.
+        while 1 == 1 {
+            let words = net_recv(sock, from, body, LINE, 0)
+            if words < 0 {
+                break
+            }
+            heard(words)
+        }
+    }
+}

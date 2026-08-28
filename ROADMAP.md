@@ -50,9 +50,13 @@ E8  On a screen        ── the same system, windowed ──┐
                                                       ▼
 E9  Window system      ── compositor, WM, routing ────┐
                                                       ▼
-E10 A desktop          ── toolkit, panel, apps ───────┘   the destination
+E10 A desktop          ── toolkit, panel, apps ───────┐   the destination
+                                                      ▼
+E11 Where programs come from ── /system, /apps, install ┐
+                                                      ▼
+E12 The network        ── a link, frames, datagrams ──┘
 
-E11 Habitability       ── ongoing, never "done"
+E13 Habitability       ── ongoing, never "done"
 ```
 
 | # | Epoch             | Weight | Ends when you can…                            |
@@ -68,7 +72,9 @@ E11 Habitability       ── ongoing, never "done"
 | 8 | On a screen       | **L**  | use the same system in a window               |
 | 9 | Window system     | **L**  | move, resize and close several windows        |
 | 10 | A desktop        | **XL** | **use it the way you use a small Linux one**  |
-| 11 | Habitability     | ∞      | —                                             |
+| 11 | Programs' origin | S      | install one without rebuilding the system     |
+| 12 | The network      | **L**  | make two machines talk, in guest code         |
+| 13 | Habitability     | ∞      | —                                             |
 
 E0 to E6 are done: there is a machine, a language, a kernel, and a prompt you
 can sit down at.
@@ -910,21 +916,81 @@ and looking at it settled every part of it:
   the same blue as a selected row, so a window with something chosen in it had
   two things shouting equally.
 
-**What it still leaves behind**, and this is E11's by the roadmap's own words:
-networking, and more applications than a desktop needs to be called one --
-an image viewer, something to look at processes with, more than one setting to
-change. What is here is a taskbar, a launcher that reads the disk, a file
+**What it still leaves behind**, and this is later epochs' by the roadmap's own
+words: networking, and more applications than a desktop needs to be called one
+-- an image viewer, more than one setting to change. What is here is a taskbar, a launcher that reads the disk, a file
 manager, an editor, settings that stick, and dialogs. That is a small desktop,
 not a full one.
 
 ---
 
-## E11 — Habitability
+## E11 — Somewhere for programs to come from
 
-Never finished, and that's correct. Networking. More applications. Better
-tooling. Documentation. Self-hosting, *if* you decide you want the machine to
-feel alive — see `PROJECT.md` §6; it remains an aesthetic choice, not an
-engineering requirement.
+**Goal:** the answer to "did this come with the system?" lives on the disk, and
+adding a program does not mean editing the build.
+
+Small, and in front of the network on purpose: fetching a program is not worth
+building until there is somewhere to put one.
+
+- `/system` is the build's and is replaced wholesale on every boot — the same
+  reasoning that already applied to the kernel, and for the same reason: a
+  program kept on a disk is last week's program. `/apps` is never touched by a
+  rebuild.
+- The search path is `.`, `/apps`, `/system`, written down in
+  `spec/filesystem.toml` because the kernel, the shell, the launcher and the
+  installer all have to agree about it. Added before system, so replacing one
+  of ours is done by installing a program with the same name and nothing else.
+- From inside the machine, installing is `cp /system/echo /apps/greet`. From
+  the host, `do.py install`, which also lists and removes.
+- The launcher reads both directories in the kernel's order and marks them
+  apart.
+
+---
+
+## E12 — The network
+
+**Goal:** two machines on one segment, and everything above a frame written in
+guest code.
+
+The rule that shapes the whole epoch is `CLAUDE.md`'s: *never fake the
+machine's work on the host*. A host TCP stack behind an MMIO address would have
+been a fortnight's less work and would have proved nothing. So the hardware
+carries frames and has never heard of an address, a checksum or a connection —
+all of which are in `sw/kernel/net.t27`, in the guest, where they are real.
+
+**Done:**
+
+- A link device on slot 10 (`spec/devices.toml`): a frame in, a frame out, an
+  MTU, an address, and a count of what it lost. It is a shared segment, so a
+  machine that does not want a frame drops it itself.
+- A wire made of sockets. `--net <port> --net-peer <host:port>` on either front
+  end; a peer may be on another computer, because a segment whose machines must
+  all be on one computer is an arrangement of processes, not a network.
+- `spec/network.toml` — what is in a frame. The only contract in this project
+  whose two parties are different machines, which may be running builds from
+  different days.
+- Sockets as descriptors: `NET_OPEN` gives one back, `close` closes it, a child
+  inherits it. Datagrams have calls of their own because a datagram has a
+  sender and `read` would lose it. `NET_RECV` blocks in the kernel like every
+  other wait, so a program listening to the network costs nothing.
+- `net` from a prompt, `chat` in a window.
+
+**Left, and named rather than implied:**
+
+- Nothing retransmits. A datagram that is lost is lost, which is honest for a
+  datagram and not enough for a file. Anything that has to arrive needs
+  something above this, in the guest, and that is the next thing worth building.
+- Nothing resolves a name. Machines are numbers.
+- No routing: one segment, and every machine on it hears everything.
+
+---
+
+## E13 — Habitability
+
+Never finished, and that's correct. More applications. An image format and
+something to look at one with. Better tooling. Documentation. Self-hosting,
+*if* you decide you want the machine to feel alive — see `PROJECT.md` §6; it
+remains an aesthetic choice, not an engineering requirement.
 
 ---
 

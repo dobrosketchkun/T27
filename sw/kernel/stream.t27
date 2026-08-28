@@ -16,6 +16,7 @@ const STREAM_TAKEN   = -1
 const STREAM_CONSOLE = 1
 const STREAM_FILE    = 2
 const STREAM_PIPE    = 3
+const STREAM_SOCKET  = 4
 
 var stream_kind[NSTREAM]
 var stream_refs[NSTREAM]
@@ -33,6 +34,9 @@ var stream_head[NSTREAM]
 // Which console a console stream talks to. -1 is the serial line, which is
 // what there is when nothing is showing the screen.
 var stream_console[NSTREAM]
+// Which socket a socket stream is. Sockets are counted separately from streams
+// because a socket costs a queue of datagrams and a stream costs a sector.
+var stream_socket[NSTREAM]
 var stream_data[NSTREAM * 243]
 
 var console_stream = 0
@@ -59,6 +63,7 @@ func stream_alloc() -> word {
             stream_count[s] = 0
             stream_head[s] = 0
             stream_console[s] = -1
+            stream_socket[s] = -1
             return s
         }
         s = s + 1
@@ -292,6 +297,11 @@ func stream_release(s) {
         if peer >= 0 {
             stream_peer[peer] = -1
         }
+    }
+    if stream_kind[s] == STREAM_SOCKET {
+        // The port is free again the moment the last holder lets go, so a
+        // program that is restarted can bind the port it had before.
+        net_release(s)
     }
     stream_kind[s] = STREAM_FREE
 }
