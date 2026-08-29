@@ -1,0 +1,174 @@
+// b_text.t27 — the source, and the characters in it.
+
+const READ_CHUNK = 486
+
+var chunk[READ_CHUNK]
+
+func char_at(i) -> word {
+    return @(text + i * 3)
+}
+
+func is_space(c) -> word {
+    if c == 32 {
+        return 1
+    }
+    if c == 9 {
+        return 1
+    }
+    if c == 13 {
+        return 1
+    }
+    return 0
+}
+
+func is_digit(c) -> word {
+    if c < 48 {
+        return 0
+    }
+    if c > 57 {
+        return 0
+    }
+    return 1
+}
+
+// Upper case, for comparing a mnemonic against the table. Nothing else in
+// this program cares about case: a label is what it is spelled.
+func upper(c) -> word {
+    if c < 97 {
+        return c
+    }
+    if c > 122 {
+        return c
+    }
+    return c - 32
+}
+
+// A name may start with a letter, an underscore or a dot -- the dot is what
+// makes `.while1` a label and not a directive, and the difference is only
+// that a directive has nothing before it on the line.
+func is_name_start(c) -> word {
+    if c == 95 {
+        return 1
+    }
+    if c == 46 {
+        return 1
+    }
+    if c >= 65 {
+        if c <= 90 {
+            return 1
+        }
+    }
+    if c >= 97 {
+        if c <= 122 {
+            return 1
+        }
+    }
+    return 0
+}
+
+// ── comparing ────────────────────────────────────────────────────────────
+//
+// A name is an address and a length, never an index: that way the same
+// comparison works on a span of the source and on a string in isa.tasm, and
+// an operand a pseudo-instruction invented can point at a canned one.
+
+func at_is(p, n, s) -> word {
+    var i = 0
+    while i < n {
+        let want = @(s + i * 3)
+        if want == 0 {
+            return 0
+        }
+        if @(p + i * 3) != want {
+            return 0
+        }
+        i = i + 1
+    }
+    if @(s + n * 3) != 0 {
+        return 0
+    }
+    return 1
+}
+
+// The same, ignoring case, for mnemonics and register names. Labels are
+// compared exactly: `Main` and `main` are two names.
+func at_is_fold(p, n, s) -> word {
+    var i = 0
+    while i < n {
+        let want = @(s + i * 3)
+        if want == 0 {
+            return 0
+        }
+        if upper(@(p + i * 3)) != upper(want) {
+            return 0
+        }
+        i = i + 1
+    }
+    if @(s + n * 3) != 0 {
+        return 0
+    }
+    return 1
+}
+
+// ── reading ──────────────────────────────────────────────────────────────
+
+func text_room_for(more) {
+    if text_length + more <= text_room {
+        return
+    }
+    var bigger = text_room * 2
+    if bigger < text_length + more {
+        bigger = text_length + more
+    }
+    if bigger < 8192 {
+        bigger = 8192
+    }
+    let fresh = alloc(bigger * 3)
+    var i = 0
+    while i < text_length {
+        @(fresh + i * 3) = @(text + i * 3)
+        i = i + 1
+    }
+    text = fresh
+    text_room = bigger
+}
+
+// One file onto the end of the text. Files share one address counter and one
+// symbol table, so a label defined in any of them is visible to all of them:
+// that is what lets a guest library exist without a linker.
+func read_source(path) -> word {
+    let fd = open(path, OPEN_READ)
+    if fd < 0 {
+        return -1
+    }
+    if file_count >= MAX_FILES {
+        close(fd)
+        return -1
+    }
+    file_start[file_count] = text_length
+    file_name[file_count] = path
+    file_count = file_count + 1
+    while 1 == 1 {
+        let got = read(fd, chunk, READ_CHUNK)
+        if got <= 0 {
+            break
+        }
+        text_room_for(got)
+        var i = 0
+        while i < got {
+            @(text + (text_length + i) * 3) = chunk[i]
+            i = i + 1
+        }
+        text_length = text_length + got
+    }
+    close(fd)
+    // A file that does not end in a newline still ends a line.
+    if text_length > 0 {
+        if char_at(text_length - 1) != 10 {
+            text_room_for(1)
+            @(text + text_length * 3) = 10
+            text_length = text_length + 1
+        }
+    }
+    return 0
+}

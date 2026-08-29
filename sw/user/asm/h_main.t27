@@ -1,0 +1,165 @@
+// h_main.t27 — the command, and the file it writes.
+//
+//     asm hello.tasm hello
+//     asm one.tasm two.tasm both
+//
+// The last name is what to write; everything before it is assembled into it,
+// as one unit sharing one address counter and one symbol table. That is not a
+// linker and is not meant to be one (spec/formats.toml says why): it is the
+// smallest thing that lets a program be written in more than one file.
+
+// Three times the room it needs: the header is nine words and this counts
+// its trytes, because a constant here may be a name or a number and not a sum
+// of them -- and a name out of spec/ is worth eighteen wasted words.
+var header[TEXE_HEADER_TRYTES]
+
+func copy_string(into, from) {
+    var i = 0
+    while @(from + i * 3) != 0 {
+        @(into + i * 3) = @(from + i * 3)
+        i = i + 1
+    }
+    @(into + i * 3) = 0
+}
+
+// A path the file table can keep. `scratch` is reused for the next argument,
+// and an error message naming the wrong file is worse than none.
+func lasting_copy(from) -> word {
+    let room = alloc(PATH_WORDS * 3)
+    copy_string(room, from)
+    return room
+}
+
+func usage() {
+    warn("usage: asm <source.tasm>... <output>\n")
+    exit(1)
+}
+
+// Room to pad a sector with, and never written to.
+var zeros[SECTOR_TRYTES]
+
+// A short write is a failure, not a smaller file. The disk runs out long
+// before memory does -- a program is a quarter of a million words of
+// assembly before it is anything else -- and half an image on the disk is
+// a program that loads and then runs into whatever follows it.
+func put(fd, from, count) -> word {
+    if count <= 0 {
+        return 0
+    }
+    if write(fd, from, count) != count {
+        return -1
+    }
+    return 0
+}
+
+func pad_to_sector(fd, written) -> word {
+    let over = modulo(written, SECTOR_TRYTES / TRYTES_PER_WORD)
+    if over == 0 {
+        return 0
+    }
+    return put(fd, zeros, SECTOR_TRYTES / TRYTES_PER_WORD - over)
+}
+
+// The header alone in the first sector, then the payload from the second.
+//
+// A header is nine words and a sector is two hundred and forty-three, so this
+// wastes most of a sector -- and it is what the loader reads: it takes the
+// first sector, checks the magic and the version, and then follows the chain
+// copying `length` trytes to `load`. Sector-aligning the payload is what keeps
+// the boot ROM to twenty instructions, and the same shape serves the kernel.
+//
+// The version is in there so that a program built before an opcode changed is
+// refused rather than run as something else.
+func write_texe(path) -> word {
+    let fd = open(path, OPEN_WRITE)
+    if fd < 0 {
+        return -1
+    }
+    header[TEXE_OFF_MAGIC / TRYTES_PER_WORD] = TEXE_MAGIC
+    header[TEXE_OFF_VERSION_MAJOR / TRYTES_PER_WORD] = VERSION_MAJOR
+    header[TEXE_OFF_VERSION_MINOR / TRYTES_PER_WORD] = VERSION_MINOR
+    header[TEXE_OFF_LOAD / TRYTES_PER_WORD] = low
+    header[TEXE_OFF_ENTRY / TRYTES_PER_WORD] = entry_at
+    header[TEXE_OFF_LENGTH / TRYTES_PER_WORD] = out_count * TRYTES_PER_WORD
+    if put(fd, header, TEXE_HEADER_TRYTES / TRYTES_PER_WORD) < 0 {
+        close(fd)
+        return -1
+    }
+    if pad_to_sector(fd, TEXE_HEADER_TRYTES / TRYTES_PER_WORD) < 0 {
+        close(fd)
+        return -1
+    }
+    if put(fd, out_words, out_count) < 0 {
+        close(fd)
+        return -1
+    }
+    if pad_to_sector(fd, out_count) < 0 {
+        close(fd)
+        return -1
+    }
+    close(fd)
+    // A program that makes a program has to say it is one; a file arrives
+    // readable and writable and nothing else.
+    set_mode(path, (1 << PERM_READ) + (1 << PERM_WRITE) + (1 << PERM_EXECUTE))
+    return 0
+}
+
+func main() {
+    var count = 0
+    while arg(count, scratch, PATH_WORDS) >= 0 {
+        count = count + 1
+    }
+    if count < 3 {
+        usage()
+    }
+    arg(count - 1, out_path, PATH_WORDS)
+
+    origin = PROGRAM_BASE
+    load_spec_names()
+
+    var i = 1
+    while i < count - 1 {
+        arg(i, scratch, PATH_WORDS)
+        if read_source(lasting_copy(scratch)) < 0 {
+            warn("asm: cannot read ")
+            warn(scratch)
+            warn("\n")
+            exit(1)
+        }
+        i = i + 1
+    }
+
+    layout()
+    if failed != 0 {
+        exit(1)
+    }
+    if seen_any == 0 {
+        warn("asm: there is nothing in that\n")
+        exit(1)
+    }
+
+    out_count = divide(high - low, TRYTES_PER_WORD)
+    out_words = alloc(out_count * 3)
+    // Cleared on purpose rather than by luck. What `.org` skipped over and
+    // what `.space` reserved are both holes in the middle of the image, and
+    // they have to come out as zeros.
+    var k = 0
+    while k < out_count {
+        @(out_words + k * 3) = 0
+        k = k + 1
+    }
+
+    encode_all()
+    if failed != 0 {
+        exit(1)
+    }
+    if write_texe(out_path) < 0 {
+        warn("asm: cannot write ")
+        warn(out_path)
+        warn(" -- is there room on the disk?")
+        newline()
+        delete(out_path)
+        exit(1)
+    }
+    exit(0)
+}

@@ -235,6 +235,7 @@ does not. `.` is here and `..` is above.
 | `pwd` | where you are |
 | `stat <file>` | everything the directory knows: size, permissions, dates |
 | `wc [file]` | count lines and words |
+| `asm <source.tasm>... <name>` | assemble; the result is a program you can run |
 | `df` | how much room is left |
 | `echo <words>` | print its arguments |
 | `clear` | a clean page |
@@ -330,6 +331,31 @@ the long way and a comment saying why.
 Double-clicking a picture in `files` does the same thing. What opens what is a
 file: `/system/openwith`, one rule a line, and a copy called `openwith` in the
 root is yours and is read first.
+
+## Building a program on the machine
+
+```
+/ $ asm /system/hello.tasm hello
+/ $ ./hello
+hello from the guest
+```
+
+`asm` is the assembler, running here rather than on the computer that built the
+disk. It takes any number of assembly files, lays them out as one unit sharing
+one address counter and one symbol table -- so a label in any of them is
+visible to all -- and writes the last name you gave it as a program, marked
+runnable.
+
+It is the same assembler as `tools/tas` in the sense that matters: both read
+their encodings out of `spec/`, and `do.py assembler` assembles a source both
+ways and compares every tryte. Every program in the system passes, the file
+manager included, which is 19,652 lines of assembly and takes about seven
+seconds here.
+
+What it will not do yet is assemble the boot ROM, which has to be laid out at a
+different address than a program, and it is not a compiler: `.t27` files still
+have to be compiled on the host. `/system/hello.tasm` is on the disk so there
+is something to try it on.
 
 ## Processes
 

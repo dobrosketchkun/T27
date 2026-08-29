@@ -1,0 +1,130 @@
+// a_state.t27 — what the assembler knows while it works.
+//
+//     asm hello.tasm hello
+//
+// The second assembler. tools/tas is the first, runs on the host, and is
+// written in Python; this one runs on the machine and is written in the
+// language the machine compiles. They read the same tables out of spec/ and
+// they must produce the same trytes, which is the whole reason for building
+// it: a difference between them is a bug in one of them, and there is no
+// third opinion to hide behind.
+//
+// Two passes over the same text. The first fixes addresses and collects
+// labels, the second encodes -- and it re-reads the source rather than
+// keeping a list of parsed items, because the text is already in memory and a
+// second scan of it is cheaper than a copy of it.
+
+// The tables from spec/, in isa.tasm beside this file. Assembly rather than
+// the language because a name has to be an address, and an array initialiser
+// here cannot hold one.
+extern var isa_formats
+extern var isa_widest_format
+extern var isa_field_count
+extern var isa_field_lo
+extern var isa_field_width
+extern var isa_field_kind
+extern var isa_instructions
+extern var isa_arity
+extern var isa_name
+extern var isa_opcode
+extern var isa_format
+extern var isa_operand
+extern var isa_register_bias
+extern var isa_register_count
+extern var isa_alias_count
+extern var isa_alias_name
+extern var isa_alias_value
+extern var isa_symbols
+extern var isa_symbol_name
+extern var isa_symbol_value
+
+const MAX_FILES    = 32
+// An instruction has at most four, and `.word` has as many as the compiler
+// felt like putting on one line -- an array of initial values is one
+// directive however long it is. Two hundred and fifty-six is generous and it
+// is checked: a truncated `.word` is a wrong program with no complaint.
+const MAX_OPERANDS = 256
+const PATH_WORDS   = 240
+
+// Symbols are looked up once an operand, which for a compiled program is
+// tens of thousands of times against thousands of labels. A scan would be
+// minutes; a table of chains is microseconds.
+const BUCKETS      = 6561               // 3^8
+
+// ── the source ───────────────────────────────────────────────────────────
+//
+// Every file read into one run of words, one word a character, with a
+// newline after each. Both passes walk it; nothing is copied out of it. A
+// name is a place in here and a length, never a string of its own.
+
+var text = 0                            // the words
+var text_length = 0
+var text_room = 0
+
+var file_count = 0
+var file_start[MAX_FILES]               // where each file's text begins
+var file_name[MAX_FILES]                // and what it is called, for errors
+
+// ── the line being read ──────────────────────────────────────────────────
+
+var at = 0                              // where the scanner is in `text`
+var line_no = 0                         // within the current file
+var file_no = 0
+
+var line_start = 0
+var line_end = 0                        // past the last character, comment cut
+
+// Every one of these is an address and a length, so that a rewritten
+// pseudo-instruction can hand back an operand that is not in the source.
+var head_at = 0                         // the mnemonic or directive
+var head_len = 0
+var op_count = 0
+var op_at[MAX_OPERANDS]
+var op_len[MAX_OPERANDS]
+
+// `.line "file", 42` -- where the code came from before it was assembly.
+// Only error messages care, and they care a great deal: without it every
+// mistake in a compiled program is reported against a file nobody wrote.
+var over_at = 0
+var over_len = 0
+var over_line = 0
+
+// ── what the passes produce ──────────────────────────────────────────────
+
+var address = 0                         // the tryte address being laid out
+var origin = 0
+var low = 0                             // the span anything was written to
+var high = 0
+var seen_any = 0
+
+var out_words = 0                       // the assembled image, low upwards
+var out_count = 0
+
+var entry_at = 0                        // `_start`, or the origin
+
+// ── the symbol table ─────────────────────────────────────────────────────
+//
+// Open chaining: a bucket holds the first symbol in it, and each symbol the
+// next one after it. Names live in the source text or in the table from
+// spec/, so a symbol is three numbers and no storage of its own.
+
+const SYM_NAME   = 0                    // address of the first character
+const SYM_LEN    = 1
+const SYM_VALUE  = 2
+const SYM_NEXT   = 3                    // the next symbol in this bucket
+const SYM_LABEL  = 4                    // spec/'s names are not labels
+const SYM_FIELDS = 5
+
+var syms = 0                            // one block, five words a symbol
+var sym_room = 0
+var sym_count = 0
+var bucket[BUCKETS]
+
+// ── trouble ──────────────────────────────────────────────────────────────
+//
+// One error and stop. An assembler that carries on after a bad line reports
+// ten more that are only wrong because the first one was.
+var failed = 0
+
+var scratch[PATH_WORDS]
+var out_path[PATH_WORDS]

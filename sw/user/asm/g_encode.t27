@@ -1,0 +1,118 @@
+// g_encode.t27 — one instruction into one word.
+//
+// Every format puts its fields in fixed places, and the fields do not
+// overlap, so the word is the sum of each value shifted up to where it lives.
+// In balanced ternary that is all it is: no masking, no sign bit to clear, and
+// a negative field is simply a negative number times a power of three. The
+// host assembler lays out trits one at a time and arrives at the same word.
+
+func field_at(fmt, i) -> word {
+    return fmt * @isa_widest_format + i
+}
+
+// How far a branch reaches: the offset is counted in words from the
+// instruction after this one, which is what makes the same code work wherever
+// it is loaded.
+func offset_of(p, n) -> word {
+    let target = value_of(p, n)
+    let following = address + TRYTES_PER_WORD
+    let distance = target - following
+    if modulo(distance, TRYTES_PER_WORD) != 0 {
+        fail_with("that is not on a word boundary: ", p, n)
+        return 0
+    }
+    return divide(distance, TRYTES_PER_WORD)
+}
+
+// Largest value `width` balanced trits will hold, either way from zero. There
+// is no asymmetry to remember here -- the smallest is exactly the negative of
+// the largest.
+func fits_in(width) -> word {
+    return divide((1 << width) - 1, 2)
+}
+
+func how_many_operands(insn) -> word {
+    var want = 0
+    while want < @isa_arity {
+        if @(isa_operand + (insn * @isa_arity + want) * 3) < 0 {
+            return want
+        }
+        want = want + 1
+    }
+    return want
+}
+
+func encode_insn(insn) -> word {
+    if insn < 0 {
+        fail_with("unknown instruction ", head_at, head_len)
+        return 0
+    }
+    let fmt = @(isa_format + insn * 3)
+    var code = 0                        // `word` is the language's own name
+
+    var f = 0
+    while f < @(isa_field_count + fmt * 3) {
+        let which = field_at(fmt, f)
+        if @(isa_field_kind + which * 3) == 0 {
+            code = @(isa_opcode + insn * 3) << @(isa_field_lo + which * 3)
+        }
+        f = f + 1
+    }
+
+    let want = how_many_operands(insn)
+    if op_count != want {
+        fail_with("wrong number of operands for ", head_at, head_len)
+        return 0
+    }
+
+    var i = 0
+    while i < want {
+        let k = field_at(fmt, @(isa_operand + (insn * @isa_arity + i) * 3))
+        let kind = @(isa_field_kind + k * 3)
+        let width = @(isa_field_width + k * 3)
+        var value = 0
+        if kind == 1 {
+            value = register_of(op_at[i], op_len[i])
+        } else {
+            if kind == 3 {
+                value = offset_of(op_at[i], op_len[i])
+            } else {
+                value = value_of(op_at[i], op_len[i])
+            }
+        }
+        if failed != 0 {
+            return 0
+        }
+        let limit = fits_in(width)
+        if value > limit {
+            too_wide(value, width)
+            return 0
+        }
+        if value < 0 - limit {
+            too_wide(value, width)
+            return 0
+        }
+        code = code + (value << @(isa_field_lo + k * 3))
+        i = i + 1
+    }
+    return code
+}
+
+// The message a branch out of range produces, which is the one error in this
+// assembler that a person is likely to meet: a function grown past the reach
+// of a six-trit offset says so here.
+func too_wide(value, width) {
+    puts("asm: ")
+    put_where()
+    puts(": ")
+    putnum(value)
+    puts(" does not fit in ")
+    putnum(width)
+    puts(" trits (")
+    putnum(0 - fits_in(width))
+    puts(" to ")
+    putnum(fits_in(width))
+    puts(")")
+    newline()
+    failed = 1
+}

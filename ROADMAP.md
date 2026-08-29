@@ -1422,6 +1422,70 @@ engineering requirement.
 
 ---
 
+## E18 — The machine assembles its own programs
+
+Decided rather than planned, and started from the end that has an oracle.
+
+**Why the assembler first.** Self-hosting is three programs — assembler,
+compiler, and whatever builds a disk — and only the first of them can be
+judged without argument. `tools/tas` and `sw/user/asm` take the same text and
+must produce the same trytes; anything else is a bug in one of them, and there
+is no third opinion to hide behind. So the test is not "the program it built
+runs" — a program that runs differently satisfies that — but `do.py
+assembler`, which assembles a source both ways and compares every tryte.
+
+It passes for every program in the system: 335,000 lines of assembly across
+thirty-five programs, the largest being the file manager at 19,652 lines and
+6.9 seconds. `asm` assembles itself in 3.9 seconds, which is not yet the
+bootstrap fixpoint — that needs the compiler — but is the half of it that can
+exist today.
+
+**What made it small.** Not the language, which has no records, no local
+arrays and no function pointers; the shape of the problem. Three things helped
+more than they should have:
+
+- **Two passes over the text, and no list of parsed items.** The host keeps an
+  `Item` for every instruction because Python makes that free. The guest reads
+  the source twice instead, which costs a second scan and saves the whole data
+  structure. A name is an address and a length into the text that is already
+  in memory, so the symbol table stores five words a symbol however long its
+  name is, and nothing is ever copied.
+- **Encoding is addition.** Every format puts its fields in fixed places and
+  the fields do not overlap, so the instruction is the sum of each value
+  shifted up to where it lives: `opcode << 21` plus `rd << 18` and so on. In
+  balanced ternary a negative field is a negative number times a power of
+  three — there is no mask, no sign bit, nothing to clear. The host lays out
+  twenty-seven trits one at a time and arrives at the same word.
+- **`alloc` bumps a pointer and `free` does nothing**, which has been called a
+  simplification waiting to be fixed since E4. For a compiler it is the right
+  allocator: a batch process that exits does not need its memory back.
+
+**Where the tables come from.** `spec/generate.py` now emits a fifth kind of
+output — `sw/user/asm/isa.tasm`, the first generated file in `sw/` — with the
+instruction encodings, the register names and all 360 constants spec/ defines.
+Assembly rather than the language, because a name has to be an address and an
+array initialiser in the language cannot hold one. Guest code spells out no
+opcode and no device address, exactly as `CLAUDE.md` requires of the other two
+zones.
+
+**Two things it found.** A guest program that writes a program has to check
+its writes: the first version filled the disk and wrote a truncated image in
+silence, which is the same short-count-nobody-checked shape as the E7 loader
+bug. And a `.texe` on a disk is not the `.texe` in `build/` — the header lives
+alone in its first sector, so the loader and the boot ROM can read a program a
+sector at a time. The assembler pads to match, and the comparison is against
+what `mkimage` would have installed rather than against the raw file.
+
+**What is not done.** The compiler, which is the larger half and needs
+decisions the assembler did not: the language has no way to say `.org`'s
+origin, so `asm` always assembles at `PROGRAM_BASE` and cannot build the boot
+ROM. Nothing on the machine writes a disk image. And the branch range is going
+to matter — a compiler is full of long dispatch functions, and `tcomp` still
+has no far-branch fallback, so a body that outgrows a six-trit offset fails to
+assemble rather than borrowing a `jmp`.
+
+---
+
 ## Cross-cutting rules
 
 - **The conformance suite only grows.** Tests are never deleted, only added.

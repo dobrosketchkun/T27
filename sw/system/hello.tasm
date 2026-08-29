@@ -1,0 +1,23 @@
+; hello.tasm — a program to assemble on the machine itself.
+;
+;     asm /system/hello.tasm hello
+;     ./hello
+;
+; It lives on the disk rather than only in the repository because that is the
+; point: the assembler in sw/user/asm runs here, and something has to be here
+; for it to read. This is the smallest program that proves the result runs --
+; no runtime, no library, nothing linked, just the system call.
+;
+; Written the way a person writes assembly, with the sugar the assembler has
+; to expand: `li` is `ldi`, and `call`/`ret` are `jal`/`jr` with `ra`.
+
+_start:
+        li    a0, 1                     ; the console
+        li    a1, greeting
+        li    a2, 21                    ; one word a character
+        trap  SYS_WRITE
+        li    a0, 0
+        trap  SYS_EXIT
+
+greeting:
+        .string "hello from the guest\n"

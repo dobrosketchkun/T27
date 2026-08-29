@@ -113,7 +113,7 @@ trinary/
 │   ├── font/               fonts, as pictures, compiled by tools/tfont
 │   ├── pictures/           what the build ships to look at
 │   ├── system/             plain text the system reads -- which program opens
-│   │                       which kind of file, so far
+│   │                       which kind of file, and a source to assemble
 │   ├── kernel/             traps, scheduler, MMU, filesystem, and the
 │   │                       window system: the screen is a resource, so
 │   │                       whatever hands it out is the kernel
@@ -161,8 +161,15 @@ independent implementations that check each other are this one and the guest's
 ```
 spec/isa.toml ──┬──> hw/core/src/generated/isa.rs      opcode consts, decode table
                 ├──> tools/tas/generated/isa.py        mnemonics, operand shapes
+                ├──> sw/user/asm/isa.tasm              the same, for the guest
                 └──> docs/ISA.md                       the tables in the prose doc
 ```
+
+The third one is the odd member and worth a word: `sw/` is where generated code
+would normally be out of place, and this is the exception the assembler on the
+machine makes necessary. It is assembly rather than the language because the
+tables are arrays of names, a name has to be an address, and an array
+initialiser in the language cannot hold one.
 
 **Generated files are committed**, so a fresh clone builds without running the
 generator, and every generated file carries a `DO NOT EDIT — generated from

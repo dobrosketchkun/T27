@@ -1,0 +1,320 @@
+// f_pass.t27 — the two passes.
+//
+// The first fixes every address and collects every label; the second encodes,
+// now that a name used before it was defined has a value. They walk the same
+// text with the same scanner, so the only difference between them is what
+// they do with what they find.
+
+// The longest string a `.string` may hold. Generated code puts whole
+// messages in one, and the buffer is only there because the characters are
+// counted in the first pass and written in the second.
+const STRING_ROOM = 512
+
+var string_room[STRING_ROOM]
+
+// Operands a pseudo-instruction supplies for itself. They have to be text,
+// because that is what the encoder reads, and they are not in the source.
+var canned_ra = "ra"
+var canned_r0 = "r0"
+var canned_zero = "0"
+var real_jr = "jr"
+var real_jal = "jal"
+var real_jmp = "jmp"
+var real_ldi = "ldi"
+var real_add = "add"
+var real_neg = "neg"
+
+func set_operand(i, p, n) {
+    op_at[i] = p
+    op_len[i] = n
+    if op_count <= i {
+        op_count = i + 1
+    }
+}
+
+func wrong_arity(want) -> word {
+    if op_count == want {
+        return 0
+    }
+    fail_with("wrong number of operands for ", head_at, head_len)
+    return 1
+}
+
+// Sugar, rewritten into the instruction it stands for. Six of them, and each
+// one is here because the real form reads badly: `jr ra, 0` is a return, and
+// saying so is worth a line of table.
+func expand_pseudo() {
+    if at_is_fold(head_at, head_len, "ret") != 0 {
+        if wrong_arity(0) != 0 {
+            return
+        }
+        head_at = real_jr
+        head_len = 2
+        set_operand(0, canned_ra, 2)
+        set_operand(1, canned_zero, 1)
+        return
+    }
+    if at_is_fold(head_at, head_len, "call") != 0 {
+        if wrong_arity(1) != 0 {
+            return
+        }
+        head_at = real_jal
+        head_len = 3
+        set_operand(1, op_at[0], op_len[0])
+        set_operand(0, canned_ra, 2)
+        return
+    }
+    if at_is_fold(head_at, head_len, "j") != 0 {
+        if wrong_arity(1) != 0 {
+            return
+        }
+        head_at = real_jmp
+        head_len = 3
+        return
+    }
+    if at_is_fold(head_at, head_len, "li") != 0 {
+        if wrong_arity(2) != 0 {
+            return
+        }
+        head_at = real_ldi
+        head_len = 3
+        return
+    }
+    // Negation is tritwise inversion in balanced ternary, so `not` and `neg`
+    // are one instruction under two names.
+    if at_is_fold(head_at, head_len, "not") != 0 {
+        if wrong_arity(2) != 0 {
+            return
+        }
+        head_at = real_neg
+        head_len = 3
+        return
+    }
+    if at_is_fold(head_at, head_len, "mov") != 0 {
+        if wrong_arity(2) != 0 {
+            return
+        }
+        head_at = real_add
+        head_len = 3
+        set_operand(2, canned_r0, 2)
+        return
+    }
+}
+
+// ── pass one ─────────────────────────────────────────────────────────────
+
+// The span anything was written into. Gaps inside it become zeros, which is
+// what `.org` leaves behind and what the loader expects to find.
+func mark(from, trytes) {
+    if seen_any == 0 {
+        seen_any = 1
+        low = from
+        high = from + trytes
+        return
+    }
+    if from < low {
+        low = from
+    }
+    if from + trytes > high {
+        high = from + trytes
+    }
+}
+
+func define_label(p, n) {
+    if sym_find(p, n) >= 0 {
+        fail_with("defined twice: ", p, n)
+        return
+    }
+    sym_add(p, n, address, 1)
+    // Where execution starts. A unit without a `_start` is a library, and
+    // its entry is the origin -- which is never run, because nothing spawns a
+    // library.
+    if at_is(p, n, "_start") != 0 {
+        entry_at = address
+    }
+}
+
+// `.line "file", 42`, or a bare `.line` to go back to blaming the assembly
+// itself. It moves no address, and both passes read it so that an error in
+// either one names the file somebody actually wrote.
+func take_line_directive() {
+    if op_count == 0 {
+        over_at = 0
+        over_len = 0
+        return
+    }
+    if op_count != 2 {
+        fail(".line takes a quoted file and a line")
+        return
+    }
+    if op_len[0] < 2 {
+        fail(".line takes a quoted file and a line")
+        return
+    }
+    over_at = op_at[0] + 3
+    over_len = op_len[0] - 2
+    over_line = const_of(op_at[1], op_len[1])
+}
+
+// How much room a directive takes, and where it puts the address next.
+func layout_directive() {
+    if at_is(head_at, head_len, ".line") != 0 {
+        take_line_directive()
+        return
+    }
+    if at_is(head_at, head_len, ".word") != 0 {
+        if op_count == 0 {
+            fail(".word needs at least one value")
+            return
+        }
+        mark(address, TRYTES_PER_WORD * op_count)
+        address = address + TRYTES_PER_WORD * op_count
+        return
+    }
+    if at_is(head_at, head_len, ".space") != 0 {
+        if op_count != 1 {
+            fail(".space takes a word count")
+            return
+        }
+        let words = const_of(op_at[0], op_len[0])
+        if words < 0 {
+            fail(".space needs a count that is not negative")
+            return
+        }
+        mark(address, TRYTES_PER_WORD * words)
+        address = address + TRYTES_PER_WORD * words
+        return
+    }
+    if at_is(head_at, head_len, ".string") != 0 {
+        if op_count != 1 {
+            fail(".string takes one quoted string")
+            return
+        }
+        let n = unquote(op_at[0], op_len[0], 0)
+        if n < 0 {
+            fail("that is not a quoted string")
+            return
+        }
+        if n > STRING_ROOM {
+            fail("that string is longer than this assembler will hold")
+            return
+        }
+        mark(address, TRYTES_PER_WORD * (n + 1))
+        address = address + TRYTES_PER_WORD * (n + 1)
+        return
+    }
+    if at_is(head_at, head_len, ".org") != 0 {
+        if op_count != 1 {
+            fail(".org takes one address")
+            return
+        }
+        address = const_of(op_at[0], op_len[0])
+        return
+    }
+    fail_with("unknown directive ", head_at, head_len)
+}
+
+func layout() {
+    rewind_text()
+    address = origin
+    seen_any = 0
+    entry_at = origin
+    while next_line() != 0 {
+        if split_line() == 0 {
+            continue
+        }
+        var i = 0
+        while i < label_count {
+            define_label(labels_at[i], labels_len[i])
+            i = i + 1
+        }
+        if head_at != 0 {
+            if @head_at == 46 {
+                layout_directive()
+            } else {
+                expand_pseudo()
+                if insn_of(head_at, head_len) < 0 {
+                    fail_with("unknown instruction ", head_at, head_len)
+                }
+                mark(address, TRYTES_PER_WORD)
+                address = address + TRYTES_PER_WORD
+            }
+        }
+        if failed != 0 {
+            return
+        }
+    }
+}
+
+// ── pass two ─────────────────────────────────────────────────────────────
+
+func put_word(where, value) {
+    let i = divide(where - low, TRYTES_PER_WORD)
+    if i < 0 {
+        return
+    }
+    if i >= out_count {
+        return
+    }
+    @(out_words + i * 3) = value
+}
+
+func emit_directive() {
+    if at_is(head_at, head_len, ".line") != 0 {
+        take_line_directive()
+        return
+    }
+    if at_is(head_at, head_len, ".word") != 0 {
+        var i = 0
+        while i < op_count {
+            put_word(address, value_of(op_at[i], op_len[i]))
+            address = address + TRYTES_PER_WORD
+            i = i + 1
+        }
+        return
+    }
+    if at_is(head_at, head_len, ".space") != 0 {
+        // Already zero: the image is allocated cleared, which is also what
+        // makes a gap left by `.org` come out as zeros.
+        address = address + TRYTES_PER_WORD * const_of(op_at[0], op_len[0])
+        return
+    }
+    if at_is(head_at, head_len, ".string") != 0 {
+        let n = unquote(op_at[0], op_len[0], string_room)
+        var k = 0
+        while k < n {
+            put_word(address, string_room[k])
+            address = address + TRYTES_PER_WORD
+            k = k + 1
+        }
+        put_word(address, 0)            // one word per character, and a zero
+        address = address + TRYTES_PER_WORD
+        return
+    }
+    if at_is(head_at, head_len, ".org") != 0 {
+        address = const_of(op_at[0], op_len[0])
+        return
+    }
+}
+
+func encode_all() {
+    rewind_text()
+    address = origin
+    while next_line() != 0 {
+        if split_line() == 0 {
+            continue
+        }
+        if head_at != 0 {
+            if @head_at == 46 {
+                emit_directive()
+            } else {
+                expand_pseudo()
+                put_word(address, encode_insn(insn_of(head_at, head_len)))
+                address = address + TRYTES_PER_WORD
+            }
+        }
+        if failed != 0 {
+            return
+        }
+    }
+}

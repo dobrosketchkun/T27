@@ -629,6 +629,147 @@ def gen_rust(
 # ─── Python, for tools/ ────────────────────────────────────────────────────
 
 
+def gen_guest_isa(isa: dict, abi: dict, python_text: str) -> str:
+    """The same tables again, as assembly the guest can read.
+
+    `sw/user/asm` is a second assembler, written in the language and running on
+    the machine, and it needs exactly what the host one needs: the encoding of
+    every instruction, the register names, and the constants from spec/ that
+    guest code refers to by name. Those come from here rather than from a
+    literal anywhere in sw/ (CLAUDE.md, zone separation).
+
+    Parallel arrays and a blob of strings, because the language has no records
+    and an array initialiser cannot hold an address -- assembly can, so the
+    tables live in assembly and the code that reads them declares them
+    `extern`.
+
+    The symbol values are read out of the Python table this same run produced,
+    which is not a dependency on tools/: it is one generator emitting one set
+    of numbers twice, in two languages, from spec/*.toml. Collecting them a
+    second time by hand is how the two would drift.
+    """
+    KINDS = {"opcode": 0, "reg": 1, "imm": 2, "reloff": 3}
+    namespace: dict = {}
+    exec(compile(python_text, "<generated isa.py>", "exec"), namespace)  # noqa: S102
+    symbols = list(dict(namespace["BUILTIN_SYMBOLS"]).items())
+
+    formats = list(isa["formats"].items())
+    format_at = {name: i for i, (name, _) in enumerate(formats)}
+    fields = [fmt["fields"] for _, fmt in formats]
+    widest = max(len(f) for f in fields)
+    arity = max(len(i["operands"]) for i in isa["instructions"])
+    names: list[tuple[str, str]] = []
+
+    def words(values: list, per: int) -> str:
+        """One line a group, so a wrong number can be found by counting."""
+        rows = [values[i : i + per] for i in range(0, len(values), per)]
+        return "\n".join("        .word " + ", ".join(str(v) for v in row) for row in rows)
+
+    def padded(pick, pad: int = 0) -> list[int]:
+        out: list[int] = []
+        for group in fields:
+            values = [pick(f) for f in group]
+            out += values + [pad] * (widest - len(values))
+        return out
+
+    def tags(prefix: str, texts: list[str]) -> list[str]:
+        out = []
+        for i, text in enumerate(texts):
+            tag = f"{prefix}{i}"
+            names.append((tag, text))
+            out.append(tag)
+        return out
+
+    out = [
+        f"; isa.tasm — {BANNER.format(source=ALL_SOURCES)}",
+        ";",
+        "; The instruction set, the register names and the constants from spec/,",
+        "; laid out for the assembler in this directory to read. tools/tas has",
+        "; the same tables in Python; these are emitted beside them, from the",
+        "; same numbers, so the two cannot drift.",
+        ";",
+        "; Parallel arrays, because the language has no records. A name is an",
+        "; address into the strings at the bottom, which is why these tables are",
+        "; assembly: an array initialiser in the language cannot hold one.",
+        "",
+        "; ── formats ──────────────────────────────────────────────────────────",
+        ";",
+        f"; {len(formats)} formats, at most {widest} fields each: "
+        + ", ".join(name for name, _ in formats) + ".",
+        "; A field's kind is 0 opcode, 1 register, 2 immediate, 3 relative offset.",
+        "isa_formats:",
+        f"        .word {len(formats)}",
+        "isa_widest_format:",
+        f"        .word {widest}",
+        "isa_field_count:",
+        "        .word " + ", ".join(str(len(f)) for f in fields),
+        "isa_field_lo:",
+        words(padded(lambda f: f["lo"]), widest),
+        "isa_field_width:",
+        words(padded(lambda f: f["width"]), widest),
+        "isa_field_kind:",
+        words(padded(lambda f: KINDS[f["kind"]]), widest),
+        "",
+        "; ── instructions ─────────────────────────────────────────────────────",
+        ";",
+        "; An operand is the index of the field it fills, within its own format,",
+        f"; so nothing here matches a field by name. At most {arity}; -1 ends the list.",
+        "isa_instructions:",
+        f"        .word {len(isa['instructions'])}",
+        "isa_arity:",
+        f"        .word {arity}",
+        "isa_name:",
+        words(tags("n_", [i["mnemonic"] for i in isa["instructions"]]), 6),
+        "isa_opcode:",
+        words([i["opcode"] for i in isa["instructions"]], 6),
+        "isa_format:",
+        words([format_at[i["format"]] for i in isa["instructions"]], 6),
+    ]
+
+    operands: list[int] = []
+    for insn in isa["instructions"]:
+        group = fields[format_at[insn["format"]]]
+        where = {f["name"]: k for k, f in enumerate(group)}
+        filled = [where[name] for name in insn["operands"]]
+        operands += filled + [-1] * (arity - len(filled))
+    out += ["isa_operand:", words(operands, arity)]
+
+    aliases = list(register_aliases(abi).items())
+    out += [
+        "",
+        "; ── registers ────────────────────────────────────────────────────────",
+        ";",
+        "; The ABI names from spec/abi.toml, as sugar for r0..r26. What lands in",
+        "; the instruction is the number less the bias.",
+        "isa_register_bias:",
+        f"        .word {isa['sizes']['register_bias']}",
+        "isa_register_count:",
+        f"        .word {isa['sizes']['registers']}",
+        "isa_alias_count:",
+        f"        .word {len(aliases)}",
+        "isa_alias_name:",
+        words(tags("r_", [name for name, _ in aliases]), 6),
+        "isa_alias_value:",
+        words([value for _, value in aliases], 6),
+        "",
+        "; ── the names spec/ defines ──────────────────────────────────────────",
+        ";",
+        "; Device addresses, system register numbers, trap causes, system call",
+        "; numbers, key codes, header offsets. Guest code spells out none of",
+        "; these, so an assembler has to know them all.",
+        "isa_symbols:",
+        f"        .word {len(symbols)}",
+        "isa_symbol_name:",
+        words(tags("s_", [name for name, _ in symbols]), 4),
+        "isa_symbol_value:",
+        words([value for _, value in symbols], 4),
+        "",
+        "; ── the names themselves ─────────────────────────────────────────────",
+    ]
+    out += [f'{tag}:  .string "{text}"' for tag, text in names]
+    return "\n".join(out) + "\n"
+
+
 def gen_python(
     isa: dict, devices: dict, traps: dict, abi: dict, formats: dict,
     syscalls: dict, filesystem: dict, mmu: dict, windows: dict, network: dict, transfer: dict
@@ -1573,6 +1714,12 @@ def main(check_only: bool = False) -> int:
         ROOT / "tools" / "tas" / "generated" / "isa.py": gen_python(
             isa, devices, traps, abi, formats, syscalls, filesystem, mmu, windows,
             network, transfer,
+        ),
+        ROOT / "sw" / "user" / "asm" / "isa.tasm": gen_guest_isa(
+            isa, abi, gen_python(
+                isa, devices, traps, abi, formats, syscalls, filesystem, mmu,
+                windows, network, transfer,
+            ),
         ),
         ROOT / "docs" / "ISA.md": gen_isa_doc(isa),
         ROOT / "docs" / "TRAPS.md": gen_traps_doc(traps),

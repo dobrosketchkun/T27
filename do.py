@@ -1058,6 +1058,80 @@ def cmd_copy(argv: list[str]) -> int:
     return subprocess.call([str(FAST_COPY), *argv])
 
 
+def cmd_assembler(argv: list[str]) -> int:
+    """Assemble a program on the machine and compare it with the host's.
+
+        do.py assembler [program]...      (default: sw/user/cat)
+
+    sw/user/asm is a second assembler: the same tables out of spec/, the same
+    two passes, written in the language and running on the machine. The only
+    test worth having for it is the strict one -- assemble the same source both
+    ways and compare every tryte -- because "it produced a program that runs"
+    is satisfied by a program that runs differently.
+
+    The disk it runs on carries the kernel, a shell, the assembler and the
+    source, and nothing else: a program's own assembly is a few thousand
+    sectors of text and the full system leaves a hundred and sixty free.
+    """
+    targets = argv or ["sw/user/cat"]
+    cargo_build_fast()
+    rom = build_rom()
+    tas = tas_module()
+    isa = tas.generated.isa
+    sys.path.insert(0, str(ROOT / "tools"))
+    import mkimage  # noqa: PLC0415
+
+    build_texe("sw/kernel")
+    for helper in ("sh", "asm"):
+        build_texe(str(USER / helper))
+    kernel = (BUILD / "kernel.texe").read_bytes()
+    tools = [(helper, (BUILD / f"{helper}.texe").read_bytes()) for helper in ("sh", "asm")]
+    emulator = BUILD / "rust" / "release" / ("t27.exe" if os.name == "nt" else "t27")
+
+    failures = 0
+    for target in targets:
+        name, paths = program_sources(target)
+        sources = [
+            (path.as_posix(), path.read_text(encoding="utf-8"))
+            for path in compile_language(paths)
+        ]
+        image = mkimage.build(kernel, tools, [])
+        on_disk = []
+        for i, (_, text) in enumerate(sources):
+            leaf = f"src{i}.tasm"
+            on_disk.append(f"/{mkimage.ADDED}/{leaf}")
+            image = mkimage.install(
+                image, leaf, mkimage._words([ord(c) for c in text]), False
+            )
+        disk = BUILD / "assembler.timg"
+        disk.write_bytes(image)
+        after = BUILD / "assembler-after.timg"
+        command = "asm " + " ".join(on_disk) + " built\n"
+        result = subprocess.run(
+            [str(emulator), "--rom", str(rom), "--disk", str(disk),
+             "--disk-out", str(after), "--max-steps", "0"],
+            input=command.encode(), capture_output=True, timeout=3600,
+        )
+        assembler, memory = tas.assemble_sources(sources, origin=isa.PROGRAM_BASE)
+        want = mkimage._sectored(tas.to_texe(memory, assembler.entry()))
+        tree = mkimage.read_tree(after.read_bytes())
+        got = bytes(tree["built"][1]) if "built" in tree else b""
+        lines = sum(text.count("\n") for _, text in sources)
+        if got == bytes(want):
+            print(f"  ok   {name} \u2014 {lines} lines, every tryte")
+            continue
+        failures += 1
+        print(f"  FAIL {name} \u2014 guest {len(got)} bytes, host {len(want)} bytes")
+        for i in range(min(len(got), len(want))):
+            if got[i] != want[i]:
+                print(f"       first difference at tryte {i // 2} (word {i // 6})")
+                break
+        for line in result.stdout.decode(errors="replace").splitlines():
+            if line.startswith("asm:"):
+                print(f"       {line}")
+    return 1 if failures else 0
+
+
 def cmd_test(argv: list[str]) -> int:
     """Spec check, Rust and Python unit tests, then conformance."""
     stages = []
@@ -1088,6 +1162,9 @@ def cmd_test(argv: list[str]) -> int:
 
     print("\nnetwork")
     stages.append(("network", cmd_network([])))
+
+    print("\nassembler")
+    stages.append(("assembler", cmd_assembler([])))
 
     failed = [name for name, rc in stages if rc]
     print("\nFAILED: " + ", ".join(failed) if failed else "\nok")
@@ -1215,6 +1292,7 @@ COMMANDS = {
     "conformance": cmd_conformance,
     "screen": cmd_screen,
     "network": cmd_network,
+    "assembler": cmd_assembler,
     "test": cmd_test,
     "fuzz": cmd_fuzz,
     "package": cmd_package,

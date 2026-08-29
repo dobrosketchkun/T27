@@ -1,0 +1,151 @@
+// c_names.t27 — the symbol table, and what to say when something is wrong.
+//
+// A name is an address and a length. Labels point into the source text and
+// spec/'s names point into the table in isa.tasm, so nothing here copies a
+// string and the table costs five words a symbol however long its name is.
+
+func name_equal(a, an, b, bn) -> word {
+    if an != bn {
+        return 0
+    }
+    var i = 0
+    while i < an {
+        if @(a + i * 3) != @(b + i * 3) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func name_length(s) -> word {
+    var n = 0
+    while @(s + n * 3) != 0 {
+        n = n + 1
+    }
+    return n
+}
+
+// Multiply by four and add: the names here differ in their last few
+// characters far more often than in their first -- `.while1`, `.while2` --
+// and a sum alone would put all of those in one bucket.
+func name_hash(a, n) -> word {
+    var h = 0
+    var i = 0
+    while i < n {
+        h = h * 4 + @(a + i * 3)
+        h = modulo(h, BUCKETS)
+        i = i + 1
+    }
+    return h
+}
+
+func sym_field(i, which) -> word {
+    return syms + (i * SYM_FIELDS + which) * 3
+}
+
+func sym_room_for(more) {
+    if sym_count + more <= sym_room {
+        return
+    }
+    var bigger = sym_room * 2
+    if bigger < sym_count + more {
+        bigger = sym_count + more
+    }
+    if bigger < 1024 {
+        bigger = 1024
+    }
+    let fresh = alloc(bigger * SYM_FIELDS * 3)
+    var i = 0
+    while i < sym_count * SYM_FIELDS {
+        @(fresh + i * 3) = @(syms + i * 3)
+        i = i + 1
+    }
+    syms = fresh
+    sym_room = bigger
+}
+
+// The index of a symbol, or -1.
+func sym_find(a, n) -> word {
+    var i = bucket[name_hash(a, n)] - 1
+    while i >= 0 {
+        if name_equal(@sym_field(i, SYM_NAME), @sym_field(i, SYM_LEN), a, n) != 0 {
+            return i
+        }
+        i = @sym_field(i, SYM_NEXT) - 1
+    }
+    return -1
+}
+
+// Buckets hold one more than the index, so that zero can mean empty.
+func sym_add(a, n, value, is_label) {
+    sym_room_for(1)
+    let i = sym_count
+    let b = name_hash(a, n)
+    @sym_field(i, SYM_NAME) = a
+    @sym_field(i, SYM_LEN) = n
+    @sym_field(i, SYM_VALUE) = value
+    @sym_field(i, SYM_LABEL) = is_label
+    @sym_field(i, SYM_NEXT) = bucket[b]
+    bucket[b] = i + 1
+    sym_count = i + 1
+}
+
+// Device addresses, system call numbers, trap causes, key codes: every name
+// spec/ defines, before a line of source is read. Guest code refers to all of
+// them and spells out none of them, so an assembler that did not know them
+// could not assemble the system.
+func load_spec_names() {
+    var i = 0
+    while i < @isa_symbols {
+        let name = @(isa_symbol_name + i * 3)
+        sym_add(name, name_length(name), @(isa_symbol_value + i * 3), 0)
+        i = i + 1
+    }
+}
+
+// ── saying what went wrong ───────────────────────────────────────────────
+
+func put_span(a, n) {
+    var i = 0
+    while i < n {
+        putc(@(a + i * 3))
+        i = i + 1
+    }
+}
+
+// The file and line to blame. `.line` moves it to wherever the code was
+// really written, which for anything compiled is a .t27 file and a line in
+// it; without that every mistake is reported against generated assembly.
+func put_where() {
+    if over_at != 0 {
+        put_span(over_at, over_len)
+        putc(58)
+        putnum(over_line)
+        return
+    }
+    if file_no < file_count {
+        puts(file_name[file_no])
+    }
+    putc(58)
+    putnum(line_no)
+}
+
+func fail(message) {
+    puts("asm: ")
+    put_where()
+    puts(": ")
+    puts(message)
+    newline()
+    failed = 1
+}
+
+func fail_with(message, a, n) {
+    puts("asm: ")
+    put_where()
+    puts(": ")
+    puts(message)
+    put_span(a, n)
+    newline()
+    failed = 1
+}

@@ -1,0 +1,223 @@
+// d_lines.t27 — one line at a time, taken apart.
+//
+// Both passes walk the text with these, so the two agree about what a line
+// says by construction rather than by care.
+
+const MAX_LABELS = 4
+
+var label_count = 0
+var labels_at[MAX_LABELS]
+var labels_len[MAX_LABELS]
+
+func rewind_text() {
+    at = 0
+    file_no = 0
+    line_no = 0
+    over_at = 0
+    over_len = 0
+    over_line = 0
+}
+
+// Where the next character is, in files: crossing into the next file starts
+// its line numbering again.
+func settle_file() {
+    while file_no + 1 < file_count {
+        if at < file_start[file_no + 1] {
+            return
+        }
+        file_no = file_no + 1
+        line_no = 0
+    }
+}
+
+// The next line, with any comment cut off and both ends trimmed. Returns 0
+// when the text runs out.
+//
+// A quote suspends the comment character: `.string "; not a comment"` is one
+// operand, and getting that wrong turns a string into a syntax error a long
+// way from where it was written.
+func next_line() -> word {
+    if at >= text_length {
+        return 0
+    }
+    settle_file()
+    line_no = line_no + 1
+    var i = at
+    var stop = -1                       // where the comment starts
+    var quote = 0
+    while i < text_length {
+        let c = char_at(i)
+        if c == 10 {
+            break
+        }
+        if quote != 0 {
+            if c == 92 {
+                i = i + 1               // an escaped character, whatever it is
+            } else {
+                if c == quote {
+                    quote = 0
+                }
+            }
+        } else {
+            if c == 34 {
+                quote = c
+            } else {
+                if c == 39 {
+                    quote = c
+                } else {
+                    if stop < 0 {
+                        if c == 59 {
+                            stop = i
+                        }
+                        if c == 35 {
+                            stop = i
+                        }
+                    }
+                }
+            }
+        }
+        i = i + 1
+    }
+    line_start = at
+    line_end = i
+    if stop >= 0 {
+        line_end = stop
+    }
+    at = i + 1
+    while line_start < line_end {
+        if is_space(char_at(line_start)) == 0 {
+            break
+        }
+        line_start = line_start + 1
+    }
+    while line_end > line_start {
+        if is_space(char_at(line_end - 1)) == 0 {
+            break
+        }
+        line_end = line_end - 1
+    }
+    return 1
+}
+
+// The end of the word starting at `from`.
+func word_end(from) -> word {
+    var i = from
+    while i < line_end {
+        if is_space(char_at(i)) != 0 {
+            break
+        }
+        i = i + 1
+    }
+    return i
+}
+
+// Labels first, then the mnemonic or directive, then the operands. Returns 0
+// for a line with nothing left on it, which is most lines in a compiled
+// program once the comments are gone.
+func split_line() -> word {
+    label_count = 0
+    head_at = 0
+    head_len = 0
+    op_count = 0
+    var i = line_start
+
+    // `name:`, possibly several, possibly followed by an instruction.
+    while i < line_end {
+        let stop = word_end(i)
+        if char_at(stop - 1) != 58 {
+            break
+        }
+        if label_count < MAX_LABELS {
+            labels_at[label_count] = text + i * 3
+            labels_len[label_count] = stop - i - 1
+            label_count = label_count + 1
+        }
+        i = stop
+        while i < line_end {
+            if is_space(char_at(i)) == 0 {
+                break
+            }
+            i = i + 1
+        }
+    }
+    if i >= line_end {
+        return label_count
+    }
+
+    head_at = text + i * 3
+    head_len = word_end(i) - i
+    i = i + head_len
+    while i < line_end {
+        if is_space(char_at(i)) == 0 {
+            break
+        }
+        i = i + 1
+    }
+    split_operands(i)
+    return 1
+}
+
+// The rest of the line, on commas that are not inside a quote. Every comma
+// ends an operand, even an empty one -- `.word 1,,2` is wrong and should be
+// told so rather than quietly assembled as two words.
+func split_operands(from) {
+    var i = from
+    var piece = from
+    var quote = 0
+    while i <= line_end {
+        if i == line_end {
+            if i > piece {
+                keep_operand(piece, i)
+            }
+            return
+        }
+        let c = char_at(i)
+        if quote != 0 {
+            if c == 92 {
+                i = i + 1
+            } else {
+                if c == quote {
+                    quote = 0
+                }
+            }
+        } else {
+            if c == 34 {
+                quote = c
+            } else {
+                if c == 39 {
+                    quote = c
+                } else {
+                    if c == 44 {
+                        keep_operand(piece, i)
+                        piece = i + 1
+                    }
+                }
+            }
+        }
+        i = i + 1
+    }
+}
+
+func keep_operand(from, to) {
+    var a = from
+    var b = to
+    while a < b {
+        if is_space(char_at(a)) == 0 {
+            break
+        }
+        a = a + 1
+    }
+    while b > a {
+        if is_space(char_at(b - 1)) == 0 {
+            break
+        }
+        b = b - 1
+    }
+    if op_count >= MAX_OPERANDS {
+        fail("more values on one line than this assembler will hold")
+        return
+    }
+    op_at[op_count] = text + a * 3
+    op_len[op_count] = b - a
+    op_count = op_count + 1
+}
