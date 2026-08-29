@@ -59,9 +59,15 @@ two implementations against each other is precisely its job.
 
 ```
 trinary/
-├── PROJECT.md              charter, design principles
-├── LAYOUT.md               this file
+├── README.md               what this is, and how to run it
 ├── do.py                   task runner — the only entry point you need
+│
+├── docs/                   ── PROSE ───────────────────────────────
+│   ├── PROJECT.md          charter, design principles
+│   ├── LAYOUT.md           this file
+│   ├── ROADMAP.md          the epoch plan, and what each one froze
+│   ├── USING.md            the system from a terminal and a screen
+│   └── ISA.md, ABI.md, DEVICES.md, ... — generated from spec/
 │
 ├── spec/                   ── THE CONTRACT ─────────────────────────
 │   ├── isa.toml            opcodes, formats, operand kinds, semantics
@@ -128,9 +134,6 @@ trinary/
 │   └── network/            two machines on one segment, or one machine and
 │                           this computer: a network cannot be tested with
 │                           one machine
-│
-├── docs/                   ISA.md, DEVICES.md, ABI.md, BOOT.md, FORMATS.md
-│                           (tables generated from spec/, prose hand-written)
 │
 └── build/                  all artifacts. gitignored. Nothing is ever
                             written next to its source.

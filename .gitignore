@@ -1,5 +1,5 @@
 # ─── Build artifacts ────────────────────────────────────────────────────
-# LAYOUT.md §5: everything generated lands in build/, never beside its source.
+# docs/LAYOUT.md §5: everything generated lands in build/, never beside its source.
 # If this list ever needs to grow, something is writing to the wrong place.
 build/
 
@@ -38,6 +38,6 @@ desktop.ini
 
 # ─── Imported chat transcript ───────────────────────────────────────────
 # The conversation this project grew out of. Kept on disk as provenance,
-# deliberately out of history: it predates every decision in PROJECT.md and
-# uses vocabulary we have since removed on purpose.
+# deliberately out of history: it predates every decision in docs/PROJECT.md
+# and uses vocabulary we have since removed on purpose.
 claude_conv.md

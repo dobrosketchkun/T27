@@ -4,7 +4,8 @@
 Usage:
     python do.py <command> [args]
 
-Commands exist only once the epoch that needs them has arrived; see ROADMAP.md.
+Commands exist only once the epoch that needs them has arrived; see
+docs/ROADMAP.md.
 """
 
 from __future__ import annotations
@@ -46,14 +47,29 @@ ALLOWED_ENVS = {
 
 
 def require_conda_env() -> str:
-    """Refuse to run outside an approved conda environment.
+    """Refuse to run under a conda environment this repository has not approved.
 
     A rule that lives only in a document gets skipped on a tired evening. This
     one fails loudly instead of quietly producing artifacts built by the wrong
     interpreter.
+
+    It is a rule about *this* checkout, where every interpreter belongs to one
+    conda install and picking the wrong one is a real mistake. On a computer
+    with no conda on it there is nothing to get wrong, so any Python new enough
+    to run the tools will do -- otherwise nobody who cloned this could run a
+    single command.
     """
     name = Path(sys.prefix).name
     if name in ALLOWED_ENVS:
+        return name
+
+    conda = (Path(sys.prefix) / "conda-meta").is_dir() or bool(os.environ.get("CONDA_PREFIX"))
+    if not conda:
+        if sys.version_info < (3, 10):
+            sys.exit(
+                f"\nRefusing to run: this needs Python 3.10 or newer, "
+                f"and {sys.version.split()[0]} is older than that.\n"
+            )
         return name
 
     listing = "\n".join(f"    {env:<16} {why}" for env, why in ALLOWED_ENVS.items())
@@ -547,6 +563,25 @@ def cmd_boot(argv: list[str]) -> int:
     return subprocess.call(
         [str(FAST_CLI), *args, "--disk-out", str(disk), "--time", now, "--max-steps", "0", *rest]
     )
+
+
+def cmd_shots(argv: list[str]) -> int:
+    """Take the screenshots in README.md again.
+
+        do.py shots [name...]
+
+    Every picture in the README is this system running, driven by the same
+    kind of mouse and key script the screen tests use. A screenshot nobody can
+    take again is a photograph of whatever the program looked like the day
+    somebody cropped it.
+    """
+    sys.path.insert(0, str(ROOT / "tools"))
+    import screenshots  # noqa: PLC0415
+
+    cargo_build_fast()
+    rom = build_rom()
+    image, _ = assemble("sw/kernel")
+    return screenshots.take_all(FAST_GUI, rom, image, argv)
 
 
 def cmd_gui(argv: list[str]) -> int:
@@ -1675,6 +1710,7 @@ COMMANDS = {
     "run": cmd_run,
     "boot": cmd_boot,
     "gui": cmd_gui,
+    "shots": cmd_shots,
     "wasm": cmd_wasm,
     "conformance": cmd_conformance,
     "screen": cmd_screen,
@@ -1700,7 +1736,7 @@ def main() -> int:
         print(f"Available now (running in {env}):\n")
         for name, fn in COMMANDS.items():
             print(f"    {name:<12} {(fn.__doc__ or '').splitlines()[0]}")
-        print("\nMore arrive as epochs need them — see ROADMAP.md.")
+        print("\nMore arrive as epochs need them — see docs/ROADMAP.md.")
         return 0
 
     command, rest = argv[0], argv[1:]

@@ -1,7 +1,8 @@
 # Project rules
 
-Design documents: `PROJECT.md` (what we are building and why), `LAYOUT.md`
-(repository structure and zone dependency rules).
+Design documents, all in `docs/`: `PROJECT.md` (what we are building and
+why), `LAYOUT.md` (repository structure and zone dependency rules),
+`ROADMAP.md` (the epoch plan).
 
 ---
 
@@ -32,7 +33,7 @@ interactive shells only, and shell state does not persist between tool calls.
 ## Zone separation
 
 The repository has four zones — `spec/`, `hw/`, `tools/`, `sw/` — with one
-hard rule, explained in `LAYOUT.md` §2:
+hard rule, explained in `docs/LAYOUT.md` §2:
 
 **`hw/` and `tools/` must never depend on each other, in either direction.**
 Both depend only on `spec/`. Two independent implementations of one written
@@ -56,7 +57,7 @@ YAGNI applies to **code**. It does not apply to **contracts**.
 - **Code — build nothing until an epoch needs it.** No JIT, no caching layer,
   no abstraction with a single implementation, no configuration nobody sets, no
   device without a driver waiting for it. If it is not required by the current
-  epoch's exit criteria in `ROADMAP.md`, it does not get written.
+  epoch's exit criteria in `docs/ROADMAP.md`, it does not get written.
 - **Contracts — leave room on purpose.** Encoding space, reserved fields,
   version numbers, generous sizes. This is what `spec/` is, and it is the one
   place where anticipating the future is correct rather than wasteful.
@@ -68,11 +69,11 @@ over-provide, expensive to under-provide → provide. And the reverse for code:
 cheap to add later, expensive to carry unused → wait.
 
 **Test for which side a thing is on:** if getting it wrong later would force a
-change in more than one zone (`LAYOUT.md` §2), it is a contract — specify it
+change in more than one zone (`docs/LAYOUT.md` §2), it is a contract — specify it
 generously now. If the consequences stay inside one zone, it is code — do not
 build it yet.
 
-This resolves the apparent tension with `PROJECT.md` §0. "We do not economise"
+This resolves the apparent tension with `docs/PROJECT.md` §0. "We do not economise"
 is about *sizes and encoding space*, which are contracts. It has never been a
 licence to build things early.
 
