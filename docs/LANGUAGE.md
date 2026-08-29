@@ -1,76 +1,167 @@
-# The T27 Language
+# The T27 language
 
-Hand-written; unlike the other files in `docs/`, nothing generates this.
+Hand-written; unlike the generated tables in `docs/`, nothing produces this
+file, and everything in it has been checked against `tools/tcomp` rather than
+remembered.
 
 A small imperative language, compiled by `tools/tcomp` into `.tasm` that `tas`
 assembles. It exists because every alternative assumes bytes. Retargeting Zig,
 LLVM or gcc means fighting an eight-bit unit of memory through a compiler that
 believes in it everywhere — the same trap `PROJECT.md` §7 describes for QEMU
-and §4 of this file describes for gdb. Writing one is smaller than winning that
-fight.
+and §6 for LLVM. Writing one is smaller than winning that fight.
 
-## Shape
+The kernel, the window system and every program on the machine are written in
+it, and so is the compiler for it that runs on the machine
+(`sw/user/comp`). The two compilers accept the same language and `do.py
+compiler` compares what they emit character for character, so anything here is
+true of both.
+
+---
+
+## 1. A whole program
 
 ```
-const SIZE = 6
+// greet.t27
 
-var table[SIZE] = { 5, 3, 8, 1, 9, 2 }
-var counter = 0
+const TIMES = 3
 
-func gcd(a, b) -> word {
-    while b != 0 {
-        var t = b
-        b = a % b
-        a = t
+var name = "world"
+
+func greet(who, times) {
+    var i = 0
+    while i < times {
+        puts("hello, ")
+        puts(who)
+        newline()
+        i = i + 1
     }
-    return abs(a)
 }
 
 func main() {
-    putnum(gcd(48, 18))
-    newline()
+    greet(name, TIMES)
 }
 ```
 
-One scalar type, `word` — 27 trits, ±3,812,798,742,493. Arrays are words;
-pointers are words; a character is a word. There is nothing else to declare, so
-`-> word` on a function is the only type annotation the language has, and it is
-there to say the function returns something at all.
+`func main()` is what makes a unit a program: the compiler emits the entry
+sequence that sets the stack pointer, calls `main`, and halts. A unit without a
+`main` is a library, compiled alongside something that supplies its own entry.
 
-## Declarations
+`puts` and `newline` are not language features. They come from the runtime that
+is compiled in beside the program — §10.
+
+---
+
+## 2. Values
+
+One scalar type, `word`: 27 trits, −3812798742493 to +3812798742493. Arrays are
+words, pointers are words, characters are words, booleans are words. There is
+nothing else to declare, so `-> word` on a function is the only type annotation
+the language has, and it exists to say the function returns something at all.
+
+Memory is addressed in trytes and a word is three of them, so `a[i]` is
+`a + i * 3` — which is what indexing compiles to, and what pointer arithmetic
+has to say by hand.
+
+| literal | | |
+|---|---|---|
+| `42`, `-7` | decimal | a leading `-` is part of the number only where a value cannot already have ended, so `a -7` is subtraction |
+| `0t+0-` | trits, most significant first | `+` is 1, `0` is 0, `-` is −1; this one is 8 |
+| `'A'`, `'\n'` | one character, as its code point | escapes: `\n` `\t` `\r` `\0` `\\` `\"` `\'` |
+| `"text"` | a string: one word per character, zero-terminated | the expression is its **address** |
+
+There is no character type and no byte: text is one word per character
+throughout the system, and a file of binary is one word per byte.
+
+---
+
+## 3. Declarations
+
+Only at the top level. Functions do not nest.
 
 | | |
 |---|---|
-| `const N = 6` | compile-time constant; usable as an array size |
-| `var x = 0` | a global word |
+| `const N = 6` | a compile-time constant; the only thing usable as an array size |
+| `var x` | a global word, zero |
+| `var x = -5` | a global word with a constant value |
 | `var a[16]` | a global array, zero-filled |
 | `var a[4] = { 1, 2, 3, 4 }` | with initial values |
-| `var s = "text"` | a string: one word per character, zero-terminated |
-| `func f(a, b) -> word { }` | up to six parameters, per `spec/abi.toml` |
-| `extern func f` / `extern var v` | a name defined in assembly |
+| `var a = { 1, 2, 3 }` | size taken from the list |
+| `var s = "text"` | a string, with its zero |
+| `func f(a, b) -> word { }` | at most six parameters, per `spec/abi.toml` |
+| `extern func f` / `extern var v` | a name defined in hand-written assembly |
 
-Every file compiled together forms one unit and every name in it is visible to
-every other, so a program and the runtime it uses need no declarations of each
-other. `extern` is only for names that live in hand-written assembly.
+**Global initialisers are constant expressions, not code.** `var x = f()` is an
+error; anything computed belongs in a function. A constant expression is
+literals, constants declared earlier, and `+`, `-` and `*` — no division, no
+parentheses, no calls. `const A = (1 + 2) * 3` does not compile.
 
-## Statements
+**`extern` names are labels, so the name is an address.** `extern var heap_end`
+followed by `heap_end` gives you where it is, not what is in it; read the word
+with `@heap_end`. (Assigning — `heap_end = 0` — writes the word there, which is
+the one place the language is inconsistent about this.)
 
-`let` binds, `var` binds mutably — reassigning a `let` is an error rather than a
-style note.
+Names are visible across the whole unit and functions may be called before they
+are declared, so nothing needs forward declaration. `extern` is only for names
+that live in assembly.
+
+---
+
+## 4. Scope, and the rules that come with having none
+
+- **A unit is every file compiled together.** All top-level names are visible in
+  all of them, in any order.
+- **`const` is the exception**, because an array size has to be known while the
+  file is being parsed: a constant must be declared *before* the array that uses
+  it, in the same file or an earlier one. Files are compiled in alphabetical
+  order, which is why programs here have an `a_state.t27` holding the constants
+  and the globals that need them.
+- **There is no block scoping and no shadowing.** A name may be bound once per
+  function — parameters included — and a second `let` or `var` of the same name
+  is an error, even in a different block. It used to be silently miscompiled,
+  which is why it is now refused.
+- **A local shadows a global** of the same name for the whole function.
+- Locals live in the frame, except that the compiler puts the most-used few in
+  callee-saved registers; taking the address of one keeps it in the frame.
+
+---
+
+## 5. Statements
 
 ```
-let x = 1                 // fixed
-var y = 1                 // reassignable
+let x = 1                     // fixed: reassigning is an error
+var y = 1                     // reassignable
 y = y + 1
+a[i] = v                      // element
+@p = v                        // the word at an address
 
 if a < b { } else if c { } else { }
 while a < b { break  continue }
-return                    // or `return value`
-{ }                       // a bare block
-asm "wrsys t0, IE"        // raw assembly, for what the language cannot say
+return                        // or `return value`
+{ }                           // a bare block
+asm "rdsys t0, SCRATCH"       // raw assembly, for what the language cannot say
 ```
 
-## `branch` — the one construct that exists because of the radix
+Semicolons are accepted and never required. Newlines mean nothing to the
+parser; two statements may share a line. Conditions take no parentheses and
+bodies take mandatory braces.
+
+**There is no local array.** `var a[4]` inside a function is a parse error: a
+frame slot holds a word. Use a global, or `alloc`.
+
+**Assignment is a statement, not an expression.** `a = b = c` does not parse,
+and neither does `if (x = f())`. There is no `+=`, no `++`, and no `?:`.
+
+**The only loop is `while`.** No `for`, no `do`, no `switch`.
+
+`asm "..."` emits its lines as they are — a multi-line string is a run of
+instructions. `a0` holds whatever was last computed; `t0` and `t1` are scratch.
+It is an escape hatch, and there is exactly one use of it in the whole system:
+the five instructions at the end of the kernel's scheduler that hand a process
+the processor, which end in `TRET` and never return.
+
+---
+
+## 6. `branch` — the one construct that exists because of the radix
 
 ```
 branch x {
@@ -82,42 +173,72 @@ branch x {
 
 One `BR3`. Not a comparison and a jump, not a chain of tests, and no flags
 register anywhere: the instruction reads the sign of the value and goes to one
-of three places. Arms may appear in any order, and any may be omitted — a
+of three places. Arms may appear in any order and any may be omitted — a
 missing arm falls through to whatever follows, which makes a one-armed
 `branch x { neg: return -x }` the natural way to write `abs`.
 
 Ordinary `if` also compiles through `CMP` and `BR3`; `branch` is for when three
 outcomes are what you actually mean.
 
-## Operators
+---
+
+## 7. Operators
+
+Loosest first. Everything is left-associative, and comparisons do not chain:
+`1 < 2 < 3` parses as `(1 < 2) < 3`, which is `1 < 3`, which is 1.
 
 | | |
 |---|---|
-| `+ - * / %` | division rounds to nearest, remainder is centred — see below |
+| `\|\|` | short-circuit or |
+| `&&` | short-circuit and |
 | `== != < <= > >=` | yield 1 or 0 |
-| `&& \|\|` | short-circuit |
-| `! -` | unary |
-| `<< >>` | one shift instruction; `>>` negates the amount |
 | `min max consensus any tmul` | tritwise, one instruction each |
-| `&x` | address of |
-| `@p` | the word at `p`; `@p = v` writes it |
+| `+ -` | |
+| `* / %` | |
+| `<< >>` | shift by trits |
+| `- ! & @` | unary, tighter than all of the above |
+| `f(x)` `a[i]` | tightest |
 
-Tritwise operators are words rather than punctuation because there is no
-traditional spelling to borrow and invented symbols would read worse.
+Two of those rows are where people get caught, so they are worth saying out
+loud:
 
-`@` rather than `*` for dereference: with no declared pointer types, `*p` cannot
-be told from multiplication.
+- **The tritwise operators bind looser than `+`.** `1 + 2 max 5` is
+  `(1 + 2) max 5`.
+- **The shifts bind tighter than `*` and `-`.** `4 - 1 << 1` is `4 - (1 << 1)`,
+  which is 1.
 
-## What the arithmetic will do to you
+`min`, `max`, `consensus`, `any` and `tmul` are **tritwise**, not arithmetic:
+`2 max 5` is 11, because it is the larger of the two trits in each place. They
+are spelled as words because there is no traditional punctuation to borrow and
+invented symbols would read worse — and because they are reserved words, `max`
+and `any` are not available as variable names.
 
-`DIV` rounds to nearest and `REM` is **centred on zero**, so a remainder carries
-whatever sign makes it small:
+`<<` and `>>` shift by *trits*, which is multiplying or dividing by a power of
+three; there is one shift instruction and `>>` is it with a negated amount.
+`8 >> 1` is 3, because dividing rounds to nearest.
+
+`&x` is the address of a global, a local or an array element. `@p` is the word
+at `p`, and `@p = v` writes it. Dereference is spelled `@` rather than `*`
+because with no declared pointer types `*p` could not be told from
+multiplication.
+
+`!x` is 1 when `x` is zero and 0 otherwise. Any non-zero value is true.
+
+---
+
+## 8. What the arithmetic will do to you
+
+`DIV` rounds to nearest and `REM` is **centred on zero**, so a remainder
+carries whatever sign makes it small. All of these are what the machine
+actually prints:
 
 ```
-48 % 18   ==  -6      // not 12
--48 % 18  ==   6
-3 % 2     ==  -1      // so `n % 2 == 0` still tests evenness, but
-                      // `n % 2 == 1` never matches anything
+5 / 2     ==   3        // to nearest, not toward zero
+-5 / 2    ==  -3
+5 % 3     ==  -1        // not 2
+-5 % 3    ==   1
+7 % 2     ==  -1        // so `n % 2 == 0` still tests evenness, but
+                        // `n % 2 == 1` never matches anything
 ```
 
 This is not a quirk to route around; it is what an odd, symmetric radix does,
@@ -127,24 +248,88 @@ non-negative remainder. Euclid's algorithm still terminates and still finds the
 right divisor, but the answer can come out negative. Digit-extraction loops need
 to borrow from the quotient. Check any code that touches `%`.
 
-## Memory
+When what you want is the floor division a binary machine would have given you,
+the user runtime has it:
 
-`alloc(trytes)` bumps a pointer and returns it. `free` accepts an address and
-does nothing: what a kernel needs is not knowable until E4 has page tables, and
-a free list built now would be built against guesses. The *interface* is worth
-fixing early; the policy is not.
+```
+divide(a, b)      // floor, so divide(-5, 2) is -3 and divide(5, 2) is 2
+modulo(a, b)      // the matching remainder, never negative for positive b
+```
 
-## What compiled code looks like
+Anything that indexes, packs or lays out — pixels, sectors, columns of text —
+wants those two rather than `/` and `%`. They are in `sw/ulib/urt.t27`, so
+programs under `sw/user` and `sw/app` have them.
 
-Single-accumulator with a stack: a binary operation evaluates its left side into
-`a0`, pushes it, evaluates its right side, pops the left into `t0`, and
-combines. Verbose and obviously correct, with no register allocator and no
-optimisation. That is the right trade for a first compiler on a machine whose
-own correctness was established only one epoch ago — when the answer is wrong,
-the assembly is right there to read.
+---
+
+## 9. Talking to the machine
+
+Three intrinsics, which no sequence of ordinary expressions could express:
+
+```
+syscall(SYS_WRITE, fd, buffer, count)     // number must be a constant, ≤ 6 args
+sysread(CAUSE)                            // a system register
+syswrite(IE, 1)
+```
+
+Every name in `spec/` that the assembler knows is also a constant here — device
+addresses, system call numbers, register numbers, trap causes, key codes. That
+is what keeps `CLAUDE.md`'s rule (no MMIO address or opcode as a literal
+outside `spec/`) satisfiable in a high-level language: write `@KBD_EVENT`, not
+a number. The names are in `docs/DEVICES.md`, `docs/SYSCALLS.md` and
+`docs/TRAPS.md`.
+
+The calling convention is `spec/abi.toml`: arguments in `a0`–`a5`, result in
+`a0`, `ra` and `fp` saved by the callee, the stack growing down. Six arguments
+is a hard limit in both directions — there is no spill to the stack.
+
+---
+
+## 10. What a program is compiled with
+
+There is no linker. A program is a directory of `.t27` files (and optionally
+`.tasm`), compiled as one unit together with one of three runtimes, chosen by
+where the directory is:
+
+| the program lives in | it gets | which means |
+|---|---|---|
+| `sw/user/<name>/` | `sw/ulib` | user mode: the console and the disk through system calls |
+| `sw/app/<name>/` | `sw/wlib` and `sw/ulib` | the above plus windows, widgets and drawing |
+| anywhere else | `sw/lib` | kernel mode: writes to the devices directly |
+
+`sw/ulib/urt.t27` is a hundred functions: files, processes, the clipboard,
+windows, text, the network, `alloc`. `sw/wlib` is the widget toolkit.
+`sw/lib/rt.t27` is eight functions and exists so that a standalone experiment
+can print something.
+
+`alloc(trytes)` bumps a pointer and returns it; `free` accepts an address and
+does nothing. The *interface* is worth fixing early; a free list built now
+would be built against guesses. There is no garbage collection, and the stack
+is a fixed slab — deep recursion runs off the bottom of it and the damage looks
+like anything at all.
+
+---
+
+## 11. Building and running
+
+```
+python do.py run sw/hello           # a standalone program, on the terminal
+python do.py boot --screen          # the whole system, with sw/user and sw/app in it
+python -m tcomp greet.t27 -o greet.tasm     # just the assembly, to read
+```
+
+A program under `sw/user` or `sw/app` is installed on the disk by any build of
+`sw/kernel` and started by name from the shell. Anything else — `sw/hello`,
+`sw/gcd`, a scratch directory — is standalone and runs with `do.py run`.
+
+Errors name the file and the line:
+
+```
+tcomp: sw/app/paint/d_bars.t27:111: i is already a local in this function
+```
 
 The compiler plants `.line` directives, so the debugger stops in the `.t27`
-file:
+file rather than in the generated assembly:
 
 ```
 (t27) break gcd.t27:26
@@ -152,7 +337,125 @@ file:
   breakpoint 0 at .endwhile6 (19839)  gcd.t27:26  (step 1052)
 ```
 
-## What is still assembly, and why
+`sw/lang/lang.t27` is the conformance test for the language itself —
+recursion, arrays, pointers, the tritwise operators, `branch` — and is the
+place to look for a worked example of anything here.
+
+---
+
+## 12. What the language does not have
+
+Deliberately, and worth knowing before writing rather than after:
+
+- No records, structs or unions. A thing with fields is parallel arrays or a
+  stride and named offsets — §13.
+- No local arrays; no stack-allocated anything but words.
+- No function pointers. A call names a function at compile time. Dispatch is a
+  number and an `if`, or a table of numbers.
+- No modules, no imports, no visibility: one unit, all names.
+- No floating point, no unsigned, no casts, no `sizeof`.
+- No block scoping, no shadowing, no re-declaration.
+- No compound assignment, no increment, no conditional expression, no
+  assignment inside an expression.
+- No `for`, `do`, `switch`, or `goto`.
+- No string type beyond a zero-terminated array of words, and no operator that
+  works on one.
+- No varargs.
+- Nothing checks that a function marked `-> word` returns anything, or that a
+  function without it does not: the annotation is for the reader, and a call
+  yields whatever is in `a0`.
+
+Argument counts *are* checked, `let` really is fixed, and assigning to an array
+name is refused.
+
+---
+
+## 13. Writing without records
+
+There are no structures, so a thing with several fields is written one of two
+ways, and both are everywhere in `sw/`.
+
+**A column per field**, when the count is fixed and small. The kernel's process
+table is twelve parallel arrays and an index:
+
+```
+const NPROC = 27
+
+var proc_state[NPROC]
+var proc_parent[NPROC]
+var proc_name[NPROC]
+
+func kill_children(parent) {
+    var slot = 0
+    while slot < NPROC {
+        if proc_parent[slot] == parent {
+            proc_state[slot] = FINISHED
+        }
+        slot = slot + 1
+    }
+}
+```
+
+Reading `proc_state[slot]` says what it is at the point of use, which a
+`p[SLOT_STATE]` does not, and adding a field is one more declaration rather
+than a change to every stride in the file.
+
+**A stride and named offsets**, when the rows are allocated at run time or
+there are many of them. A saved register context is one block, `REGS` words a
+row:
+
+```
+const SLOT_EPC = 0
+const SLOT_SP  = 2
+
+saved[slot * REGS + SLOT_EPC] = start
+```
+
+The same shape with `alloc` gives a growable table: `@(base + (row * FIELDS +
+FIELD_NAME) * 3)`. It is worth writing the two or three accessor functions
+(`field_of(row)`, `set_field(row, v)`) rather than repeating that expression —
+the compiler inlines nothing, but a wrong stride written out forty times is a
+bug that moves.
+
+---
+
+## 14. When the compiler says no
+
+Most messages name the file, the line and the thing. Three are worth
+translating:
+
+| | |
+|---|---|
+| `A is not defined`, on a line that assigns to `A` | `A` is a `const`; constants are values, not storage |
+| `expected a declaration, found /` | a `const` initialiser tried to divide — only `+`, `-` and `*` are allowed there |
+| `expected a name, found max` | `min`, `max`, `any`, `consensus` and `tmul` are operators, and `word`, `neg`, `zero`, `pos`, `asm` and `extern` are keywords: none of them can be a variable |
+
+---
+
+## 15. What compiled code looks like
+
+Single-accumulator with a stack: a binary operation evaluates its left side
+into `a0`, pushes it, evaluates its right side, pops the left into `t0`, and
+combines. Verbose and obviously correct, with no register allocator in the
+usual sense and no optimisation. That is the right trade for a first compiler
+on a machine whose own correctness was established only one epoch ago — when
+the answer is wrong, the assembly is right there to read.
+
+Four things have been added since, each because a measurement asked for it:
+
+- An operand that is a variable, a constant or a literal is loaded straight
+  into the other register instead of going through the stack.
+- Multiplying by a power of three is a shift — which is what a shift *is* here,
+  and every array access is one.
+- The most-used locals of a function live in callee-saved registers, if they
+  are used at least four times and their address is never taken.
+- A three-way branch reaches 364 words, so an arm that cannot reach goes to a
+  jump beside the branch instead, and the jump goes the whole way. Only long
+  functions pay for it.
+
+---
+
+## 16. What is still assembly, and why
 
 - `sw/boot/rom.tasm` — runs before anything exists to support it.
 - `sw/lib/rt.tasm` — the stack and the heap region, which must exist before
@@ -161,3 +464,5 @@ file:
 - `sw/selftest/selftest.tasm` — deliberately. Its job is to execute every
   instruction in the ISA, including the ones the compiler never emits, so
   rewriting it in the language would defeat the purpose.
+- `sw/user/asm/isa.tasm`, `sw/user/comp/spec.tasm` — the tables from `spec/`,
+  emitted as data for the assembler and the compiler that run on the machine.

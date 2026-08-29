@@ -98,4 +98,5 @@ in one directory for somebody who has none of this repository.
 | [docs/LAYOUT.md](docs/LAYOUT.md) | the four zones of the repository and the rule that keeps them apart |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | the plan, epoch by epoch, and what each one turned out to teach |
 | [docs/USING.md](docs/USING.md) | the system itself: the shell, the programs, the keys |
+| [docs/LANGUAGE.md](docs/LANGUAGE.md) | the language everything above the ROM is written in |
 | [docs/ISA.md](docs/ISA.md), [docs/ABI.md](docs/ABI.md), [docs/DEVICES.md](docs/DEVICES.md) | the contracts, with their tables generated from `spec/` |
