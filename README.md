@@ -68,8 +68,8 @@ the one the host build produces, and that comparison is part of the test suite.
 
 ## Running it
 
-Needs Python 3.10 or newer and a Rust toolchain. Developed on Windows; nothing
-in it is Windows-specific, but nothing else has been tried.
+Needs a Rust toolchain, and Python 3.10 or newer to drive the build. Developed
+on Windows; nothing in it is Windows-specific, but nothing else has been tried.
 
 ```
 python do.py boot --screen    # the system, in a window
@@ -78,8 +78,17 @@ python do.py test             # the machine, the tools, the screen, the lot
 python do.py shots            # take the pictures above again
 ```
 
-`do.py` is the only entry point; `python do.py` on its own lists what it can
-do.
+`do.py` is a task runner, not part of the machine. Python compiles `sw/` into a
+disk image and has finished before anything starts; what runs the computer is a
+native binary that takes a ROM and a disk:
+
+```
+t27-gui --rom rom.bin --disk disk.timg --disk-out disk.timg   # in a window
+t27     --rom rom.bin --disk disk.timg                        # on a terminal
+```
+
+`do.py package` puts those two, the ROM, an image and a script to start them
+in one directory for somebody who has none of this repository.
 
 ## Reading it
 
@@ -90,12 +99,3 @@ do.
 | [docs/ROADMAP.md](docs/ROADMAP.md) | the plan, epoch by epoch, and what each one turned out to teach |
 | [docs/USING.md](docs/USING.md) | the system itself: the shell, the programs, the keys |
 | [docs/ISA.md](docs/ISA.md), [docs/ABI.md](docs/ABI.md), [docs/DEVICES.md](docs/DEVICES.md) | the contracts, with their tables generated from `spec/` |
-
-## Where it has got to
-
-Not finished, and not a release. It is a project that grows in epochs, and the
-current one is somewhere after "the machine compiles its own compiler" and
-before whatever comes next. Nothing here promises to keep working across a
-change: there are no users and no deployed binaries, every line of guest code
-is rebuilt from source on every run, and a contract that turns out to be wrong
-gets changed rather than deprecated.
