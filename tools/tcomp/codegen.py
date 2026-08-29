@@ -35,6 +35,9 @@ class CompileError(Exception):
 
 
 # Operators that map to one instruction with the operands in order.
+# Operators where the two sides can be worked out in either order.
+COMMUTATIVE = {"+", "*", "min", "max", "consensus", "any", "tmul"}
+
 DIRECT = {
     "+": "add",
     "-": "sub",
@@ -308,12 +311,25 @@ class Generator:
             address = target.base if isinstance(target, ast.Index) else target.address
             self.expression(address)
             if isinstance(target, ast.Index):
-                self.push()
-                self.expression(target.offset)
-                self.emit("li    t1, 3")
-                self.emit("mul   a0, a0, t1")
-                self.pop("t0")
-                self.emit("add   a0, t0, a0")
+                fixed = self.small_constant(target.offset)
+                if fixed is not None and abs(fixed * 3) <= 265_720:
+                    self.emit(f"addi  a0, a0, {fixed * 3}")
+                elif self.is_simple(target.offset):
+                    self.into(target.offset, "t0")
+                    self.emit("shfi  t0, t0, 1")
+                    self.emit("add   a0, a0, t0")
+                else:
+                    self.push()
+                    self.expression(target.offset)
+                    self.emit("shfi  a0, a0, 1")
+                    self.pop("t0")
+                    self.emit("add   a0, t0, a0")
+            # The address is in a0; the value can join it in t0 without the
+            # stack whenever it is something simple, which most of them are.
+            if self.is_simple(node.value):
+                self.into(node.value, "t0")
+                self.emit("stw   t0, a0, 0")
+                return
             self.push()
             self.expression(node.value)
             self.pop("t0")
@@ -419,12 +435,24 @@ class Generator:
         self.emit_label(keep)
 
     def compare(self, node: ast.Binary) -> None:
+        if self.compare_into_a0(node):
+            return
+
         """Leave -1, 0 or +1 in a0 for `left <op> right`."""
         self.expression(node.left)
         self.push()
         self.expression(node.right)
         self.pop("t0")
         self.emit("cmp   a0, t0, a0")
+
+    def compare_into_a0(self, node: ast.Binary) -> bool:
+        """The same comparison without the stack, when the right side allows."""
+        if not self.is_simple(node.right):
+            return False
+        self.expression(node.left)
+        self.into(node.right, "t0")
+        self.emit("cmp   a0, a0, t0")
+        return True
 
     # ─── expressions ───────────────────────────────────────────────────────
 
@@ -461,13 +489,24 @@ class Generator:
                 self.call(node)
 
             case ast.Index():
-                self.expression(node.base)
-                self.push()
-                self.expression(node.offset)
-                self.emit("li    t1, 3")
-                self.emit("mul   a0, a0, t1")
-                self.pop("t0")
-                self.emit("add   t0, t0, a0")
+                # `a[i]` is `a + i*3` and then a load. A constant index needs
+                # no arithmetic at all, and a simple one needs no stack.
+                fixed = self.small_constant(node.offset)
+                if fixed is not None and abs(fixed * 3) <= 265_720:
+                    self.expression(node.base)
+                    self.emit(f"addi  t0, a0, {fixed * 3}")
+                elif self.is_simple(node.offset):
+                    self.expression(node.base)
+                    self.into(node.offset, "t0")
+                    self.emit("shfi  t0, t0, 1")
+                    self.emit("add   t0, a0, t0")
+                else:
+                    self.expression(node.base)
+                    self.push()
+                    self.expression(node.offset)
+                    self.emit("shfi  a0, a0, 1")
+                    self.pop("t0")
+                    self.emit("add   t0, t0, a0")
                 self.emit("ldw   a0, t0, 0")
 
             case ast.Deref():
@@ -479,6 +518,79 @@ class Generator:
 
             case _:
                 raise CompileError(self.where(node), f"cannot evaluate {type(node).__name__}")
+
+    # ─── operands that need no stack ───────────────────────────────────────
+    #
+    # The obvious way to compile `a + b` is: work out a, push it, work out b,
+    # pop a, add. That is five instructions of stack traffic around one add,
+    # and almost every b in this language is a variable, a constant or a
+    # literal -- something that can be loaded straight into the other register
+    # while a sits in a0. `raw + y * (stride + 1) * 3` was twenty instructions
+    # and is now eight, and everything the machine runs is expressions like it.
+
+    def is_simple(self, node) -> bool:
+        """Whether `into` can load this without touching a0 or the stack."""
+        match node:
+            case ast.Number():
+                return abs(node.value) <= 193_710_244
+            case ast.StringLit():
+                return True
+            case ast.Name():
+                if node.name in self.locals:
+                    return True
+                if node.name in self.consts:
+                    return abs(self.consts[node.name]) <= 193_710_244
+                if node.name in self.globals:
+                    return True
+                return node.name in self.externs
+            case _:
+                return False
+
+    def into(self, node, register: str) -> None:
+        """Load a simple operand into `register`. Ask `is_simple` first."""
+        match node:
+            case ast.Number():
+                self.emit(f"li    {register}, {node.value}")
+            case ast.StringLit():
+                self.emit(f"li    {register}, {self.string_label(node.value)}")
+            case ast.Name():
+                if node.name in self.locals:
+                    self.emit(f"ldw   {register}, fp, {self.locals[node.name]}")
+                elif node.name in self.consts:
+                    self.emit(f"li    {register}, {self.consts[node.name]}")
+                elif node.name in self.globals:
+                    if self.globals[node.name] > 1:
+                        self.emit(f"li    {register}, {node.name}")
+                    else:
+                        self.emit(f"li    {register}, {node.name}")
+                        self.emit(f"ldw   {register}, {register}, 0")
+                else:
+                    self.emit(f"li    {register}, {node.name}")
+            case _:
+                raise CompileError(self.where(node), "not a simple operand")
+
+    @staticmethod
+    def power_of_three(value):
+        """`k` such that value == 3^k, or None. Multiplying by one is `k = 0`."""
+        if value is None or value < 1:
+            return None
+        power = 0
+        while value % 3 == 0:
+            value = value // 3
+            power = power + 1
+        return power if value == 1 else None
+
+    def small_constant(self, node):
+        """The value, if this is a literal that fits an instruction's immediate."""
+        value = None
+        if isinstance(node, ast.Number):
+            value = node.value
+        elif isinstance(node, ast.Name) and node.name in self.consts:
+            value = self.consts[node.name]
+        if value is None:
+            return None
+        # An R-format immediate is twelve trits.
+        return value if abs(value) <= 265_720 else None
 
     def load_constant(self, value: int) -> None:
         # LDI reaches ±193,710,244. Anything wider has to come from memory.
@@ -559,6 +671,12 @@ class Generator:
         if node.op == ">>":
             # One shift instruction; the sign of the amount picks the
             # direction, so a right shift is a left shift by a negated amount.
+            if self.is_simple(node.right):
+                self.expression(node.left)
+                self.into(node.right, "t0")
+                self.emit("neg   t0, t0")
+                self.emit("shf   a0, a0, t0")
+                return
             self.expression(node.left)
             self.push()
             self.expression(node.right)
@@ -570,6 +688,40 @@ class Generator:
         instruction = DIRECT.get(node.op)
         if instruction is None:
             raise CompileError(self.where(node), f"unknown operator {node.op}")
+
+        # Multiplying by a power of three is a shift, which is what a shift
+        # *is* on this machine. `a[i]` is `a + i * 3`, so this is every array
+        # access there has ever been.
+        power = self.power_of_three(self.small_constant(node.right))
+        if power is not None and node.op == "*":
+            self.expression(node.left)
+            if power != 0:
+                self.emit(f"shfi  a0, a0, {power}")
+            return
+
+        # Adding or subtracting a literal is one instruction with the number
+        # inside it. Addressing is made of these: `x + 3`, `at - 1`, `p + PAD`.
+        small = self.small_constant(node.right)
+        if small is not None and node.op in ("+", "-"):
+            self.expression(node.left)
+            self.emit(f"addi  a0, a0, {small if node.op == '+' else -small}")
+            return
+
+        if self.is_simple(node.right):
+            self.expression(node.left)
+            self.into(node.right, "t0")
+            self.emit(f"{instruction:<5} a0, a0, t0")
+            return
+
+        # The other way round, when the operator does not mind which side is
+        # which. `y * (stride + 1)` is this: the complicated half goes in a0
+        # and the simple half joins it.
+        if node.op in COMMUTATIVE and self.is_simple(node.left):
+            self.expression(node.right)
+            self.into(node.left, "t0")
+            self.emit(f"{instruction:<5} a0, t0, a0")
+            return
+
         self.expression(node.left)
         self.push()
         self.expression(node.right)
@@ -637,14 +789,20 @@ class Generator:
         if len(node.args) > 6:
             raise CompileError(self.where(node), "at most six arguments (spec/abi.toml)")
 
-        # Evaluate left to right onto the stack, then load the registers. The
-        # arguments cannot go straight into a0..a5 because evaluating a later
-        # one would call something and destroy the earlier ones.
-        for arg in node.args:
+        # Evaluate onto the stack, then load the registers: an argument cannot
+        # go straight into a0..a5 because working out a later one might call
+        # something and destroy it. That is only true of arguments that take
+        # work, though -- a variable, a constant or a literal can be loaded
+        # last, into its own register, and most arguments are one of those.
+        involved = [(i, a) for i, a in enumerate(node.args) if not self.is_simple(a)]
+        for _, arg in involved:
             self.expression(arg)
             self.push()
-        for index in reversed(range(len(node.args))):
+        for index, _ in reversed(involved):
             self.pop(f"a{index}")
+        for index, arg in enumerate(node.args):
+            if self.is_simple(arg):
+                self.into(arg, f"a{index}")
         self.emit(f"call  {node.callee}")
 
     # ─── literal pools ─────────────────────────────────────────────────────

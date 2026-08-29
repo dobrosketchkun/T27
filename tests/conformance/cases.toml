@@ -83,6 +83,11 @@ exit    = 0
 #
 # The interleaving is exact because the machine is: time advances a fixed
 # amount per instruction, so the same schedule happens every run.
+# The two numbers in `crash died: bad address 1000000 at 19716` are the address
+# the program asked for and where in `crash` it asked. The second moves
+# whenever the compiler emits a different amount of code before that line --
+# which is not a fault, so when it moves, look at the new number and check it
+# still points at `let stolen = @1000000` before changing this.
 [[case]]
 name    = "system"
 program = "sw/kernel"
@@ -112,7 +117,7 @@ cat: note: no such file
 the disk remembers
 / $ crash
 about to touch what is not mine
-kernel: crash died: bad address 1000000 at 19728
+kernel: crash died: bad address 1000000 at 19716
 [-1]
 / $ ps
 pid  state  name
@@ -200,7 +205,7 @@ ls: notes: no such directory
 [1]
 / $ crash
 about to touch what is not mine
-kernel: crash died: bad address 1000000 at 19728
+kernel: crash died: bad address 1000000 at 19716
 [-1]
 / $ fsck
 lost       0

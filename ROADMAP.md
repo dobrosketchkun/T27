@@ -1251,6 +1251,28 @@ Together: **eight million instructions a second to twenty-eight**, with the
 same instruction counts to the digit -- which is the check that none of it
 changed what the machine does.
 
+With the compiler below doing 48% less work per program, the two multiply:
+decoding the test card went from 5.3 seconds to 0.8.
+
+**And the compiler.** The other half of "why is this slow" was underneath all
+of it: `tcomp` compiled every expression through the stack. `a + b` was work
+out a, push it, work out b, pop a, add -- five instructions of stack traffic
+around one add -- and almost every b in this language is a variable, a
+constant or a literal, which can be loaded straight into the other register
+while a sits where it is. Adding a literal is now one `addi`, multiplying by a
+power of three is a `shfi` (which is what a shift *is* here, and `a[i]` is
+`a + i * 3`, so that is every array access there has ever been), an argument
+that needs no work goes into its own register rather than through the stack,
+and a store puts its value in the second register. `raw + y * (stride + 1) * 3`
+went from twenty instructions to eight.
+
+Nothing was reordered and no register was allocated: this is peephole work on
+one expression at a time, which is why it could be done at all in an afternoon.
+A real register allocator is still ahead of it.
+
+Decoding a PNG went from 42.6 million instructions to 22.1 -- **48% of the
+work simply not done** -- and every program got smaller with it.
+
 **And what the guest was spending.** Text was drawn from the font, a rectangle
 per lit pixel, thirty-five fills a character. The note next to it said that if
 this ever stopped being fast enough the answer was "more atlas rows, not a

@@ -98,7 +98,9 @@ trinary/
 │   ├── mkimage/            .texe + files   → .timg disk image
 │   ├── tfont/              host font       → guest glyph tables
 │   ├── budgets.py          what each screen case needs, measured
-│   └── tcomp/              compiler backend, later — see PROJECT.md §6
+│   └── tcomp/              the language everything above assembly is written
+│                           in. A stack machine on paper, with enough peephole
+│                           work that a simple operand never reaches the stack
 │
 ├── sw/                     ── RUNS ON THE MACHINE ──────────────────
 │   ├── boot/               first-stage, hand-written assembly

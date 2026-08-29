@@ -184,7 +184,18 @@ def test_a_wide_constant_comes_from_memory():
 
 def test_arguments_survive_a_nested_call():
     # Evaluating a later argument can call something, which would destroy an
-    # earlier one left in a0..a5 — so they go via the stack.
+    # earlier one left in a0..a5. Arguments that take work therefore go via
+    # the stack; the ones that do not are loaded afterwards, into their own
+    # register, where nothing can reach them.
     assembly = compile_ok("func f(a, b) -> word { return a }\nfunc main() { f(1, f(2, 3)) }")
     body = assembly[assembly.index("main:") :]
-    assert body.index("stw   a0, sp, 0") < body.index("call  f")
+    assert "stw   a0, sp, 0" in body, "the nested result is stashed"
+    assert body.rindex("li    a0, 1") > body.index("call  f"), (
+        "the plain argument is loaded after the inner call has returned"
+    )
+
+
+def test_a_plain_argument_needs_no_stack():
+    assembly = compile_ok("func f(a, b) -> word { return a }\nfunc main() { f(1, 2) }")
+    body = assembly[assembly.index("main:") :]
+    assert "stw   a0, sp, 0" not in body, "there is nothing to stash"
