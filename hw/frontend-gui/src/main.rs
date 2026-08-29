@@ -41,6 +41,9 @@ usage: t27-gui [options]
     --disk-out <file>     write the disk back out when the machine stops
     --mouse <script>      x,y,buttons[,wheel];... one step a frame, for driving
                           it without a hand. buttons: l, m, r, or - for none
+                          (what is typed on the standard input is played the
+                          same way, one key a frame: control and a letter as
+                          the byte a terminal sends, and a NUL to wait a frame)
     --time <seconds|now>  what the clock starts at (default 0, the epoch;
                           `now` asks the host, for somebody sitting at it)
     --restore <file>      start from a snapshot taken by any front end
@@ -183,7 +186,9 @@ struct App {
     /// Keys still to be typed, one a frame. A person presses one key at a
     /// time, with the machine idling in between; handing the guest a whole
     /// line at once tests a path nobody uses, and hides the ones they do.
-    typed_keys: std::collections::VecDeque<i64>,
+    /// Each key carries whatever was held with it: a terminal sends ctrl+z as
+    /// a byte, and without this there is no way to press one in a script.
+    typed_keys: std::collections::VecDeque<(i64, bool)>,
     /// Whether a script is driving the mouse. When one is, the real one is
     /// ignored: a test that moves depending on where somebody left the pointer
     /// is not a test.
@@ -285,10 +290,21 @@ impl App {
     }
 
     fn play_keys(&mut self) {
-        let Some(key) = self.typed_keys.pop_front() else {
+        let Some((key, control)) = self.typed_keys.pop_front() else {
             return;
         };
+        if key == 0 {
+            // A frame with nobody typing. The keys go one a frame and there
+            // was no way to stop for a moment, so a script could not open a
+            // menu and then click in it: the next key closed it first.
+            return;
+        }
         if let Some(keyboard) = self.machine.device_as::<Keyboard>(7) {
+            // Held while this key is in flight and let go when the next one
+            // arrives, which is what holding control down looks like from the
+            // guest's side. It has to still be held when the kernel reads the
+            // event, and the kernel reads it some time after this.
+            keyboard.set_modifier(screen::CONTROL, control);
             if key < 0 {
                 keyboard.push_key(key);
             } else if let Some(c) = u32::try_from(key).ok().and_then(char::from_u32) {
@@ -583,7 +599,7 @@ fn main() -> Result<(), String> {
     // terminal front end -- the difference being that here it goes to the
     // keyboard, because that is what a person at a window would use. It makes
     // a graphical session scriptable without inventing a way to script it.
-    let mut typed_keys: Vec<i64> = Vec::new();
+    let mut typed_keys: Vec<(i64, bool)> = Vec::new();
     if !std::io::stdin().is_terminal() {
         let mut typed = String::new();
         if std::io::Read::read_to_string(&mut std::io::stdin(), &mut typed).is_ok() {
@@ -595,10 +611,24 @@ fn main() -> Result<(), String> {
             let mut i = 0;
             while i < bytes.len() {
                 let c = bytes[i];
+                // What a terminal sends for ctrl and a letter: one byte from
+                // 1 to 26. Backspace, tab and return are in that range and
+                // mean themselves, so they are left alone.
+                let code = c as u32;
+                if code == 0 {
+                    typed_keys.push((0, false));    // a frame of nobody typing
+                    i += 1;
+                    continue;
+                }
+                if (1..=26).contains(&code) && !matches!(code, 8 | 9 | 10 | 13) {
+                    typed_keys.push((code as i64 + 96, true));
+                    i += 1;
+                    continue;
+                }
                 if c != '\u{1b}' {
                     // A terminal sends a carriage return when somebody presses
                     // enter, and the guest's line discipline expects one.
-                    typed_keys.push(if c == '\n' { '\r' as i64 } else { c as i64 });
+                    typed_keys.push((if c == '\n' { '\r' as i64 } else { c as i64 }, false));
                     i += 1;
                     continue;
                 }
@@ -646,7 +676,7 @@ fn main() -> Result<(), String> {
                 } else {
                     (isa::key::ESCAPE, 1)
                 };
-                typed_keys.push(code);
+                typed_keys.push((code, false));
                 i += used;
             }
         }

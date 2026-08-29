@@ -35,8 +35,8 @@ func make_palette() {
 
 // ── the tools ────────────────────────────────────────────────────────────
 
-// One column of tools, then the sizes under them. A window is 800 by 520 and
-// the picture wants the width more than the toolbar does.
+// One column of tools. A window is 800 by 520 and the picture wants the width
+// more than the toolbar does.
 func tool_x(which) -> word {
     return 5
 }
@@ -45,15 +45,126 @@ func tool_y(which) -> word {
     return TOP_HIGH + 4 + which * TOOL_STEP
 }
 
-func nib_x(which) -> word {
-    return 5
+// The colours the icons are drawn in, made rather than declared for the same
+// reason the palette is: `rgb` is a function and an initialiser cannot call
+// one.
+var icon_wood = 0
+var icon_pale = 0
+var icon_lead = 0
+var icon_metal = 0
+var icon_dark = 0
+var icon_rubber = 0
+var icon_soft = 0
+var icon_glass = 0
+var icon_shade = 0
+
+func make_icon_colours() {
+    icon_wood   = rgb(300, 200, 40)
+    icon_pale   = rgb(340, 300, 200)
+    icon_lead   = rgb(-280, -280, -260)
+    icon_metal  = rgb(120, 140, 180)
+    icon_dark   = rgb(-120, -100, -40)
+    icon_rubber = rgb(340, 120, 140)
+    icon_soft   = rgb(364, 240, 250)
+    icon_glass  = rgb(200, 240, 300)
+    icon_shade  = rgb(364, 210, 220)
 }
 
-func nib_y(which) -> word {
-    return TOP_HIGH + 4 + TOOLS * TOOL_STEP + 18 + which * TOOL_STEP
+// A diagonal run of little squares, which is how a machine that draws
+// rectangles draws a line that is not one.
+func diagonal(x, y, steps, thick, colour) {
+    var i = 0
+    while i < steps {
+        fill(x + i, y - i, thick, thick, colour)
+        i = i + 1
+    }
 }
 
-var tool_letter = "PEFKS"
+// A picture of what the tool does, in a thirty by thirty square. Letters were
+// quicker to draw and told nobody anything: a P and an E are two letters, a
+// pencil and an eraser are two objects.
+func tool_icon(which, x, y) {
+    if which == TOOL_PENCIL {
+        // Pointing down and to the left, tip on the paper.
+        diagonal(x + 10, y + 17, 11, 5, icon_wood)
+        diagonal(x + 19, y + 8, 3, 5, icon_metal)
+        diagonal(x + 21, y + 6, 3, 4, icon_rubber)
+        diagonal(x + 8, y + 19, 3, 4, icon_pale)
+        fill(x + 5, y + 22, 4, 4, icon_lead)
+        return
+    }
+    if which == TOOL_ERASER {
+        // A block seen from a little above: a slanted top face, a body, and
+        // the pale worn edge it rubs with.
+        var i = 0
+        while i < 9 {
+            fill(x + 6 + i, y + 13 - i, 14, 1, icon_shade)
+            i = i + 1
+        }
+        fill(x + 6, y + 14, 14, 6, icon_rubber)
+        fill(x + 6, y + 20, 14, 3, icon_soft)
+        fill(x + 6, y + 23, 14, 1, icon_dark)
+        return
+    }
+    if which == TOOL_FILL {
+        // A bucket with the colour in it, pouring. What it holds is the ink,
+        // so the icon says what the tool would do as well as what it is.
+        fill(x + 8, y + 3, 2, 7, icon_dark)
+        fill(x + 20, y + 3, 2, 7, icon_dark)
+        fill(x + 10, y + 2, 10, 2, icon_dark)
+        fill(x + 5, y + 9, 19, 3, icon_metal)
+        var row = 0
+        while row < 12 {
+            let in_by = divide(row, 3)
+            fill(x + 6 + in_by, y + 12 + row, 17 - in_by * 2, 1, icon_metal)
+            if row > 1 {
+                fill(x + 8 + in_by, y + 12 + row, 13 - in_by * 2, 1, ink)
+            }
+            row = row + 1
+        }
+        fill(x + 23, y + 13, 3, 5, ink)
+        fill(x + 24, y + 18, 3, 8, ink)
+        return
+    }
+    if which == TOOL_PICK {
+        // A dropper: a fat bulb, a thin barrel, and a bead of colour under
+        // the point. Fat and thin because a grey pencil is a pencil.
+        fill(x + 17, y + 4, 9, 7, icon_metal)
+        fill(x + 19, y + 2, 6, 11, icon_metal)
+        diagonal(x + 11, y + 16, 8, 3, icon_glass)
+        fill(x + 9, y + 18, 3, 3, icon_glass)
+        fill(x + 8, y + 20, 2, 2, icon_metal)
+        fill(x + 5, y + 23, 4, 4, ink)
+        return
+    }
+    if which == TOOL_SELECT {
+        icon_box(x + 5, y + 6, 21, 18, ui_ink)
+    }
+}
+
+// A dashed rectangle, which is what a selection looks like everywhere.
+func icon_box(x, y, w, h, colour) {
+    var i = 0
+    while i < w {
+        var run = 3
+        if i + run > w {
+            run = w - i
+        }
+        fill(x + i, y, run, 1, colour)
+        fill(x + i, y + h - 1, run, 1, colour)
+        i = i + 6
+    }
+    i = 0
+    while i < h {
+        var down = 3
+        if i + down > h {
+            down = h - i
+        }
+        fill(x, y + i, 1, down, colour)
+        fill(x + w - 1, y + i, 1, down, colour)
+        i = i + 6
+    }
+}
 
 func paint_tools() {
     // Down to the colours and no further: the bar along the bottom is the
@@ -69,32 +180,10 @@ func paint_tools() {
             back = ui_face_down
         }
         ui_frame(x, y, TOOL_SIZE, TOOL_SIZE, back)
-        one_letter[0] = @(tool_letter + i * 3)
-        one_letter[1] = 0
-        draw_text(x + 11, y + 7, one_letter, ui_ink, -1)
-        i = i + 1
-    }
-
-    // The nib sizes, drawn at the size they are: a picture of the dot it
-    // makes says more than the number does.
-    draw_text(5, nib_y(0) - 16, "nib", ui_ink, -1)
-    i = 0
-    while i < NIBS {
-        let bx = nib_x(i)
-        let by = nib_y(i)
-        var lit = ui_face_lit
-        if i == nib_which {
-            lit = ui_face_down
-        }
-        ui_frame(bx, by, TOOL_SIZE, TOOL_SIZE, lit)
-        let size = nib_size[i]
-        fill(bx + divide(TOOL_SIZE - size, 2), by + divide(TOOL_SIZE - size, 2),
-             size, size, ui_ink)
+        tool_icon(i, x, y)
         i = i + 1
     }
 }
-
-var one_letter[2]
 
 func tools_pressed(x, y) {
     var i = 0
@@ -105,29 +194,13 @@ func tools_pressed(x, y) {
         }
         i = i + 1
     }
-    i = 0
-    while i < NIBS {
-        if within_box(x, y, nib_x(i), nib_y(i), TOOL_SIZE, TOOL_SIZE) != 0 {
-            nib_which = i
-            nib = nib_size[i]
-            paint_tools()
-            present()
-            return
-        }
-        i = i + 1
-    }
 }
 
 func choose_tool(which) {
-    if which != TOOL_SELECT {
-        // Leaving the selection tool puts down whatever was being carried,
-        // and takes the dashes off the picture.
-        drop_selection()
-        if sel_on != 0 {
-            sel_on = 0
-            show_all()
-        }
-    }
+    // The selection stays. It is a region of the picture, not a mode of the
+    // select tool: with one up, the pencil and the fill work inside it and
+    // leave the rest of the picture alone, which is the point of having one.
+    drop_selection()
     tool = which
     paint_tools()
     present()
@@ -175,6 +248,15 @@ const PAL_COLS = 10
 const MIX_X = PAL_X + PAL_COLS * SWATCH + 14
 const NOW_X = MIX_X + MIX_W + 14
 
+// The nib slider, and to the right of it the number it is set to. It is a
+// widget rather than something drawn here, so that it is grabbed and dragged
+// by the same code as every other slider in the system.
+const NIB_X = NOW_X + 96
+const NIB_BAR = NIB_X + 46
+const NIB_W = 148
+const SAY_X = NIB_X + 20
+const SAY_Y = BOTTOM_Y + 26
+
 func swatch_x(i) -> word {
     return PAL_X + modulo(i, PAL_COLS) * SWATCH
 }
@@ -196,6 +278,24 @@ func paint_bars() {
     }
     paint_mixer()
     paint_current()
+    paint_nib()
+}
+
+// The bar is painted over in one go, so whatever widget sits on it has to be
+// put back afterwards.
+func paint_nib() {
+    draw_text(NIB_X, BOTTOM_Y + 2, "size", ui_ink, -1)
+    if nib_slider >= 0 {
+        ui_paint(nib_slider)
+    }
+    show_nib_number()
+}
+
+func show_nib_number() {
+    fill(NIB_BAR + NIB_W + 8, BOTTOM_Y, 34, 18, ui_face)
+    ui_copy(status_text, "")
+    append_number(status_text, nib)
+    draw_text(NIB_BAR + NIB_W + 8, BOTTOM_Y + 2, status_text, ui_ink, -1)
 }
 
 // Three strips, one a channel, each running the whole way from one end of the
@@ -309,14 +409,14 @@ func bars_pressed(x, y) {
 // ── what the pointer is over ─────────────────────────────────────────────
 
 func say_where(x, y) {
-    fill(NOW_X + 104, BOTTOM_Y, 300, 40, ui_face)
+    fill(SAY_X, SAY_Y, 270, 42, ui_face)
     ui_copy(status_text, "")
     if inside(x, y) != 0 {
         append_number(status_text, x)
         ui_append(status_text, ", ")
         append_number(status_text, y)
     }
-    draw_text(NOW_X + 104, BOTTOM_Y, status_text, ui_ink, -1)
+    draw_text(SAY_X, SAY_Y, status_text, ui_ink, -1)
     // Short forms, because the window is 800 wide and the numbers have to
     // fit beside everything else along the bottom.
     ui_copy(status_text, "")
@@ -329,5 +429,5 @@ func say_where(x, y) {
         ui_append(status_text, "x")
         append_number(status_text, sel_h)
     }
-    draw_text(NOW_X + 104, BOTTOM_Y + 20, status_text, ui_ink, -1)
+    draw_text(SAY_X, SAY_Y + 20, status_text, ui_ink, -1)
 }

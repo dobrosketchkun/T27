@@ -29,6 +29,57 @@ func inside(x, y) -> word {
     return 1
 }
 
+// While a selection is up it is the whole of the picture as far as drawing is
+// concerned: the pencil, the eraser and the fill stop at its edge and nothing
+// outside it changes. That is what a selection is for in every other paint
+// program, and without it "select" only means "cut this out".
+func clip_left() -> word {
+    if sel_on != 0 {
+        return sel_x
+    }
+    return 0
+}
+
+func clip_top() -> word {
+    if sel_on != 0 {
+        return sel_y
+    }
+    return 0
+}
+
+func clip_right() -> word {
+    if sel_on != 0 {
+        return sel_x + sel_w
+    }
+    return pic_w
+}
+
+func clip_bottom() -> word {
+    if sel_on != 0 {
+        return sel_y + sel_h
+    }
+    return pic_h
+}
+
+func paintable(x, y) -> word {
+    if inside(x, y) == 0 {
+        return 0
+    }
+    if x < clip_left() {
+        return 0
+    }
+    if y < clip_top() {
+        return 0
+    }
+    if x >= clip_right() {
+        return 0
+    }
+    if y >= clip_bottom() {
+        return 0
+    }
+    return 1
+}
+
 // ── the canvas as a whole ────────────────────────────────────────────────
 
 func new_canvas(w, h, colour) {
@@ -123,25 +174,122 @@ func resize_canvas(w, h) {
     sel_on = 0
 }
 
+// The whole picture scaled to a new size. The nearest pixel rather than an
+// average of four, for the same reason a stretched selection takes the
+// nearest one: this is a picture made of hard edges, and a blur is a worse
+// answer than a jagged one.
+func stretch_canvas(w, h) {
+    var wide = w
+    var high = h
+    if wide < 1 {
+        wide = 1
+    }
+    if high < 1 {
+        high = 1
+    }
+    if wide > MAX_W {
+        wide = MAX_W
+    }
+    if high > MAX_H {
+        high = MAX_H
+    }
+    if wide == pic_w {
+        if high == pic_h {
+            return
+        }
+    }
+    remember()
+    var y = 0
+    while y < high {
+        let sy = divide(y * before_h, high)
+        var x = 0
+        while x < wide {
+            @(pixels + (y * wide + x) * 3) =
+                @(before + (sy * before_w + divide(x * before_w, wide)) * 3)
+            x = x + 1
+        }
+        y = y + 1
+    }
+    pic_w = wide
+    pic_h = high
+    sel_on = 0
+}
+
+// The picture cut down to the selection. From the copy `remember` just made,
+// for the same reason the resize above is: the rows move, because a row is as
+// wide as the picture.
+func crop_to_selection() {
+    if sel_on == 0 {
+        return
+    }
+    let wide = sel_w
+    let high = sel_h
+    let from_x = sel_x
+    let from_y = sel_y
+    remember()
+    var y = 0
+    while y < high {
+        var x = 0
+        while x < wide {
+            @(pixels + (y * wide + x) * 3) =
+                @(before + ((from_y + y) * before_w + from_x + x) * 3)
+            x = x + 1
+        }
+        y = y + 1
+    }
+    pic_w = wide
+    pic_h = high
+    sel_on = 0
+}
+
 // ── drawing into it ──────────────────────────────────────────────────────
 
-// A square nib, centred on the point, clipped to the canvas. Odd sizes have a
-// middle and even ones do not, which is why the sizes are all odd.
+// A square nib, centred on the point, clipped to the canvas and to whatever
+// is selected. The rectangle is worked out once and then filled: asking
+// whether each of a wide nib's three thousand pixels is allowed cost more
+// than writing them.
 func nib_dot(x, y, colour) {
     let half = divide(nib - 1, 2)
-    var j = 0
-    while j < nib {
-        var i = 0
-        while i < nib {
-            let px = x - half + i
-            let py = y - half + j
-            if inside(px, py) != 0 {
-                set_pixel(px, py, colour)
-            }
-            i = i + 1
-        }
-        j = j + 1
+    var x0 = x - half
+    var y0 = y - half
+    var x1 = x0 + nib
+    var y1 = y0 + nib
+    if x0 < clip_left() {
+        x0 = clip_left()
     }
+    if y0 < clip_top() {
+        y0 = clip_top()
+    }
+    if x1 > clip_right() {
+        x1 = clip_right()
+    }
+    if y1 > clip_bottom() {
+        y1 = clip_bottom()
+    }
+    var py = y0
+    while py < y1 {
+        var px = x0
+        while px < x1 {
+            set_pixel(px, py, colour)
+            px = px + 1
+        }
+        py = py + 1
+    }
+}
+
+// How far apart the dots along a stroke go. A quarter of a nib, and never
+// more than four pixels: a wide nib stamped at every pixel of a line covers
+// the same ground fifty times over, and stamped much further apart than this
+// its corners show as a staircase along the edge of the stroke.
+func nib_step() -> word {
+    var by = divide(nib, 4)
+    if by > 4 {
+        by = 4
+    }
+    if by < 1 {
+        by = 1
+    }
+    return by
 }
 
 // The straight line between two points, so that a drag the mouse only
@@ -163,14 +311,21 @@ func nib_line(x0, y0, x1, y1, colour) {
         nib_dot(x0, y0, colour)
         return
     }
+    let by = nib_step()
     var i = 0
-    while i <= steps {
+    while 1 == 1 {
         // Rounded rather than truncated: a line drawn one way and the same
         // line drawn the other should cover the same pixels.
         let x = x0 + divide((x1 - x0) * i * 2 + steps, steps * 2)
         let y = y0 + divide((y1 - y0) * i * 2 + steps, steps * 2)
         nib_dot(x, y, colour)
-        i = i + 1
+        if i == steps {
+            return
+        }
+        i = i + by
+        if i > steps {
+            i = steps                   // and the far end, wherever it landed
+        }
     }
 }
 
@@ -195,7 +350,7 @@ func push_span(x, y) {
 }
 
 func flood(x, y, colour) {
-    if inside(x, y) == 0 {
+    if paintable(x, y) == 0 {
         return
     }
     let want = pixel_at(x, y)
@@ -213,14 +368,14 @@ func flood(x, y, colour) {
         }
         // Left and right along this row, then the rows above and below.
         var left = sx
-        while left > 0 {
+        while left > clip_left() {
             if pixel_at(left - 1, sy) != want {
                 break
             }
             left = left - 1
         }
         var right = sx
-        while right < pic_w - 1 {
+        while right < clip_right() - 1 {
             if pixel_at(right + 1, sy) != want {
                 break
             }
@@ -239,10 +394,10 @@ func flood(x, y, colour) {
 // The unfilled runs on the row above or below, one entry each rather than one
 // a pixel.
 func look_above(left, right, y, want) {
-    if y < 0 {
+    if y < clip_top() {
         return
     }
-    if y >= pic_h {
+    if y >= clip_bottom() {
         return
     }
     var i = left
@@ -306,19 +461,19 @@ func show_dot(x, y, colour) {
     var py = y - half
     var w = nib
     var h = nib
-    if px < 0 {
-        w = w + px
-        px = 0
+    if px < clip_left() {
+        w = w + px - clip_left()
+        px = clip_left()
     }
-    if py < 0 {
-        h = h + py
-        py = 0
+    if py < clip_top() {
+        h = h + py - clip_top()
+        py = clip_top()
     }
-    if px + w > pic_w {
-        w = pic_w - px
+    if px + w > clip_right() {
+        w = clip_right() - px
     }
-    if py + h > pic_h {
-        h = pic_h - py
+    if py + h > clip_bottom() {
+        h = clip_bottom() - py
     }
     if w <= 0 {
         return

@@ -266,9 +266,11 @@ func extern_declaration() -> word {
     return n
 }
 
-// Literals, named constants, and simple arithmetic on them.
+// Literals, named constants, and simple arithmetic on them. Times binds
+// tighter than plus, as it does in an expression anywhere else: folding left
+// to right made `A + B * C` mean something the person who wrote it did not.
 func constant_expression() -> word {
-    var value = constant_operand()
+    var value = constant_product()
     while 1 == 1 {
         var op = 0
         if looking_at_op(OP_PLUS) != 0 {
@@ -277,23 +279,26 @@ func constant_expression() -> word {
         if looking_at_op(OP_MINUS) != 0 {
             op = OP_MINUS
         }
-        if looking_at_op(OP_STAR) != 0 {
-            op = OP_STAR
-        }
         if op == 0 {
             return value
         }
         advance()
-        let right = constant_operand()
+        let right = constant_product()
         if op == OP_PLUS {
             value = value + right
         }
         if op == OP_MINUS {
             value = value - right
         }
-        if op == OP_STAR {
-            value = value * right
-        }
+    }
+    return value
+}
+
+func constant_product() -> word {
+    var value = constant_operand()
+    while looking_at_op(OP_STAR) != 0 {
+        advance()
+        value = value * constant_operand()
     }
     return value
 }

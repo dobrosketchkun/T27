@@ -1,0 +1,348 @@
+// f_png.t27 — writing the picture out.
+//
+// A PNG, so that `view` opens it and so does every other computer. Nothing on
+// this machine wrote one before: the decoder in sw/app/view has been reading
+// them since E13 and there was no way to make one.
+//
+// The pixels are not compressed. Deflate has a "stored" block for exactly this
+// -- a length and then the bytes -- and a decoder that reads deflate reads it
+// without knowing or caring that nothing was squeezed. Compressing properly
+// means Huffman codes and a match finder, which is a week of work to make a
+// file three times smaller, and this file is going straight onto a disk that
+// has fourteen thousand free sectors.
+//
+// What it does have to get right is the two checksums, and they are the reason
+// this file is longer than it looks: CRC-32 is defined over bits, and a machine
+// with no bitwise exclusive-or has to build one.
+
+const PNG_CHUNK = 486                   // bytes buffered before a write
+
+var png_fd = 0
+var png_out[PNG_CHUNK]
+var png_used = 0
+
+// ── exclusive-or, which this machine does not have ───────────────────────
+//
+// Tritwise operations are not bitwise ones. A byte's worth of exclusive-or is
+// eight bits taken apart and put back, and the CRC below wants five of them a
+// byte -- so it is worth the table.
+
+// Every pair of bytes, worked out once. Asked for rather than declared: a
+// global array of sixty-five thousand words is eight hundred sectors of zeros
+// in the program's image, and this is wanted only by whoever saves a picture.
+var xor_table = 0
+var xor_ready = 0
+
+func xor8_slow(a, b) -> word {
+    var x = a
+    var y = b
+    var out = 0
+    var place = 1
+    var i = 0
+    while i < 8 {
+        let bit = modulo(x, 2) + modulo(y, 2)
+        if modulo(bit, 2) != 0 {
+            out = out + place
+        }
+        x = divide(x, 2)
+        y = divide(y, 2)
+        place = place * 2
+        i = i + 1
+    }
+    return out
+}
+
+func make_xor() {
+    if xor_ready != 0 {
+        return
+    }
+    xor_table = alloc(65536 * 3)
+    var a = 0
+    while a < 256 {
+        var b = 0
+        while b < 256 {
+            @(xor_table + (a * 256 + b) * 3) = xor8_slow(a, b)
+            b = b + 1
+        }
+        a = a + 1
+    }
+    xor_ready = 1
+}
+
+func xor8(a, b) -> word {
+    return @(xor_table + (a * 256 + b) * 3)
+}
+
+// ── CRC-32, a byte at a time ─────────────────────────────────────────────
+//
+// The usual table, in four columns of bytes rather than one of thirty-two bit
+// numbers: kept that way, shifting the register down by eight is moving three
+// bytes along, and every exclusive-or is one of the table above.
+
+var crc_t0[256]
+var crc_t1[256]
+var crc_t2[256]
+var crc_t3[256]
+var crc_ready = 0
+
+// 0xEDB88320, the reversed polynomial, as four bytes.
+const POLY0 = 32
+const POLY1 = 131
+const POLY2 = 184
+const POLY3 = 237
+
+func make_crc_table() {
+    if crc_ready != 0 {
+        return
+    }
+    make_xor()
+    var n = 0
+    while n < 256 {
+        var b0 = n                      // the register, lowest byte first
+        var b1 = 0
+        var b2 = 0
+        var b3 = 0
+        var k = 0
+        while k < 8 {
+            let low = modulo(b0, 2)
+            // Shift the thirty-two bits down by one, across the four bytes.
+            b0 = divide(b0, 2) + modulo(b1, 2) * 128
+            b1 = divide(b1, 2) + modulo(b2, 2) * 128
+            b2 = divide(b2, 2) + modulo(b3, 2) * 128
+            b3 = divide(b3, 2)
+            if low != 0 {
+                b0 = xor8(b0, POLY0)
+                b1 = xor8(b1, POLY1)
+                b2 = xor8(b2, POLY2)
+                b3 = xor8(b3, POLY3)
+            }
+            k = k + 1
+        }
+        crc_t0[n] = b0
+        crc_t1[n] = b1
+        crc_t2[n] = b2
+        crc_t3[n] = b3
+        n = n + 1
+    }
+    crc_ready = 1
+}
+
+// The register, four bytes, lowest first. It starts as all ones and ends
+// inverted, which is what every other CRC-32 in the world does.
+var crc0 = 0
+var crc1 = 0
+var crc2 = 0
+var crc3 = 0
+var crc_on = 0
+
+func crc_begin() {
+    crc0 = 255
+    crc1 = 255
+    crc2 = 255
+    crc3 = 255
+    crc_on = 1
+}
+
+func crc_byte(b) {
+    let index = xor8(crc0, b)
+    crc0 = xor8(crc1, crc_t0[index])
+    crc1 = xor8(crc2, crc_t1[index])
+    crc2 = xor8(crc3, crc_t2[index])
+    crc3 = crc_t3[index]
+}
+
+// ── the bytes on their way to the file ───────────────────────────────────
+
+func png_flush() {
+    if png_used > 0 {
+        write(png_fd, png_out, png_used)
+        png_used = 0
+    }
+}
+
+func put_raw(b) {
+    png_out[png_used] = b
+    png_used = png_used + 1
+    if png_used >= PNG_CHUNK {
+        png_flush()
+    }
+}
+
+// Inside a chunk, where every byte counts towards its check.
+func put_byte(b) {
+    if crc_on != 0 {
+        crc_byte(b)
+    }
+    put_raw(b)
+}
+
+func put_be32(value) {
+    var v = value
+    put_byte(divide(v, 16777216))
+    put_byte(modulo(divide(v, 65536), 256))
+    put_byte(modulo(divide(v, 256), 256))
+    put_byte(modulo(v, 256))
+}
+
+func put_text(s) {
+    var i = 0
+    while @(s + i * 3) != 0 {
+        put_byte(@(s + i * 3))
+        i = i + 1
+    }
+}
+
+// A chunk is its length, its name, its bytes and a check over the name and the
+// bytes. The length has to be known before any of it is written, which is why
+// nothing here is compressed: the size of what comes out is arithmetic.
+func begin_chunk(name, length) {
+    crc_on = 0
+    put_be32(length)
+    crc_begin()
+    put_text(name)
+}
+
+func end_chunk() {
+    let c0 = xor8(crc0, 255)
+    let c1 = xor8(crc1, 255)
+    let c2 = xor8(crc2, 255)
+    let c3 = xor8(crc3, 255)
+    crc_on = 0
+    put_raw(c3)
+    put_raw(c2)
+    put_raw(c1)
+    put_raw(c0)
+}
+
+// ── the picture ──────────────────────────────────────────────────────────
+
+// A channel, back to the byte it came from. `view` turns a byte into a level
+// by scaling; this is that in reverse, so a picture written here and read back
+// there is the same picture.
+func byte_of(level) -> word {
+    var b = divide((level - PIXEL_BLACK) * 255, PIXEL_WHITE - PIXEL_BLACK)
+    if b < 0 {
+        b = 0
+    }
+    if b > 255 {
+        b = 255
+    }
+    return b
+}
+
+// Adler-32: two running sums, and no bits about it.
+var adler_a = 1
+var adler_b = 0
+
+func adler_byte(b) {
+    adler_a = modulo(adler_a + b, 65521)
+    adler_b = modulo(adler_b + adler_a, 65521)
+}
+
+// One byte of the picture as deflate sees it: rows of a filter byte and then
+// three bytes a pixel. It goes through the checksum, the block accounting and
+// the chunk's check, in that order.
+var block_left = 0
+
+func put_pixel_byte(b) {
+    adler_byte(b)
+    if block_left == 0 {
+        start_block()
+    }
+    put_byte(b)
+    block_left = block_left - 1
+}
+
+var raw_left = 0
+
+// A stored block: whether it is the last, how long it is, and how long it is
+// again with every bit flipped -- which is what deflate asks for and what this
+// machine has to work out a byte at a time.
+func start_block() {
+    var length = 65535
+    if raw_left < length {
+        length = raw_left
+    }
+    var final = 0
+    if raw_left == length {
+        final = 1
+    }
+    put_byte(final)
+    put_byte(modulo(length, 256))
+    put_byte(divide(length, 256))
+    put_byte(xor8(modulo(length, 256), 255))
+    put_byte(xor8(divide(length, 256), 255))
+    block_left = length
+    raw_left = raw_left - length
+}
+
+func png_write(path) -> word {
+    make_crc_table()
+    png_fd = open(path, OPEN_WRITE)
+    if png_fd < 0 {
+        return -1
+    }
+    png_used = 0
+    crc_on = 0
+    adler_a = 1
+    adler_b = 0
+
+    // The signature: eight bytes that catch a file mangled by anything that
+    // thinks it is text.
+    put_raw(137)
+    put_raw(80)
+    put_raw(78)
+    put_raw(71)
+    put_raw(13)
+    put_raw(10)
+    put_raw(26)
+    put_raw(10)
+
+    begin_chunk("IHDR", 13)
+    put_be32(pic_w)
+    put_be32(pic_h)
+    put_byte(8)                         // eight bits a channel
+    put_byte(2)                         // three of them, no palette
+    put_byte(0)                         // deflate, which is the only choice
+    put_byte(0)                         // and the only filtering there is
+    put_byte(0)                         // not interlaced
+    end_chunk()
+
+    // How long the compressed part comes to, which for stored blocks is
+    // arithmetic: two bytes of zlib header, five for every block, the bytes
+    // themselves, and four of checksum at the end.
+    let raw = pic_h * (1 + pic_w * 3)
+    var blocks = divide(raw + 65534, 65535)
+    if blocks < 1 {
+        blocks = 1
+    }
+    begin_chunk("IDAT", 2 + blocks * 5 + raw + 4)
+    put_byte(120)                       // deflate, 32K window
+    put_byte(1)                         // no preset dictionary, and it divides
+    raw_left = raw
+    block_left = 0
+    var y = 0
+    while y < pic_h {
+        put_pixel_byte(0)               // this row is filtered by nobody
+        var x = 0
+        while x < pic_w {
+            let colour = pixel_at(x, y)
+            put_pixel_byte(byte_of(channel_of(colour, 0)))
+            put_pixel_byte(byte_of(channel_of(colour, 1)))
+            put_pixel_byte(byte_of(channel_of(colour, 2)))
+            x = x + 1
+        }
+        y = y + 1
+    }
+    put_be32(adler_b * 65536 + adler_a)
+    end_chunk()
+
+    begin_chunk("IEND", 0)
+    end_chunk()
+    png_flush()
+    close(png_fd)
+    // On the disk, not in a buffer: somebody who saves a picture and pulls the
+    // plug should still have the picture.
+    sync()
+    return 0
+}

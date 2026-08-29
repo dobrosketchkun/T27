@@ -52,11 +52,18 @@ func show_line(x0, y0, x1, y1, colour) {
         show_dot(x0, y0, colour)
         return
     }
+    let by = nib_step()
     var i = 0
-    while i <= steps {
+    while 1 == 1 {
         show_dot(x0 + divide((x1 - x0) * i * 2 + steps, steps * 2),
                  y0 + divide((y1 - y0) * i * 2 + steps, steps * 2), colour)
-        i = i + 1
+        if i == steps {
+            return
+        }
+        i = i + by
+        if i > steps {
+            i = steps
+        }
     }
 }
 

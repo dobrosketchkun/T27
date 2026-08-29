@@ -105,6 +105,12 @@ func a_key_arrived() {
     if ui_key == 0 {
         return
     }
+    // Control and a letter, now that the keyboard says what was held. The
+    // function keys still work; these are the ones anybody would try first.
+    if ui_control() != 0 {
+        held_control()
+        return
+    }
     if ui_key == KEY_F2 {
         do_save()
         return
@@ -129,6 +135,50 @@ func a_key_arrived() {
         }
     }
     after_change()
+}
+
+func held_control() {
+    let c = lower_key(ui_key)
+    if c == 115 {                       // s
+        do_save()
+        return
+    }
+    if c == 122 {                       // z
+        do_undo()
+        return
+    }
+    if c == 120 {                       // x
+        edit_begins()
+        copy_selection()
+        delete_selection()
+        after_change()
+        return
+    }
+    if c == 99 {                        // c
+        copy_selection()
+        say("copied")
+        present()
+        return
+    }
+    if c == 118 {                       // v
+        paste_clipboard()
+        after_change()
+        return
+    }
+    if c == 97 {                        // a
+        select_all()
+        after_change()
+    }
+}
+
+func lower_key(c) -> word {
+    if c < 65 {
+        return c
+    }
+    if c > 90 {
+        return c
+    }
+    return c + 32
 }
 
 func build_window() {

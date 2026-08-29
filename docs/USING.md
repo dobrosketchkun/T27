@@ -293,10 +293,11 @@ you drag, and both scrollbars.
 
 | | |
 |---|---|
-| `F2` | save |
+| `ctrl+s`, `F2` | save |
 | `F3` | find the same thing again; the edit menu is where you say what |
 | `F4` | open |
-| `F5` | undo |
+| `ctrl+z`, `F5` | undo |
+| `ctrl+x`, `ctrl+c`, `ctrl+v`, `ctrl+a` | cut, copy, paste, select all |
 | `file`, `edit`, `view` | new, save as, cut, copy, paste, select all, go to line, wrapping |
 
 Wrapping is on to start with, so a line longer than the window folds instead of
@@ -419,31 +420,46 @@ depends on a computer that is not this one.
 / $ paint &
 ```
 
-Five tools down the left, and the letter on each is its key: **P** pencil,
-**E** eraser, **F** fill, **K** pick a colour off the picture, **S** select.
-Under them are four nib sizes, drawn at the size they make.
+Five tools down the left, each with a picture of what it is: pencil, eraser,
+fill, a dropper that takes a colour off the picture, and a dashed rectangle
+for selecting. Their first letters -- **p e f k s** -- pick them from the
+keyboard.
 
 Along the bottom are twenty colours and a mixer: three strips, one a channel,
 and clicking one says how much of that colour there is. The swatch marked
 `ink` is what the pencil draws with and `paper` is what the eraser leaves;
-clicking the paper swatch takes the current ink for it.
+clicking the paper swatch takes the current ink for it. The slider marked
+`size` is how wide the pencil and the eraser are, anywhere from one pixel to
+sixty-four; `[` and `]` step it.
 
-With **S**, drag to select a rectangle. Dragging inside it moves what is
-under it, and dragging the handle in its corner stretches it -- the pixels
-come with it, and what they leave behind is paper. `edit` cuts, copies and
-pastes a selection, and `select all` takes the lot. Escape puts a selection
-down.
+With the selection tool, drag to select a rectangle. It stays until you
+deselect it, and while it is up it is the whole of the picture as far as
+drawing is concerned: the pencil, the eraser and the fill stop at its edge and
+nothing outside it changes. Dragging inside it moves what is under it, and
+dragging the handle in its corner stretches it -- the pixels come with it, and
+what they leave behind is paper. Escape puts a selection down, and so does
+`deselect` in the `edit` menu.
 
-The picture has a handle at its own bottom right corner: drag that to make the
-canvas bigger or smaller. Growing keeps what was there and fills the rest with
-paper; shrinking cuts. `image` has three sizes to jump to and a `clear`.
+| | |
+|---|---|
+| `ctrl+z` | undo, and undo again to put it back |
+| `ctrl+x`, `ctrl+c`, `ctrl+v` | cut, copy and paste the selection |
+| `ctrl+a` | select the lot |
+| `ctrl+s` | save |
+| `escape` | deselect |
+| `[`, `]` | a narrower or a wider nib |
 
-**F5** takes back the last thing you did, and takes it back again if you press
-it twice -- one step, kept as a whole picture, which is what the first version
-of every paint program has had.
+`image` asks how big the picture should be -- two numbers, not a menu of
+sizes. `canvas size` keeps the picture the size it is and changes what is
+around it: bigger fills the rest with paper, smaller cuts from the right and
+the bottom. `stretch to` scales the picture itself. `crop to selection` cuts
+the picture down to what is selected. The picture also has a handle at its own
+bottom right corner, which changes the canvas size by dragging.
 
-What it will not do yet is save. Nothing on this machine writes a PNG, and a
-picture that cannot leave the program is the next thing to fix.
+Saving writes a PNG, which `view` opens and so does every other computer. The
+pixels are not compressed -- deflate has a "stored" block for exactly this --
+but the two checksums are real, and CRC-32 on a machine with no bitwise
+exclusive-or is a table this program builds for itself.
 
 ## Processes
 

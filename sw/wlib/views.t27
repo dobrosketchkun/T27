@@ -63,6 +63,17 @@ var ui_pointer_x = 0
 var ui_pointer_y = 0
 var ui_wheel = 0                       // notches, when ui_what is UI_SCROLLED
 var area_held = -1                     // an area with the button down on it
+var slider_held = -1                   // and a slider being pushed along
+
+// A slider moved. Not a press and not a drag: what a program wants to know is
+// that the number changed, and it reads the number rather than the pointer.
+const UI_MOVED = 10
+
+// How tall a slider is and how wide its knob. Here rather than in the program
+// that asks for one, because a slider should look the same wherever it turns
+// up.
+const SLIDER_HIGH = 18
+const SLIDER_KNOB = 12
 var ui_from = -1                       // the row a drop started on
 
 // Telling one click from two, and a press from a drag.

@@ -146,7 +146,13 @@ class Parser:
         return ast.Extern(name=self.expect_name().text, is_function=is_function, line=line)
 
     def constant_expression(self) -> int:
-        """Literals, named constants, and simple arithmetic on them."""
+        """Literals, named constants, and simple arithmetic on them.
+
+        Times binds tighter than plus, as it does in an expression anywhere
+        else. It did not, once: `A + B * C` folded left to right and a layout
+        constant quietly came out a hundred pixels along from where it was
+        written to be. Two ways to read one expression is one too many.
+        """
 
         def operand() -> int:
             token = self.token
@@ -156,11 +162,18 @@ class Parser:
                 return self.constants[self.advance().text]
             raise ParseError(self.where(), f"expected a constant, found {token.text or 'end'}")
 
-        value = operand()
-        while self.looking_at("+", "-", "*"):
+        def product() -> int:
+            value = operand()
+            while self.looking_at("*"):
+                self.advance()
+                value = value * operand()
+            return value
+
+        value = product()
+        while self.looking_at("+", "-"):
             op = self.advance().text
-            right = operand()
-            value = {"+": value + right, "-": value - right, "*": value * right}[op]
+            right = product()
+            value = value + right if op == "+" else value - right
         return value
 
     # ─── statements ────────────────────────────────────────────────────────

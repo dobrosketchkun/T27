@@ -1623,11 +1623,12 @@ comparison finds:
 
 ## A paint program, and what it found in the window system
 
-`sw/app/paint`: pencil in four widths, eraser, flood fill, a dropper, twenty
-colours and a mixer, a selection that can be cut, copied, pasted, moved and
-stretched, and a canvas resized by dragging its corner. One step of undo, kept
-as a whole picture -- a stroke touches an unpredictable set of pixels and
-copying half a megaword once is cheaper than working out which.
+`sw/app/paint`: a pencil and an eraser from one pixel wide to sixty-four, flood
+fill, a dropper, twenty colours and a mixer, a selection that can be cut,
+copied, pasted, moved and stretched, a canvas resized by dragging its corner or
+by typing two numbers, and a crop to the selection. One step of undo, kept as a
+whole picture -- a stroke touches an unpredictable set of pixels and copying
+half a megaword once is cheaper than working out which. It saves a PNG.
 
 The picture lives in the program's own memory and is copied into the window.
 That is not a detail: a window is uncovered, resized and composited by the
@@ -1654,8 +1655,43 @@ selection was drawn a pixel at a time, which is twenty thousand system calls
 for one drag; and a permission is a trit, so asking whether it was not zero
 made every refusal a yes.
 
-It cannot save. Nothing on this machine writes a PNG, and that is the next
-thing.
+**What the second pass found.** Everything a person said about it the first
+time was about the parts that were quick to build rather than right: letters on
+the tools instead of pictures, four nib sizes instead of a number, three canvas
+sizes instead of two fields, undo on F5, and a selection that stopped meaning
+anything the moment the tool changed.
+
+- A selection is a region of the picture, not a mode of one tool. It stays
+  until it is deselected, and while it is up the pencil, the eraser and the
+  fill stop at its edge. That is one clipping rectangle in `b_canvas.t27` and
+  it is what the word "selection" means everywhere else.
+- Sliders went into the toolkit rather than into the program
+  (`sw/wlib/widget.t27`, `KIND_SLIDER`), because the answer to "three versions
+  of a size" is a number, and every program that wants one wants the same one.
+- Control and a letter now arrive with the key. The keyboard has reported
+  which modifiers are held since E5 and nothing passed them on, so every
+  program had reached for the function keys instead. The kernel sends them
+  with the event; `ui_control()` reads them; `paint` and `write` both answer
+  ctrl+z, ctrl+x, ctrl+c, ctrl+v, ctrl+a and ctrl+s.
+- A wide nib was slow because a stroke stamped one at every pixel of the line
+  and asked, per pixel, whether that pixel was allowed. It stamps every four
+  pixels now and clips the square once. Fifty times less work for the same
+  picture.
+
+**And a compiler bug, found by looking at the screen.** A layout constant came
+out a hundred pixels along from where it was written. `const MIX_X = PAL_X +
+PAL_COLS * SWATCH + 14` folded strictly left to right in `constant_expression`
+-- `(6 + 10) * 18 + 14` -- while the same expression in a function respected
+precedence. Two readings of one expression, in a compiler that has parsed a
+million trytes of its own source without either of them mattering. Fixed in
+both compilers, `tools/tcomp` and `sw/user/comp`, which is what the self-hosting
+oracles are for: the guest and the host have to agree about the new answer as
+exactly as they agreed about the old wrong one.
+
+Scripting the front end grew two things while testing this: a key can be typed
+with control held (the byte a terminal sends), and a NUL in the typed stream
+waits a frame. Without the wait there was no way to script opening a menu and
+clicking in it -- the next key closed the menu first.
 
 ---
 

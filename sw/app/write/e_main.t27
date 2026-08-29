@@ -203,16 +203,16 @@ func set_menu(which) {
     if which == MENU_FILE {
         ui_copy(menu_item_of(0), "new")
         ui_copy(menu_item_of(1), "open   F4")
-        ui_copy(menu_item_of(2), "save   F2")
+        ui_copy(menu_item_of(2), "save   ^S")
         ui_copy(menu_item_of(3), "save as")
         ui_copy(menu_item_of(4), "close")
         menu_count = 5
     }
     if which == MENU_EDIT {
-        ui_copy(menu_item_of(0), "undo   F5")
-        ui_copy(menu_item_of(1), "cut")
-        ui_copy(menu_item_of(2), "copy")
-        ui_copy(menu_item_of(3), "paste")
+        ui_copy(menu_item_of(0), "undo    ^Z")
+        ui_copy(menu_item_of(1), "cut     ^X")
+        ui_copy(menu_item_of(2), "copy    ^C")
+        ui_copy(menu_item_of(3), "paste   ^V")
         ui_copy(menu_item_of(4), "select all")
         ui_copy(menu_item_of(5), "find   F3")
         ui_copy(menu_item_of(6), "go to line")

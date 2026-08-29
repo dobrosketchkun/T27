@@ -1,5 +1,68 @@
 // e_main.t27 — the window, the menus, and what a press means.
 
+// The file browser, as the editor uses it: there is one of those in this
+// system and a second one would be a second one to keep in step. It puts what
+// was chosen on the clipboard and stops.
+func choose_file(how) -> word {
+    ui_copy(command, "files --choose ")
+    ui_append(command, how)
+    if @path != 0 {
+        ui_append(command, " ")
+        ui_append(command, path)
+    }
+    let pid = spawn("files", command, -1, -1, -1)
+    if pid < 0 {
+        return -1
+    }
+    if wait(pid) != 0 {
+        return -1                       // cancelled, which is not a failure
+    }
+    let n = clip_get(clip, 200)
+    if n <= 0 {
+        return -1
+    }
+    var i = 0
+    while i < n {
+        @(path + i * 3) = clip[i]
+        i = i + 1
+    }
+    @(path + n * 3) = 0
+    return 0
+}
+
+func save_picture() {
+    if @path == 0 {
+        if choose_file("save") < 0 {
+            return
+        }
+    }
+    if png_write(path) < 0 {
+        return
+    }
+    set_title()
+}
+
+// The name of what is being painted, on the window.
+func set_title() {
+    ui_copy(scratch, "paint")
+    if @path != 0 {
+        ui_copy(scratch, last_part(path))
+    }
+    window_rename(win_id, scratch)
+}
+
+func last_part(of) -> word {
+    var start = of
+    var i = 0
+    while @(of + i * 3) != 0 {
+        if @(of + i * 3) == PATH_SEPARATOR {
+            start = of + (i + 1) * 3
+        }
+        i = i + 1
+    }
+    return start
+}
+
 func menu_item_of(i) -> word {
     return menu_names + i * MENU_TEXT * 3
 }
@@ -13,22 +76,25 @@ func set_menu(which) {
     }
     if which == MENU_FILE {
         ui_copy(menu_item_of(0), "new")
-        ui_copy(menu_item_of(1), "close")
-        menu_count = 2
+        ui_copy(menu_item_of(1), "save")
+        ui_copy(menu_item_of(2), "save as")
+        ui_copy(menu_item_of(3), "close")
+        menu_count = 4
     }
     if which == MENU_EDIT {
-        ui_copy(menu_item_of(0), "undo   F5")
-        ui_copy(menu_item_of(1), "cut")
-        ui_copy(menu_item_of(2), "copy")
-        ui_copy(menu_item_of(3), "paste")
+        ui_copy(menu_item_of(0), "undo    ^Z")
+        ui_copy(menu_item_of(1), "cut     ^X")
+        ui_copy(menu_item_of(2), "copy    ^C")
+        ui_copy(menu_item_of(3), "paste   ^V")
         ui_copy(menu_item_of(4), "select all")
-        menu_count = 5
+        ui_copy(menu_item_of(5), "deselect")
+        menu_count = 6
     }
     if which == MENU_IMAGE {
-        ui_copy(menu_item_of(0), "clear")
-        ui_copy(menu_item_of(1), "560 by 340")
-        ui_copy(menu_item_of(2), "320 by 200")
-        ui_copy(menu_item_of(3), "as big as it goes")
+        ui_copy(menu_item_of(0), "canvas size...")
+        ui_copy(menu_item_of(1), "stretch to...")
+        ui_copy(menu_item_of(2), "crop to selection")
+        ui_copy(menu_item_of(3), "clear")
         menu_count = 4
     }
     ui_list_rows(menu, menu_at, menu_count)
@@ -62,10 +128,22 @@ func chose_from_menu(item) {
             remember()
             new_canvas(pic_w, pic_h, paper)
             sel_on = 0
+            @path = 0
+            set_title()
             show_all()
             present()
         }
         if item == 1 {
+            save_picture()
+        }
+        if item == 2 {
+            if choose_file("save") >= 0 {
+                if png_write(path) >= 0 {
+                    set_title()
+                }
+            }
+        }
+        if item == 3 {
             exit(0)
         }
         return
@@ -92,36 +170,199 @@ func chose_from_menu(item) {
             present()
         }
         if item == 4 {
-            drop_selection()
-            tool = TOOL_SELECT
-            sel_x = 0
-            sel_y = 0
-            sel_w = pic_w
-            sel_h = pic_h
-            sel_on = 1
-            paint_tools()
-            show_all()
-            present()
+            select_all()
+        }
+        if item == 5 {
+            deselect()
         }
         return
     }
     if which == MENU_IMAGE {
         if item == 0 {
+            ask_size(ASK_SIZE)
+            return
+        }
+        if item == 1 {
+            ask_size(ASK_STRETCH)
+            return
+        }
+        if item == 2 {
+            crop_here()
+        }
+        if item == 3 {
             remember()
             new_canvas(pic_w, pic_h, paper)
             sel_on = 0
         }
-        if item == 1 {
-            resize_canvas(560, 340)
-        }
-        if item == 2 {
-            resize_canvas(320, 200)
-        }
-        if item == 3 {
-            resize_canvas(MAX_W, MAX_H)
-        }
         show_all()
         say_where(-1, -1)
+        present()
+    }
+}
+
+func select_all() {
+    drop_selection()
+    sel_x = 0
+    sel_y = 0
+    sel_w = pic_w
+    sel_h = pic_h
+    sel_on = 1
+    show_all()
+    say_where(-1, -1)
+    present()
+}
+
+func deselect() {
+    drop_selection()
+    sel_on = 0
+    show_all()
+    say_where(-1, -1)
+    present()
+}
+
+// Cut the picture down to what is selected. The corner handle stretches the
+// canvas and leaves the picture where it was; this is the other thing people
+// mean by cropping, and no dragging gets you it.
+func crop_here() {
+    if sel_on == 0 {
+        return
+    }
+    drop_selection()
+    crop_to_selection()
+}
+
+// ── how big the picture is ───────────────────────────────────────────────
+
+// Two numbers, for either of the things "resize" means. Cutting a canvas down
+// and scaling a picture are not the same operation and a program that offers
+// one of them is missing the other; they are one box because what it asks for
+// is the same pair of numbers.
+func ask_size(what) {
+    asking = what
+    ui_copy(ask_text, "how big a canvas")
+    if what == ASK_STRETCH {
+        ui_copy(ask_text, "stretch it to")
+    }
+    wid_label[size_label] = ask_text
+    let wide = 280
+    let high = 150
+    let x = divide(win_w - wide, 2)
+    let y = divide(win_h - high, 2)
+    ui_place(size_panel, x, y)
+    wid_w[size_panel] = wide
+    wid_h[size_panel] = high
+    ui_place(size_label, x + PAD * 2, y + PAD * 2)
+    ui_place(wide_label, x + PAD * 2, y + 46)
+    ui_place(high_label, x + PAD * 2, y + 78)
+    ui_place(wide_field, x + 104, y + 42)
+    ui_place(high_field, x + 104, y + 74)
+    ui_place(size_ok, x + PAD * 2, y + high - 42)
+    ui_place(size_cancel, x + PAD * 2 + wid_w[size_ok] + PAD, y + high - 42)
+    put_number_in(wide_field, pic_w)
+    put_number_in(high_field, pic_h)
+    wid_focus = wide_field
+    ui_unhide(size_panel)
+    ui_unhide(size_label)
+    ui_unhide(wide_label)
+    ui_unhide(high_label)
+    ui_unhide(wide_field)
+    ui_unhide(high_field)
+    ui_unhide(size_ok)
+    ui_unhide(size_cancel)
+    ui_paint(size_panel)
+    ui_paint(size_label)
+    ui_paint(wide_label)
+    ui_paint(high_label)
+    ui_paint(wide_field)
+    ui_paint(high_field)
+    ui_paint(size_ok)
+    ui_paint(size_cancel)
+    present()
+}
+
+func put_number_in(id, value) {
+    let end = ui_number(field_at(id), 0, value)
+    @(field_at(id) + end * 3) = 0
+    field_length[id] = end
+}
+
+func stop_asking() {
+    asking = 0
+    let x = wid_x[size_panel]
+    let y = wid_y[size_panel]
+    let w = wid_w[size_panel]
+    let h = wid_h[size_panel]
+    ui_hide(size_panel)
+    ui_hide(size_label)
+    ui_hide(wide_label)
+    ui_hide(high_label)
+    ui_hide(wide_field)
+    ui_hide(high_field)
+    ui_hide(size_ok)
+    ui_hide(size_cancel)
+    wid_focus = canvas
+    ui_repair(x, y, w, h)
+    show_all()
+    paint_tools()
+    paint_bars()
+    say_where(-1, -1)
+    present()
+}
+
+func size_answered() {
+    let what = asking
+    let w = number_of(field_at(wide_field))
+    let h = number_of(field_at(high_field))
+    stop_asking()
+    if w < 1 {
+        return
+    }
+    if h < 1 {
+        return
+    }
+    if what == ASK_STRETCH {
+        stretch_canvas(w, h)
+    } else {
+        resize_canvas(w, h)
+    }
+    show_all()
+    say_where(-1, -1)
+    present()
+}
+
+// Everything goes through the box while it is up: a press on the canvas
+// behind it is a press on the canvas nobody meant.
+func in_the_box(what) {
+    if what == size_ok {
+        size_answered()
+        return
+    }
+    if what == wide_field {
+        size_answered()
+        return
+    }
+    if what == high_field {
+        size_answered()
+        return
+    }
+    if what == size_cancel {
+        stop_asking()
+        return
+    }
+    if ui_key == KEY_ESCAPE {
+        stop_asking()
+        return
+    }
+    if ui_key == 9 {
+        // Tab between the two numbers, which is what anybody typing them
+        // will try.
+        if wid_focus == wide_field {
+            wid_focus = high_field
+        } else {
+            wid_focus = wide_field
+        }
+        ui_paint(wide_field)
+        ui_paint(high_field)
         present()
     }
 }
@@ -149,6 +390,22 @@ func canvas_pressed(x, y) {
     if inside(px, py) == 0 {
         return
     }
+    if tool == TOOL_PICK {
+        // Anywhere on the picture, selection or not: taking a colour changes
+        // nothing, and being told you may not look at one is absurd.
+        ink = pixel_at(px, py)
+        choose_tool(TOOL_PENCIL)
+        paint_mixer()
+        paint_current()
+        present()
+        return
+    }
+    // Outside the selection nothing happens at all -- not even the copy that
+    // undo would need, which a stroke that cannot draw would spend for
+    // nothing and cost somebody the step they wanted back.
+    if paintable(px, py) == 0 {
+        return
+    }
     if tool == TOOL_PENCIL {
         stroke_begin(px, py, ink)
         return
@@ -161,17 +418,9 @@ func canvas_pressed(x, y) {
         remember()
         flood(px, py, ink)
         show_band(0, pic_h)
+        show_selection()
         present()
         return
-    }
-    if tool == TOOL_PICK {
-        // Take the colour and go back to drawing with it, which is what
-        // somebody who just picked a colour is about to do.
-        ink = pixel_at(px, py)
-        choose_tool(TOOL_PENCIL)
-        paint_mixer()
-        paint_current()
-        present()
     }
 }
 
@@ -218,9 +467,10 @@ func canvas_dragged(x, y) {
     }
     if grab == GRAB_MAKING {
         settle_selection(grab_x, grab_y, px, py)
-        show_all()
-        say_where(px, py)
-        present()
+        // The rows this selection is over and the rows the last one was, and
+        // no more: repainting the whole picture on every step of the drag is
+        // two hundred thousand pixels to move a dashed line by one.
+        show_lifted()
         return
     }
     if grab == GRAB_MOVING {
@@ -322,8 +572,8 @@ func resize_while_dragging(px, py) {
     append_number(status_text, w)
     ui_append(status_text, " by ")
     append_number(status_text, h)
-    fill(NOW_X + 104, BOTTOM_Y + 20, 220, 18, ui_face)
-    draw_text(NOW_X + 104, BOTTOM_Y + 20, status_text, ui_ink, -1)
+    fill(SAY_X, SAY_Y + 20, 220, 18, ui_face)
+    draw_text(SAY_X, SAY_Y + 20, status_text, ui_ink, -1)
     grab_x = grab_x
     present()
     wanted_w = w
@@ -356,7 +606,13 @@ func canvas_released() {
         show_lifted()
         return
     }
-    drawing = 0
+    if drawing != 0 {
+        drawing = 0
+        // The dashed edge is drawn on the screen and not in the picture, so a
+        // stroke that ran along it has rubbed it out.
+        show_selection()
+        present()
+    }
 }
 
 // ── the window ───────────────────────────────────────────────────────────
@@ -374,13 +630,35 @@ func build_window() {
     canvas = ui_area(VIEW_X, VIEW_Y, VIEW_W, VIEW_H)
     bars_area = ui_area(0, BOTTOM_Y - 6, WIN_W, WIN_H - BOTTOM_Y + 6)
 
-    menu = ui_list(0, 0, 170, 100)
+    nib_slider = ui_slider(NIB_BAR, BOTTOM_Y, NIB_W, 1, NIB_MAX, nib)
+
+    menu = ui_list(0, 0, 180, 100)
     flush()
     ui_list_floats(menu)
     ui_hide(menu)
+
+    size_panel = ui_panel(0, 0, 280, 150)
+    size_label = ui_label(0, 0, ask_text)
+    wide_label = ui_label(0, 0, "width")
+    high_label = ui_label(0, 0, "height")
+    wide_field = ui_field(0, 0, 90)
+    high_field = ui_field(0, 0, 90)
+    size_ok = ui_button_fit(0, 0, "ok")
+    size_cancel = ui_button_fit(0, 0, "cancel")
+    ui_hide(size_panel)
+    ui_hide(size_label)
+    ui_hide(wide_label)
+    ui_hide(high_label)
+    ui_hide(wide_field)
+    ui_hide(high_field)
+    ui_hide(size_ok)
+    ui_hide(size_cancel)
 }
 
 func main() {
+    // A name on the command line is where `save` will put it, so a picture
+    // can be made and kept without touching the file browser.
+    arg(1, path, 200)
     if ui_open("paint", WIN_W, WIN_H) < 0 {
         warn("paint: no window\n")
         exit(1)
@@ -395,9 +673,9 @@ func main() {
         exit(1)
     }
     make_palette()
+    make_icon_colours()
     ink = palette[0]
     paper = palette[5]
-    nib = nib_size[0]
     new_canvas(pic_w, pic_h, paper)
 
     build_window()
@@ -406,12 +684,17 @@ func main() {
     paint_tools()
     paint_bars()
     say_where(-1, -1)
+    set_title()
     present()
 
     while 1 == 1 {
         let what = ui_event()
         if what == UI_CLOSED {
             exit(0)
+        }
+        if asking != 0 {
+            in_the_box(what)
+            continue
         }
         if ui_hidden(menu) == 0 {
             if what == menu {
@@ -435,6 +718,12 @@ func main() {
         }
         if what == image_button {
             show_menu(MENU_IMAGE, wid_x[image_button])
+            continue
+        }
+        if what == nib_slider {
+            nib = wid_value[nib_slider]
+            show_nib_number()
+            present()
             continue
         }
         if what == tools_area {
@@ -467,29 +756,35 @@ func main() {
     }
 }
 
+var tool_key = "pefks"
+
 func a_key_arrived() {
     if ui_key == 0 {
         return
     }
-    if ui_key == KEY_F5 {
-        undo_it()
-        show_all()
-        present()
+    if ui_control() != 0 {
+        held_control()
         return
     }
     if ui_key == KEY_ESCAPE {
         if sel_on != 0 {
-            drop_selection()
-            sel_on = 0
-            show_all()
-            present()
+            deselect()
         }
         return
     }
-    // The tools by their letter, which is the letter drawn on them.
+    // A wider or a narrower nib without reaching for the slider.
+    if ui_key == 91 {
+        set_nib(nib - 1)
+        return
+    }
+    if ui_key == 93 {
+        set_nib(nib + 1)
+        return
+    }
+    // The tools by their first letter.
     var i = 0
     while i < TOOLS {
-        if upper_of(ui_key) == @(tool_letter + i * 3) {
+        if lower_of(ui_key) == @(tool_key + i * 3) {
             choose_tool(i)
             return
         }
@@ -497,12 +792,66 @@ func a_key_arrived() {
     }
 }
 
-func upper_of(c) -> word {
-    if c < 97 {
-        return c
+// The shortcuts everything else has. Control arrives with the key rather than
+// as a key of its own, so this is where they are, not in the loop.
+func held_control() {
+    let c = lower_of(ui_key)
+    if c == 122 {                       // z
+        undo_it()
+        show_all()
+        say_where(-1, -1)
+        present()
+        return
     }
-    if c > 122 {
-        return c
+    if c == 120 {                       // x
+        cut_selection()
+        show_all()
+        say_where(-1, -1)
+        present()
+        return
     }
-    return c - 32
+    if c == 99 {                        // c
+        copy_selection()
+        return
+    }
+    if c == 118 {                       // v
+        paste_clip()
+        show_all()
+        say_where(-1, -1)
+        present()
+        return
+    }
+    if c == 97 {                        // a
+        select_all()
+        return
+    }
+    if c == 115 {                       // s
+        save_picture()
+    }
 }
+
+func set_nib(want) {
+    var v = want
+    if v < 1 {
+        v = 1
+    }
+    if v > NIB_MAX {
+        v = NIB_MAX
+    }
+    nib = v
+    ui_slider_set(nib_slider, nib)
+    ui_paint(nib_slider)
+    show_nib_number()
+    present()
+}
+
+func lower_of(c) -> word {
+    if c < 65 {
+        return c
+    }
+    if c > 90 {
+        return c
+    }
+    return c + 32
+}
+

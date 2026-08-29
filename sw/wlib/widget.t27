@@ -28,6 +28,12 @@ const KIND_PANEL  = 5                  // a filled rectangle to sit things on
 // to be a list.
 const KIND_AREA   = 6
 
+// A number chosen by pointing at it. Three buttons for three sizes is not a
+// setting, it is three settings, and the fourth one somebody wants is not
+// there. `wid_value` is the number; `slide_low` and `slide_high` say what the
+// ends of the trough mean.
+const KIND_SLIDER = 7
+
 // How much room things get. Written down once, because a window where every
 // gap is a different number picked in the moment is what "ugly" looks like
 // close up.
@@ -275,6 +281,58 @@ func ui_area(x, y, w, h) -> word {
     return ui_add(KIND_AREA, x, y, w, h, 0)
 }
 
+var slide_low[WIDGETS]
+var slide_high[WIDGETS]
+
+func ui_slider(x, y, w, low, high, value) -> word {
+    let id = ui_add(KIND_SLIDER, x, y, w, SLIDER_HIGH, 0)
+    if id < 0 {
+        return -1
+    }
+    slide_low[id] = low
+    slide_high[id] = high
+    wid_value[id] = value
+    return id
+}
+
+// Where in the trough a value sits, and the value a place in the trough
+// means: the two have to agree or the knob lands somewhere the number does
+// not mean.
+func slide_at(id, value) -> word {
+    let span = slide_high[id] - slide_low[id]
+    if span <= 0 {
+        return 0
+    }
+    return divide((value - slide_low[id]) * (wid_w[id] - SLIDER_KNOB), span)
+}
+
+func slide_value(id, x) -> word {
+    let span = slide_high[id] - slide_low[id]
+    let room = wid_w[id] - SLIDER_KNOB
+    if room <= 0 {
+        return slide_low[id]
+    }
+    var at = x - wid_x[id] - divide(SLIDER_KNOB, 2)
+    if at < 0 {
+        at = 0
+    }
+    if at > room {
+        at = room
+    }
+    return slide_low[id] + divide(at * span + divide(room, 2), room)
+}
+
+func ui_slider_set(id, value) {
+    var v = value
+    if v < slide_low[id] {
+        v = slide_low[id]
+    }
+    if v > slide_high[id] {
+        v = slide_high[id]
+    }
+    wid_value[id] = v
+}
+
 func ui_list(x, y, w, h) -> word {
     return ui_add(KIND_LIST, x, y, w, h, 0)
 }
@@ -338,6 +396,18 @@ func ui_draw_one(id) {
         }
         wid_drawn[id] = draw_text_within(wid_x[id], wid_y[id], wid_label[id],
                                          label_room, colour)
+        return
+    }
+    if kind == KIND_SLIDER {
+        let middle = wid_y[id] + divide(wid_h[id], 2)
+        fill(wid_x[id], wid_y[id], wid_w[id], wid_h[id], ui_face)
+        ui_frame(wid_x[id], middle - 3, wid_w[id], 6, ui_well)
+        let knob = wid_x[id] + slide_at(id, wid_value[id])
+        var grip = ui_face_lit
+        if id == slider_held {
+            grip = ui_face_down
+        }
+        ui_frame(knob, wid_y[id], SLIDER_KNOB, wid_h[id], grip)
         return
     }
     if kind == KIND_BUTTON {
@@ -498,6 +568,22 @@ const UI_NOTHING = -1
 const UI_CLOSED  = -2
 
 var ui_key = 0                         // the key, when one was pressed
+var ui_mods = 0                        // and what was held down with it
+
+// Shift, control and alt, one trit each, as the keyboard reports them. A
+// program asks rather than reads the trit itself: which trit is which belongs
+// in spec/devices.toml and nowhere else.
+func ui_shift() -> word {
+    return modulo(ui_mods, 3)
+}
+
+func ui_control() -> word {
+    return modulo(ui_mods >> 1, 3)
+}
+
+func ui_alt() -> word {
+    return modulo(ui_mods >> 2, 3)
+}
 
 // How long a program with nothing else to do is content to sleep. Long enough
 // that waiting costs nothing, short enough that a clock is not visibly wrong.
@@ -519,6 +605,7 @@ func ui_event_within(ms) -> word {
     // that had just handled one: every timeout then looked like another notch.
     ui_clicked = 0
     ui_key = 0
+    ui_mods = 0
     ui_what = 0
     if wait_event(event, ms) == 0 {
         return UI_NOTHING
@@ -537,6 +624,7 @@ func ui_event_within(ms) -> word {
         // is the program's -- which is what an editor needs, and what nothing
         // else here wants.
         let c = event[EVENT_OFF_A / 3]
+        ui_mods = event[EVENT_OFF_B / 3]
         // Always, even when a field is about to eat it. Escape has to reach
         // the program while it is typing in a box, or there is no way out of
         // one but the mouse.
@@ -728,6 +816,12 @@ func ui_moused(x, y, buttons, wheel) -> word {
     var was_row = -1
 
     if left > 0 {
+        if slider_held >= 0 {
+            ui_slider_set(slider_held, slide_value(slider_held, x))
+            ui_paint(slider_held)
+            ui_what = UI_MOVED
+            return slider_held
+        }
         if area_held >= 0 {
             ui_what = UI_DRAGGED
             return area_held
@@ -775,9 +869,27 @@ func ui_moused(x, y, buttons, wheel) -> word {
                     ui_what = UI_PRESSED
                     return over
                 }
+                if wid_kind[over] == KIND_SLIDER {
+                    // The knob goes where the pointer is, on the press as
+                    // well as on the drag: a slider you have to grab exactly
+                    // is a slider nobody uses.
+                    slider_held = over
+                    ui_slider_set(over, slide_value(over, x))
+                    ui_paint(over)
+                    ui_what = UI_MOVED
+                    return over
+                }
             }
         }
     } else {
+        if slider_held >= 0 {
+            let let_go = slider_held
+            slider_held = -1
+            wid_pressed = -1
+            ui_paint(let_go)
+            ui_what = UI_MOVED
+            return let_go
+        }
         if area_held >= 0 {
             let was = area_held
             area_held = -1

@@ -912,10 +912,12 @@ func screen_keys() {
         }
         let con = win_console[win_focus]
         if con < 0 {
-            // A window a program draws itself gets the key as an event. Page
-            // Up is not intercepted here: there is no scrollback to move, and
-            // a program that wants those keys should have them.
-            win_post(win_focus, EVENT_KEY, event, 0, 0)
+            // A window a program draws itself gets the key as an event, and
+            // with it whichever of shift, control and alt were held: a
+            // program that wants ctrl+z has no other way to know. Page Up is
+            // not intercepted here -- there is no scrollback to move, and a
+            // program that wants those keys should have them.
+            win_post(win_focus, EVENT_KEY, event, @KBD_MODIFIERS, 0)
             continue
         }
         if event == KEY_PAGE_UP {
