@@ -1550,9 +1550,50 @@ a function it had never been shown was not defined. The limit is now one
 constant, as long as the shell's own line. Twelve files fit; sixty-four
 characters did not.
 
-**What is not done.** Nothing on the machine writes a disk image, so a program
-it builds can be run but not shipped. That is the last piece, and it is the
-one that would let the machine rebuild its own disk from source.
+---
+
+## E20 — The machine makes a disk
+
+`sw/user/mkimg` lays out a disk the way `tools/mkimage` does: the kernel in
+the sectors before the superblock, the superblock, the table, then the root
+directory and everything under it, all out of `spec/filesystem.toml`. `do.py
+image` compares the disk the machine writes with the one the host writes from
+the same pieces -- 9,565,938 bytes, identical -- and then boots a disk built
+from source and runs a program off it.
+
+**Where it writes, and why that needed hardware.** A disk and a disk image are
+the same size, so the drive a machine is running from can never hold another
+one; there is no room for the file and never was going to be. So the block
+device grew a `DRIVE` register and the emulator a second drive, the CLI a
+`--blank` to put an empty disk in it, and the kernel two system calls --
+`DRIVE_SECTORS` and `DRIVE_WRITE` -- which are raw sectors and no filesystem.
+Nothing in the kernel knows what goes on that disk. That is the point: a
+program that lays out a disk decides its layout, and a kernel that helped
+would be deciding it instead.
+
+It is the same argument as everywhere else in this project. The emulator could
+have written the file. Then the machine would not be able to make a disk, and
+the tests would say it could.
+
+**The whole toolchain, in one run:**
+
+```
+comp src0.t27 src1.t27 echo.tasm
+asm echo.tasm urt.tasm echo
+mkimg /apps/kernel.texe echo /system/sh
+```
+
+Compile, assemble, lay out a disk, and the disk boots and runs what is on it.
+The shell it copies is the one it is running -- a program on a disk is a file
+like any other.
+
+**What one disk still cannot do.** Rebuild the *whole* system from source in a
+single run: the kernel's assembly alone is about 1.2 million characters, which
+is more than a disk holds, so the intermediate does not fit beside the sources
+that made it. Staging it across runs would work, and so would teaching `comp`
+and `asm` to talk through a pipe, which the system already has. Neither is
+needed to say the machine builds its own software, which `do.py selfhost` and
+`do.py image` now say between them.
 
 ---
 

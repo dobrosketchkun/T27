@@ -63,3 +63,5 @@ Arguments in `a0..a5`, result in `a0`.
 | `IMAGE` | 147 | a0 = x, a1 = y, a2 = how wide, a3 = how tall, a4 = that many pixel values, row by row | put a block of pixels into this program's surface. Returns 0, or -1 if it has none |
 | `TICKS` | 148 | none | milliseconds since this machine started |
 | `WINDOW_RENAME` | 149 | a0 = a window this process owns, a1 = the new title | change what a window is called. Returns 0, or -1 if it is not yours |
+| `DRIVE_SECTORS` | 150 | none | how many sectors the second drive holds, or 0 if it is empty |
+| `DRIVE_WRITE` | 151 | a0 = which sector, a1 = a sector's worth of words | write one sector to the second drive. Returns 0, or -1 |

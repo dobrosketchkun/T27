@@ -29,6 +29,7 @@ owning 729 tryte addresses.
 | block | 2 | `STATUS` | `-1464` | r | 0 idle, +1 busy, -1 the last command failed |
 | block | 2 | `IRQ_ENABLE` | `-1465` | rw | +1 to assert slot 2 when a command completes |
 | block | 2 | `IRQ_ACK` | `-1466` | w | write anything to lower slot 2 |
+| block | 2 | `DRIVE` | `-1467` | rw | which drive the other registers mean: 0 the system's, 1 a blank |
 | rtc | 3 | `SECONDS_LO` | `-2188` | r | low word; reading latches SECONDS_HI |
 | rtc | 3 | `SECONDS_HI` | `-2189` | r | high word of the latched reading |
 | host | 4 | `EXIT` | `-2917` | w | stop the machine and make this the process exit status |

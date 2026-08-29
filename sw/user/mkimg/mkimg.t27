@@ -1,0 +1,482 @@
+// mkimg.t27 — laying out a disk, on the machine.
+//
+//     mkimg <kernel.texe> <file>...
+//
+// The last thing the toolchain did on the host. `comp` and `asm` turn source
+// into programs here; this turns programs into a disk, and the disk boots.
+//
+// It writes to the second drive rather than to a file, because a disk and a
+// disk image are the same size: the drive this machine is running from could
+// never hold another one. spec/devices.toml has the drive, spec/syscalls.toml
+// has the two calls, and neither of them knows what a filesystem is -- what
+// goes on that disk is decided entirely here.
+//
+// The layout is spec/filesystem.toml and nothing else: the kernel image in
+// the sectors before the superblock, the superblock, the table, then the root
+// directory and everything under it. tools/mkimage lays out the same bytes
+// from the other side, and `do.py image` compares them.
+
+const MAX_FILES = 64
+const PATH_WORDS = 240
+const NAME_WORDS = 24                  // DIR_NAME_WORDS, as an array size
+
+var scratch[PATH_WORDS]
+var sector[SECTOR_WORDS]
+var entry_row[SECTOR_WORDS]
+
+// The table: one word a sector, and the sign of that word carries the whole
+// design -- positive means the file goes on at that sector, negative means it
+// stops here.
+var table[SECTORS]
+var next_free = 0
+
+// What to put on it. The name is the last part of the path, and whether it
+// may be run is copied from the file itself: a program is a program wherever
+// it came from.
+var src_path[MAX_FILES]
+var src_name[MAX_FILES]
+var src_words[MAX_FILES]
+var src_run[MAX_FILES]
+var src_count = 0
+
+var about[81]                          // what `stat` says about a file
+
+func fail(message) {
+    warn("mkimg: ")
+    warn(message)
+    warn("\n")
+    exit(1)
+}
+
+func usage() {
+    warn("usage: mkimg <kernel.texe> <file>...\n")
+    exit(1)
+}
+
+// ── the sectors ──────────────────────────────────────────────────────────
+
+func clear_sector() {
+    var i = 0
+    while i < SECTOR_WORDS {
+        sector[i] = 0
+        i = i + 1
+    }
+}
+
+func put_sector(which) {
+    if drive_write(which, sector) < 0 {
+        fail("the second drive would not take that sector")
+    }
+}
+
+// A run of `count` sectors, whose contents are written afterwards. The last
+// one is marked as the end, so nothing else has to carry an end marker.
+func reserve(count) -> word {
+    let first = next_free
+    if first + count > SECTORS {
+        fail("that will not fit on a disk")
+    }
+    var i = 0
+    while i < count {
+        if i == count - 1 {
+            table[first + i] = TABLE_LAST
+        } else {
+            table[first + i] = first + i + 1
+        }
+        i = i + 1
+    }
+    next_free = first + count
+    return first
+}
+
+// A file's words into a chain of sectors, a sector at a time: the file is
+// never held in memory, because some of them are a megabyte.
+func chain_file(path, words) -> word {
+    var count = divide(words + SECTOR_WORDS - 1, SECTOR_WORDS)
+    if count == 0 {
+        count = 1                      // a file of nothing still has a sector
+    }
+    let first = reserve(count)
+    let fd = open(path, OPEN_READ)
+    if fd < 0 {
+        fail("cannot read one of those files")
+    }
+    var i = 0
+    while i < count {
+        clear_sector()
+        read(fd, sector, SECTOR_WORDS)
+        put_sector(first + i)
+        i = i + 1
+    }
+    close(fd)
+    return first
+}
+
+// ── the directory ────────────────────────────────────────────────────────
+
+// One entry, into `entry_row` at the given slot within a sector.
+func put_entry(at, name, start, words, what, runnable) {
+    let base = at * DIR_ENTRY_WORDS
+    var i = 0
+    while i < DIR_ENTRY_WORDS {
+        entry_row[base + i] = 0
+        i = i + 1
+    }
+    i = 0
+    while @(name + i * 3) != 0 {
+        if i >= NAME_WORDS {
+            fail("that name is longer than a directory entry holds")
+        }
+        entry_row[base + i] = @(name + i * 3)
+        i = i + 1
+    }
+    // Readable and writable always; runnable only if it is a program. A trit
+    // each, so "refused" and "nobody has said" are different answers.
+    var mode = (1 << PERM_READ) + (1 << PERM_WRITE)
+    if runnable != 0 {
+        mode = mode + (1 << PERM_EXECUTE)
+    } else {
+        mode = mode - (1 << PERM_EXECUTE)
+    }
+    entry_row[base + DIR_OFF_KIND / 3] = what
+    entry_row[base + DIR_OFF_MODE / 3] = mode
+    entry_row[base + DIR_OFF_START / 3] = start
+    entry_row[base + DIR_OFF_LENGTH / 3] = words
+    entry_row[base + DIR_OFF_LINKS / 3] = 1
+}
+
+func clear_rows() {
+    var i = 0
+    while i < SECTOR_WORDS {
+        entry_row[i] = 0
+        i = i + 1
+    }
+}
+
+// Whichever sector of a directory the given entry falls in, written out once
+// it is full or once there are no more entries.
+var rows_at = 0                        // which entry within the directory
+var rows_first = 0                     // the directory's first sector
+
+func here_in_sector() -> word {
+    return modulo(rows_at, DIR_ENTRIES_PER_SECTOR)
+}
+
+func begin_directory(first) {
+    rows_first = first
+    rows_at = 0
+    clear_rows()
+}
+
+func finish_entry() {
+    rows_at = rows_at + 1
+    if modulo(rows_at, DIR_ENTRIES_PER_SECTOR) == 0 {
+        copy_rows_out()
+        clear_rows()
+    }
+}
+
+func copy_rows_out() {
+    var i = 0
+    while i < SECTOR_WORDS {
+        sector[i] = entry_row[i]
+        i = i + 1
+    }
+    put_sector(rows_first + divide(rows_at - 1, DIR_ENTRIES_PER_SECTOR))
+}
+
+// The sector a part-full directory is sitting in, if it has not been written.
+func flush_directory(sectors) {
+    if modulo(rows_at, DIR_ENTRIES_PER_SECTOR) != 0 {
+        var i = 0
+        while i < SECTOR_WORDS {
+            sector[i] = entry_row[i]
+            i = i + 1
+        }
+        put_sector(rows_first + divide(rows_at, DIR_ENTRIES_PER_SECTOR))
+    }
+    // Sectors nobody reached are still part of the directory and still have
+    // to be free entries rather than whatever the drive held.
+    clear_sector()
+    var s = divide(rows_at + DIR_ENTRIES_PER_SECTOR - 1, DIR_ENTRIES_PER_SECTOR)
+    while s < sectors {
+        put_sector(rows_first + s)
+        s = s + 1
+    }
+}
+
+func directory_sectors(entries) -> word {
+    var count = divide(entries + DIR_ENTRIES_PER_SECTOR - 1, DIR_ENTRIES_PER_SECTOR)
+    if count < 1 {
+        count = 1
+    }
+    return count
+}
+
+var dot = "."
+var dotdot = ".."
+var system_name = "system"
+var apps_name = "apps"
+
+// ── the whole disk ───────────────────────────────────────────────────────
+
+func write_kernel(path) {
+    // The kernel goes in the sectors before the superblock, laid out the way
+    // the ROM reads one: the header alone in the first sector, the payload
+    // from the second. Every image on a disk is that shape.
+    let fd = open(path, OPEN_READ)
+    if fd < 0 {
+        fail("cannot read the kernel")
+    }
+    clear_sector()
+    read(fd, sector, TEXE_HEADER_TRYTES / TRYTES_PER_WORD)
+    put_sector(0)
+    var at = 1
+    while 1 == 1 {
+        clear_sector()
+        let got = read(fd, sector, SECTOR_WORDS)
+        if got <= 0 {
+            break
+        }
+        if at >= SUPERBLOCK_SECTOR {
+            fail("the kernel is larger than the room before the superblock")
+        }
+        put_sector(at)
+        at = at + 1
+    }
+    close(fd)
+}
+
+func write_superblock(root) {
+    clear_sector()
+    sector[SUPER_OFF_MAGIC / 3] = SUPER_MAGIC
+    sector[SUPER_OFF_VERSION / 3] = SUPER_VERSION
+    sector[SUPER_OFF_SECTORS / 3] = SECTORS
+    sector[SUPER_OFF_TABLE / 3] = TABLE_SECTOR
+    sector[SUPER_OFF_TABLE_SECTORS / 3] = TABLE_SECTORS
+    sector[SUPER_OFF_DATA / 3] = FIRST_DATA_SECTOR
+    sector[SUPER_OFF_ROOT / 3] = root
+    // Built, never mounted. The kernel writes DIRTY when it mounts and CLEAN
+    // when it lets go, so a disk that still says DIRTY was interrupted.
+    sector[SUPER_OFF_STATE / 3] = STATE_FRESH
+    put_sector(SUPERBLOCK_SECTOR)
+}
+
+func write_table() {
+    var s = 0
+    while s < TABLE_SECTORS {
+        var i = 0
+        while i < SECTOR_WORDS {
+            let which = s * SECTOR_WORDS + i
+            if which < SECTORS {
+                sector[i] = table[which]
+            } else {
+                sector[i] = 0
+            }
+            i = i + 1
+        }
+        put_sector(TABLE_SECTOR + s)
+        s = s + 1
+    }
+}
+
+// Every sector, before anything is laid down. A drive may hold whatever was
+// on it, and a disk with something in a sector nobody used is a different
+// disk from the one the host would have made.
+func blank_the_drive() {
+    clear_sector()
+    var s = 0
+    while s < SECTORS {
+        put_sector(s)
+        s = s + 1
+    }
+}
+
+func main() {
+    var count = 0
+    while arg(count, scratch, PATH_WORDS) >= 0 {
+        count = count + 1
+    }
+    if count < 2 {
+        usage()
+    }
+    if drive_sectors() < SECTORS {
+        fail("there is no blank disk in the second drive")
+    }
+
+    // Everything after the kernel, sorted by name: the host lays a directory
+    // out in name order and the two are compared byte for byte.
+    var i = 2
+    while i < count {
+        if src_count >= MAX_FILES {
+            fail("more files than this will put on a disk")
+        }
+        arg(i, scratch, PATH_WORDS)
+        let keep = alloc(PATH_WORDS * 3)
+        copy_text(keep, scratch)
+        src_path[src_count] = keep
+        src_name[src_count] = last_part(keep)
+        if stat(keep, about) <= 0 {
+            fail("cannot find one of those files")
+        }
+        src_words[src_count] = about[DIR_OFF_LENGTH / 3]
+        src_run[src_count] = is_runnable(about)
+        src_count = src_count + 1
+        i = i + 1
+    }
+    sort_sources()
+
+    var s = 0
+    while s < SECTORS {
+        if s < FIRST_DATA_SECTOR {
+            table[s] = TABLE_RESERVED
+        } else {
+            table[s] = TABLE_FREE
+        }
+        s = s + 1
+    }
+    next_free = FIRST_DATA_SECTOR
+    blank_the_drive()
+
+    arg(1, scratch, PATH_WORDS)
+    write_kernel(scratch)
+
+    // The root holds `.`, `..` and two directories; `apps` comes first
+    // because a directory is laid out in name order and it is written whole
+    // before `system` is started.
+    let root_sectors = directory_sectors(2 + 2)
+    let root = reserve(root_sectors)
+    let apps = write_apps(root)
+    let system = write_system(root)
+
+    begin_directory(root)
+    put_entry(here_in_sector(), dot, root, 0, KIND_DIRECTORY, 0)
+    finish_entry()
+    // The root's parent is the root, which is what makes walking up from
+    // anywhere stop somewhere.
+    put_entry(here_in_sector(), dotdot, root, 0, KIND_DIRECTORY, 0)
+    finish_entry()
+    put_entry(here_in_sector(), apps_name, apps, 0, KIND_DIRECTORY, 0)
+    finish_entry()
+    put_entry(here_in_sector(), system_name, system, 0, KIND_DIRECTORY, 0)
+    finish_entry()
+    flush_directory(root_sectors)
+
+    write_superblock(root)
+    write_table()
+    exit(0)
+}
+
+// Empty, and there so that anything installed later has somewhere to go.
+func write_apps(parent) -> word {
+    let sectors = directory_sectors(2)
+    let first = reserve(sectors)
+    begin_directory(first)
+    put_entry(here_in_sector(), dot, first, 0, KIND_DIRECTORY, 0)
+    finish_entry()
+    put_entry(here_in_sector(), dotdot, parent, 0, KIND_DIRECTORY, 0)
+    finish_entry()
+    flush_directory(sectors)
+    return first
+}
+
+// Everything the build produced, in one directory, so that "did this come
+// with the system?" is answered by where a thing is.
+func write_system(parent) -> word {
+    let sectors = directory_sectors(2 + src_count)
+    let first = reserve(sectors)
+    // Each file is chained before its entry is written, because the entry has
+    // to name the sector it starts at -- and the rows in hand have to be put
+    // somewhere while that happens.
+    var starts = alloc(src_count * 3)
+    var i = 0
+    while i < src_count {
+        @(starts + i * 3) = chain_file(src_path[i], src_words[i])
+        i = i + 1
+    }
+    begin_directory(first)
+    put_entry(here_in_sector(), dot, first, 0, KIND_DIRECTORY, 0)
+    finish_entry()
+    put_entry(here_in_sector(), dotdot, parent, 0, KIND_DIRECTORY, 0)
+    finish_entry()
+    i = 0
+    while i < src_count {
+        put_entry(here_in_sector(), src_name[i],
+                  @(starts + i * 3), src_words[i], KIND_FILE, src_run[i])
+        finish_entry()
+        i = i + 1
+    }
+    flush_directory(sectors)
+    return first
+}
+
+// ── odds and ends ────────────────────────────────────────────────────────
+
+func copy_text(into, from) {
+    var i = 0
+    while @(from + i * 3) != 0 {
+        @(into + i * 3) = @(from + i * 3)
+        i = i + 1
+    }
+    @(into + i * 3) = 0
+}
+
+func last_part(of) -> word {
+    var start = of
+    var i = 0
+    while @(of + i * 3) != 0 {
+        if @(of + i * 3) == PATH_SEPARATOR {
+            start = of + (i + 1) * 3
+        }
+        i = i + 1
+    }
+    return start
+}
+
+func before(a, b) -> word {
+    var i = 0
+    while 1 == 1 {
+        let x = @(a + i * 3)
+        let y = @(b + i * 3)
+        if x != y {
+            if x == 0 {
+                return 1
+            }
+            if y == 0 {
+                return 0
+            }
+            return x < y
+        }
+        if x == 0 {
+            return 0
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+func sort_sources() {
+    var i = 1
+    while i < src_count {
+        let path = src_path[i]
+        let name = src_name[i]
+        let words = src_words[i]
+        let run = src_run[i]
+        var k = i
+        while k > 0 {
+            if before(name, src_name[k - 1]) == 0 {
+                break
+            }
+            src_path[k] = src_path[k - 1]
+            src_name[k] = src_name[k - 1]
+            src_words[k] = src_words[k - 1]
+            src_run[k] = src_run[k - 1]
+            k = k - 1
+        }
+        src_path[k] = path
+        src_name[k] = name
+        src_words[k] = words
+        src_run[k] = run
+        i = i + 1
+    }
+}

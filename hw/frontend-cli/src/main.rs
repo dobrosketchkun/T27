@@ -25,6 +25,8 @@ usage: t27 [options]
     --rom <file>          boot ROM, loaded at address 0 and started there
     --disk <file>         .timg attached to the block device
     --disk-out <file>     write the disk back out when the machine stops
+    --blank <sectors>     put a blank disk in the second drive
+    --blank-out <file>    write that one out when the machine stops
     --time <seconds|now>  what the clock starts at (default 0, the epoch;
                           `now` asks the host, for somebody sitting at it)
     --load <file>         load a flat image at 0 and start there, no ROM
@@ -60,6 +62,8 @@ struct Options {
     rom: Option<String>,
     disk: Option<String>,
     disk_out: Option<String>,
+    blank: Option<i64>,
+    blank_out: Option<String>,
     time: Option<i64>,
     load: Option<String>,
     ram: Option<usize>,
@@ -110,6 +114,14 @@ fn parse_options() -> Result<Options, String> {
             "--rom" => options.rom = Some(value("--rom")?),
             "--disk" => options.disk = Some(value("--disk")?),
             "--disk-out" => options.disk_out = Some(value("--disk-out")?),
+            "--blank" => {
+                options.blank = Some(
+                    value("--blank")?
+                        .parse()
+                        .map_err(|_| "--blank wants a number of sectors".to_string())?,
+                )
+            }
+            "--blank-out" => options.blank_out = Some(value("--blank-out")?),
             "--time" => options.time = Some(parse_time(&value("--time")?)?),
             "--load" => options.load = Some(value("--load")?),
             "--symbols" => options.symbols = Some(value("--symbols")?),
@@ -174,10 +186,16 @@ fn run() -> Result<ExitCode, String> {
         n => n,
     };
 
-    let disk = match &options.disk {
+    let mut disk = match &options.disk {
         Some(path) => Block::new(read_trytes(path)?, isa::format::SECTOR_TRYTES),
         None => Block::empty(),
     };
+    // A blank in the second drive, for a machine that is going to make a disk.
+    // Empty rather than absent: a drive with nothing in it reports no sectors,
+    // which is what the guest asks about before it writes anything.
+    if let Some(sectors) = options.blank {
+        disk.load_second(vec![0; (sectors * isa::format::SECTOR_TRYTES) as usize]);
+    }
 
     let console: Box<dyn Console> = if options.debug {
         // One stdin cannot serve two readers. While the debugger has the
@@ -288,6 +306,21 @@ fn run() -> Result<ExitCode, String> {
     // the operator's decision, not the guest's: a conformance case must find
     // the same disk every time, and somebody using the machine wants the file
     // they just wrote to still be there tomorrow.
+    if let Some(path) = &options.blank_out {
+        match machine.device_as::<Block>(2) {
+            Some(block) => {
+                let mut bytes = Vec::with_capacity(block.second().len() * 2);
+                for tryte in block.second() {
+                    bytes.extend_from_slice(&tryte.to_le_bytes());
+                }
+                if let Err(error) = std::fs::write(path, bytes) {
+                    eprintln!("t27: cannot write {path}: {error}");
+                }
+            }
+            None => eprintln!("t27: there is no disk to write out"),
+        }
+    }
+
     if let Some(path) = &options.disk_out {
         match machine.device_as::<Block>(2) {
             Some(block) => {

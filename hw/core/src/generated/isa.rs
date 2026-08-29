@@ -220,7 +220,7 @@ pub mod dev {
     pub const TIMER_IRQ_ENABLE: i64 = -733;
     /// write anything to lower slot 1 and arm the next period
     pub const TIMER_IRQ_ACK: i64 = -734;
-    /// disk image, addressed in fixed-size sectors
+    /// disk images, addressed in fixed-size sectors
     pub const BLOCK_SLOT: i64 = 2;
     /// how many sectors the attached image holds, or 0 if none
     pub const BLOCK_SECTOR_COUNT: i64 = -1459;
@@ -238,6 +238,8 @@ pub mod dev {
     pub const BLOCK_IRQ_ENABLE: i64 = -1465;
     /// write anything to lower slot 2
     pub const BLOCK_IRQ_ACK: i64 = -1466;
+    /// which drive the other registers mean: 0 the system's, 1 a blank
+    pub const BLOCK_DRIVE: i64 = -1467;
     /// wall clock, seconds since the Unix epoch
     pub const RTC_SLOT: i64 = 3;
     /// low word; reading latches SECONDS_HI

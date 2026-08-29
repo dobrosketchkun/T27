@@ -370,7 +370,11 @@ impl Device for Timer {
 /// is real, so guest code written against it will still work if a later device
 /// takes time.
 pub struct Block {
-    sectors: Vec<i16>,
+    /// One per drive. A machine that makes a disk needs somewhere to put it,
+    /// and a disk and a disk image are the same size, so the drive it runs
+    /// from can never hold one.
+    drives: Vec<Vec<i16>>,
+    drive: i64,
     sector_trytes: i64,
     sector: i64,
     address: i64,
@@ -383,7 +387,8 @@ pub struct Block {
 impl Block {
     pub fn new(image: Vec<i16>, sector_trytes: i64) -> Self {
         Self {
-            sectors: image,
+            drives: vec![image, Vec::new()],
+            drive: 0,
             sector_trytes,
             sector: 0,
             address: 0,
@@ -398,12 +403,26 @@ impl Block {
         Self::new(Vec::new(), t27_core::isa::format::SECTOR_TRYTES)
     }
 
+    /// What is under the head now.
+    fn current(&self) -> &[i16] {
+        self.drives.get(self.drive as usize).map_or(&[], |d| d.as_slice())
+    }
+
     pub fn sector_count(&self) -> i64 {
-        self.sectors.len() as i64 / self.sector_trytes
+        self.current().len() as i64 / self.sector_trytes
     }
 
     pub fn image(&self) -> &[i16] {
-        &self.sectors
+        self.drives[0].as_slice()
+    }
+
+    /// The second drive: a blank disk to write, and what was written to it.
+    pub fn load_second(&mut self, image: Vec<i16>) {
+        self.drives[1] = image;
+    }
+
+    pub fn second(&self) -> &[i16] {
+        self.drives[1].as_slice()
     }
 }
 
@@ -424,6 +443,7 @@ impl Device for Block {
             3 => Some(self.address),
             5 => Some(self.status),
             6 => Some(self.irq_enable as i64),
+            8 => Some(self.drive),
             _ => None,
         }
     }
@@ -449,13 +469,18 @@ impl Device for Block {
                     address: self.address,
                     sector: self.sector,
                     trytes: self.sector_trytes,
-                    into_ram: (value > 0).then(|| self.sectors[start..end].to_vec()),
+                    into_ram: (value > 0).then(|| self.current()[start..end].to_vec()),
                 });
                 self.status = 0;
                 self.pending = true;
             }
             6 => self.irq_enable = value == 1,
             7 => self.pending = false,
+            8 => {
+                if value >= 0 && (value as usize) < self.drives.len() {
+                    self.drive = value;
+                }
+            }
             _ => return None,
         }
         Some(())
@@ -471,8 +496,9 @@ impl Device for Block {
 
     fn deliver(&mut self, sector: i64, data: &[i16]) {
         let start = (sector * self.sector_trytes) as usize;
-        if start + data.len() <= self.sectors.len() {
-            self.sectors[start..start + data.len()].copy_from_slice(data);
+        let drive = self.drive as usize;
+        if start + data.len() <= self.drives[drive].len() {
+            self.drives[drive][start..start + data.len()].copy_from_slice(data);
         } else {
             self.status = -1;
         }
@@ -488,13 +514,16 @@ impl Device for Block {
             self.status,
             self.irq_enable as i64,
             self.pending as i64,
+            self.drive,
+            self.drives[0].len() as i64,
         ];
-        state.extend(self.sectors.iter().map(|&t| t as i64));
+        state.extend(self.drives[0].iter().map(|&t| t as i64));
+        state.extend(self.drives[1].iter().map(|&t| t as i64));
         state
     }
 
     fn load(&mut self, state: &[i64]) {
-        if state.len() < 6 {
+        if state.len() < 8 {
             return;
         }
         self.sector_trytes = state[0];
@@ -503,7 +532,10 @@ impl Device for Block {
         self.status = state[3];
         self.irq_enable = state[4] != 0;
         self.pending = state[5] != 0;
-        self.sectors = state[6..].iter().map(|&v| v as i16).collect();
+        self.drive = state[6];
+        let first = (state[7] as usize).min(state.len() - 8);
+        self.drives[0] = state[8..8 + first].iter().map(|&v| v as i16).collect();
+        self.drives[1] = state[8 + first..].iter().map(|&v| v as i16).collect();
     }
 }
 

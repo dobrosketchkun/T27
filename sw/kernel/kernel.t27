@@ -2137,7 +2137,25 @@ func handle_syscall(slot, number) {
         saved[base + SLOT_A0] = sys_check(slot, a0, a1)
         return
     }
+    if number == SYS_DRIVE_SECTORS {
+        saved[base + SLOT_A0] = second_sectors()
+        return
+    }
+    if number == SYS_DRIVE_WRITE {
+        saved[base + SLOT_A0] = sys_drive_write(slot, a0, a1)
+        return
+    }
     saved[base + SLOT_A0] = -1
+}
+
+// One sector onto the second drive, from the program's own memory. The
+// buffer is copied in first, because a device transfer names a physical
+// address and a program only ever names its own.
+func sys_drive_write(slot, sector, from) -> word {
+    if copy_from_user(proc_root[slot], io_buffer, from, SECTOR_WORDS) < SECTOR_WORDS {
+        return -1
+    }
+    return second_write(sector, io_buffer)
 }
 
 // ── the trap handler ─────────────────────────────────────────────────────

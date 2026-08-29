@@ -237,6 +237,7 @@ does not. `.` is here and `..` is above.
 | `wc [file]` | count lines and words |
 | `asm [--flat] <source.tasm>... <name>` | assemble; the result is a program you can run |
 | `comp <source.t27>... <out.tasm>` | compile the language into assembly |
+| `mkimg <kernel.texe> <file>...` | lay out a disk on the second drive |
 | `df` | how much room is left |
 | `echo <words>` | print its arguments |
 | `clear` | a clean page |
@@ -376,6 +377,34 @@ about sixteen seconds, and `do.py selfhost` checks it every time the suite
 runs. `do.py compiler` checks the easier half: that the assembly the machine
 writes is the same, character for character, as the assembly the host writes
 for the same source.
+
+## Making a disk
+
+```
+/ $ mkimg /apps/kernel.texe echo /system/sh
+```
+
+`mkimg` writes a disk -- superblock, allocation table, directories and all --
+onto the second drive. Not into a file: a disk and a disk image are the same
+size, so the drive the machine is running from could never hold another one.
+The emulator puts a blank one in that drive with `--blank <sectors>` and keeps
+what was written with `--blank-out <file>`, and that file boots.
+
+So the whole toolchain, on the machine, is three commands:
+
+```
+/ $ comp echo.t27 urt.t27 echo.tasm
+/ $ asm echo.tasm urt.tasm echo
+/ $ mkimg /apps/kernel.texe echo /system/sh
+```
+
+Compile, assemble, and lay out a disk with the program on it. The shell it
+copies is the one it is running -- a program on a disk is a file like any
+other. `do.py image` does exactly this and then boots the result.
+
+What one disk cannot do is rebuild the whole system in a single run: the
+kernel's assembly alone is more characters than a disk holds, so the
+intermediate does not fit beside the sources that made it.
 
 Cross-compiling from a desktop is still the fast path and is meant to stay
 that way. What this buys is not speed: it is that nothing in the system now

@@ -1281,6 +1281,117 @@ def cmd_selfhost(argv: list[str]) -> int:
     return 1
 
 
+def cmd_image(argv: list[str]) -> int:
+    """The machine lays out a disk, and the disk boots.
+
+        do.py image
+
+    Two checks. The first compares the disk the machine writes with the one
+    tools/mkimage writes from the same pieces, byte for byte. The second is
+    the whole toolchain in one run: `comp` compiles a program from source,
+    `asm` assembles it, `mkimg` puts it on a blank disk with a kernel and a
+    shell, and then that disk is booted and the program run.
+
+    The disk goes on the second drive rather than into a file because a disk
+    and a disk image are the same size -- the drive the machine is running
+    from could never hold another one.
+    """
+    sys.path.insert(0, str(ROOT / "tools"))
+    import mkimage  # noqa: PLC0415
+
+    tas = tas_module()
+    isa = tas.generated.isa
+    wanted = ["sh", "ls", "cat", "echo"]
+    build_texe("sw/kernel")
+    for helper in ["mkimg", "comp", "asm"] + wanted:
+        build_texe(str(USER / helper))
+    kernel = (BUILD / "kernel.texe").read_bytes()
+
+    def texe(name: str) -> bytes:
+        return (BUILD / f"{name}.texe").read_bytes()
+
+    # ── the same disk, laid out twice ──
+    image = mkimage.build(kernel, [(h, texe(h)) for h in ("sh", "mkimg")], [])
+    image = mkimage.install(image, "kernel.texe", kernel, False)
+    for helper in wanted:
+        image = mkimage.install(image, helper, texe(helper), True)
+    script = "mkimg /apps/kernel.texe " + " ".join(f"/apps/{h}" for h in wanted) + "\n"
+    made = _guest_run_blank(image, script, "image")
+    want = mkimage.build(kernel, [(h, texe(h)) for h in wanted], [])
+    failures = 0
+    if made == want:
+        print(f"  ok   the disk the machine wrote is the one mkimage writes"
+              f" \u2014 {len(want)} bytes")
+    else:
+        failures += 1
+        print(f"  FAIL machine {len(made)} bytes, host {len(want)}")
+        for i in range(min(len(made), len(want))):
+            if made[i] != want[i]:
+                print(f"       first difference at tryte {i // 2}"
+                      f" (sector {i // 2 // isa.SECTOR_TRYTES})")
+                break
+
+    # ── and the whole way from source ──
+    _, paths = program_sources(str(USER / "echo"))
+    image = mkimage.build(kernel, [(h, texe(h)) for h in ("sh", "comp", "asm", "mkimg")], [])
+    image = mkimage.install(image, "kernel.texe", kernel, False)
+    language, assembly = [], []
+    for i, path in enumerate(paths):
+        leaf = f"src{i}.t27" if path.suffix == ".t27" else path.name
+        (language if path.suffix == ".t27" else assembly).append("/apps/" + leaf)
+        image = mkimage.install(
+            image, leaf, mkimage._words([ord(c) for c in path.read_text(encoding="utf-8")]),
+            False,
+        )
+    # The shell it copies is the one it is running: a program on the disk is
+    # a file like any other, and the new disk wants it under the name the
+    # kernel looks for.
+    script = (
+        "comp " + " ".join(language) + " echo.tasm\n"
+        + "asm echo.tasm " + " ".join(assembly) + " echo\n"
+        + "mkimg /apps/kernel.texe echo /system/sh\n"
+    )
+    made = _guest_run_blank(image, script, "image-source")
+    (BUILD / "made.timg").write_bytes(made)
+
+    cargo_build_fast()
+    rom = build_rom()
+    emulator = BUILD / "rust" / "release" / ("t27.exe" if os.name == "nt" else "t27")
+    said = subprocess.run(
+        [str(emulator), "--rom", str(rom), "--disk", str(BUILD / "made.timg"),
+         "--max-steps", "0"],
+        input=b"echo it works\n", capture_output=True, timeout=600,
+    ).stdout.decode(errors="replace")
+    if "it works" in said.split("echo it works", 1)[-1]:
+        print("  ok   a program built from source, on a disk the machine laid out,"
+              " ran when it was booted")
+    else:
+        failures += 1
+        print("  FAIL the disk built from source did not run what was on it")
+        print("       " + said.replace("\n", " | ")[-300:])
+    return 1 if failures else 0
+
+
+def _guest_run_blank(image: bytes, script: str, name: str) -> bytes:
+    """Boot with a blank disk in the second drive; hand back what was written."""
+    from tas.generated import isa  # noqa: PLC0415
+
+    cargo_build_fast()
+    rom = build_rom()
+    disk, out = BUILD / f"{name}.timg", BUILD / f"{name}-made.timg"
+    disk.write_bytes(image)
+    emulator = BUILD / "rust" / "release" / ("t27.exe" if os.name == "nt" else "t27")
+    said = subprocess.run(
+        [str(emulator), "--rom", str(rom), "--disk", str(disk),
+         "--blank", str(isa.SECTORS), "--blank-out", str(out), "--max-steps", "0"],
+        input=script.encode(), capture_output=True, timeout=7200,
+    )
+    for line in said.stdout.decode(errors="replace").splitlines():
+        if line.startswith(("mkimg:", "comp:", "asm:")):
+            print(f"       {line}")
+    return out.read_bytes()
+
+
 def cmd_test(argv: list[str]) -> int:
     """Spec check, Rust and Python unit tests, then conformance."""
     stages = []
@@ -1320,6 +1431,9 @@ def cmd_test(argv: list[str]) -> int:
 
     print("\nself-hosting")
     stages.append(("self-hosting", cmd_selfhost([])))
+
+    print("\nimages")
+    stages.append(("images", cmd_image([])))
 
     failed = [name for name, rc in stages if rc]
     print("\nFAILED: " + ", ".join(failed) if failed else "\nok")
@@ -1450,6 +1564,7 @@ COMMANDS = {
     "assembler": cmd_assembler,
     "compiler": cmd_compiler,
     "selfhost": cmd_selfhost,
+    "image": cmd_image,
     "test": cmd_test,
     "fuzz": cmd_fuzz,
     "package": cmd_package,

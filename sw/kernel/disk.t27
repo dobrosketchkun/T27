@@ -18,6 +18,43 @@ func write_sector(sector, from) {
     @BLOCK_COMMAND = -1
 }
 
+// ── the second drive ─────────────────────────────────────────────────────
+//
+// Raw sectors and no filesystem. It is where a program that lays out a disk
+// image puts it, because a disk and a disk image are the same size and the
+// one the machine is running from can never hold the other. Nothing here
+// mounts it, reads it back or knows what is on it: what goes there is decided
+// entirely by whoever is writing it.
+
+const DRIVE_SYSTEM = 0
+const DRIVE_SECOND = 1
+
+func second_sectors() -> word {
+    @BLOCK_DRIVE = DRIVE_SECOND
+    let count = @BLOCK_SECTOR_COUNT
+    @BLOCK_DRIVE = DRIVE_SYSTEM
+    return count
+}
+
+func second_write(sector, from) -> word {
+    @BLOCK_DRIVE = DRIVE_SECOND
+    if sector < 0 {
+        @BLOCK_DRIVE = DRIVE_SYSTEM
+        return -1
+    }
+    if sector >= @BLOCK_SECTOR_COUNT {
+        @BLOCK_DRIVE = DRIVE_SYSTEM
+        return -1
+    }
+    write_sector(sector, from)
+    let how = @BLOCK_STATUS
+    @BLOCK_DRIVE = DRIVE_SYSTEM
+    if how < 0 {
+        return -1
+    }
+    return 0
+}
+
 // Floor division and its remainder. DIV rounds to *nearest* and REM is
 // centred, which is what the MMU wants -- a page is centred on its address --
 // and exactly what counting through a file does not: entry 2 of 3 belongs to

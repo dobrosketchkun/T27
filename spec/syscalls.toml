@@ -503,4 +503,22 @@ number  = 149
 args    = "a0 = a window this process owns, a1 = the new title"
 summary = "change what a window is called. Returns 0, or -1 if it is not yours"
 
-# Numbers 11..99 and 150.. are unassigned.
+# The second drive. A machine that makes a disk has to put it somewhere, and a
+# disk and a disk image are the same size, so it can never be a file on the
+# disk the machine is running from. These two are raw sectors and no
+# filesystem: what goes on that disk is decided entirely by the program
+# writing it, which is the whole point of a program that lays one out.
+
+[[calls]]
+name    = "DRIVE_SECTORS"
+number  = 150
+args    = "none"
+summary = "how many sectors the second drive holds, or 0 if it is empty"
+
+[[calls]]
+name    = "DRIVE_WRITE"
+number  = 151
+args    = "a0 = which sector, a1 = a sector's worth of words"
+summary = "write one sector to the second drive. Returns 0, or -1"
+
+# Numbers 11..99 and 152.. are unassigned.

@@ -678,6 +678,17 @@ func check_disk(into, repair) -> word {
     return syscall(SYS_CHECK, into, repair)
 }
 
+// The second drive: raw sectors, no filesystem, and where a program that lays
+// out a disk image puts it. A disk and a disk image are the same size, so the
+// one this machine is running from could never hold the other.
+func drive_sectors() -> word {
+    return syscall(SYS_DRIVE_SECTORS)
+}
+
+func drive_write(sector, from) -> word {
+    return syscall(SYS_DRIVE_WRITE, sector, from)
+}
+
 // ── reading a directory ──────────────────────────────────────────────────
 //
 // A directory is a file whose contents are entries, so it is opened and read

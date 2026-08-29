@@ -121,7 +121,10 @@ summary = "nanosecond clock and periodic interrupt"
 [[devices]]
 name    = "block"
 slot    = 2
-summary = "disk image, addressed in fixed-size sectors"
+summary = "disk images, addressed in fixed-size sectors"
+# Two drives, because a machine that makes a disk has to have somewhere to put
+# it: a disk and a disk image are the same size, so one drive can never hold
+# the other's contents. DRIVE picks which one every other register means.
 
   [[devices.registers]]
   name    = "SECTOR_COUNT"
@@ -186,6 +189,14 @@ summary = "disk image, addressed in fixed-size sectors"
   width   = "word"
   access  = "w"
   summary = "write anything to lower slot 2"
+
+  [[devices.registers]]
+  name    = "DRIVE"
+  index   = 8
+  address = -1467
+  width   = "word"
+  access  = "rw"
+  summary = "which drive the other registers mean: 0 the system's, 1 a blank"
 
 
 # ─── slot 3: real-time clock ───────────────────────────────────────────────
