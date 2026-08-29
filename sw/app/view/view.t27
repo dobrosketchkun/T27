@@ -74,32 +74,60 @@ func last_part(of) -> word {
     return start
 }
 
-var strip[WIN_MAX_WIDTH]
-
-// The picture into the window, a row at a time. Whatever the picture does not
-// reach is filled first, so scrolling to the edge of a small picture shows the
+// A band of the window, from the picture. Whatever the picture does not reach
+// is filled first, so scrolling to the edge of a small picture shows the
 // window's own colour rather than the last thing that was there.
+//
+// The whole band goes over in one call, at x = -left: the drawing call clips a
+// block that starts off the left edge and works out which part of it landed,
+// which is exactly what a picture wider than its window needs. Copying it here
+// a row at a time, through a strip in this program's memory, cost a loop over
+// every pixel in guest code and a system call for every row -- for eight
+// hundred by five hundred, about half a million times round a loop that the
+// kernel then did again.
+func band(y0, rows) {
+    if rows <= 0 {
+        return
+    }
+    fill(0, y0, win_w, rows, ui_face)
+    let sy = y0 + top
+    var tall = rows
+    if sy + tall > pic_height {
+        tall = pic_height - sy
+    }
+    if tall > 0 {
+        draw_image(0 - left, y0, pic_width, tall,
+                   pic_pixels + sy * pic_width * 3)
+    }
+}
+
 func paint() {
-    fill(0, 0, win_w, win_h, ui_face)
-    var y = 0
-    while y < win_h {
-        let sy = y + top
-        if sy >= pic_height {
-            break
-        }
-        var wide = pic_width - left
-        if wide > win_w {
-            wide = win_w
-        }
-        if wide > 0 {
-            var x = 0
-            while x < wide {
-                strip[x] = @(pic_pixels + (sy * pic_width + left + x) * 3)
-                x = x + 1
-            }
-            draw_image(0, y, wide, 1, strip)
-        }
-        y = y + 1
+    band(0, win_h)
+    present()
+}
+
+// The same picture, moved. Most of what the window is about to show is
+// already in it -- one notch of the wheel changes a sixteenth of it -- so the
+// window's contents are slid by the distance moved and only the strip that
+// came in from off the edge is drawn from the picture.
+//
+// `by` is how far the picture moved up: positive scrolls down the picture, so
+// what was at y = by is now at the top.
+func scrolled_by(by) {
+    var far = by
+    if far < 0 {
+        far = 0 - far
+    }
+    if far >= win_h {
+        paint()                        // nothing worth keeping
+        return
+    }
+    if by > 0 {
+        copy_rect(0, by, 0, 0, win_w, win_h - by)
+        band(win_h - by, by)
+    } else {
+        copy_rect(0, 0, 0, 0 - by, win_w, win_h + by)
+        band(0, 0 - by)
     }
     present()
 }
@@ -179,7 +207,7 @@ func main() {
             // A picture that fits, or one already at its edge, does not move
             // for a notch, and nothing is drawn for one either.
             if top != was {
-                paint()
+                scrolled_by(top - was)
             }
             continue
         }
@@ -188,6 +216,8 @@ func main() {
             // with the key in `ui_key`. There are no widgets in this window,
             // so every key comes here.
             var moved = 0
+            let was_top = top
+            let was_left = left
             if ui_key == KEY_DOWN {
                 top = top + 32
                 moved = 1
@@ -209,7 +239,13 @@ func main() {
             }
             if moved != 0 {
                 settle()
-                paint()
+                if left != was_left {
+                    paint()            // sideways: nothing lines up to keep
+                } else {
+                    if top != was_top {
+                        scrolled_by(top - was_top)
+                    }
+                }
             }
         }
     }

@@ -602,6 +602,10 @@ fn main() -> Result<(), String> {
                     i += 1;
                     continue;
                 }
+                // Every key the keyboard device can report needs a way
+                // in here, or a test cannot press it. Home, end and
+                // delete were missing, so the editor's handling of all
+                // three had never been run by anything but a person.
                 let rest: String = bytes[i..].iter().take(5).collect();
                 let (code, used) = if rest.starts_with("\u{1b}[A") {
                     (isa::key::UP, 3)
@@ -611,6 +615,14 @@ fn main() -> Result<(), String> {
                     (isa::key::RIGHT, 3)
                 } else if rest.starts_with("\u{1b}[D") {
                     (isa::key::LEFT, 3)
+                } else if rest.starts_with("\u{1b}[H") {
+                    (isa::key::HOME, 3)
+                } else if rest.starts_with("\u{1b}[F") {
+                    (isa::key::END, 3)
+                } else if rest.starts_with("\u{1b}[2~") {
+                    (isa::key::INSERT, 4)
+                } else if rest.starts_with("\u{1b}[3~") {
+                    (isa::key::DELETE, 4)
                 } else if rest.starts_with("\u{1b}[5~") {
                     (isa::key::PAGE_UP, 4)
                 } else if rest.starts_with("\u{1b}[6~") {

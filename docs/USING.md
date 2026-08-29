@@ -313,7 +313,7 @@ exits 1 if nobody chose anything.
 ```
 
 `view` opens a window the size of the picture, up to what the screen holds, and
-the arrow keys scroll a picture larger than that. It reads PNG and baseline
+the arrow keys or the wheel scroll a picture larger than that. It reads PNG and baseline
 JPEG -- the files any other computer writes, decoded here rather than converted
 anywhere: the decoders are `sw/app/view/png.t27` and `sw/app/view/jpeg.t27`, and
 nothing on the host takes part.

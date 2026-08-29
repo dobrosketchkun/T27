@@ -290,7 +290,7 @@ pub mod dev {
     pub const BLIT_KEY: i64 = -4382;
     /// +1 to honour KEY, so a glyph can have a transparent background
     pub const BLIT_KEYED: i64 = -4383;
-    /// +1 copies, -1 fills with VALUE, 0 does nothing
+    /// +1 copies, -1 fills with VALUE, 0 does nothing; a copy may overlap
     pub const BLIT_OP: i64 = -4384;
     /// keys, as characters where there is one and as codes where there is not
     pub const KBD_SLOT: i64 = 7;

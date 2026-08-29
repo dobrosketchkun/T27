@@ -1191,6 +1191,21 @@ undoing a paste a character at a time is not undoing a paste; a run of ordinary
 typing is one group too, ending at a space, so `hello world again` goes back to
 `hello world ` rather than to `hello world agai`.
 
+Finding it was worth an afternoon on its own, because the same question --
+*what else has never been pressed?* -- turned up two more. Nothing had ever
+selected text with the mouse and chosen cut or copy: `borrowed text` pastes
+what a terminal put on the clipboard, so paste had a case and the other half of
+the clipboard had none. And the scripted keyboard could not press home, end or
+delete at all -- the front end had no escape sequence for them, so three keys
+the editor handles were reachable only by a person with a real keyboard. Both
+are fixed, and `cut and put back` drags across three characters, cuts them,
+clicks past what is left and pastes.
+
+The battery those came out of found one more thing, in the same family as the
+mark: `select all` and `find` leave a selection without ending the run of
+characters being typed, so the next character joined the group before it and
+one undo took back the replacement *and* what it replaced.
+
 **Drawing is the expensive thing, so an edit draws what it changed.** Typing a
 character repainted every row on the page -- twenty lines of glyphs, one pixel
 block at a time in the kernel, to make nineteen of them look exactly as they
@@ -1369,14 +1384,32 @@ command -- the old tree checked out beside the new one and both run:
 Six times less work, seven times quicker at doing it, and the picture somebody
 called small now takes four seconds instead of two and a half minutes.
 
+**A scroll is not a redraw.** The viewer painted its whole window for every
+notch of the wheel -- most of a million pixels, copied a row at a time through
+a strip in the program's memory, through a system call each, to show a picture
+that had moved by forty-eight rows. Two things fixed it. The window now gets
+the whole visible block in one call, at a negative x when the picture is wider
+than the window, because the drawing call already clips a block that starts off
+the left edge and works out what landed. And a scroll copies what the window
+already holds and draws only the strip that came in from off the edge, which is
+the blitter doing in one operation what the guest was doing in half a million.
+
+That copy needed the blitter to survive its source and destination overlapping,
+which is a device change, not a shortcut: a copy now reads backwards when the
+destination lies after the source, so it behaves as though the whole source
+were taken first. `spec/devices.toml` says so. Twenty notches used to need two
+hundred and sixty frames after the spin to catch up; they now finish inside the
+forty frames the spin itself takes, and the screen case that measures it is
+three hundred and twenty frames shorter.
+
 **What is still slow, and honestly.** The interpreter does 86 million
 instructions a second on arithmetic in registers and about 50 on real work,
 which is 35 to 60 host cycles an instruction: there is a decode cache, but no
 basic-block cache and no compilation, and the MMU is walked in software on a
 miss. `tcomp` still has no register allocator worth the name -- it keeps the
 busiest few locals in registers and spills the rest, and it never keeps a value
-between statements. A 950 by 700 picture takes about six seconds, which is
-better than three minutes and is not fast.
+between statements. A 950 by 700 picture takes about six seconds to decode, which is
+better than three minutes and is not fast. Scrolling it, at least, is now free.
 
 ---
 

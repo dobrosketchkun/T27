@@ -765,10 +765,19 @@ impl Machine {
             return Ok(());
         };
         let per_pixel = t27_core::isa::pixel::TRYTES_PER_PIXEL;
-        for row in 0..blit.height {
+        // A copy whose destination overlaps its source, and lies after it,
+        // would read rows it had already written. Going backwards through both
+        // makes the copy behave as though the whole source were taken first,
+        // which is what scrolling a window's own contents needs: a picture
+        // moved down is nine tenths of a picture already in the right place.
+        // For a copy that does not overlap the direction makes no difference.
+        let backwards = !blit.fill && blit.destination > blit.source;
+        for step in 0..blit.height {
+            let row = if backwards { blit.height - 1 - step } else { step };
             let to = blit.destination + row * blit.destination_stride;
             let from = blit.source + row * blit.source_stride;
-            for column in 0..blit.width {
+            for across in 0..blit.width {
+                let column = if backwards { blit.width - 1 - across } else { across };
                 let at = to + column * per_pixel;
                 if blit.fill {
                     self.write_pixel(at, blit.value)?;

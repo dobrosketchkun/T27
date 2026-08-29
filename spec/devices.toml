@@ -322,6 +322,8 @@ summary = "the screen. The guest paints into its own RAM; FLUSH presents it."
 name    = "blit"
 slot    = 6
 summary = "rectangle fill and copy, done by the host at host speed"
+# A copy reads its whole source before it writes anything, so the source and
+# the destination may overlap. Scrolling a window is a copy onto itself.
 
   [[devices.registers]]
   name    = "DST"
@@ -401,7 +403,7 @@ summary = "rectangle fill and copy, done by the host at host speed"
   address = -4384
   width   = "word"
   access  = "w"
-  summary = "+1 copies, -1 fills with VALUE, 0 does nothing"
+  summary = "+1 copies, -1 fills with VALUE, 0 does nothing; a copy may overlap"
 
 
 # ─── slot 7: keyboard ──────────────────────────────────────────────────────
