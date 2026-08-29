@@ -1322,9 +1322,18 @@ That was fair, and the answer was in three more places:
   loop -- the one place in that file where a call is spelled out instead of
   made, with a comment saying why.
 
-Decoding the test card, over the whole day: **42.6 million instructions and
-about five seconds, to 9.0 million and a fifth of a second.** Four times fewer
-instructions, twenty-eight times less time.
+Measured against the morning's build, on the same machine, from the same
+command -- the old tree checked out beside the new one and both run:
+
+| | before | after |
+|---|---|---|
+| 160x120 PNG | 4.9 s, 42.5M instructions | 0.19 s, 9.0M |
+| 160x120 JPEG | 7.9 s, 68.5M | 0.70 s, 37.6M |
+| 950x700 PNG | **160 s**, 1,352M | **3.8 s**, 229M |
+| a loop of arithmetic | 8.7M instructions a second | 86M |
+
+Six times less work, seven times quicker at doing it, and the picture somebody
+called small now takes four seconds instead of two and a half minutes.
 
 **What is still slow, and honestly.** The interpreter does 86 million
 instructions a second on arithmetic in registers and about 50 on real work,
