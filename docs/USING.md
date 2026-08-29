@@ -402,9 +402,11 @@ Compile, assemble, and lay out a disk with the program on it. The shell it
 copies is the one it is running -- a program on a disk is a file like any
 other. `do.py image` does exactly this and then boots the result.
 
-What one disk cannot do is rebuild the whole system in a single run: the
-kernel's assembly alone is more characters than a disk holds, so the
-intermediate does not fit beside the sources that made it.
+And with the sources on the disk, that is a whole build: `do.py rebuild`
+compiles and assembles every program and the kernel on the machine, lays them
+onto a blank disk, and boots it. Thirty-eight images from eighty-five files of
+source, about three and a half minutes, and what comes out is byte for byte
+the disk the host build produces.
 
 Cross-compiling from a desktop is still the fast path and is meant to stay
 that way. What this buys is not speed: it is that nothing in the system now

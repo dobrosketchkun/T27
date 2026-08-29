@@ -221,17 +221,18 @@ var apps_name = "apps"
 // ── the whole disk ───────────────────────────────────────────────────────
 
 func write_kernel(path) {
-    // The kernel goes in the sectors before the superblock, laid out the way
-    // the ROM reads one: the header alone in the first sector, the payload
-    // from the second. Every image on a disk is that shape.
+    // Sector for sector, because the file is already the shape a disk wants:
+    // the header alone in its first sector and the payload from the second,
+    // which is what `asm` writes and what the ROM reads. Taking the header
+    // apart and laying it out again would only be a chance to lay it out
+    // differently -- and did, once: reading nine words and then whole sectors
+    // put every sector of the payload one place too early, and the ROM sat
+    // spinning on a kernel that was not there.
     let fd = open(path, OPEN_READ)
     if fd < 0 {
         fail("cannot read the kernel")
     }
-    clear_sector()
-    read(fd, sector, TEXE_HEADER_TRYTES / TRYTES_PER_WORD)
-    put_sector(0)
-    var at = 1
+    var at = 0
     while 1 == 1 {
         clear_sector()
         let got = read(fd, sector, SECTOR_WORDS)
@@ -320,7 +321,10 @@ func main() {
             fail("cannot find one of those files")
         }
         src_words[src_count] = about[DIR_OFF_LENGTH / 3]
-        src_run[src_count] = is_runnable(about)
+        // A permission is a trit: +1 yes, -1 no, 0 nobody has said. Asking
+        // whether it is *not zero* makes a refusal into a yes, and every
+        // picture on the disk came out marked as a program.
+        src_run[src_count] = is_runnable(about) > 0
         src_count = src_count + 1
         i = i + 1
     }

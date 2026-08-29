@@ -2,16 +2,16 @@
 
 # T27 Disk Layout
 
-Kernel from sector 1, superblock at 600, sector table at 601, data from 700.
+Kernel from sector 1, superblock at 1200, sector table at 1201, data from 1500.
 
-A disk is 6561 sectors of 243 words.
+A disk is 19683 sectors of 243 words.
 
 | | sector |
 |---|---|
 | kernel | 1 |
-| superblock | 600 |
-| sector table | 601, for 27 |
-| first data sector | 700 |
+| superblock | 1200 |
+| sector table | 1201, for 81 |
+| first data sector | 1500 |
 
 Only the superblock's sector is fixed by the kernel. Everything else is read
 from it, so a disk laid out differently still mounts.

@@ -7,9 +7,18 @@
 // The only things it does itself are the ones that would be meaningless in
 // another process: changing where *this* process is, and stopping.
 
-var input[243]
+// How long a command may be. It was a sector's worth of words, which was
+// plenty for a person and not for a build: `mkimg` handed the names of
+// thirty-seven programs and six files runs to about three hundred and fifty
+// characters, and the line was cut in the middle of a path. The kernel copies
+// the same number across to a new process (ARGS_WORDS), and a line that
+// arrives shorter than it was typed is the worst kind of limit -- nothing
+// says so.
+const LINE_WORDS = 729
+
+var input[LINE_WORDS]
 var token[64]
-var stage[243]
+var stage[LINE_WORDS]
 var in_name[64]
 var out_name[64]
 var out_append = 0
@@ -301,7 +310,7 @@ func run(command, background) {
             if @q == 124 {
                 break
             }
-            if n < 242 {
+            if n < LINE_WORDS - 1 {
                 @(stage + n * 3) = @q
                 n = n + 1
             }
@@ -411,7 +420,7 @@ func main() {
     while 1 == 1 {
         reap()
         prompt()
-        let n = readline(input, 243)
+        let n = readline(input, LINE_WORDS)
         if n < 0 {
             // Input ended. A shell whose input has run out has nothing left to
             // do, which is as true of a piped script as of a closed terminal.

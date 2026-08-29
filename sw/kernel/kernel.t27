@@ -63,8 +63,9 @@ var spawn_name[243]
 // As long as the shell's own line, because that is where most of them come
 // from and a shorter one here would cut them off without saying so -- which
 // is what a hardcoded 64 in copy_out did until a compiler was handed nine
-// files to compile and silently read four.
-const ARGS_WORDS = 243
+// files to compile and silently read four. It grew again when `mkimg` was
+// handed a whole system's worth of names.
+const ARGS_WORDS = 729
 
 var spawn_args[ARGS_WORDS]
 var path_buffer[243]

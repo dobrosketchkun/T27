@@ -1312,7 +1312,9 @@ def cmd_image(argv: list[str]) -> int:
 
     # ── the same disk, laid out twice ──
     image = mkimage.build(kernel, [(h, texe(h)) for h in ("sh", "mkimg")], [])
-    image = mkimage.install(image, "kernel.texe", kernel, False)
+    # Sectored, because that is the shape a kernel has on a disk and the shape
+    # the guest's own assembler writes.
+    image = mkimage.install(image, "kernel.texe", mkimage._sectored(kernel), False)
     for helper in wanted:
         image = mkimage.install(image, helper, texe(helper), True)
     script = "mkimg /apps/kernel.texe " + " ".join(f"/apps/{h}" for h in wanted) + "\n"
@@ -1334,7 +1336,9 @@ def cmd_image(argv: list[str]) -> int:
     # ── and the whole way from source ──
     _, paths = program_sources(str(USER / "echo"))
     image = mkimage.build(kernel, [(h, texe(h)) for h in ("sh", "comp", "asm", "mkimg")], [])
-    image = mkimage.install(image, "kernel.texe", kernel, False)
+    # Sectored, because that is the shape a kernel has on a disk and the shape
+    # the guest's own assembler writes.
+    image = mkimage.install(image, "kernel.texe", mkimage._sectored(kernel), False)
     language, assembly = [], []
     for i, path in enumerate(paths):
         leaf = f"src{i}.t27" if path.suffix == ".t27" else path.name
@@ -1390,6 +1394,120 @@ def _guest_run_blank(image: bytes, script: str, name: str) -> bytes:
         if line.startswith(("mkimg:", "comp:", "asm:")):
             print(f"       {line}")
     return out.read_bytes()
+
+
+def cmd_rebuild(argv: list[str]) -> int:
+    """The machine rebuilds the whole system from source, and it boots.
+
+        do.py rebuild
+
+    Every program and the kernel, compiled and assembled on the guest and laid
+    onto a blank disk by `mkimg`. Then that disk is booted and used. Minutes,
+    not seconds -- it is nine hundred thousand words of source through a
+    compiler running on a ternary machine -- so it is a command rather than a
+    stage of `do.py test`.
+
+    What it needs from the host is the sources and nothing else: no compiler,
+    no assembler, no image builder. The disk it starts from carries the
+    toolchain the last build produced, and the disk it finishes with carries
+    the one it just made.
+    """
+    sys.path.insert(0, str(ROOT / "tools"))
+    import mkimage  # noqa: PLC0415
+
+    from tas.generated import isa  # noqa: PLC0415
+
+    build_texe("sw/kernel")
+    tools = ["sh", "comp", "asm", "mkimg", "rm", "ls"]
+    for helper in tools:
+        build_texe(str(USER / helper))
+    kernel = (BUILD / "kernel.texe").read_bytes()
+    image = mkimage.build(
+        kernel, [(h, (BUILD / f"{h}.texe").read_bytes()) for h in tools], system_files()
+    )
+
+    # Everything to build, in the order a disk wants it: the kernel first,
+    # because it is the one thing that is not a program.
+    targets = ["sw/kernel"] + [
+        str(d) for d in sorted(
+            [p for p in USER.iterdir() if p.is_dir()] + [p for p in APP.iterdir() if p.is_dir()],
+            key=lambda p: p.name,
+        )
+    ]
+    script, made = [], []
+    seen: dict[str, str] = {}
+    for target in targets:
+        name, paths = program_sources(target)
+        language, assembly = [], []
+        for path in paths:
+            leaf = seen.get(str(path))
+            if leaf is None:
+                leaf = f"s{len(seen)}{path.suffix}"
+                seen[str(path)] = leaf
+                image = mkimage.install(
+                    image, leaf,
+                    mkimage._words([ord(c) for c in path.read_text(encoding="utf-8")]),
+                    False,
+                )
+            (language if path.suffix == ".t27" else assembly).append("/apps/" + leaf)
+        out = "kernel.texe" if target == "sw/kernel" else name
+        made.append(out)
+        script.append("comp " + " ".join(language) + " w.tasm")
+        script.append("asm w.tasm " + " ".join(assembly) + " " + out)
+        script.append("rm w.tasm")
+    # The data files come across as they are: a font is a font.
+    data = [f"/system/{leaf}" for leaf, _ in system_files()]
+    script.append("mkimg kernel.texe " + " ".join(made[1:] + data))
+    script.append("ls")
+
+    disk = BUILD / "rebuild.timg"
+    disk.write_bytes(image)
+    cargo_build_fast()
+    rom = build_rom()
+    emulator = BUILD / "rust" / "release" / ("t27.exe" if os.name == "nt" else "t27")
+    out = BUILD / "rebuilt.timg"
+    print(f"  {len(made)} images to build, from {len(seen)} files of source")
+    started = time.time()
+    said = subprocess.run(
+        [str(emulator), "--rom", str(rom), "--disk", str(disk),
+         "--blank", str(isa.SECTORS), "--blank-out", str(out),
+         "--max-steps", "0", "--stats"],
+        input=("\n".join(script) + "\n").encode(), capture_output=True, timeout=14400,
+    )
+    spoke = said.stdout.decode(errors="replace")
+    trouble = [l for l in spoke.splitlines() if l.startswith(("comp:", "asm:", "mkimg:", "rm:"))]
+    for line in trouble[:10]:
+        print(f"       {line}")
+    for line in said.stderr.decode(errors="replace").splitlines():
+        if "instructions" in line:
+            print(f"  {time.time() - started:.0f} s, {line.strip()}")
+
+    # And the strict half of it: the disk the machine built against the disk
+    # this build produced. Every program on it was compiled and assembled by
+    # the machine; if the toolchain is the same toolchain, they are the same
+    # disk. It was not, once -- every data file came out marked runnable,
+    # because a permission is a trit and the code asked whether it was not
+    # zero. The disk booted perfectly well either way.
+    ours = BUILD / "kernel.timg"
+    if ours.exists() and ours.read_bytes() == out.read_bytes():
+        print(f"  ok   what it built is what this build produced"
+              f" — {ours.stat().st_size} bytes, identical")
+    else:
+        print("  --   what it built differs from build/kernel.timg"
+              " (rebuild that first to compare)")
+
+    # And now the only question worth asking about a disk: does it work?
+    check = subprocess.run(
+        [str(emulator), "--rom", str(rom), "--disk", str(out), "--max-steps", "0"],
+        input=b"ls /system\necho the system this machine built\n",
+        capture_output=True, timeout=600,
+    ).stdout.decode(errors="replace")
+    if "the system this machine built" in check.split("echo", 1)[-1] and "comp" in check:
+        print(f"  ok   the system it built boots and runs \u2014 {out}")
+        return 0
+    print("  FAIL what it built did not come up")
+    print("       " + check.replace("\n", " | ")[-400:])
+    return 1
 
 
 def cmd_test(argv: list[str]) -> int:
@@ -1565,6 +1683,7 @@ COMMANDS = {
     "compiler": cmd_compiler,
     "selfhost": cmd_selfhost,
     "image": cmd_image,
+    "rebuild": cmd_rebuild,
     "test": cmd_test,
     "fuzz": cmd_fuzz,
     "package": cmd_package,

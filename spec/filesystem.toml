@@ -20,30 +20,34 @@
 
 [layout]
 sector_words      = 243     # 729 trytes
-sectors           = 6561    # 3^8 sectors: about a million and a half words.
-                            # The format addresses far more -- the superblock
-                            # says how big a disk actually is -- and this is the
-                            # size mkimage builds.
+sectors           = 19683   # 3^9 sectors: about five million words. The format
+                            # addresses far more -- the superblock says how big
+                            # a disk actually is -- and this is the size
+                            # mkimage and mkimg build.
                             #
-                            # It was 3^7 until E10, and ran out. Every program
-                            # image carries its stack and heap as zeros, so
-                            # twenty programs is most of a 3^7 disk before
-                            # anybody has written a file. Storing those zeros is
-                            # the thing actually worth fixing; a disk three
-                            # times the size is what stops it mattering today.
+                            # It was 3^7 until E10 and 3^8 until E20, and each
+                            # time the reason was the same: a disk was sized
+                            # against what was on it rather than against what
+                            # somebody would want to do with it. What broke 3^8
+                            # was the machine compiling its own system, which
+                            # needs the sources, the assembly of whatever is
+                            # being built, and every program built so far, all
+                            # at once -- about thirteen thousand sectors. A disk
+                            # that cannot hold a build of itself is too small,
+                            # whatever else fits on it.
 kernel_sector     = 1       # the ROM loads a .texe payload from here
-superblock_sector = 600     # the kernel gets everything below. It grew at E7
+superblock_sector = 1200    # the kernel gets everything below. It grew at E7
                             # (a sector of buffer for every open stream, a mark
-                            # for every sector) and again at E8 (a screen's
-                            # worth of scrollback), and a boundary that has to
-                            # move twice was drawn too close both times. The
-                            # disk has 6561 sectors; there is no reason to be
-                            # careful with the first few hundred.
-table_sector      = 601
-table_sectors     = 27      # 27 x 243 = 6561 entries, one per sector
-first_data_sector = 700     # room for the table to grow twice more without
-                            # moving anything, which is the mistake above
-summary = "kernel from sector 1, superblock at 600, sector table at 601, data from 700"
+                            # for every sector), again at E8 (a screen's worth
+                            # of scrollback), and again at E20 (a mark for every
+                            # sector of a disk three times the size). It is 370
+                            # sectors now and the boundary has moved twice, so
+                            # this one is drawn at three times what it needs.
+table_sector      = 1201
+table_sectors     = 81      # 81 x 243 = 19683 entries, one per sector
+first_data_sector = 1500    # room for the table to reach 243 sectors -- a disk
+                            # of 3^10 -- without moving anything else
+summary = "kernel from sector 1, superblock at 1200, sector table at 1201, data from 1500"
 
 [table]
 free     = 0

@@ -1587,13 +1587,37 @@ Compile, assemble, lay out a disk, and the disk boots and runs what is on it.
 The shell it copies is the one it is running -- a program on a disk is a file
 like any other.
 
-**What one disk still cannot do.** Rebuild the *whole* system from source in a
-single run: the kernel's assembly alone is about 1.2 million characters, which
-is more than a disk holds, so the intermediate does not fit beside the sources
-that made it. Staging it across runs would work, and so would teaching `comp`
-and `asm` to talk through a pipe, which the system already has. Neither is
-needed to say the machine builds its own software, which `do.py selfhost` and
-`do.py image` now say between them.
+**And then the disk was too small, which was not a fact about disks.** The
+first version of this section said a full rebuild would not fit: the sources,
+the assembly of whatever is being built, and every program built so far come to
+about thirteen thousand sectors, and a disk was 6,561. That is a number, not a
+constraint. It was 3^7 until E10 and 3^8 until now, and each time it was sized
+against what happened to be on it rather than against what somebody would want
+to do with it.
+
+A disk is 3^9 sectors now -- 19,683, about five million words -- and the two
+boundaries in front of the data moved with it: the kernel gets 1,200 sectors
+instead of 600 (it is using 427), and the table has room to reach 243 sectors,
+which is a disk of 3^10, without anything else moving. A disk that cannot hold
+a build of itself is too small, whatever else fits on it.
+
+**`do.py rebuild`.** Every program and the kernel, compiled and assembled on
+the machine and laid onto a blank disk: 38 images from 85 files of source,
+11.4 billion instructions, about three and a half minutes. What comes out is
+byte for byte the disk this build produces -- 28,697,814 bytes -- and it boots.
+
+Two things were wrong on the way, and both are the kind only a strict
+comparison finds:
+
+- A command line was cut at 243 characters, because that is what the shell's
+  buffer was. `mkimg` handed thirty-seven programs and six files runs to about
+  three hundred and fifty, and the name it was cut in the middle of simply
+  could not be found. The line is 729 words now, in the shell and in the
+  kernel's copy of it.
+- Every data file on the built disk came out marked as a program. A permission
+  is a *trit* -- +1 yes, -1 no, 0 nobody has said -- and asking whether it was
+  not zero turned every refusal into a yes. The disk booted perfectly well;
+  the picture of a testcard was executable and nobody would ever have run it.
 
 ---
 
