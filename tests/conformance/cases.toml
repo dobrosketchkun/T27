@@ -112,7 +112,7 @@ cat: note: no such file
 the disk remembers
 / $ crash
 about to touch what is not mine
-kernel: crash died: bad address 1000002 at 19728
+kernel: crash died: bad address 1000000 at 19728
 [-1]
 / $ ps
 pid  state  name
@@ -200,7 +200,7 @@ ls: notes: no such directory
 [1]
 / $ crash
 about to touch what is not mine
-kernel: crash died: bad address 1000002 at 19728
+kernel: crash died: bad address 1000000 at 19728
 [-1]
 / $ fsck
 lost       0

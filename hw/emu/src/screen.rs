@@ -36,6 +36,72 @@ pub fn to_rgb(value: i64) -> (u8, u8, u8) {
     )
 }
 
+/// The same conversion, for a front end doing it a million times a frame.
+///
+/// `to_rgb` asks `field` for each channel, and `field` divides by a power of
+/// three it is handed at run time -- a real division, ten of them a pixel, and
+/// on a 1280x720 screen that was most of what the host did with its time. Here
+/// every divisor is a literal, so the compiler turns each one into a multiply,
+/// and the level-to-byte step is a table of 729 entries rather than a divide.
+///
+/// Packed as the front ends want it: `0x00RRGGBB`.
+pub struct Palette {
+    byte_of_level: [u8; 729],
+}
+
+impl Default for Palette {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Palette {
+    pub fn new() -> Self {
+        let span = pixel::WHITE - pixel::BLACK;
+        let mut byte_of_level = [0u8; 729];
+        for (i, slot) in byte_of_level.iter_mut().enumerate() {
+            let level = i as i64;
+            *slot = ((level * 255 + span / 2) / span).clamp(0, 255) as u8;
+        }
+        Self { byte_of_level }
+    }
+
+    /// One pixel, from the two trytes the guest stored it as.
+    #[inline]
+    pub fn pack(&self, low: i16, high: i16) -> u32 {
+        const CHANNEL: i32 = 729; // 3^6, one channel
+        const HALF: i32 = (CHANNEL - 1) / 2;
+        const TRYTE: i32 = 19_683; // 3^9
+
+        // The trits of the pair are the trits of the two trytes side by side,
+        // so no wrap is needed: nothing here can leave the 18-trit range.
+        let value = low as i32 + high as i32 * TRYTE;
+
+        // The low six trits of a balanced number are its centred remainder
+        // modulo 3^6, and taking them away leaves an exact division.
+        let mut blue = value % CHANNEL;
+        if blue > HALF {
+            blue -= CHANNEL;
+        } else if blue < -HALF {
+            blue += CHANNEL;
+        }
+        let rest = (value - blue) / CHANNEL;
+        let mut green = rest % CHANNEL;
+        if green > HALF {
+            green -= CHANNEL;
+        } else if green < -HALF {
+            green += CHANNEL;
+        }
+        let red = (rest - green) / CHANNEL;
+
+        let byte = |level: i32| {
+            let at = (level + HALF).clamp(0, 728) as usize;
+            self.byte_of_level[at] as u32
+        };
+        (byte(red) << 16) | (byte(green) << 8) | byte(blue)
+    }
+}
+
 /// The inverse, for a host that wants to hand the guest a colour.
 pub fn from_rgb(red: u8, green: u8, blue: u8) -> i64 {
     let span = pixel::WHITE - pixel::BLACK;

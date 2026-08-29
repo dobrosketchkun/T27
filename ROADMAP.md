@@ -60,9 +60,11 @@ E13 Pictures           ── inflate, PNG, a viewer ─────┐
                                                       ▼
 E14 A file manager     ── the toolkit grows up ───────┐
                                                       ▼
-E15 A text editor      ── display lines, dialogs ─────┘
+E15 A text editor      ── display lines, dialogs ─────┐
+                                                      ▼
+E16 Making it quick    ── the emulator, three times ──┘
 
-E16 Habitability       ── ongoing, never "done"
+E17 Habitability       ── ongoing, never "done"
 ```
 
 | # | Epoch             | Weight | Ends when you can…                            |
@@ -83,7 +85,8 @@ E16 Habitability       ── ongoing, never "done"
 | 13 | Pictures         | M      | read a PNG anybody else could read            |
 | 14 | A file manager   | **L**  | work in a window without being told how        |
 | 15 | A text editor    | M      | write a file without being shown a key first   |
-| 16 | Habitability     | ∞      | —                                             |
+| 16 | Making it quick  | M      | watch it fill a window without noticing        |
+| 17 | Habitability     | ∞      | —                                             |
 
 E0 to E6 are done: there is a machine, a language, a kernel, and a prompt you
 can sit down at.
@@ -1210,7 +1213,72 @@ way to wait; frames are.
 
 ---
 
-## E16 — Habitability
+## E16 — Making it quick
+
+**Goal:** the machine on a modern computer should feel like a machine, not like
+a machine being described.
+
+Somebody watching it said everything was slow -- a list filling, a window
+redrawing, a picture appearing -- and asked why, on a computer that can do a
+billion things a second. The answer was that the emulator was doing about eight
+million guest instructions a second, which is far below what a plain
+interpreter manages, and nothing above it could be quick while that was true.
+
+**Where it had gone.** Nothing exotic, and none of it where it looked:
+
+- **Decoding.** Every instruction walked the whole instruction table comparing
+  opcodes, then set its operands by *matching on their names as strings*, then
+  pulled each field out with a division by a power of three it was handed at
+  run time. The table is now indexed by opcode, the fields come out with
+  positions known at compile time so each division is a multiply, and decoded
+  instructions are kept in a cache keyed by the word itself -- a loop decodes
+  its body once. `the_fast_decoder_agrees_with_the_tables` keeps the fast path
+  honest: the field positions are written down twice, and a test decodes every
+  instruction both ways and compares.
+- **Interrupts.** With interrupts enabled the machine asked every device
+  whether it was asserting, on every instruction. Now a device says whether a
+  tick could have changed its mind, and everything else that could -- a
+  register read or written, the host reaching in to push a key -- says so too.
+  Worth a third of the speed on its own.
+- **Memory.** A word is three trytes and each was translated separately: three
+  walks of the TLB and three bounds checks to load one word. One translation
+  now serves all three, except for the one word in every 6,561 that straddles a
+  page boundary, which still goes the slow way because it must. The page
+  instructions are coming from is remembered, so a fetch is usually an array
+  read.
+
+Together: **eight million instructions a second to twenty-eight**, with the
+same instruction counts to the digit -- which is the check that none of it
+changed what the machine does.
+
+**And what the guest was spending.** Text was drawn from the font, a rectangle
+per lit pixel, thirty-five fills a character. The note next to it said that if
+this ever stopped being fast enough the answer was "more atlas rows, not a
+different contract", and that is what it got: a row of the glyph atlas per ink
+colour, rendered once, on a key colour the blitter skips. Paper is one fill
+under the whole run, and text with no paper -- an editor's three-coloured line
+-- costs nothing extra. Typing into a page of text went from 71 million
+instructions to 41.
+
+**The flicker, properly this time.** Compositing was already deferred to a
+tick, but a tick could still land in the middle of a redraw, and what is in a
+window's surface halfway through one is a cleared page with two lines on it.
+A window now carries a mark from the first thing drawn in it until its program
+says it has finished, and the compositor leaves marked windows alone -- their
+damage waits and goes up whole. A program that draws and then stops without
+saying so is covered too: when it blocks, its windows are finished by
+definition.
+
+**What is still slow, and honestly.** Twenty-eight million instructions a
+second is a hundred-odd host cycles an instruction: there is a decode cache,
+but no basic-block cache and no compilation, and the MMU is walked in software
+on a miss. A 1200 by 900 picture still takes long enough to notice. The screen
+is converted a pixel at a time by the front end, which only pays for what
+changed but pays a whole frame when a window moves.
+
+---
+
+## E17 — Habitability
 
 Never finished, and that's correct. More applications. Better tooling.
 Documentation. Self-hosting, *if* you decide you want the machine to feel

@@ -76,7 +76,9 @@ trinary/
 ├── hw/                     ── THE MACHINE (Rust workspace) ─────────
 │   ├── Cargo.toml          workspace root — repo root stays language-neutral
 │   ├── core/               trit/tryte/word types, balanced arithmetic,
-│   │                       instruction encode+decode. No I/O, no allocation
+│   │                       instruction encode+decode -- twice: once from the
+│   │                       generated tables, once written out for speed, with
+│   │                       a test that compares them. No I/O, no allocation
 │   │                       policy, no device knowledge. WASM-clean.
 │   ├── emu/                CPU loop, memory, traps, the device bus and the
 │   │                       devices themselves, reverse-execution history

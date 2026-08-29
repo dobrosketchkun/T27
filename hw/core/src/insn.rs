@@ -71,6 +71,89 @@ pub fn opcode_of(word: i64) -> i64 {
     field(word, isa::OPCODE_LO, isa::OPCODE_WIDTH)
 }
 
+/// One field, with its position known when this is compiled.
+///
+/// `field` takes the position as an argument, so its divisor is a value the
+/// processor has to divide by; here it is a literal, and the compiler turns
+/// every one of them into a multiply. Decoding asks for four or five fields
+/// per instruction, so this is the difference between a division-bound
+/// interpreter and one that is not.
+#[inline(always)]
+fn field_at<const LO: u32, const WIDTH: u32>(word: i64) -> i64 {
+    const fn half(n: u32) -> i64 {
+        (crate::ternary::POW3[n as usize] - 1) / 2
+    }
+    let low_modulus = crate::ternary::POW3[LO as usize];
+    let mut low = word % low_modulus;
+    if low > half(LO) {
+        low -= low_modulus;
+    } else if low < -half(LO) {
+        low += low_modulus;
+    }
+    let rest = (word - low) / low_modulus;
+    let modulus = crate::ternary::POW3[WIDTH as usize];
+    let mut value = rest % modulus;
+    if value > half(WIDTH) {
+        value -= modulus;
+    } else if value < -half(WIDTH) {
+        value += modulus;
+    }
+    value
+}
+
+/// Opcode to definition, in one step.
+///
+/// `def_by_opcode` walks the whole instruction list comparing opcodes, which
+/// is fine for an assembler and is once per *instruction executed* in an
+/// emulator. Six trits of opcode is 729 possibilities, so the table costs
+/// nothing and the search disappears.
+static BY_OPCODE: [Option<&'static InsnDef>; 729] = {
+    let mut table = [None; 729];
+    let mut i = 0;
+    while i < isa::INSNS.len() {
+        let def = &isa::INSNS[i];
+        let at = def.opcode + 364;
+        if at >= 0 && at < 729 {
+            table[at as usize] = Some(def);
+        }
+        i += 1;
+    }
+    table
+};
+
+/// The same answer as `decode`, by the shortest road.
+///
+/// The field positions are written out here rather than read from
+/// `fields_of`, which makes this a second place that knows the encoding --
+/// exactly what LAYOUT.md warns about. `the_fast_decoder_agrees` in the
+/// emulator's tests is what keeps it honest: it decodes the same words both
+/// ways and compares, for every instruction and every format.
+#[inline]
+pub fn decode_fast(word: i64) -> Option<(&'static InsnDef, Operands)> {
+    let opcode = field_at::<21, 6>(word);
+    let def = BY_OPCODE[(opcode + 364) as usize]?;
+    let mut ops = Operands::default();
+    match def.format {
+        Format::R => {
+            ops.rd = field_at::<18, 3>(word);
+            ops.rs1 = field_at::<15, 3>(word);
+            ops.rs2 = field_at::<12, 3>(word);
+            ops.imm = field_at::<0, 12>(word);
+        }
+        Format::L => {
+            ops.rd = field_at::<18, 3>(word);
+            ops.imm = field_at::<0, 18>(word);
+        }
+        Format::B => {
+            ops.rs1 = field_at::<18, 3>(word);
+            ops.off_neg = field_at::<12, 6>(word);
+            ops.off_zero = field_at::<6, 6>(word);
+            ops.off_pos = field_at::<0, 6>(word);
+        }
+    }
+    Some((def, ops))
+}
+
 pub fn decode(word: i64) -> Option<(&'static InsnDef, Operands)> {
     let def = def_by_opcode(opcode_of(word))?;
     let mut ops = Operands::default();

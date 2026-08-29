@@ -104,6 +104,22 @@ func paint() {
     present()
 }
 
+// Back inside the picture, after something moved the view.
+func settle() {
+    if top > pic_height - win_h {
+        top = pic_height - win_h
+    }
+    if left > pic_width - win_w {
+        left = pic_width - win_w
+    }
+    if top < 0 {
+        top = 0
+    }
+    if left < 0 {
+        left = 0
+    }
+}
+
 func complain(what) {
     warn("view: ")
     warn(what)
@@ -153,6 +169,15 @@ func main() {
         if what == UI_CLOSED {
             exit(0)
         }
+        // A picture larger than its window scrolls with the wheel as well as
+        // the arrows. There are no widgets here for the toolkit to hand the
+        // notch to, so it arrives as an event about nothing in particular.
+        if ui_what == UI_SCROLLED {
+            top = top - ui_wheel * 48
+            settle()
+            paint()
+            continue
+        }
         if what == UI_NOTHING {
             // The toolkit hands a key back as "nothing happened to a widget",
             // with the key in `ui_key`. There are no widgets in this window,
@@ -178,18 +203,7 @@ func main() {
                 exit(0)
             }
             if moved != 0 {
-                if top > pic_height - win_h {
-                    top = pic_height - win_h
-                }
-                if left > pic_width - win_w {
-                    left = pic_width - win_w
-                }
-                if top < 0 {
-                    top = 0
-                }
-                if left < 0 {
-                    left = 0
-                }
+                settle()
                 paint()
             }
         }

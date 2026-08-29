@@ -31,7 +31,14 @@ pub trait Device: std::any::Any {
     }
 
     /// Called once per instruction, so time-based devices can advance.
-    fn tick(&mut self, _now_ns: i128) {}
+    ///
+    /// Returns whether this tick may have changed what the device is
+    /// asserting. The machine takes `false` as permission not to ask again:
+    /// asking every device on every instruction, in case one of them had
+    /// quietly raised a line, was costing a third of the emulator's speed.
+    fn tick(&mut self, _now_ns: i128) -> bool {
+        false
+    }
 
     /// Whether this device wants `tick`. Asked once, when it is attached: the
     /// step loop is run once per instruction and cannot afford to ask nine
@@ -294,11 +301,13 @@ impl Device for Timer {
         true
     }
 
-    fn tick(&mut self, now_ns: i128) {
+    fn tick(&mut self, now_ns: i128) -> bool {
         self.now_ns = now_ns;
-        if self.period_ns > 0 && now_ns >= self.next_deadline {
+        if self.period_ns > 0 && now_ns >= self.next_deadline && !self.pending {
             self.pending = true;
+            return true;
         }
+        false
     }
 
     fn save(&self) -> Vec<i64> {
@@ -571,8 +580,9 @@ impl Device for Rtc {
         true
     }
 
-    fn tick(&mut self, now_ns: i128) {
+    fn tick(&mut self, now_ns: i128) -> bool {
         self.now_ns = now_ns;
+        false                          // a clock asserts nothing
     }
 
     fn save(&self) -> Vec<i64> {

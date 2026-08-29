@@ -392,19 +392,25 @@ func scroll_to(id, top) -> word {
 // The wheel, to whatever it is over. Three rows a notch, which is what feels
 // like the page moving rather than crawling.
 func ui_wheeled(x, y, notches) -> word {
+    ui_wheel = notches
     let over = ui_at(x, y)
-    if over < 0 {
-        return UI_NOTHING
+    if over >= 0 {
+        if wid_kind[over] == KIND_LIST {
+            if scroll_to(over, list_top[over] - notches * 3) != 0 {
+                ui_paint(over)
+                ui_what = UI_SCROLLED
+                return over
+            }
+            ui_what = UI_SCROLLED
+            return UI_NOTHING      // already at the end of it, but not ignored
+        }
     }
-    if wid_kind[over] != KIND_LIST {
-        return UI_NOTHING
-    }
-    if scroll_to(over, list_top[over] - notches * 3) == 0 {
-        return UI_NOTHING
-    }
-    ui_paint(over)
+    // Nothing under the pointer scrolls itself, so the program is told and can
+    // decide. A window that draws its own contents -- a picture, a page of
+    // text -- is the case this exists for, and without it the wheel worked
+    // everywhere there was a list and nowhere else.
     ui_what = UI_SCROLLED
-    return over
+    return UI_NOTHING
 }
 
 const UI_SCROLLED = 6

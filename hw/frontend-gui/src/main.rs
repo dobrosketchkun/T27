@@ -163,6 +163,10 @@ struct App {
     window: Option<Rc<Window>>,
     surface: Option<softbuffer::Surface<Rc<Window>, Rc<Window>>>,
     pixels: Vec<u32>,
+    /// The guest's own pixels as they were when they were last converted, so
+    /// that a frame only pays for what moved.
+    previous: Vec<i16>,
+    palette: screen::Palette,
     width: u32,
     height: u32,
     steps_per_frame: u64,
@@ -221,12 +225,44 @@ impl App {
         let Some(screen) = self.machine.physical_window(base, count * per_pixel) else {
             return false;
         };
-        for (i, pixel) in self.pixels.iter_mut().enumerate() {
-            let (low, high) = (screen[i * per_pixel], screen[i * per_pixel + 1]);
-            let (r, g, b) = screen::to_rgb(screen::pixel_value(low, high));
-            *pixel = ((r as u32) << 16) | ((g as u32) << 8) | b as u32;
+        if self.previous.len() != screen.len() {
+            self.previous = vec![i16::MIN; screen.len()];
         }
-        true
+
+        // A flush says the screen changed; it does not say where, and nearly
+        // all of it usually did not. Comparing against what was converted last
+        // time costs a `memcmp` of two megabytes -- which the host does at
+        // memory speed -- and saves converting the nine hundred thousand
+        // pixels that came out the same. A caret blinking in a terminal is
+        // then thirty-two pixels of work instead of a screenful.
+        const BLOCK: usize = 64; // trytes: 32 pixels, and a whole cache line or two
+        let mut touched = false;
+        for (block, (fresh, kept)) in screen
+            .chunks_exact(BLOCK)
+            .zip(self.previous.chunks_exact_mut(BLOCK))
+            .enumerate()
+        {
+            if fresh == kept {
+                continue;
+            }
+            kept.copy_from_slice(fresh);
+            let first = block * (BLOCK / per_pixel);
+            for i in 0..BLOCK / per_pixel {
+                self.pixels[first + i] =
+                    self.palette.pack(fresh[i * per_pixel], fresh[i * per_pixel + 1]);
+            }
+            touched = true;
+        }
+        // Whatever the block size did not divide, done the plain way.
+        let done = (screen.len() / BLOCK) * BLOCK;
+        for i in done / per_pixel..count {
+            let packed = self.palette.pack(screen[i * per_pixel], screen[i * per_pixel + 1]);
+            if self.pixels[i] != packed {
+                self.pixels[i] = packed;
+                touched = true;
+            }
+        }
+        touched
     }
 
     fn present(&mut self) {
@@ -620,6 +656,8 @@ fn main() -> Result<(), String> {
         window: None,
         surface: None,
         pixels: vec![0; (width * height) as usize],
+        previous: Vec::new(),
+        palette: screen::Palette::new(),
         width,
         height,
         steps_per_frame: options.steps.unwrap_or(500_000),

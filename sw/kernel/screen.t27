@@ -259,7 +259,7 @@ func screen_start() -> word {
     cell_w = font_advance * CELL_SCALE
     cell_h = font_line * CELL_SCALE
     atlas_stride = font_count * cell_w * PIXEL_TRYTES
-    atlas_base = reserve_trytes(atlas_stride * cell_h * 2)
+    atlas_base = reserve_trytes(atlas_stride * cell_h * (2 + INK_ROWS))
     // Three shapes and one place to keep what is under whichever is showing.
     pointer_base = reserve_trytes(POINTER_W * POINTER_H * PIXEL_TRYTES * 4)
     if atlas_base < 0 {
@@ -491,20 +491,91 @@ func win_touch(slot, x, y, w, h) {
         screen_dirty = 1               // drawing on the screen itself
         return
     }
+    // Whatever this window looked like a moment ago, it does not look like
+    // that now and it is not finished either.
+    win_drawing[id] = 1
     win_damage_rect(id, x, y, w, h)
 }
 
 // ── text a program asked for ──────────────────────────────────
 //
 // The console draws through the atlas, which is one rectangle copy a character
-// and is why a screenful of text is affordable. That atlas is rendered in two
-// fixed colours, so it cannot serve a program that wants its own -- and a
-// desktop wants several. This draws from the font itself instead: a rectangle
-// per lit font pixel, the same way the atlas was built.
+// and is why a screenful of text is affordable. Its two rows are rendered in
+// the console's two colours, so they cannot serve a program that wants its
+// own -- and a desktop wants several.
 //
-// Thirty-five fills a character against one. It is drawn when something
-// changed rather than every frame, and if that ever stops being fast enough
-// the answer is more atlas rows, not a different contract.
+// So this drew from the font instead, a rectangle per lit pixel: about
+// thirty-five fills a character against one, and it was most of what the
+// machine did whenever a window filled with text. The answer written down at
+// the time was "more atlas rows, not a different contract", and that is what
+// these are.
+//
+// A row is one ink colour on a background of the key colour, which the blitter
+// is told to skip. Paper is then a single fill under the whole run, and text
+// with no paper at all -- a caret drawn over a selection, an editor's
+// three-colour line -- costs nothing extra rather than being impossible.
+
+const INK_ROWS = 4                 // ink colours kept ready at once
+const TEXT_KEY = 191318            // rgb(364, -364, 364): the same magenta the
+                                   // pointer uses, and nothing draws in it
+
+var ink_row_colour[INK_ROWS]
+var ink_row_ready[INK_ROWS]
+var ink_row_next = 0
+
+func ink_row_top(row) -> word {
+    return (2 + row) * cell_h
+}
+
+// Every glyph once, in one colour, on the key. The trit-by-trit work happens
+// ninety-five times per colour and never again.
+func render_ink_row(row, ink_colour) {
+    let top = ink_row_top(row)
+    blit_fill(atlas_at(0, top), font_count * cell_w, cell_h, atlas_stride, TEXT_KEY)
+    var glyph = 0
+    while glyph < font_count {
+        var y = 0
+        while y < font_height {
+            let bits = font_row(glyph, y)
+            var x = 0
+            while x < font_width {
+                if (bits >> x) % 3 > 0 {
+                    blit_fill(
+                        atlas_at(glyph * cell_w + x * CELL_SCALE, top + y * CELL_SCALE),
+                        CELL_SCALE, CELL_SCALE, atlas_stride, ink_colour
+                    )
+                }
+                x = x + 1
+            }
+            y = y + 1
+        }
+        glyph = glyph + 1
+    }
+    ink_row_colour[row] = ink_colour
+    ink_row_ready[row] = 1
+}
+
+// The row for this colour, rendering one if there is none. Four is more than
+// a window uses -- ink, paper for selected text, and whatever a program picks
+// -- and the oldest goes when a fifth is asked for.
+func atlas_row_for(ink_colour) -> word {
+    var i = 0
+    while i < INK_ROWS {
+        if ink_row_ready[i] != 0 {
+            if ink_row_colour[i] == ink_colour {
+                return i
+            }
+        }
+        i = i + 1
+    }
+    let row = ink_row_next
+    ink_row_next = ink_row_next + 1
+    if ink_row_next >= INK_ROWS {
+        ink_row_next = 0
+    }
+    render_ink_row(row, ink_colour)
+    return row
+}
 
 var text_buffer[243]
 
@@ -592,6 +663,65 @@ func draw_screen_glyph(c, x, y, ink_colour) {
     }
 }
 
+// One character, copied out of the atlas with the key skipped.
+func draw_atlas_glyph(c, x, y, top) {
+    var glyph = c - font_first
+    if glyph < 0 {
+        glyph = 0
+    }
+    if glyph >= font_count {
+        glyph = 0
+    }
+    // A cell that does not fit is not drawn at all rather than half drawn.
+    if x < 0 {
+        return
+    }
+    if y < 0 {
+        return
+    }
+    if x + cell_w > draw_w {
+        return
+    }
+    if y + cell_h > draw_h {
+        return
+    }
+    @BLIT_SRC = atlas_at(glyph * cell_w, top)
+    @BLIT_DST = draw_at(x, y)
+    @BLIT_WIDTH = cell_w
+    @BLIT_HEIGHT = cell_h
+    @BLIT_SRC_STRIDE = atlas_stride
+    @BLIT_DST_STRIDE = draw_stride
+    @BLIT_KEY = TEXT_KEY
+    @BLIT_KEYED = 1
+    @BLIT_OP = 1
+    @BLIT_KEYED = 0
+}
+
+// The paper for a whole run, in one fill, clipped to what is being drawn on.
+func fill_text_paper(x, y, count, paper_colour) {
+    if paper_colour < 0 {
+        return
+    }
+    if y < 0 {
+        return
+    }
+    if y + cell_h > draw_h {
+        return
+    }
+    var left = x
+    if left < 0 {
+        left = 0
+    }
+    var wide = x + count * cell_w - left
+    if left + wide > draw_w {
+        wide = draw_w - left
+    }
+    if wide <= 0 {
+        return
+    }
+    blit_fill(draw_at(left, y), wide, cell_h, draw_stride, paper_colour)
+}
+
 func sys_text(slot, x, y, string, ink_colour, paper_colour) -> word {
     if draw_target(slot) < 0 {
         return -1
@@ -600,14 +730,23 @@ func sys_text(slot, x, y, string, ink_colour, paper_colour) -> word {
         return -1
     }
     copy_in(proc_root[slot], string, text_buffer, 243)
-    var at = x
-    var i = 0
-    while i < 242 {
-        let c = text_buffer[i]
-        if c == 0 {
+    var count = 0
+    while count < 242 {
+        if text_buffer[count] == 0 {
             break
         }
-        at = at + draw_text_glyph(c, at, y, ink_colour, paper_colour)
+        count = count + 1
+    }
+    if count == 0 {
+        return 0
+    }
+    let top = ink_row_top(atlas_row_for(ink_colour))
+    fill_text_paper(x, y, count, paper_colour)
+    var at = x
+    var i = 0
+    while i < count {
+        draw_atlas_glyph(text_buffer[i], at, y, top)
+        at = at + cell_w
         i = i + 1
     }
     win_touch(draw_slot, x, y, at - x, cell_h)
@@ -942,14 +1081,23 @@ func shape_over(x, y) -> word {
 }
 
 // A right button or a wheel notch, to whichever window is under the pointer.
-// Windows the kernel draws itself -- a console -- have nothing to do with
-// either, so only a program's own window hears about them.
+//
+// A console is drawn by the kernel and has no program listening for a mouse
+// event, but it does have somewhere to scroll: the wheel moves its scrollback,
+// which is what Page Up does from the keyboard. Anything else about a console
+// still belongs to nobody.
+const WHEEL_LINES = 3                  // a notch, as most systems count one
+
 func mouse_aside(x, y, turned) {
     let id = win_under(x, y)
     if id < 0 {
         return
     }
-    if win_console[id] >= 0 {
+    let con = win_console[id]
+    if con >= 0 {
+        if turned != 0 {
+            con_scroll_view(con, -turned * WHEEL_LINES)
+        }
         return
     }
     win_post_more(id, EVENT_MOUSE, x - win_x[id], y - win_y[id],

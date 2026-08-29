@@ -30,6 +30,80 @@ pub use screen::{Blitter, Framebuffer, Keyboard, Mouse};
 
 pub const DEFAULT_RAM_TRYTES: usize = 43_046_721; // 3^16, ≈82 MiB of host memory
 
+/// The page instructions are coming from, and where it sits in RAM.
+///
+/// `stamp` is what the translation depended on: the mode and the page table
+/// root. A different address space is a different answer to the same address,
+/// and this is how the cache knows it is looking at one.
+#[derive(Clone, Copy)]
+struct CodePage {
+    page: i64,
+    stamp: (i64, i64),
+    /// RAM index of offset zero. Offsets are centred, so this is the middle.
+    base: i64,
+}
+
+/// How many decoded instructions to keep. A power of two so the index is a
+/// mask; 4,096 is a few hundred kilobytes and more than any loop here needs.
+const DECODE_SLOTS: usize = 4096;
+
+#[derive(Clone, Copy)]
+struct DecodeSlot {
+    word: i64,
+    def: Option<&'static isa::InsnDef>,
+    ops: t27_core::Operands,
+}
+
+impl DecodeSlot {
+    const EMPTY: Self = Self {
+        // No instruction word can be this: it is outside the word range.
+        word: i64::MIN,
+        def: None,
+        ops: t27_core::Operands {
+            rd: 0,
+            rs1: 0,
+            rs2: 0,
+            imm: 0,
+            off_neg: 0,
+            off_zero: 0,
+            off_pos: 0,
+        },
+    };
+}
+
+/// Which slot a word belongs in. Multiplying by an odd constant and taking the
+/// top bits spreads words that differ only in their low trits, which
+/// consecutive instructions mostly do.
+#[inline]
+fn decode_slot_of(word: i64) -> usize {
+    let mixed = (word as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    (mixed >> (64 - DECODE_SLOTS.trailing_zeros())) as usize
+}
+
+/// 3^9, written where the compiler can see it is a constant.
+const TRYTE_MODULUS: i64 = 19_683;
+const TRYTE_HALF: i64 = (TRYTE_MODULUS - 1) / 2;
+
+/// Three trytes in memory order into the word they spell.
+#[inline]
+fn word_from(trytes: &[i16]) -> i64 {
+    trytes[0] as i64
+        + trytes[1] as i64 * TRYTE_MODULUS
+        + trytes[2] as i64 * TRYTE_MODULUS * TRYTE_MODULUS
+}
+
+/// The least significant tryte of a word, balanced.
+#[inline]
+fn centred_tryte(value: i64) -> i64 {
+    let mut tryte = value % TRYTE_MODULUS;
+    if tryte > TRYTE_HALF {
+        tryte -= TRYTE_MODULUS;
+    } else if tryte < -TRYTE_HALF {
+        tryte += TRYTE_MODULUS;
+    }
+    tryte
+}
+
 /// A trap the guest may handle: a cause, a value, and where to resume.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Trap {
@@ -84,6 +158,23 @@ pub struct Machine {
     /// Which slots hold a device that keeps time, so the step loop does not
     /// have to ask the ones that do not.
     ticking: Vec<usize>,
+    /// Where the last instruction was fetched from, so the next one -- three
+    /// trytes along, and nearly always in the same page -- costs an array read
+    /// instead of a walk of the TLB and a bounds check.
+    code_page: Option<CodePage>,
+    /// Instructions already taken apart, by the word they were taken from.
+    ///
+    /// Decoding pulls four or five fields out of a word, and each is two
+    /// divisions; a loop decodes the same handful of words a million times
+    /// over. The key is the word rather than the address, so the same
+    /// instruction anywhere in any program is decoded once -- and because a
+    /// hit is confirmed by comparing the word, code that rewrites itself
+    /// simply misses. Nothing has to be invalidated, ever.
+    decoded: Box<[DecodeSlot]>,
+    /// Which device is asserting, and whether that has to be worked out again.
+    /// Anything that could change it says so; nothing else is asked.
+    irq_stale: bool,
+    irq_slot: Option<i64>,
     /// What the last walk found, one slot per virtual page modulo the size.
     /// Emptied whenever PTROOT is written, which is the only way the mappings
     /// in force can change while a process is running.
@@ -121,6 +212,10 @@ impl Machine {
             slots: (0..t27_core::WORD_TRITS).map(|_| None).collect(),
             now_ns: 0,
             ticking: Vec::new(),
+            code_page: None,
+            decoded: vec![DecodeSlot::EMPTY; DECODE_SLOTS].into_boxed_slice(),
+            irq_stale: true,
+            irq_slot: None,
             tlb: vec![None; TLB_SLOTS],
             history: None,
         }
@@ -180,6 +275,8 @@ impl Machine {
     /// Borrow an attached device as its concrete type — for a front end that
     /// has to feed it events or read what the guest painted.
     pub fn device_as<T: 'static>(&mut self, slot: usize) -> Option<&mut T> {
+        // Whatever the caller does with this, it may raise or drop a line.
+        self.irq_stale = true;
         self.slots
             .get_mut(slot)?
             .as_mut()?
@@ -188,6 +285,7 @@ impl Machine {
     }
 
     pub fn attach(&mut self, device: Box<dyn Device>) {
+        self.irq_stale = true;
         let slot = device.slot() as usize;
         if device.keeps_time() {
             self.ticking.push(slot);
@@ -331,6 +429,29 @@ impl Machine {
         for slot in self.tlb.iter_mut() {
             *slot = None;
         }
+        self.code_page = None;
+    }
+
+    /// What a translation depends on besides the address itself.
+    #[inline]
+    fn address_stamp(&self) -> (i64, i64) {
+        (
+            self.sys[sysreg::MODE as usize],
+            self.sys[sysreg::PTROOT as usize],
+        )
+    }
+
+    /// A write landing in the page instructions are coming from. Rare -- a
+    /// program being loaded, and nothing else -- but it is the one thing that
+    /// makes the remembered page wrong.
+    #[inline]
+    fn forget_code_page_if_written(&mut self, physical: i64) {
+        const HIGHEST: i64 = (isa::mmu::PAGE_TRYTES - 1) / 2;
+        if let Some(cached) = self.code_page
+            && (physical - cached.base).abs() <= HIGHEST
+        {
+            self.code_page = None;
+        }
     }
 
     pub fn translate(&mut self, address: i64, access: Access) -> Result<i64, Trap> {
@@ -433,7 +554,32 @@ impl Machine {
             recorder.note_tryte(physical, self.ram[slot]);
         }
         self.ram[slot] = wrap_tryte(value) as i16;
+        self.forget_code_page_if_written(physical);
         Ok(())
+    }
+
+    /// The three trytes of a word, when they are in one page and in RAM.
+    ///
+    /// A word is three trytes and the obvious loop translates each of them
+    /// separately: three walks of the TLB, three bounds checks and three
+    /// `Result`s to load one word, and an instruction loads at least one --
+    /// its own. Pages are centred, so a word straddles a boundary exactly when
+    /// its offset is within two of the top of the page, which is one word in
+    /// every 6,561 and the one the kernel's page copy famously got wrong. That
+    /// case falls through to the slow path rather than being assumed away.
+    #[inline]
+    fn contiguous(&mut self, addr: i64, access: Access) -> Result<Option<usize>, Trap> {
+        const HIGHEST: i64 = (isa::mmu::PAGE_TRYTES - 1) / 2;
+        let (_, offset) = paging::split(addr);
+        if offset + (isa::TRYTES_PER_WORD - 1) > HIGHEST {
+            return Ok(None);
+        }
+        let physical = self.translate(addr, access)?;
+        let slot = self.ram_slot(physical)?;
+        if slot + (isa::TRYTES_PER_WORD as usize) > self.ram.len() {
+            return Ok(None);
+        }
+        Ok(Some(slot))
     }
 
     /// Little-endian by tryte: `word = m[a] + m[a+1]*3^9 + m[a+2]*3^18`.
@@ -444,6 +590,9 @@ impl Machine {
                 return Err(self.trap(cause::PRIVILEGE_FAULT, addr));
             }
             return self.device_read(addr);
+        }
+        if let Some(slot) = self.contiguous(addr, Access::Read)? {
+            return Ok(word_from(&self.ram[slot..slot + isa::TRYTES_PER_WORD as usize]));
         }
         let mut value = 0i64;
         for i in (0..isa::TRYTES_PER_WORD).rev() {
@@ -465,6 +614,18 @@ impl Machine {
         // word stored held the machine to about a million instructions a
         // second, which is twenty times slower than the number this project
         // used to justify building a blitter at all.
+        if self.history.is_none()
+            && let Some(slot) = self.contiguous(addr, Access::Write)?
+        {
+            let mut rest = t27_core::wrap_word(value);
+            for i in 0..isa::TRYTES_PER_WORD as usize {
+                let tryte = centred_tryte(rest);
+                self.ram[slot + i] = tryte as i16;
+                rest = (rest - tryte) / TRYTE_MODULUS;
+            }
+            self.forget_code_page_if_written(slot as i64);
+            return Ok(());
+        }
         let modulus = t27_core::POW3[isa::TRITS_PER_TRYTE as usize];
         let mut rest = t27_core::wrap_word(value);
         for i in 0..isa::TRYTES_PER_WORD {
@@ -495,6 +656,33 @@ impl Machine {
         if addr < 0 {
             return Err(self.trap(cause::PAGE_FAULT, addr));
         }
+        const HIGHEST: i64 = (isa::mmu::PAGE_TRYTES - 1) / 2;
+        let (page, offset) = paging::split(addr);
+        if offset + (isa::TRYTES_PER_WORD - 1) <= HIGHEST {
+            if let Some(cached) = self.code_page
+                && cached.page == page
+                && cached.stamp == self.address_stamp()
+            {
+                let slot = (cached.base + offset) as usize;
+                return Ok(word_from(&self.ram[slot..slot + isa::TRYTES_PER_WORD as usize]));
+            }
+            if let Some(slot) = self.contiguous(addr, Access::Fetch)? {
+                // Remember the page only if all of it is in RAM: the cache
+                // reads without checking, so what it remembers must be safe to
+                // read anywhere in it.
+                let base = slot as i64 - offset;
+                if base - HIGHEST >= 0
+                    && base + HIGHEST + (isa::TRYTES_PER_WORD - 1) < self.ram.len() as i64
+                {
+                    self.code_page = Some(CodePage {
+                        page,
+                        stamp: self.address_stamp(),
+                        base,
+                    });
+                }
+                return Ok(word_from(&self.ram[slot..slot + isa::TRYTES_PER_WORD as usize]));
+            }
+        }
         let mut value = 0i64;
         for i in (0..isa::TRYTES_PER_WORD).rev() {
             value = value * t27_core::POW3[isa::TRITS_PER_TRYTE as usize]
@@ -504,6 +692,7 @@ impl Machine {
     }
 
     fn device_read(&mut self, addr: i64) -> Result<i64, Trap> {
+        self.irq_stale = true;         // reading a register can acknowledge one
         let (slot, index) = self.device_at(addr)?;
         match self.slots[slot].as_mut().expect("checked above").read(index) {
             Some(value) => Ok(value),
@@ -512,6 +701,7 @@ impl Machine {
     }
 
     fn device_write(&mut self, addr: i64, value: i64) -> Result<(), Trap> {
+        self.irq_stale = true;
         let (slot, index) = self.device_at(addr)?;
         let accepted = self.slots[slot]
             .as_mut()
@@ -620,6 +810,17 @@ impl Machine {
             .sum()
     }
 
+    /// The lowest slot with its line up, worked out again only when something
+    /// that could have changed it says so: a tick that raised one, a register
+    /// read or written, or the host reaching in to push a key.
+    fn asserting_slot(&mut self) -> Option<i64> {
+        if self.irq_stale {
+            self.irq_slot = self.lowest_asserting();
+            self.irq_stale = false;
+        }
+        self.irq_slot
+    }
+
     fn lowest_asserting(&self) -> Option<i64> {
         (0..self.slots.len())
             .find(|&slot| {
@@ -675,8 +876,10 @@ impl Machine {
         // most of what the emulator was actually doing.
         for i in 0..self.ticking.len() {
             let slot = self.ticking[i];
-            if let Some(device) = self.slots[slot].as_mut() {
-                device.tick(self.now_ns);
+            if let Some(device) = self.slots[slot].as_mut()
+                && device.tick(self.now_ns)
+            {
+                self.irq_stale = true;
             }
         }
 
@@ -686,7 +889,7 @@ impl Machine {
         // Nothing asks the devices what they are asserting unless interrupts
         // are on. IP is worked out when somebody reads it instead.
         if self.sys[sysreg::IE as usize] == 1
-            && let Some(slot) = self.lowest_asserting()
+            && let Some(slot) = self.asserting_slot()
         {
             self.sys[sysreg::IP as usize] = self.pending_word();
             let trap = Trap {
@@ -737,9 +940,19 @@ impl Machine {
     /// Execute one instruction, returning the next PC.
     fn execute(&mut self) -> Result<i64, Trap> {
         let word = self.fetch_word(self.pc)?;
-        let Some((def, o)) = decode(word) else {
+        let at = decode_slot_of(word);
+        if self.decoded[at].word != word {
+            let (def, ops) = match t27_core::decode_fast(word) {
+                Some(pair) => pair,
+                None => return Err(self.trap(cause::ILLEGAL_INSTRUCTION, word)),
+            };
+            self.decoded[at] = DecodeSlot { word, def: Some(def), ops };
+        }
+        let slot = self.decoded[at];
+        let Some(def) = slot.def else {
             return Err(self.trap(cause::ILLEGAL_INSTRUCTION, word));
         };
+        let o = slot.ops;
         self.executed[def.index] += 1;
         let next = self.pc + isa::TRYTES_PER_WORD;
 

@@ -11,3 +11,12 @@ license = "MIT"
 t27-core = { path = "core" }
 t27-emu = { path = "emu" }
 t27-debug = { path = "debug" }
+
+# The emulator is an interpreter: one big match in a hot loop, and the whole
+# system's speed is this loop's speed. Whole-program optimisation across the
+# core/emu/frontend boundary is worth more here than anywhere else, and a
+# minute of build time is a cheap price for it.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"

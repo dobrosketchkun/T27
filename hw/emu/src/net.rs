@@ -204,12 +204,14 @@ impl Device for Net {
         true
     }
 
-    fn tick(&mut self, now_ns: i128) {
+    fn tick(&mut self, now_ns: i128) -> bool {
         if now_ns - self.last_poll_ns < POLL_EVERY_NS {
-            return;
+            return false;
         }
         self.last_poll_ns = now_ns;
+        let was = self.inbox.len();
         self.pump();
+        self.inbox.len() != was
     }
 
     fn take_transfer(&mut self) -> Option<Transfer> {

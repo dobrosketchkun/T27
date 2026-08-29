@@ -1117,3 +1117,47 @@ fn a_damaged_snapshot_is_refused_rather_than_half_applied() {
         assert_eq!(victim.regs[1], 7, "the machine was left exactly as it was");
     }
 }
+
+/// The emulator decodes with `decode_fast`, which writes the field positions
+/// out instead of reading them from the generated tables -- the one place in
+/// this repository where the same fact is written twice, and it is here
+/// because decoding happens tens of millions of times a second. This is what
+/// keeps the two in step: every instruction, every format, both ways.
+#[test]
+fn the_fast_decoder_agrees_with_the_tables() {
+    for def in t27_core::isa::INSNS {
+        // A word for this opcode with something in every operand field, and a
+        // few besides, so no field is checked only against zero.
+        for fill in [0i64, 1, -1, 4, -4, 3_812_798_742_493, -3_812_798_742_493] {
+            let mut word = t27_core::with_field(
+                fill,
+                t27_core::isa::OPCODE_LO,
+                t27_core::isa::OPCODE_WIDTH,
+                def.opcode,
+            );
+            word = t27_core::wrap_word(word);
+            let slow = t27_core::decode(word);
+            let fast = t27_core::decode_fast(word);
+            match (slow, fast) {
+                (Some((a, x)), Some((b, y))) => {
+                    assert_eq!(a.opcode, b.opcode, "{} on {word}", def.mnemonic);
+                    assert_eq!(x, y, "{} operands on {word}", def.mnemonic);
+                }
+                (None, None) => {}
+                (a, b) => panic!("{} on {word}: {a:?} against {b:?}", def.mnemonic),
+            }
+        }
+    }
+}
+
+/// Words that name no instruction at all, from both decoders.
+#[test]
+fn the_fast_decoder_refuses_what_the_tables_refuse() {
+    for word in [0i64, 5, -5, 100, -100, 1_000_000, -1_000_000, 3_812_798_742_493] {
+        assert_eq!(
+            t27_core::decode(word).map(|(d, o)| (d.opcode, o)),
+            t27_core::decode_fast(word).map(|(d, o)| (d.opcode, o)),
+            "{word}"
+        );
+    }
+}

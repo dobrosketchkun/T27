@@ -50,6 +50,11 @@ back through it, a hundred and twenty lines' worth --- five or six windowfuls.
 Anything you type, and anything the machine says, snaps the view back to the
 bottom.
 
+The wheel scrolls whatever is under the pointer, whether or not it has the
+keyboard: a terminal's scrollback, a list, a page of text, a picture larger
+than its window. A window that draws its own contents is told about the notch
+and decides what it means.
+
 Drag across text with the left button to select it, and click the middle button
 to type it back in — the same gesture as an X terminal, and for the same reason:
 the system keeps a grid of which character is in which cell, so a dragged
