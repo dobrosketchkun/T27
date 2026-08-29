@@ -173,9 +173,14 @@ func main() {
         // the arrows. There are no widgets here for the toolkit to hand the
         // notch to, so it arrives as an event about nothing in particular.
         if ui_what == UI_SCROLLED {
+            let was = top
             top = top - ui_wheel * 48
             settle()
-            paint()
+            // A picture that fits, or one already at its edge, does not move
+            // for a notch, and nothing is drawn for one either.
+            if top != was {
+                paint()
+            }
             continue
         }
         if what == UI_NOTHING {

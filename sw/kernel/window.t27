@@ -562,6 +562,25 @@ var win_dy0[27]
 var win_dx1[27]                        // exclusive
 var win_dy1[27]
 
+// The same again, for what a program has drawn but not yet said it has
+// finished drawing.
+//
+// A program redrawing a list fills the well and then puts twenty rows in it.
+// The compositor runs on a timer and does not care where in that a program is,
+// so it was putting the filled well on the screen with two rows in it, and the
+// rest a frame or two later. Watching a list scroll, that is the flicker.
+//
+// So damage a *program* draws goes here, and moves across when the program
+// presents. Damage that has already moved across is never held back -- that
+// was the mistake in the first attempt at this, which skipped any window whose
+// program was drawing and so never drew a window that draws for a long time.
+var win_pdirty[27]
+var win_px0[27]
+var win_py0[27]
+var win_px1[27]
+var win_py1[27]
+
+
 // Somebody drew in a window. Nothing is put on the screen yet: the compositor
 // does that once, when the guest has stopped having things to say, so a line
 // of text is one repaint rather than one per character.
@@ -593,6 +612,69 @@ func win_damage_rect(id, x, y, w, h) {
         }
     }
     screen_dirty = 1
+}
+
+// Damage from a program's own drawing. It is not on the screen until the
+// program says the picture is finished.
+func win_damage_pending(id, x, y, w, h) {
+    if id < 0 {
+        return
+    }
+    if win_pdirty[id] == 0 {
+        win_pdirty[id] = 1
+        win_px0[id] = x
+        win_py0[id] = y
+        win_px1[id] = x + w
+        win_py1[id] = y + h
+        return
+    }
+    if x < win_px0[id] {
+        win_px0[id] = x
+    }
+    if y < win_py0[id] {
+        win_py0[id] = y
+    }
+    if x + w > win_px1[id] {
+        win_px1[id] = x + w
+    }
+    if y + h > win_py1[id] {
+        win_py1[id] = y + h
+    }
+}
+
+// The picture is finished: what was drawn may go on the screen.
+func win_finished(id) {
+    if id < 0 {
+        return
+    }
+    if win_pdirty[id] == 0 {
+        return
+    }
+    win_damage_rect(id, win_px0[id], win_py0[id],
+                    win_px1[id] - win_px0[id], win_py1[id] - win_py0[id])
+    win_pdirty[id] = 0
+}
+
+// Every window this process owns.
+func win_finished_by(slot) {
+    var id = 0
+    while id < WIN_WINDOWS {
+        if win_owner[id] == slot {
+            win_finished(id)
+        }
+        id = id + 1
+    }
+}
+
+// Every window there is. For the moment when nothing is running: a program
+// that drew and then stopped without saying so should not be held back for
+// ever, and if nothing is running then nothing is drawing.
+func win_finished_everywhere() {
+    var id = 0
+    while id < WIN_WINDOWS {
+        win_finished(id)
+        id = id + 1
+    }
 }
 
 func win_damage(id) {
@@ -908,6 +990,38 @@ func win_ask_close(id) {
         return
     }
     win_post(id, EVENT_CLOSE, 0, 0, 0)
+}
+
+// The most recent event still waiting, or 0 if there is none.
+func win_newest_event(id) -> word {
+    if win_count_of[id] <= 0 {
+        return 0
+    }
+    return win_event_at(id, win_head[id] + win_count_of[id] - 1)
+}
+
+// A wheel notch, added to the one already waiting when there is one.
+//
+// A hand spins a wheel about thirty times a second and a program redraws once
+// per notch, so a spin queued thirty redraws and finished long after the hand
+// stopped -- with every one of them a chance for the compositor to catch a
+// half-drawn window. Notches add up; that is what they are. Two in a row from
+// the same place are one event of two.
+func win_post_wheel(id, x, y, buttons, turned) {
+    let at = win_newest_event(id)
+    if at != 0 {
+        if @(at + EVENT_OFF_KIND) == EVENT_MOUSE {
+            if @(at + EVENT_OFF_D) != 0 {
+                if @(at + EVENT_OFF_A) == x {
+                    if @(at + EVENT_OFF_B) == y {
+                        @(at + EVENT_OFF_D) = @(at + EVENT_OFF_D) + turned
+                        return
+                    }
+                }
+            }
+        }
+    }
+    win_post_more(id, EVENT_MOUSE, x, y, buttons, turned)
 }
 
 func win_next_event(id, root, into) -> word {

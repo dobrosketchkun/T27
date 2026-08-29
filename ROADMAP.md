@@ -1282,6 +1282,31 @@ under the whole run, and text with no paper -- an editor's three-coloured line
 -- costs nothing extra. Typing into a page of text went from 71 million
 instructions to 41.
 
+**The flicker, third time.** Somebody watching a list scroll still saw it
+blink, and a measurement caught it: spinning the wheel over a directory, nine
+frames in a row showed the well filled and two rows in it. What that took to
+fix was understanding what a damage rectangle is *not*.
+
+A rectangle says where a window changed. The compositor then copies whatever is
+in the surface **when it runs** -- so a rectangle recorded while the picture was
+whole is copied after the program has started the next redraw, and what lands
+on the screen is a cleared list. Waiting for the program to say it had finished
+did not help either, for the same reason: by the time the tick came round, it
+had started again.
+
+So a program's drawing now damages a box of its own, that box crosses to the
+compositor's when the program presents, and **the composite happens there and
+then** -- inside the call, with the program stopped and its surface known to be
+a whole picture. The kernel's own drawing, which is complete when it is made,
+still goes up on the tick as before.
+
+Two things came with it. The kernel adds up wheel notches that are still
+waiting, because a hand spins a wheel faster than a window redraws and thirty
+queued redraws are thirty chances to be caught mid-picture. And `ui_what` was
+not being cleared when a wait ran out, so a program that asked "was that a
+scroll?" outside the branch that had just handled one saw every timeout as
+another notch -- which is its own kind of flicker, and was there all along.
+
 **The flicker, and a fix that was not one.** Compositing already waited for a
 tick rather than happening on every draw, and the measurement says that is
 enough: a window of thirty-seven files is empty at frame 24 and complete at

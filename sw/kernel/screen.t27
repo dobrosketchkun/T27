@@ -491,7 +491,7 @@ func win_touch(slot, x, y, w, h) {
         screen_dirty = 1               // drawing on the screen itself
         return
     }
-    win_damage_rect(id, x, y, w, h)
+    win_damage_pending(id, x, y, w, h)
 }
 
 // ── text a program asked for ──────────────────────────────────
@@ -1095,6 +1095,10 @@ func mouse_aside(x, y, turned) {
         if turned != 0 {
             con_scroll_view(con, -turned * WHEEL_LINES)
         }
+        return
+    }
+    if turned != 0 {
+        win_post_wheel(id, x - win_x[id], y - win_y[id], @MOUSE_BUTTONS, turned)
         return
     }
     win_post_more(id, EVENT_MOUSE, x - win_x[id], y - win_y[id],

@@ -513,8 +513,13 @@ func ui_event_within(ms) -> word {
     // Cleared here, not where the mouse is handled: a wait that runs out
     // reports nothing at all, and leaving the last event's answers lying about
     // makes "nothing happened" look like whatever happened before it.
+    //
+    // `ui_what` belongs in that list and was missing from it, which nothing
+    // noticed until a program asked "was that a scroll?" outside the branch
+    // that had just handled one: every timeout then looked like another notch.
     ui_clicked = 0
     ui_key = 0
+    ui_what = 0
     if wait_event(event, ms) == 0 {
         return UI_NOTHING
     }

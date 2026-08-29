@@ -81,12 +81,19 @@ func page_dragged(x, y) {
 }
 
 func page_scrolled(notches) {
+    let was = top_shown
     top_shown = top_shown - notches * 3
     if top_shown > shown_count - page_rows {
         top_shown = shown_count - page_rows
     }
     if top_shown < 0 {
         top_shown = 0
+    }
+    // A page that fits in the window, or one already at its end, has nothing
+    // to show for a notch. Drawing it again is work nobody asked for and a
+    // flicker somebody has to watch.
+    if top_shown == was {
+        return
     }
     draw_page()
     present()
