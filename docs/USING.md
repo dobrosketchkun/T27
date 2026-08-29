@@ -242,7 +242,7 @@ does not. `.` is here and `..` is above.
 | `seam` | checks that the kernel copies a word across a page boundary |
 | `panel` | the desktop: a launcher, the windows that are open, a clock |
 | `launcher` | what there is to run, read off the disk |
-| `files` | a file manager |
+| `files [dir]` | a file manager, starting where you say |
 | `write` | a text editor in a window |
 | `view <picture>` | look at a PNG or a JPEG |
 | `share` | send and fetch files over the network |

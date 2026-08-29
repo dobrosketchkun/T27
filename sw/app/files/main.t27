@@ -68,12 +68,19 @@ var an_arg[PATH_MAX_WORDS]
 
 // `--choose open` or `--choose save [name]`. Anything else is a directory to
 // start in, which is what a person typing `files /system` means.
+var start_in[PATH_MAX_WORDS]
+
 func read_arguments() {
     @suggested = 0
+    @start_in = 0
     if arg(1, an_arg, PATH_MAX_WORDS) < 0 {
         return
     }
     if ui_same(an_arg, "--choose") == 0 {
+        // Not a mode, so it is where to start -- which is what somebody
+        // typing `files /system` means, and what the comment above this
+        // promised long before anything read it.
+        ui_copy(start_in, an_arg)
         return
     }
     if arg(2, an_arg, PATH_MAX_WORDS) < 0 {
@@ -238,6 +245,9 @@ func main() {
     apply_view()
     lay_out()
     ui_copy(here, "/")
+    if @start_in != 0 {
+        ui_copy(here, start_in)
+    }
     go_to(here)
     ui_draw()
 

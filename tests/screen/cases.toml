@@ -390,6 +390,30 @@ system
 aaanew
 """
 
+
+# `files <dir>` starts there, which the argument reader promised in a comment
+# long before anything read it.
+#
+# The frame count is the other half of what this is for. The list of 37 files
+# is empty at frame 24 and complete at frame 25: a window is not composited
+# while its program is still drawing in it, so a windowful of text arrives in
+# one piece rather than filling in. If this case starts needing more frames,
+# something has got slower; if it ever passes with half a list, something has
+# started compositing a window while it was being drawn.
+[[case]]
+name   = "a windowful at once"
+frames = 40
+mouse  = ""
+type   = "files /system &\n"
+window = 2
+offset = [246, 42]
+size   = [8, 4]
+screen = """
+ask
+cat
+chat
+clear
+"""
 # E10's demo, and the reason the epoch exists. A file is written from a
 # terminal, opened in a window, changed there, saved, and read back in the
 # terminal. Nothing is copied between them and nothing is synchronised: there
