@@ -1,0 +1,309 @@
+// c_tools.t27 — what the tools do, and what a selection is for.
+
+// Where in the picture a point in the window is. Off the picture is allowed:
+// a drag that leaves the canvas and comes back should carry on where it left
+// off rather than start again.
+func picture_x(x) -> word {
+    return x - at_x
+}
+
+func picture_y(y) -> word {
+    return y - at_y
+}
+
+// ── the pencil and the eraser ────────────────────────────────────────────
+
+func stroke_begin(x, y, colour) {
+    remember()
+    nib_dot(x, y, colour)
+    show_dot(x, y, colour)
+    last_x = x
+    last_y = y
+    drawing = 1
+}
+
+func stroke_on(x, y, colour) {
+    if drawing == 0 {
+        return
+    }
+    nib_line(last_x, last_y, x, y, colour)
+    // The line is drawn twice, once into the picture and once onto the
+    // screen, rather than copying the band back: a stroke is a handful of
+    // small rectangles and the band is the width of the picture.
+    show_line(last_x, last_y, x, y, colour)
+    last_x = x
+    last_y = y
+}
+
+func show_line(x0, y0, x1, y1, colour) {
+    var dx = x1 - x0
+    var dy = y1 - y0
+    if dx < 0 {
+        dx = 0 - dx
+    }
+    if dy < 0 {
+        dy = 0 - dy
+    }
+    var steps = dx
+    if dy > steps {
+        steps = dy
+    }
+    if steps == 0 {
+        show_dot(x0, y0, colour)
+        return
+    }
+    var i = 0
+    while i <= steps {
+        show_dot(x0 + divide((x1 - x0) * i * 2 + steps, steps * 2),
+                 y0 + divide((y1 - y0) * i * 2 + steps, steps * 2), colour)
+        i = i + 1
+    }
+}
+
+// ── the selection ────────────────────────────────────────────────────────
+
+// A rectangle with its corners either way round, tidied so that the width and
+// the height are never negative: a drag up and to the left is a selection like
+// any other.
+func settle_selection(x0, y0, x1, y1) {
+    var ax = x0
+    var ay = y0
+    var bx = x1
+    var by = y1
+    if bx < ax {
+        let swap = ax
+        ax = bx
+        bx = swap
+    }
+    if by < ay {
+        let down = ay
+        ay = by
+        by = down
+    }
+    if ax < 0 {
+        ax = 0
+    }
+    if ay < 0 {
+        ay = 0
+    }
+    if bx > pic_w {
+        bx = pic_w
+    }
+    if by > pic_h {
+        by = pic_h
+    }
+    sel_x = ax
+    sel_y = ay
+    sel_w = bx - ax
+    sel_h = by - ay
+    sel_on = 1
+    if sel_w <= 0 {
+        sel_on = 0
+    }
+    if sel_h <= 0 {
+        sel_on = 0
+    }
+}
+
+func in_selection(x, y) -> word {
+    if sel_on == 0 {
+        return 0
+    }
+    if x < sel_x {
+        return 0
+    }
+    if y < sel_y {
+        return 0
+    }
+    if x >= sel_x + sel_w {
+        return 0
+    }
+    if y >= sel_y + sel_h {
+        return 0
+    }
+    return 1
+}
+
+func on_handle(x, y, hx, hy) -> word {
+    if x < hx {
+        return 0
+    }
+    if y < hy {
+        return 0
+    }
+    if x >= hx + HANDLE {
+        return 0
+    }
+    if y >= hy + HANDLE {
+        return 0
+    }
+    return 1
+}
+
+// The dashed edge and the corner handle. Drawn on the screen only: a
+// selection is not part of the picture, and the moment it is drawn into the
+// picture is the moment it stops being one.
+func show_selection() {
+    if sel_on == 0 {
+        return
+    }
+    let x = at_x + sel_x
+    let y = at_y + sel_y
+    dashes(x, y, sel_w, 1)
+    dashes(x, y + sel_h - 1, sel_w, 1)
+    dashes(x, y, 1, sel_h)
+    dashes(x + sel_w - 1, y, 1, sel_h)
+    fill(x + sel_w - 1, y + sel_h - 1, HANDLE, HANDLE, ui_ink)
+}
+
+// Alternating light and dark, so the edge shows against whatever is under it.
+// A run at a time rather than a pixel at a time: the difference is one system
+// call per four pixels instead of four, and this is drawn on every step of
+// every drag.
+const DASH = 4
+
+func dashes(x, y, w, h) {
+    let along = w * h
+    var i = 0
+    while i < along {
+        var run = DASH
+        if i + run > along {
+            run = along - i
+        }
+        var colour = ui_ink
+        if modulo(divide(i, DASH), 2) == 0 {
+            colour = ui_paper
+        }
+        if w > h {
+            fill(x + i, y, run, 1, colour)
+        } else {
+            fill(x, y + i, 1, run, colour)
+        }
+        i = i + run
+    }
+}
+
+// ── picking the selection up ─────────────────────────────────────────────
+//
+// Moving or stretching a selection lifts its pixels out, leaves paper behind,
+// and carries them until the mouse is let go. Until then the picture holds the
+// hole and the pixels are in `lifted`, which is what makes a move undoable in
+// one step and a move-then-move not a smear.
+
+func lift_selection() {
+    if sel_on == 0 {
+        return
+    }
+    if floating != 0 {
+        return
+    }
+    remember()
+    lifted_w = sel_w
+    lifted_h = sel_h
+    var y = 0
+    while y < sel_h {
+        var x = 0
+        while x < sel_w {
+            @(lifted + (y * sel_w + x) * 3) = pixel_at(sel_x + x, sel_y + y)
+            set_pixel(sel_x + x, sel_y + y, paper)
+            x = x + 1
+        }
+        y = y + 1
+    }
+    floating = 1
+}
+
+// And put them down again, stretched to whatever the selection is now. The
+// nearest pixel rather than an average of four: this is a picture made of
+// hard edges and a blur would be a worse answer than a jagged one.
+func drop_selection() {
+    if floating == 0 {
+        return
+    }
+    var y = 0
+    while y < sel_h {
+        var x = 0
+        while x < sel_w {
+            let sx = divide(x * lifted_w, sel_w)
+            let sy = divide(y * lifted_h, sel_h)
+            if inside(sel_x + x, sel_y + y) != 0 {
+                set_pixel(sel_x + x, sel_y + y,
+                          @(lifted + (sy * lifted_w + sx) * 3))
+            }
+            x = x + 1
+        }
+        y = y + 1
+    }
+    floating = 0
+}
+
+// ── cut, copy and paste ──────────────────────────────────────────────────
+
+func copy_selection() {
+    if sel_on == 0 {
+        return
+    }
+    drop_selection()
+    clip_w = sel_w
+    clip_h = sel_h
+    var y = 0
+    while y < sel_h {
+        var x = 0
+        while x < sel_w {
+            @(clip_pixels + (y * sel_w + x) * 3) = pixel_at(sel_x + x, sel_y + y)
+            x = x + 1
+        }
+        y = y + 1
+    }
+}
+
+func cut_selection() {
+    if sel_on == 0 {
+        return
+    }
+    copy_selection()
+    remember()
+    var y = 0
+    while y < sel_h {
+        var x = 0
+        while x < sel_w {
+            set_pixel(sel_x + x, sel_y + y, paper)
+            x = x + 1
+        }
+        y = y + 1
+    }
+    sel_on = 0
+}
+
+// Into the top left corner, and selected, so that the next thing anybody does
+// is move it where they wanted it.
+func paste_clip() {
+    if clip_w <= 0 {
+        return
+    }
+    drop_selection()
+    remember()
+    var y = 0
+    while y < clip_h {
+        var x = 0
+        while x < clip_w {
+            if inside(x, y) != 0 {
+                set_pixel(x, y, @(clip_pixels + (y * clip_w + x) * 3))
+            }
+            x = x + 1
+        }
+        y = y + 1
+    }
+    sel_x = 0
+    sel_y = 0
+    sel_w = clip_w
+    sel_h = clip_h
+    if sel_w > pic_w {
+        sel_w = pic_w
+    }
+    if sel_h > pic_h {
+        sel_h = pic_h
+    }
+    sel_on = 1
+    floating = 0
+}

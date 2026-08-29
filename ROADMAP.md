@@ -1621,6 +1621,44 @@ comparison finds:
 
 ---
 
+## A paint program, and what it found in the window system
+
+`sw/app/paint`: pencil in four widths, eraser, flood fill, a dropper, twenty
+colours and a mixer, a selection that can be cut, copied, pasted, moved and
+stretched, and a canvas resized by dragging its corner. One step of undo, kept
+as a whole picture -- a stroke touches an unpredictable set of pixels and
+copying half a megaword once is cheaper than working out which.
+
+The picture lives in the program's own memory and is copied into the window.
+That is not a detail: a window is uncovered, resized and composited by the
+kernel, and a program whose only copy of anything is on the screen loses it the
+first time somebody drags another window over it.
+
+**What it found.** A mouse that reports where it is *now* loses what happened
+while nobody was looking. The paint program redraws for a tenth of a second at
+a time, and in that time the button came up and went down again -- so the
+kernel, polling once a tick, saw a drag where there had been a release and a
+press, and went on dragging something the hand had let go of. The device queues
+samples now, as the keyboard queues keys, and the kernel takes them all
+(`spec/devices.toml`, the mouse's `NEXT`). Motion merges into motion so a long
+drag stays one entry; a press or a release never merges into anything, because
+where it happened is part of what happened -- the first version of that merged
+a press into the move that followed it, and a drag then began somewhere nobody
+had clicked. The window queue does the same thing again on the other side of
+the kernel, for the same reason.
+
+Three of the bugs in the program itself were the same shape as ever: a list is
+given an array of *addresses* and was handed the text instead, so the first
+letter of "undo" was read as a pointer and faulted at address 111; the carried
+selection was drawn a pixel at a time, which is twenty thousand system calls
+for one drag; and a permission is a trit, so asking whether it was not zero
+made every refusal a yes.
+
+It cannot save. Nothing on this machine writes a PNG, and that is the next
+thing.
+
+---
+
 ## Cross-cutting rules
 
 - **The conformance suite only grows.** Tests are never deleted, only added.

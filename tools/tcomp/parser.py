@@ -24,13 +24,21 @@ class ParseError(Exception):
 
 
 class Parser:
-    def __init__(self, source: str, filename: str = "<input>") -> None:
+    def __init__(
+        self, source: str, filename: str = "<input>", constants: dict | None = None
+    ) -> None:
         self.filename = filename
         self.tokens: list[Token] = tokenize(source, filename)
         self.at = 0
         # Named constants usable in array sizes, which must be known during
-        # parsing. Declared-before-use, which is all a size needs.
-        self.constants: dict[str, int] = dict(BUILTIN_CONSTANTS)
+        # parsing. Declared-before-use, which is all a size needs -- and
+        # shared across the files of a unit, because everything else in the
+        # language is. A `const` in the first file and an array of that size
+        # in the third is the ordinary way to write a program here, and it
+        # used to be a parse error with nothing to say why.
+        self.constants: dict[str, int] = (
+            BUILTIN_CONSTANTS.copy() if constants is None else constants
+        )
 
     # ─── token handling ────────────────────────────────────────────────────
 
@@ -344,7 +352,7 @@ def stamp(node, filename: str) -> None:
             stamp(item, filename)
 
 
-def parse(source: str, filename: str = "<input>") -> ast.Program:
-    tree = Parser(source, filename).parse()
+def parse(source: str, filename: str = "<input>", constants: dict | None = None) -> ast.Program:
+    tree = Parser(source, filename, constants).parse()
     stamp(tree, filename)
     return tree

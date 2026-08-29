@@ -1,0 +1,508 @@
+// e_main.t27 — the window, the menus, and what a press means.
+
+func menu_item_of(i) -> word {
+    return menu_names + i * MENU_TEXT * 3
+}
+
+func set_menu(which) {
+    menu_which = which
+    var i = 0
+    while i < MENU_ITEMS {
+        menu_at[i] = menu_item_of(i)
+        i = i + 1
+    }
+    if which == MENU_FILE {
+        ui_copy(menu_item_of(0), "new")
+        ui_copy(menu_item_of(1), "close")
+        menu_count = 2
+    }
+    if which == MENU_EDIT {
+        ui_copy(menu_item_of(0), "undo   F5")
+        ui_copy(menu_item_of(1), "cut")
+        ui_copy(menu_item_of(2), "copy")
+        ui_copy(menu_item_of(3), "paste")
+        ui_copy(menu_item_of(4), "select all")
+        menu_count = 5
+    }
+    if which == MENU_IMAGE {
+        ui_copy(menu_item_of(0), "clear")
+        ui_copy(menu_item_of(1), "560 by 340")
+        ui_copy(menu_item_of(2), "320 by 200")
+        ui_copy(menu_item_of(3), "as big as it goes")
+        menu_count = 4
+    }
+    ui_list_rows(menu, menu_at, menu_count)
+}
+
+func show_menu(which, x) {
+    set_menu(which)
+    wid_value[menu] = -1
+    wid_h[menu] = menu_count * cell_h + LIST_EDGE * 2
+    ui_place(menu, x, TOP_HIGH)
+    ui_unhide(menu)
+    ui_paint(menu)
+    present()
+}
+
+func hide_menu() {
+    ui_hide(menu)
+    ui_draw()
+    show_all()
+    paint_tools()
+    paint_bars()
+    say_where(-1, -1)
+    present()
+}
+
+func chose_from_menu(item) {
+    let which = menu_which
+    hide_menu()
+    if which == MENU_FILE {
+        if item == 0 {
+            remember()
+            new_canvas(pic_w, pic_h, paper)
+            sel_on = 0
+            show_all()
+            present()
+        }
+        if item == 1 {
+            exit(0)
+        }
+        return
+    }
+    if which == MENU_EDIT {
+        if item == 0 {
+            undo_it()
+            show_all()
+            present()
+        }
+        if item == 1 {
+            cut_selection()
+            show_all()
+            say_where(-1, -1)
+            present()
+        }
+        if item == 2 {
+            copy_selection()
+        }
+        if item == 3 {
+            paste_clip()
+            show_all()
+            say_where(-1, -1)
+            present()
+        }
+        if item == 4 {
+            drop_selection()
+            tool = TOOL_SELECT
+            sel_x = 0
+            sel_y = 0
+            sel_w = pic_w
+            sel_h = pic_h
+            sel_on = 1
+            paint_tools()
+            show_all()
+            present()
+        }
+        return
+    }
+    if which == MENU_IMAGE {
+        if item == 0 {
+            remember()
+            new_canvas(pic_w, pic_h, paper)
+            sel_on = 0
+        }
+        if item == 1 {
+            resize_canvas(560, 340)
+        }
+        if item == 2 {
+            resize_canvas(320, 200)
+        }
+        if item == 3 {
+            resize_canvas(MAX_W, MAX_H)
+        }
+        show_all()
+        say_where(-1, -1)
+        present()
+    }
+}
+
+// ── the canvas ───────────────────────────────────────────────────────────
+
+func canvas_pressed(x, y) {
+    let px = picture_x(x)
+    let py = picture_y(y)
+
+    // The corner handle first, wherever it is: it sits outside the picture
+    // and would otherwise be a press on nothing.
+    if on_handle(px, py, pic_w, pic_h) != 0 {
+        grab = GRAB_CANVAS
+        grab_x = px
+        grab_y = py
+        grab_sw = pic_w
+        grab_sh = pic_h
+        return
+    }
+    if tool == TOOL_SELECT {
+        select_pressed(px, py)
+        return
+    }
+    if inside(px, py) == 0 {
+        return
+    }
+    if tool == TOOL_PENCIL {
+        stroke_begin(px, py, ink)
+        return
+    }
+    if tool == TOOL_ERASER {
+        stroke_begin(px, py, paper)
+        return
+    }
+    if tool == TOOL_FILL {
+        remember()
+        flood(px, py, ink)
+        show_band(0, pic_h)
+        present()
+        return
+    }
+    if tool == TOOL_PICK {
+        // Take the colour and go back to drawing with it, which is what
+        // somebody who just picked a colour is about to do.
+        ink = pixel_at(px, py)
+        choose_tool(TOOL_PENCIL)
+        paint_mixer()
+        paint_current()
+        present()
+    }
+}
+
+func select_pressed(px, py) {
+    if sel_on != 0 {
+        if on_handle(px, py, sel_x + sel_w - 1, sel_y + sel_h - 1) != 0 {
+            lift_selection()
+            grab = GRAB_SIZING
+            grab_x = px
+            grab_y = py
+            grab_sx = sel_x
+            grab_sy = sel_y
+            grab_sw = sel_w
+            grab_sh = sel_h
+            return
+        }
+        if in_selection(px, py) != 0 {
+            lift_selection()
+            grab = GRAB_MOVING
+            grab_x = px
+            grab_y = py
+            grab_sx = sel_x
+            grab_sy = sel_y
+            return
+        }
+        // Outside: the old selection is put down and a new one begins.
+        drop_selection()
+        sel_on = 0
+        show_all()
+    }
+    grab = GRAB_MAKING
+    grab_x = px
+    grab_y = py
+    settle_selection(px, py, px, py)
+    sel_on = 0
+}
+
+func canvas_dragged(x, y) {
+    let px = picture_x(x)
+    let py = picture_y(y)
+    if grab == GRAB_CANVAS {
+        resize_while_dragging(px, py)
+        return
+    }
+    if grab == GRAB_MAKING {
+        settle_selection(grab_x, grab_y, px, py)
+        show_all()
+        say_where(px, py)
+        present()
+        return
+    }
+    if grab == GRAB_MOVING {
+        sel_x = grab_sx + (px - grab_x)
+        sel_y = grab_sy + (py - grab_y)
+        show_lifted()
+        return
+    }
+    if grab == GRAB_SIZING {
+        sel_w = grab_sw + (px - grab_x)
+        sel_h = grab_sh + (py - grab_y)
+        if sel_w < 1 {
+            sel_w = 1
+        }
+        if sel_h < 1 {
+            sel_h = 1
+        }
+        show_lifted()
+        return
+    }
+    if drawing != 0 {
+        if tool == TOOL_ERASER {
+            stroke_on(px, py, paper)
+        } else {
+            stroke_on(px, py, ink)
+        }
+        say_where(px, py)
+        present()
+    }
+}
+
+// While a selection is being carried the picture has a hole in it and the
+// pixels are in hand, so what is on the screen is the picture, then them.
+// Only the rows the selection has been over: everywhere else on the canvas
+// still says what it said.
+var shown_top = 0
+var shown_bottom = 0
+
+func show_lifted() {
+    var top = sel_y
+    var bottom = sel_y + sel_h
+    if shown_top < top {
+        top = shown_top
+    }
+    if shown_bottom > bottom {
+        bottom = shown_bottom
+    }
+    show_band(top, bottom - top)
+    draw_carried()
+    show_selection()
+    shown_top = sel_y
+    shown_bottom = sel_y + sel_h
+    say_where(sel_x, sel_y)
+    present()
+}
+
+// What is being carried, stretched to whatever the selection is now, as one
+// block. It was a fill a pixel, which for a selection the size of a window is
+// twenty thousand system calls and about a second -- so a drag drew one frame
+// and then sat there.
+func draw_carried() {
+    if floating == 0 {
+        return
+    }
+    var y = 0
+    while y < sel_h {
+        let sy = divide(y * lifted_h, sel_h)
+        var x = 0
+        while x < sel_w {
+            @(carried + (y * sel_w + x) * 3) =
+                @(lifted + (sy * lifted_w + divide(x * lifted_w, sel_w)) * 3)
+            x = x + 1
+        }
+        y = y + 1
+    }
+    draw_image(at_x + sel_x, at_y + sel_y, sel_w, sel_h, carried)
+}
+
+func resize_while_dragging(px, py) {
+    var w = grab_sw + (px - grab_x)
+    var h = grab_sh + (py - grab_y)
+    if w < 1 {
+        w = 1
+    }
+    if h < 1 {
+        h = 1
+    }
+    if w > MAX_W {
+        w = MAX_W
+    }
+    if h > MAX_H {
+        h = MAX_H
+    }
+    // Only the outline follows the pointer: resizing the picture itself on
+    // every step would copy it a hundred times for one drag.
+    show_all()
+    outline(at_x - 1, at_y - 1, w + 2, h + 2, ui_ink)
+    ui_copy(status_text, "")
+    append_number(status_text, w)
+    ui_append(status_text, " by ")
+    append_number(status_text, h)
+    fill(NOW_X + 104, BOTTOM_Y + 20, 220, 18, ui_face)
+    draw_text(NOW_X + 104, BOTTOM_Y + 20, status_text, ui_ink, -1)
+    grab_x = grab_x
+    present()
+    wanted_w = w
+    wanted_h = h
+}
+
+var wanted_w = 0
+var wanted_h = 0
+
+func canvas_released() {
+    if grab == GRAB_CANVAS {
+        resize_canvas(wanted_w, wanted_h)
+        grab = GRAB_NOTHING
+        show_all()
+        say_where(-1, -1)
+        present()
+        return
+    }
+    if grab == GRAB_MAKING {
+        grab = GRAB_NOTHING
+        show_all()
+        present()
+        return
+    }
+    if grab != GRAB_NOTHING {
+        // A move or a stretch stays picked up: the next drag carries on from
+        // where this one stopped, and nothing is written into the picture
+        // until the selection is let go of altogether.
+        grab = GRAB_NOTHING
+        show_lifted()
+        return
+    }
+    drawing = 0
+}
+
+// ── the window ───────────────────────────────────────────────────────────
+
+func build_window() {
+    file_button = ui_button_fit(PAD, 4, "file")
+    edit_button = ui_button_fit(0, 0, "edit")
+    image_button = ui_button_fit(0, 0, "image")
+    wid_x[edit_button] = wid_x[file_button] + wid_w[file_button] + 4
+    wid_y[edit_button] = 4
+    wid_x[image_button] = wid_x[edit_button] + wid_w[edit_button] + 4
+    wid_y[image_button] = 4
+
+    tools_area = ui_area(0, TOP_HIGH, TOOL_WIDE, WIN_H - TOP_HIGH)
+    canvas = ui_area(VIEW_X, VIEW_Y, VIEW_W, VIEW_H)
+    bars_area = ui_area(0, BOTTOM_Y - 6, WIN_W, WIN_H - BOTTOM_Y + 6)
+
+    menu = ui_list(0, 0, 170, 100)
+    flush()
+    ui_list_floats(menu)
+    ui_hide(menu)
+}
+
+func main() {
+    if ui_open("paint", WIN_W, WIN_H) < 0 {
+        warn("paint: no window\n")
+        exit(1)
+    }
+    pixels = alloc(MAX_W * MAX_H * 3)
+    before = alloc(MAX_W * MAX_H * 3)
+    lifted = alloc(MAX_W * MAX_H * 3)
+    clip_pixels = alloc(MAX_W * MAX_H * 3)
+    carried = alloc(MAX_W * MAX_H * 3)
+    if carried == 0 {
+        warn("paint: no room for a picture\n")
+        exit(1)
+    }
+    make_palette()
+    ink = palette[0]
+    paper = palette[5]
+    nib = nib_size[0]
+    new_canvas(pic_w, pic_h, paper)
+
+    build_window()
+    ui_draw()
+    show_all()
+    paint_tools()
+    paint_bars()
+    say_where(-1, -1)
+    present()
+
+    while 1 == 1 {
+        let what = ui_event()
+        if what == UI_CLOSED {
+            exit(0)
+        }
+        if ui_hidden(menu) == 0 {
+            if what == menu {
+                chose_from_menu(ui_row)
+                continue
+            }
+            if ui_clicked != 0 {
+                hide_menu()
+            }
+            if ui_key != 0 {
+                hide_menu()
+            }
+        }
+        if what == file_button {
+            show_menu(MENU_FILE, wid_x[file_button])
+            continue
+        }
+        if what == edit_button {
+            show_menu(MENU_EDIT, wid_x[edit_button])
+            continue
+        }
+        if what == image_button {
+            show_menu(MENU_IMAGE, wid_x[image_button])
+            continue
+        }
+        if what == tools_area {
+            if ui_what == UI_PRESSED {
+                tools_pressed(ui_pointer_x, ui_pointer_y)
+            }
+            continue
+        }
+        if what == bars_area {
+            if ui_what == UI_PRESSED {
+                bars_pressed(ui_pointer_x, ui_pointer_y)
+            }
+            continue
+        }
+        if what == canvas {
+            if ui_what == UI_PRESSED {
+                canvas_pressed(ui_pointer_x, ui_pointer_y)
+            }
+            if ui_what == UI_DRAGGED {
+                canvas_dragged(ui_pointer_x, ui_pointer_y)
+            }
+            if ui_what == UI_RELEASED {
+                canvas_released()
+            }
+            continue
+        }
+        if what == UI_NOTHING {
+            a_key_arrived()
+        }
+    }
+}
+
+func a_key_arrived() {
+    if ui_key == 0 {
+        return
+    }
+    if ui_key == KEY_F5 {
+        undo_it()
+        show_all()
+        present()
+        return
+    }
+    if ui_key == KEY_ESCAPE {
+        if sel_on != 0 {
+            drop_selection()
+            sel_on = 0
+            show_all()
+            present()
+        }
+        return
+    }
+    // The tools by their letter, which is the letter drawn on them.
+    var i = 0
+    while i < TOOLS {
+        if upper_of(ui_key) == @(tool_letter + i * 3) {
+            choose_tool(i)
+            return
+        }
+        i = i + 1
+    }
+}
+
+func upper_of(c) -> word {
+    if c < 97 {
+        return c
+    }
+    if c > 122 {
+        return c
+    }
+    return c - 32
+}

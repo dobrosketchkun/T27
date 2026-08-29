@@ -470,7 +470,13 @@ summary = "keys, as characters where there is one and as codes where there is no
 [[devices]]
 name    = "mouse"
 slot    = 8
-summary = "absolute position, buttons and a wheel, polled"
+summary = "absolute position, buttons and a wheel, as a queue of samples"
+# Reading X, Y and BUTTONS says where the mouse is now. That is not enough for
+# a guest that is ever slow: a program busy for a tenth of a second missed the
+# button coming up and going down again, and went on dragging something the
+# hand had let go of. NEXT takes the oldest sample the guest has not seen, so
+# no press and no release is lost however far behind it gets. Motion between
+# two samples with the same buttons is merged, so a long drag stays one entry.
 
   [[devices.registers]]
   name    = "X"
@@ -511,6 +517,14 @@ summary = "absolute position, buttons and a wheel, polled"
   width   = "word"
   access  = "r"
   summary = "notches turned since this was last read, away from the user positive; reading clears it"
+
+  [[devices.registers]]
+  name    = "NEXT"
+  index   = 7
+  address = -5840
+  width   = "word"
+  access  = "r"
+  summary = "pop the oldest sample into X, Y, BUTTONS and WHEEL: +1 if there was one, 0 if not"
 
   [[devices.registers]]
   name    = "IRQ_ENABLE"

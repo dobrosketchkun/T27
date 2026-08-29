@@ -1000,6 +1000,49 @@ func win_newest_event(id) -> word {
     return win_event_at(id, win_head[id] + win_count_of[id] - 1)
 }
 
+// Where the mouse is, replacing the last word about it when that word was
+// also a move and the buttons have not changed since.
+//
+// A program that redraws for a tenth of a second falls behind a mouse that
+// moves sixty times a second, and a queue that drops the oldest to make room
+// drops the press and the release along with the moves. Motion is worth
+// compressing because only the newest of it matters.
+//
+// A press is not motion and must never be merged into anything: the first
+// version of this replaced a waiting press with the move that followed it,
+// which moved the press to where the pointer had got to, and a drag then
+// began somewhere nobody had clicked. `win_moving` says whether the newest
+// event is a move, and only a move may take another one in.
+var win_last_buttons[27]
+var win_moving[27]
+
+func win_post_mouse(id, x, y, buttons) {
+    if id < 0 {
+        return
+    }
+    var same = 0
+    if buttons == win_last_buttons[id] {
+        same = 1
+    }
+    win_last_buttons[id] = buttons
+    if same != 0 {
+        let at = win_newest_event(id)
+        if at != 0 {
+            if win_moving[id] != 0 {
+                if @(at + EVENT_OFF_KIND) == EVENT_MOUSE {
+                    if @(at + EVENT_OFF_C) == buttons {
+                        @(at + EVENT_OFF_A) = x
+                        @(at + EVENT_OFF_B) = y
+                        return
+                    }
+                }
+            }
+        }
+    }
+    win_post(id, EVENT_MOUSE, x, y, buttons)
+    win_moving[id] = same
+}
+
 // A wheel notch, added to the one already waiting when there is one.
 //
 // A hand spins a wheel about thirty times a second and a program redraws once

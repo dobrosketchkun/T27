@@ -306,7 +306,7 @@ pub mod dev {
     pub const KBD_IRQ_ENABLE: i64 = -5107;
     /// write anything to lower slot 7
     pub const KBD_IRQ_ACK: i64 = -5108;
-    /// absolute position, buttons and a wheel, polled
+    /// absolute position, buttons and a wheel, as a queue of samples
     pub const MOUSE_SLOT: i64 = 8;
     /// pixels from the left
     pub const MOUSE_X: i64 = -5833;
@@ -318,6 +318,8 @@ pub mod dev {
     pub const MOUSE_MOVED: i64 = -5836;
     /// notches turned since this was last read, away from the user positive; reading clears it
     pub const MOUSE_WHEEL: i64 = -5839;
+    /// pop the oldest sample into X, Y, BUTTONS and WHEEL: +1 if there was one, 0 if not
+    pub const MOUSE_NEXT: i64 = -5840;
     /// +1 to assert slot 8 when something changes
     pub const MOUSE_IRQ_ENABLE: i64 = -5837;
     /// write anything to lower slot 8

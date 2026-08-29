@@ -1,0 +1,333 @@
+// d_bars.t27 — the tools down the side and the colours along the bottom.
+//
+// Both are areas the program draws into and gets presses from, rather than
+// rows of widgets: a tool is a picture of what it does, and a colour is a
+// colour. Neither is a button with a word in it.
+
+var tools_area = 0
+var bars_area = 0
+
+// Sixteen to choose from and four greys, which is what a picture of anything
+// turns out to need. Built rather than declared: a colour is three channels
+// put together by a function, and an initialiser cannot call one.
+func make_palette() {
+    palette[0]  = rgb(-364, -364, -364)          // black
+    palette[1]  = rgb(-240, -240, -240)
+    palette[2]  = rgb(-120, -120, -120)
+    palette[3]  = rgb(0, 0, 0)                   // mid grey
+    palette[4]  = rgb(180, 180, 180)
+    palette[5]  = rgb(364, 364, 364)             // white
+    palette[6]  = rgb(364, -300, -300)           // red
+    palette[7]  = rgb(364, 120, -300)            // orange
+    palette[8]  = rgb(364, 364, -300)            // yellow
+    palette[9]  = rgb(-300, 364, -300)           // green
+    palette[10] = rgb(-300, 364, 364)            // cyan
+    palette[11] = rgb(-300, -300, 364)           // blue
+    palette[12] = rgb(200, -300, 364)            // violet
+    palette[13] = rgb(364, -300, 200)            // pink
+    palette[14] = rgb(-160, -40, 120)            // steel
+    palette[15] = rgb(120, -40, -160)            // brick
+    palette[16] = rgb(-40, 160, 40)              // moss
+    palette[17] = rgb(240, 200, 120)             // sand
+    palette[18] = rgb(-300, -160, -60)           // navy
+    palette[19] = rgb(120, 80, 20)               // umber
+}
+
+// ── the tools ────────────────────────────────────────────────────────────
+
+// One column of tools, then the sizes under them. A window is 800 by 520 and
+// the picture wants the width more than the toolbar does.
+func tool_x(which) -> word {
+    return 5
+}
+
+func tool_y(which) -> word {
+    return TOP_HIGH + 4 + which * TOOL_STEP
+}
+
+func nib_x(which) -> word {
+    return 5
+}
+
+func nib_y(which) -> word {
+    return TOP_HIGH + 4 + TOOLS * TOOL_STEP + 18 + which * TOOL_STEP
+}
+
+var tool_letter = "PEFKS"
+
+func paint_tools() {
+    // Down to the colours and no further: the bar along the bottom is the
+    // full width of the window and the tools would draw over the first two
+    // columns of it.
+    fill(0, TOP_HIGH, TOOL_WIDE, BOTTOM_Y - 6 - TOP_HIGH, ui_face)
+    var i = 0
+    while i < TOOLS {
+        let x = tool_x(i)
+        let y = tool_y(i)
+        var back = ui_face_lit
+        if i == tool {
+            back = ui_face_down
+        }
+        ui_frame(x, y, TOOL_SIZE, TOOL_SIZE, back)
+        one_letter[0] = @(tool_letter + i * 3)
+        one_letter[1] = 0
+        draw_text(x + 11, y + 7, one_letter, ui_ink, -1)
+        i = i + 1
+    }
+
+    // The nib sizes, drawn at the size they are: a picture of the dot it
+    // makes says more than the number does.
+    draw_text(5, nib_y(0) - 16, "nib", ui_ink, -1)
+    i = 0
+    while i < NIBS {
+        let bx = nib_x(i)
+        let by = nib_y(i)
+        var lit = ui_face_lit
+        if i == nib_which {
+            lit = ui_face_down
+        }
+        ui_frame(bx, by, TOOL_SIZE, TOOL_SIZE, lit)
+        let size = nib_size[i]
+        fill(bx + divide(TOOL_SIZE - size, 2), by + divide(TOOL_SIZE - size, 2),
+             size, size, ui_ink)
+        i = i + 1
+    }
+}
+
+var one_letter[2]
+
+func tools_pressed(x, y) {
+    var i = 0
+    while i < TOOLS {
+        if within_box(x, y, tool_x(i), tool_y(i), TOOL_SIZE, TOOL_SIZE) != 0 {
+            choose_tool(i)
+            return
+        }
+        i = i + 1
+    }
+    i = 0
+    while i < NIBS {
+        if within_box(x, y, nib_x(i), nib_y(i), TOOL_SIZE, TOOL_SIZE) != 0 {
+            nib_which = i
+            nib = nib_size[i]
+            paint_tools()
+            present()
+            return
+        }
+        i = i + 1
+    }
+}
+
+func choose_tool(which) {
+    if which != TOOL_SELECT {
+        // Leaving the selection tool puts down whatever was being carried,
+        // and takes the dashes off the picture.
+        drop_selection()
+        if sel_on != 0 {
+            sel_on = 0
+            show_all()
+        }
+    }
+    tool = which
+    paint_tools()
+    present()
+}
+
+// An edge and nothing inside it, for the things that are already drawn.
+func outline(x, y, w, h, colour) {
+    fill(x, y, w, 1, colour)
+    fill(x, y + h - 1, w, 1, colour)
+    fill(x, y, 1, h, colour)
+    fill(x + w - 1, y, 1, h, colour)
+}
+
+// `ui_number` writes at a place and hands back the next; this puts one on the
+// end of what is there.
+func append_number(into, value) {
+    var n = 0
+    while @(into + n * 3) != 0 {
+        n = n + 1
+    }
+    let end = ui_number(into, n, value)
+    @(into + end * 3) = 0
+}
+
+func within_box(x, y, bx, by, w, h) -> word {
+    if x < bx {
+        return 0
+    }
+    if y < by {
+        return 0
+    }
+    if x >= bx + w {
+        return 0
+    }
+    if y >= by + h {
+        return 0
+    }
+    return 1
+}
+
+// ── the colours ──────────────────────────────────────────────────────────
+
+const PAL_X = 6
+const PAL_COLS = 10
+const MIX_X = PAL_X + PAL_COLS * SWATCH + 14
+const NOW_X = MIX_X + MIX_W + 14
+
+func swatch_x(i) -> word {
+    return PAL_X + modulo(i, PAL_COLS) * SWATCH
+}
+
+func swatch_y(i) -> word {
+    return BOTTOM_Y + divide(i, PAL_COLS) * SWATCH
+}
+
+func mix_y(channel) -> word {
+    return BOTTOM_Y + channel * (MIX_H + 3)
+}
+
+func paint_bars() {
+    fill(0, BOTTOM_Y - 6, WIN_W, WIN_H - BOTTOM_Y + 6, ui_face)
+    var i = 0
+    while i < COLOURS {
+        ui_frame(swatch_x(i), swatch_y(i), SWATCH - 2, SWATCH - 2, palette[i])
+        i = i + 1
+    }
+    paint_mixer()
+    paint_current()
+}
+
+// Three strips, one a channel, each running the whole way from one end of the
+// channel to the other. Clicking one says how much of that colour there is,
+// which is the whole of the mixer: no dialog, no numbers to type.
+func paint_mixer() {
+    var channel = 0
+    while channel < 3 {
+        let y = mix_y(channel)
+        var i = 0
+        while i < MIX_W {
+            let level = divide(i * 728, MIX_W) - 364
+            var colour = 0
+            if channel == 0 {
+                colour = rgb(level, -364, -364)
+            }
+            if channel == 1 {
+                colour = rgb(-364, level, -364)
+            }
+            if channel == 2 {
+                colour = rgb(-364, -364, level)
+            }
+            fill(MIX_X + i, y, 1, MIX_H, colour)
+            i = i + 1
+        }
+        outline(MIX_X, y, MIX_W, MIX_H, ui_edge)
+        // Where the current colour sits on this strip.
+        let at = divide((channel_of(ink, channel) + 364) * MIX_W, 728)
+        fill(MIX_X + at - 1, y - 2, 3, MIX_H + 4, ui_ink)
+        channel = channel + 1
+    }
+}
+
+// A pixel is three six-trit channels side by side, so a channel is a shift
+// and a remainder -- and the remainder is centred, which is what makes the
+// range come out ±364 rather than 0..728.
+func channel_of(colour, channel) -> word {
+    var v = colour
+    if channel == 0 {
+        v = v >> 12                     // red is the top six trits
+    }
+    if channel == 1 {
+        v = v >> 6
+    }
+    return modulo_centred(v)
+}
+
+func modulo_centred(v) -> word {
+    var r = modulo(v, 729)
+    if r > 364 {
+        r = r - 729
+    }
+    return r
+}
+
+func with_channel(colour, channel, level) -> word {
+    var r = channel_of(colour, 0)
+    var g = channel_of(colour, 1)
+    var b = channel_of(colour, 2)
+    if channel == 0 {
+        r = level
+    }
+    if channel == 1 {
+        g = level
+    }
+    if channel == 2 {
+        b = level
+    }
+    return rgb(r, g, b)
+}
+
+func paint_current() {
+    ui_frame(NOW_X, BOTTOM_Y, 34, 34, ink)
+    ui_frame(NOW_X + 40, BOTTOM_Y, 22, 22, paper)
+    draw_text(NOW_X, BOTTOM_Y + 38, "ink", ui_ink, -1)
+    draw_text(NOW_X + 40, BOTTOM_Y + 26, "paper", ui_ink, -1)
+}
+
+func bars_pressed(x, y) {
+    var i = 0
+    while i < COLOURS {
+        if within_box(x, y, swatch_x(i), swatch_y(i), SWATCH - 2, SWATCH - 2) != 0 {
+            ink = palette[i]
+            paint_mixer()
+            paint_current()
+            present()
+            return
+        }
+        i = i + 1
+    }
+    var channel = 0
+    while channel < 3 {
+        if within_box(x, y, MIX_X, mix_y(channel), MIX_W, MIX_H) != 0 {
+            ink = with_channel(ink, channel, divide((x - MIX_X) * 728, MIX_W) - 364)
+            paint_mixer()
+            paint_current()
+            present()
+            return
+        }
+        channel = channel + 1
+    }
+    // The paper swatch: the colour the eraser leaves and a new canvas starts
+    // as. Clicking it takes the ink, which is how it gets changed.
+    if within_box(x, y, NOW_X + 40, BOTTOM_Y, 22, 22) != 0 {
+        paper = ink
+        paint_current()
+        present()
+    }
+}
+
+// ── what the pointer is over ─────────────────────────────────────────────
+
+func say_where(x, y) {
+    fill(NOW_X + 104, BOTTOM_Y, 300, 40, ui_face)
+    ui_copy(status_text, "")
+    if inside(x, y) != 0 {
+        append_number(status_text, x)
+        ui_append(status_text, ", ")
+        append_number(status_text, y)
+    }
+    draw_text(NOW_X + 104, BOTTOM_Y, status_text, ui_ink, -1)
+    // Short forms, because the window is 800 wide and the numbers have to
+    // fit beside everything else along the bottom.
+    ui_copy(status_text, "")
+    append_number(status_text, pic_w)
+    ui_append(status_text, "x")
+    append_number(status_text, pic_h)
+    if sel_on != 0 {
+        ui_append(status_text, "  sel ")
+        append_number(status_text, sel_w)
+        ui_append(status_text, "x")
+        append_number(status_text, sel_h)
+    }
+    draw_text(NOW_X + 104, BOTTOM_Y + 20, status_text, ui_ink, -1)
+}

@@ -1062,10 +1062,15 @@ def compile_sources(sources: list[tuple[str, str]]) -> str:
     need no forward declarations of each other.
     """
     from .parser import parse
+    from .builtins import BUILTIN_CONSTANTS as builtin
 
     declarations = []
+    # One table of constants for the whole unit, so a `const` in one file can
+    # be an array's size in another. The parser needs them while it parses,
+    # which is why they are threaded through rather than collected afterwards.
+    constants = dict(builtin)
     for filename, text in sources:
-        declarations.extend(parse(text, filename).declarations)
+        declarations.extend(parse(text, filename, constants).declarations)
     label = sources[0][0] if sources else "<input>"
     return Generator(label).generate(ast.Program(declarations=declarations))
 

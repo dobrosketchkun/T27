@@ -1,0 +1,150 @@
+// a_state.t27 — a paint program.
+//
+//     paint [picture]
+//
+// A canvas of pixels the program owns, a few tools, and a window to show it
+// in. Everything it draws it draws itself: the canvas is an array of words in
+// this program's memory, and what reaches the screen is that array copied into
+// the window. The kernel is asked to move rectangles, never to decide what is
+// in them.
+
+// A window is at most 800 by 520 -- every one of them is given a surface that
+// size whether it uses it or not (spec/windows.toml), so asking for more gets
+// this anyway. Everything below is laid out to fit exactly.
+const WIN_W = 800
+const WIN_H = 520
+
+// The bar of menu buttons across the top, and the tools down the left.
+const TOP_HIGH  = 34
+const TOOL_WIDE = 40
+const TOOL_SIZE = 30
+const TOOL_STEP = 33
+
+// What is left over is the canvas, and the largest picture is what fits in it.
+const VIEW_X = TOOL_WIDE + 4
+const VIEW_Y = TOP_HIGH + 4
+const VIEW_W = WIN_W - VIEW_X - 6
+const VIEW_H = 414
+const MAX_W  = VIEW_W - 2
+const MAX_H  = VIEW_H - 2
+
+// The strip along the bottom: the colours, the mixer, and what the pointer is
+// over.
+const BOTTOM_Y = VIEW_Y + VIEW_H + 4
+const SWATCH   = 18
+const COLOURS  = 20
+const MIX_W    = 180
+const MIX_H    = 10
+
+// Here rather than beside the code that fills it in: an array's size has to be
+// a constant the compiler has already read, and it reads one file at a time.
+var palette[COLOURS]
+
+// ── the canvas ───────────────────────────────────────────────────────────
+
+var pixels = 0                          // one word a pixel, row by row
+var pic_w = 560
+var pic_h = 340
+
+// One step of undo, which is what the first version of every paint program
+// has had. It is a copy of the whole canvas rather than a list of what
+// changed: a stroke touches an unpredictable set of pixels, and half a
+// megaword copied once a stroke is cheaper than the bookkeeping.
+var before = 0
+var before_w = 0
+var before_h = 0
+var can_undo = 0
+
+// ── tools ────────────────────────────────────────────────────────────────
+
+const TOOL_PENCIL = 0
+const TOOL_ERASER = 1
+const TOOL_FILL   = 2
+const TOOL_PICK   = 3
+const TOOL_SELECT = 4
+const TOOLS       = 5
+
+var tool = TOOL_PENCIL
+var nib = 1                             // how wide the pencil and eraser are
+const NIBS = 4
+var nib_size[NIBS] = { 1, 3, 7, 15 }
+var nib_which = 0
+
+var ink = 0                             // what the pencil draws with
+var paper = 0                           // what the eraser leaves behind
+
+var drawing = 0                         // a stroke is in progress
+var last_x = 0                          // where it was, so a fast drag joins up
+var last_y = 0
+
+// ── the selection ────────────────────────────────────────────────────────
+//
+// A rectangle of the canvas, and what to do with it. While one is up it is
+// drawn with a dashed edge and a handle in the corner; dragging inside moves
+// it, dragging the handle stretches it.
+
+const GRAB_NOTHING = 0
+const GRAB_MAKING  = 1
+const GRAB_MOVING  = 2
+const GRAB_SIZING  = 3
+const GRAB_CANVAS  = 4                  // the canvas's own corner handle
+
+var sel_on = 0
+var sel_x = 0
+var sel_y = 0
+var sel_w = 0
+var sel_h = 0
+var grab = GRAB_NOTHING
+var grab_x = 0                          // where the drag started
+var grab_y = 0
+var grab_sx = 0                         // and what the selection was then
+var grab_sy = 0
+var grab_sw = 0
+var grab_sh = 0
+
+// The pixels under a selection that is being moved or stretched, and what was
+// under it before it was picked up.
+var lifted = 0
+var carried = 0                         // the same, stretched, on its way out
+var lifted_w = 0
+var lifted_h = 0
+var floating = 0                        // the selection is off the canvas
+
+// What cut and copy left behind.
+var clip_pixels = 0
+var clip_w = 0
+var clip_h = 0
+
+const HANDLE = 8                        // how big a corner handle is
+
+// ── the window ───────────────────────────────────────────────────────────
+
+var file_button = 0
+var edit_button = 0
+var image_button = 0
+var canvas = 0                          // the area widget the picture is in
+var menu = 0
+var menu_which = -1
+var menu_count = 0
+
+const MENU_FILE  = 0
+const MENU_EDIT  = 1
+const MENU_IMAGE = 2
+const MENU_ITEMS = 8
+const MENU_TEXT  = 24
+
+// A list is given an array of *addresses*, one a row, and keeps the text
+// wherever the program put it. Passing the text itself reads the first
+// characters of each row as a pointer, which is a fault at whatever address
+// the letter `o` happens to be.
+var menu_names[MENU_ITEMS * MENU_TEXT]
+var menu_at[MENU_ITEMS]
+
+var path[240]
+var status_text[81]
+var scratch[240]
+
+// Where the canvas sits inside its view, which is the top left corner until
+// the picture is smaller than the view and it is centred.
+var at_x = 0
+var at_y = 0

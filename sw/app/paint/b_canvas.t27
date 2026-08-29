@@ -1,0 +1,341 @@
+// b_canvas.t27 — the picture itself.
+//
+// Every pixel the program draws it draws into this array first and puts on the
+// screen second, so what is on the screen is never the only copy. Scrolling a
+// window, covering it, resizing it: all of those go through the compositor and
+// none of them can be allowed to lose a stroke.
+
+func pixel_at(x, y) -> word {
+    return @(pixels + (y * pic_w + x) * 3)
+}
+
+func set_pixel(x, y, colour) {
+    @(pixels + (y * pic_w + x) * 3) = colour
+}
+
+func inside(x, y) -> word {
+    if x < 0 {
+        return 0
+    }
+    if y < 0 {
+        return 0
+    }
+    if x >= pic_w {
+        return 0
+    }
+    if y >= pic_h {
+        return 0
+    }
+    return 1
+}
+
+// ── the canvas as a whole ────────────────────────────────────────────────
+
+func new_canvas(w, h, colour) {
+    pic_w = w
+    pic_h = h
+    var i = 0
+    while i < w * h {
+        @(pixels + i * 3) = colour
+        i = i + 1
+    }
+}
+
+// Everything as it was before whatever is about to happen. One step, kept as
+// a whole picture: a stroke touches an unpredictable set of pixels, and
+// copying half a megaword once a stroke is cheaper than working out which.
+func remember() {
+    before_w = pic_w
+    before_h = pic_h
+    var i = 0
+    while i < pic_w * pic_h {
+        @(before + i * 3) = @(pixels + i * 3)
+        i = i + 1
+    }
+    can_undo = 1
+}
+
+func undo_it() {
+    if can_undo == 0 {
+        return
+    }
+    // What is undone can be redone by the same swap, which is what makes one
+    // step of undo worth having: pressing it twice puts things back.
+    var i = 0
+    while i < MAX_W * MAX_H {
+        let was = @(before + i * 3)
+        @(before + i * 3) = @(pixels + i * 3)
+        @(pixels + i * 3) = was
+        i = i + 1
+    }
+    let w = pic_w
+    let h = pic_h
+    pic_w = before_w
+    pic_h = before_h
+    before_w = w
+    before_h = h
+    sel_on = 0
+    floating = 0
+}
+
+// Growing keeps what was there and fills the rest with paper; shrinking cuts.
+// The pixels move because a row is as wide as the picture, so every row after
+// the first is somewhere else once the width changes.
+func resize_canvas(w, h) {
+    var wide = w
+    var high = h
+    if wide < 1 {
+        wide = 1
+    }
+    if high < 1 {
+        high = 1
+    }
+    if wide > MAX_W {
+        wide = MAX_W
+    }
+    if high > MAX_H {
+        high = MAX_H
+    }
+    if wide == pic_w {
+        if high == pic_h {
+            return
+        }
+    }
+    remember()
+    // From the copy, which still holds the picture as it was.
+    var y = 0
+    while y < high {
+        var x = 0
+        while x < wide {
+            var colour = paper
+            if y < before_h {
+                if x < before_w {
+                    colour = @(before + (y * before_w + x) * 3)
+                }
+            }
+            @(pixels + (y * wide + x) * 3) = colour
+            x = x + 1
+        }
+        y = y + 1
+    }
+    pic_w = wide
+    pic_h = high
+    sel_on = 0
+}
+
+// ── drawing into it ──────────────────────────────────────────────────────
+
+// A square nib, centred on the point, clipped to the canvas. Odd sizes have a
+// middle and even ones do not, which is why the sizes are all odd.
+func nib_dot(x, y, colour) {
+    let half = divide(nib - 1, 2)
+    var j = 0
+    while j < nib {
+        var i = 0
+        while i < nib {
+            let px = x - half + i
+            let py = y - half + j
+            if inside(px, py) != 0 {
+                set_pixel(px, py, colour)
+            }
+            i = i + 1
+        }
+        j = j + 1
+    }
+}
+
+// The straight line between two points, so that a drag the mouse only
+// reported four times still leaves a stroke and not four dots.
+func nib_line(x0, y0, x1, y1, colour) {
+    var dx = x1 - x0
+    var dy = y1 - y0
+    if dx < 0 {
+        dx = 0 - dx
+    }
+    if dy < 0 {
+        dy = 0 - dy
+    }
+    var steps = dx
+    if dy > steps {
+        steps = dy
+    }
+    if steps == 0 {
+        nib_dot(x0, y0, colour)
+        return
+    }
+    var i = 0
+    while i <= steps {
+        // Rounded rather than truncated: a line drawn one way and the same
+        // line drawn the other should cover the same pixels.
+        let x = x0 + divide((x1 - x0) * i * 2 + steps, steps * 2)
+        let y = y0 + divide((y1 - y0) * i * 2 + steps, steps * 2)
+        nib_dot(x, y, colour)
+        i = i + 1
+    }
+}
+
+// ── flood fill ───────────────────────────────────────────────────────────
+//
+// Scanlines and an explicit stack. Recursion would be one call a pixel and a
+// stack overflow on anything the size of a window; this pushes a span at a
+// time, which for a picture is a few hundred entries.
+
+const SPANS = 8192
+var span_x[SPANS]
+var span_y[SPANS]
+var span_at = 0
+
+func push_span(x, y) {
+    if span_at >= SPANS {
+        return
+    }
+    span_x[span_at] = x
+    span_y[span_at] = y
+    span_at = span_at + 1
+}
+
+func flood(x, y, colour) {
+    if inside(x, y) == 0 {
+        return
+    }
+    let want = pixel_at(x, y)
+    if want == colour {
+        return                          // already that colour: nothing to do
+    }
+    span_at = 0
+    push_span(x, y)
+    while span_at > 0 {
+        span_at = span_at - 1
+        let sx = span_x[span_at]
+        var sy = span_y[span_at]
+        if pixel_at(sx, sy) != want {
+            continue
+        }
+        // Left and right along this row, then the rows above and below.
+        var left = sx
+        while left > 0 {
+            if pixel_at(left - 1, sy) != want {
+                break
+            }
+            left = left - 1
+        }
+        var right = sx
+        while right < pic_w - 1 {
+            if pixel_at(right + 1, sy) != want {
+                break
+            }
+            right = right + 1
+        }
+        var i = left
+        while i <= right {
+            set_pixel(i, sy, colour)
+            i = i + 1
+        }
+        look_above(left, right, sy - 1, want)
+        look_above(left, right, sy + 1, want)
+    }
+}
+
+// The unfilled runs on the row above or below, one entry each rather than one
+// a pixel.
+func look_above(left, right, y, want) {
+    if y < 0 {
+        return
+    }
+    if y >= pic_h {
+        return
+    }
+    var i = left
+    while i <= right {
+        if pixel_at(i, y) == want {
+            push_span(i, y)
+            // Skip the rest of this run: pushing every pixel of it would fill
+            // the stack with work that is already accounted for.
+            while i <= right {
+                if pixel_at(i, y) != want {
+                    break
+                }
+                i = i + 1
+            }
+        }
+        i = i + 1
+    }
+}
+
+// ── onto the screen ──────────────────────────────────────────────────────
+
+// Where the picture sits in the window: the top left of the view, or centred
+// once the picture is smaller than the view.
+func settle_canvas() {
+    at_x = VIEW_X + 1
+    at_y = VIEW_Y + 1
+    if pic_w < VIEW_W - 2 {
+        at_x = VIEW_X + divide(VIEW_W - pic_w, 2)
+    }
+    if pic_h < VIEW_H - 2 {
+        at_y = VIEW_Y + divide(VIEW_H - pic_h, 2)
+    }
+}
+
+// A band of whole rows into the window. Whole rows because the picture is a
+// block of words and the drawing call takes one: asking for part of a row
+// would mean copying it somewhere first, which is what the call already does.
+func show_band(y, rows) {
+    var top = y
+    var high = rows
+    if top < 0 {
+        high = high + top
+        top = 0
+    }
+    if top + high > pic_h {
+        high = pic_h - top
+    }
+    if high <= 0 {
+        return
+    }
+    draw_image(at_x, at_y + top, pic_w, high, pixels + top * pic_w * 3)
+}
+
+// One nib of the pencil, straight onto the screen. A nib is a solid square,
+// so the screen does not have to be told what colour each pixel is -- and a
+// stroke is hundreds of these, which is the difference between a line that
+// follows the pointer and one that catches up afterwards.
+func show_dot(x, y, colour) {
+    let half = divide(nib - 1, 2)
+    var px = x - half
+    var py = y - half
+    var w = nib
+    var h = nib
+    if px < 0 {
+        w = w + px
+        px = 0
+    }
+    if py < 0 {
+        h = h + py
+        py = 0
+    }
+    if px + w > pic_w {
+        w = pic_w - px
+    }
+    if py + h > pic_h {
+        h = pic_h - py
+    }
+    if w <= 0 {
+        return
+    }
+    if h <= 0 {
+        return
+    }
+    fill(at_x + px, at_y + py, w, h, colour)
+}
+
+// The view, the picture in it, and the frame around the picture.
+func show_all() {
+    settle_canvas()
+    fill(VIEW_X, VIEW_Y, VIEW_W, VIEW_H, ui_well)
+    fill(at_x - 1, at_y - 1, pic_w + 2, pic_h + 2, ui_edge)
+    draw_image(at_x, at_y, pic_w, pic_h, pixels)
+    // The handle that resizes the canvas, at its bottom right corner.
+    fill(at_x + pic_w, at_y + pic_h, HANDLE, HANDLE, ui_ink)
+    show_selection()
+}

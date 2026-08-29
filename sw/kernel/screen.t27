@@ -969,10 +969,25 @@ func win_move_to(id, x, y) {
 // Polled once a time slice, and again whenever nothing can run -- the timer
 // interrupts a *process*, and waiting at a prompt is exactly the state in
 // which nothing else would look at the mouse again.
+// Every sample the mouse has for us, oldest first.
+//
+// It used to read where the pointer was and what the buttons were doing right
+// now, once a tick. That is enough while the machine keeps up and wrong the
+// moment it does not: a program that took a tenth of a second to redraw had
+// the button come up and go down again between two looks, so the release was
+// never seen and the next press arrived as a drag of something nobody was
+// holding. The device queues them now (spec/devices.toml); this takes them
+// all.
 func screen_mouse() {
     if screen_base == 0 {
         return
     }
+    while @MOUSE_NEXT != 0 {
+        one_sample()
+    }
+}
+
+func one_sample() {
     if @MOUSE_MOVED > 0 {
         pointer_live = 1
     }
@@ -1101,8 +1116,7 @@ func mouse_aside(x, y, turned) {
         win_post_wheel(id, x - win_x[id], y - win_y[id], @MOUSE_BUTTONS, turned)
         return
     }
-    win_post_more(id, EVENT_MOUSE, x - win_x[id], y - win_y[id],
-                  @MOUSE_BUTTONS, turned)
+    win_post_mouse(id, x - win_x[id], y - win_y[id], @MOUSE_BUTTONS)
 }
 
 func mouse_press(x, y) {
@@ -1142,7 +1156,7 @@ func mouse_press(x, y) {
         // own coordinates -- it is not told where it sits, so screen ones would
         // mean nothing to it.
         mouse_id = id
-        win_post(id, EVENT_MOUSE, x - win_x[id], y - win_y[id], @MOUSE_BUTTONS)
+        win_post_mouse(id, x - win_x[id], y - win_y[id], @MOUSE_BUTTONS)
         return
     }
     let cell = con_cell_under(con, id, x, y)
@@ -1181,8 +1195,8 @@ func mouse_drag(x, y) {
         return
     }
     if mouse_id >= 0 {
-        win_post(mouse_id, EVENT_MOUSE, x - win_x[mouse_id], y - win_y[mouse_id],
-                 @MOUSE_BUTTONS)
+        win_post_mouse(mouse_id, x - win_x[mouse_id], y - win_y[mouse_id],
+                       @MOUSE_BUTTONS)
         return
     }
     if select_con < 0 {
@@ -1208,8 +1222,8 @@ func mouse_release() {
     size_id = -1
     if mouse_id >= 0 {
         // Buttons read as zero here: the release is what has just happened.
-        win_post(mouse_id, EVENT_MOUSE, pointer_x - win_x[mouse_id],
-                 pointer_y - win_y[mouse_id], 0)
+        win_post_mouse(mouse_id, pointer_x - win_x[mouse_id],
+                       pointer_y - win_y[mouse_id], 0)
         mouse_id = -1
     }
     if select_con >= 0 {

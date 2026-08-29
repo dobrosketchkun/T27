@@ -376,6 +376,20 @@ pub struct Mouse {
     pub x: i64,
     pub y: i64,
     buttons: i64,
+    /// What the guest has not looked at yet. A polled mouse says where it is
+    /// *now*, which is fine until the guest is slow: a program redrawing for
+    /// a tenth of a second missed the button coming up and going down again
+    /// altogether, and its drag ran on after the hand had let go. So samples
+    /// queue, as the keyboard's keys do, and the guest takes them in order.
+    ///
+    /// Motion merges into the newest sample when the buttons match, so a long
+    /// drag is one entry however far behind the guest gets. A press or a
+    /// release always starts a new one, and none is ever lost.
+    waiting: std::collections::VecDeque<(i64, i64, i64, i64)>,
+    /// Whether the newest waiting sample is motion, and what the buttons were
+    /// when it was made.
+    newest_is_motion: bool,
+    sampled: i64,
     /// Notches turned and not yet read. Accumulated rather than latched: a
     /// wheel spun quickly produces several before anything looks, and losing
     /// all but the last would make a long list scroll like a short one.
@@ -384,12 +398,40 @@ pub struct Mouse {
     irq_enable: bool,
 }
 
+/// How many samples are kept. Motion is compressed, so this only ever fills
+/// with button transitions -- a hundred and twenty-eight of those is somebody
+/// hammering a mouse at a program that has stopped listening.
+const MOUSE_SAMPLES: usize = 128;
+
 impl Mouse {
+    fn remember(&mut self, x: i64, y: i64, buttons: i64, wheel: i64) {
+        // Motion may take the place of motion, because only the newest of it
+        // matters. A press, a release or a notch replaces nothing and is
+        // replaced by nothing: each is something that happened, and where it
+        // happened is part of it -- a drop lands where the button came up, not
+        // where the hand drifted to afterwards.
+        let motion = wheel == 0 && buttons == self.sampled;
+        if motion && self.newest_is_motion && !self.waiting.is_empty() {
+            if let Some(last) = self.waiting.back_mut() {
+                last.0 = x;
+                last.1 = y;
+                return;
+            }
+        }
+        if self.waiting.len() >= MOUSE_SAMPLES {
+            self.waiting.pop_front();
+        }
+        self.waiting.push_back((x, y, buttons, wheel));
+        self.newest_is_motion = motion;
+        self.sampled = buttons;
+    }
+
     pub fn move_to(&mut self, x: i64, y: i64) {
         if (x, y) != (self.x, self.y) {
             self.x = x;
             self.y = y;
             self.moved = true;
+            self.remember(x, y, self.buttons, 0);
         }
     }
 
@@ -397,6 +439,8 @@ impl Mouse {
         if notches != 0 {
             self.wheel += notches;
             self.moved = true;
+            let (x, y, buttons) = (self.x, self.y, self.buttons);
+            self.remember(x, y, buttons, notches);
         }
     }
 
@@ -405,6 +449,24 @@ impl Mouse {
         if now != self.buttons {
             self.buttons = now;
             self.moved = true;
+            let (x, y) = (self.x, self.y);
+            self.remember(x, y, now, 0);
+        }
+    }
+
+    /// The oldest sample, into the registers the guest reads. `false` once
+    /// there are none left, with the registers holding the newest state --
+    /// which is what a guest that only ever polls will see.
+    fn take_sample(&mut self) -> bool {
+        match self.waiting.pop_front() {
+            Some((x, y, buttons, wheel)) => {
+                self.x = x;
+                self.y = y;
+                self.buttons = buttons;
+                self.wheel = wheel;
+                true
+            }
+            None => false,
         }
     }
 }
@@ -437,6 +499,7 @@ impl Device for Mouse {
                 Some(turned)
             }
             4 => Some(self.irq_enable as i64),
+            7 => Some(self.take_sample() as i64),
             _ => None,
         }
     }

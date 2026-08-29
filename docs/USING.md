@@ -248,6 +248,7 @@ does not. `.` is here and `..` is above.
 | `files [dir]` | a file manager, starting where you say |
 | `write` | a text editor in a window |
 | `view <picture>` | look at a PNG or a JPEG |
+| `paint` | draw one |
 | `share` | send and fetch files over the network |
 | `net` | what the machine can see on the wire |
 | `settings` | change the desktop background, and keep it |
@@ -411,6 +412,38 @@ the disk the host build produces.
 Cross-compiling from a desktop is still the fast path and is meant to stay
 that way. What this buys is not speed: it is that nothing in the system now
 depends on a computer that is not this one.
+
+## Drawing
+
+```
+/ $ paint &
+```
+
+Five tools down the left, and the letter on each is its key: **P** pencil,
+**E** eraser, **F** fill, **K** pick a colour off the picture, **S** select.
+Under them are four nib sizes, drawn at the size they make.
+
+Along the bottom are twenty colours and a mixer: three strips, one a channel,
+and clicking one says how much of that colour there is. The swatch marked
+`ink` is what the pencil draws with and `paper` is what the eraser leaves;
+clicking the paper swatch takes the current ink for it.
+
+With **S**, drag to select a rectangle. Dragging inside it moves what is
+under it, and dragging the handle in its corner stretches it -- the pixels
+come with it, and what they leave behind is paper. `edit` cuts, copies and
+pastes a selection, and `select all` takes the lot. Escape puts a selection
+down.
+
+The picture has a handle at its own bottom right corner: drag that to make the
+canvas bigger or smaller. Growing keeps what was there and fills the rest with
+paper; shrinking cuts. `image` has three sizes to jump to and a `clear`.
+
+**F5** takes back the last thing you did, and takes it back again if you press
+it twice -- one step, kept as a whole picture, which is what the first version
+of every paint program has had.
+
+What it will not do yet is save. Nothing on this machine writes a PNG, and a
+picture that cannot leave the program is the next thing to fix.
 
 ## Processes
 
