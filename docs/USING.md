@@ -235,7 +235,7 @@ does not. `.` is here and `..` is above.
 | `pwd` | where you are |
 | `stat <file>` | everything the directory knows: size, permissions, dates |
 | `wc [file]` | count lines and words |
-| `asm <source.tasm>... <name>` | assemble; the result is a program you can run |
+| `asm [--flat] <source.tasm>... <name>` | assemble; the result is a program you can run |
 | `df` | how much room is left |
 | `echo <words>` | print its arguments |
 | `clear` | a clean page |
@@ -352,10 +352,12 @@ ways and compares every tryte. Every program in the system passes, the file
 manager included, which is 19,652 lines of assembly and takes about seven
 seconds here.
 
-What it will not do yet is assemble the boot ROM, which has to be laid out at a
-different address than a program, and it is not a compiler: `.t27` files still
-have to be compiled on the host. `/system/hello.tasm` is on the disk so there
-is something to try it on.
+With `--flat` it writes the image on its own -- no header, starting at address
+zero -- which is what the boot ROM is, since the first code to run has nothing
+to read a header with. `do.py assembler` checks that one too.
+
+What it is not is a compiler: `.t27` files are still compiled on the host.
+`/system/hello.tasm` is on the disk so there is something to try it on.
 
 ## Processes
 

@@ -1476,13 +1476,34 @@ alone in its first sector, so the loader and the boot ROM can read a program a
 sector at a time. The assembler pads to match, and the comparison is against
 what `mkimage` would have installed rather than against the raw file.
 
-**What is not done.** The compiler, which is the larger half and needs
-decisions the assembler did not: the language has no way to say `.org`'s
-origin, so `asm` always assembles at `PROGRAM_BASE` and cannot build the boot
-ROM. Nothing on the machine writes a disk image. And the branch range is going
-to matter — a compiler is full of long dispatch functions, and `tcomp` still
-has no far-branch fallback, so a body that outgrows a six-trit offset fails to
-assemble rather than borrowing a `jmp`.
+**Then the two things that would have bitten on the first day of the
+compiler.**
+
+`asm --flat` writes the image with nothing wrapped round it, starting at
+address zero, and that is the boot ROM — the first code to run has nothing to
+parse a header with. It needed no origin flag in the end: `rom.tasm` says
+`.org ROM_BASE` itself, and whatever the origin skipped comes out as the zeros
+in front of it, which is what the host's `to_image` does too. `do.py
+assembler` checks the ROM as well as a program now, and the machine's
+`rom.bin` is the same 1,998 bytes as the build's.
+
+And **a three-way branch reaches 364 words**, which is a lot of code until you
+write the one function that decides what to do with thirty kinds of node.
+`tcomp` now measures its own output: where an arm cannot reach, the branch goes
+to a `jmp` standing beside it and the jump — eighteen trits — goes the whole
+way. Only the arms that need it pay, arms of one branch that share a target
+share the jump, and a rewrite moves everything after it so the pass repeats
+until it settles.
+
+The fix belongs in the compiler rather than the assembler, and that is the
+interesting part. An assembler *can* relax a branch by inserting the jump and
+moving everything after it — but there are two assemblers now, and they would
+have to do it identically forever. Relaxation is exactly the sort of thing two
+implementations drift on. In the compiler there is one of them.
+
+**What is not done.** The compiler itself, which is the larger half. Nothing on
+the machine writes a disk image, so a program it assembles can be run but not
+shipped.
 
 ---
 

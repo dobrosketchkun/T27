@@ -24,7 +24,7 @@ from __future__ import annotations
 from . import ast
 from .lexer import parse_trits  # noqa: F401  (re-exported for tests)
 
-from .builtins import BUILTIN_CONSTANTS
+from .builtins import BRANCH_REACH, BUILTIN_CONSTANTS
 
 WORD = 3  # trytes
 
@@ -145,6 +145,8 @@ class Generator:
             if isinstance(declaration, ast.Func):
                 self.function(declaration)
 
+        self.relax_branches()
+
         self.lines.append("")
         self.lines.append("; --- data ---")
         self.lines.append("        .line")
@@ -161,6 +163,96 @@ class Generator:
                     self.emit(f".space {declaration.size}")
         self.lines.extend(self.data)
         return "\n".join(self.lines) + "\n"
+
+    # ─── branches that cannot reach ────────────────────────────────────────
+    #
+    # A three-way branch carries three offsets of six trits, so it reaches 364
+    # words either way and no further. That is a great deal of code -- and a
+    # long function is a real thing to write, especially in a compiler, where
+    # one function decides what to do with thirty kinds of node.
+    #
+    # The assembler cannot fix this by itself. It could insert the jump and
+    # move everything after it, but then there would be two assemblers doing
+    # that identically forever (LAYOUT.md §2), and relaxation is exactly the
+    # sort of thing two implementations drift on. Here there is one.
+    #
+    # So: where an arm cannot reach, the branch goes to a jump beside it
+    # instead, and the jump goes the whole way. `jmp` takes eighteen trits and
+    # reaches anywhere a program will ever be. Only the arms that need it pay
+    # for it, and a program with no long function pays nothing.
+
+    # A rewrite moves everything after it, which can put another branch out of
+    # reach, so this repeats. Each round fixes at least one arm and adds three
+    # words at most, so it settles; the bound is here to turn a mistake into a
+    # message rather than a hang.
+    RELAX_ROUNDS = 32
+
+    def words_of(self, line: str) -> int:
+        """How much room a line of the emitted assembly takes."""
+        text = line.strip()
+        if not text or text.endswith(":") or text.startswith(";"):
+            return 0
+        if text.startswith(".line"):
+            return 0
+        if text.startswith("."):
+            # This runs over function bodies, which hold no data. Anything
+            # else appearing here would be counted wrong and silently, so it
+            # says so instead.
+            raise CompileError("<codegen>", f"cannot measure {text}")
+        return 1
+
+    def relax_branches(self) -> None:
+        if not BRANCH_REACH:  # pragma: no cover - only without spec/ tables
+            return
+        for _ in range(self.RELAX_ROUNDS):
+            if not self.relax_round():
+                return
+        raise CompileError("<codegen>", "branches would not settle")
+
+    def relax_round(self) -> bool:
+        labels: dict[str, int] = {}
+        index = 0
+        for line in self.lines:
+            if line.endswith(":") and not line.startswith(" "):
+                labels[line[:-1]] = index
+            else:
+                index += self.words_of(line)
+
+        out: list[str] = []
+        index = 0
+        changed = False
+        for line in self.lines:
+            text = line.strip()
+            # Indented, so that a function called `br3anything` is a label and
+            # not mistaken for the instruction.
+            if not (line.startswith(" ") and text.startswith("br3 ")):
+                out.append(line)
+                index += self.words_of(line)
+                continue
+            register, *targets = [part.strip() for part in text[3:].split(",")]
+            near, far = [], []
+            stand_ins: dict[str, str] = {}
+            for target in targets:
+                reach = labels.get(target)
+                if reach is None or abs(reach - (index + 1)) <= BRANCH_REACH:
+                    near.append(target)
+                    continue
+                # Two arms of the same branch often go to the same place --
+                # `if a == b` sends both the negative and the zero arm to the
+                # same label -- and they can share one jump.
+                if target not in stand_ins:
+                    stand_ins[target] = self.label("far")
+                    far.append((stand_ins[target], target))
+                near.append(stand_ins[target])
+            out.append(f"        br3   {register}, {', '.join(near)}")
+            index += 1
+            for stand_in, target in far:
+                out.append(f"{stand_in}:")
+                out.append(f"        j     {target}")
+                index += 1
+            changed = changed or bool(far)
+        self.lines = out
+        return changed
 
     # ─── functions ─────────────────────────────────────────────────────────
 

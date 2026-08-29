@@ -30,8 +30,10 @@ func lasting_copy(from) -> word {
     return room
 }
 
+var flat = 0                            // no header: a ROM, not a program
+
 func usage() {
-    warn("usage: asm <source.tasm>... <output>\n")
+    warn("usage: asm [--flat] <source.tasm>... <output>\n")
     exit(1)
 }
 
@@ -104,12 +106,54 @@ func write_texe(path) -> word {
     return 0
 }
 
+// The image with nothing wrapped round it, starting at address zero, which is
+// what a ROM is: the first code to run has nothing to parse a header with.
+// Whatever the origin skipped over comes out as the zeros in front of it, the
+// same as any other gap.
+func write_flat(path) -> word {
+    if modulo(low, TRYTES_PER_WORD) != 0 {
+        warn("asm: a flat image has to start on a word")
+        newline()
+        return -1
+    }
+    let fd = open(path, OPEN_WRITE)
+    if fd < 0 {
+        return -1
+    }
+    var before = divide(low, TRYTES_PER_WORD)
+    while before > 0 {
+        var some = before
+        if some > SECTOR_TRYTES / TRYTES_PER_WORD {
+            some = SECTOR_TRYTES / TRYTES_PER_WORD
+        }
+        if put(fd, zeros, some) < 0 {
+            close(fd)
+            return -1
+        }
+        before = before - some
+    }
+    if put(fd, out_words, out_count) < 0 {
+        close(fd)
+        return -1
+    }
+    close(fd)
+    return 0
+}
+
 func main() {
     var count = 0
     while arg(count, scratch, PATH_WORDS) >= 0 {
         count = count + 1
     }
-    if count < 3 {
+    var first = 1
+    if count > 1 {
+        arg(1, scratch, PATH_WORDS)
+        if at_is(scratch, length_of(scratch), "--flat") != 0 {
+            flat = 1
+            first = 2
+        }
+    }
+    if count < first + 2 {
         usage()
     }
     arg(count - 1, out_path, PATH_WORDS)
@@ -117,7 +161,7 @@ func main() {
     origin = PROGRAM_BASE
     load_spec_names()
 
-    var i = 1
+    var i = first
     while i < count - 1 {
         arg(i, scratch, PATH_WORDS)
         if read_source(lasting_copy(scratch)) < 0 {
@@ -153,7 +197,13 @@ func main() {
     if failed != 0 {
         exit(1)
     }
-    if write_texe(out_path) < 0 {
+    var wrote = 0
+    if flat != 0 {
+        wrote = write_flat(out_path)
+    } else {
+        wrote = write_texe(out_path)
+    }
+    if wrote < 0 {
         warn("asm: cannot write ")
         warn(out_path)
         warn(" -- is there room on the disk?")

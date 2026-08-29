@@ -199,3 +199,36 @@ def test_a_plain_argument_needs_no_stack():
     assembly = compile_ok("func f(a, b) -> word { return a }\nfunc main() { f(1, 2) }")
     body = assembly[assembly.index("main:") :]
     assert "stw   a0, sp, 0" not in body, "there is nothing to stash"
+
+# ─── branches that cannot reach ────────────────────────────────────────────
+
+
+def long_body(statements: int) -> str:
+    """A function whose body is far longer than a branch can jump across."""
+    work = "\n".join(f"        n = n + {i % 3 + 1}" for i in range(statements))
+    return f"func main() {{\n    var n = 0\n    if n == 0 {{\n{work}\n    }}\n}}"
+
+
+def test_a_branch_over_a_long_body_goes_by_way_of_a_jump():
+    # Six trits of offset reach 364 words. Past that the branch goes to a jump
+    # standing beside it, and the jump -- eighteen trits -- goes the rest of
+    # the way. The proof that the offsets now fit is that tas encodes them:
+    # it refuses anything that does not.
+    from tas import assemble_sources
+    from tas.generated import isa
+
+    assembly = compile_ok(long_body(500))
+    assert ".far" in assembly, "a long branch borrowed a jump"
+    branch = next(line for line in assembly.splitlines() if "br3" in line)
+    stand_ins = [line for line in assembly.splitlines() if line.startswith(".far")]
+    assert len(stand_ins) == 1, "both arms that cannot reach share one jump"
+    assert branch.count(stand_ins[0][:-1]) == 2, "and the branch names it twice"
+    assemble_sources(
+        [("<long>", assembly), ("<stack>", "        .space 300\nstack_top:\n")],
+        origin=isa.PROGRAM_BASE,
+    )
+
+
+def test_a_branch_that_reaches_costs_nothing():
+    assembly = compile_ok(long_body(20))
+    assert ".far" not in assembly

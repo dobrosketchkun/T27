@@ -1073,7 +1073,7 @@ def cmd_assembler(argv: list[str]) -> int:
     source, and nothing else: a program's own assembly is a few thousand
     sectors of text and the full system leaves a hundred and sixty free.
     """
-    targets = argv or ["sw/user/cat"]
+    targets = argv or ["sw/user/cat", "sw/boot"]
     cargo_build_fast()
     rom = build_rom()
     tas = tas_module()
@@ -1095,6 +1095,10 @@ def cmd_assembler(argv: list[str]) -> int:
             (path.as_posix(), path.read_text(encoding="utf-8"))
             for path in compile_language(paths)
         ]
+        # The boot ROM is the one thing here that is not a program: a flat
+        # image at address zero, because the first code to run has nothing
+        # to read a header with.
+        flat = Path(target).resolve() == BOOT.resolve()
         image = mkimage.build(kernel, tools, [])
         on_disk = []
         for i, (_, text) in enumerate(sources):
@@ -1106,14 +1110,19 @@ def cmd_assembler(argv: list[str]) -> int:
         disk = BUILD / "assembler.timg"
         disk.write_bytes(image)
         after = BUILD / "assembler-after.timg"
-        command = "asm " + " ".join(on_disk) + " built\n"
+        flag = "--flat " if flat else ""
+        command = "asm " + flag + " ".join(on_disk) + " built\n"
         result = subprocess.run(
             [str(emulator), "--rom", str(rom), "--disk", str(disk),
              "--disk-out", str(after), "--max-steps", "0"],
             input=command.encode(), capture_output=True, timeout=3600,
         )
-        assembler, memory = tas.assemble_sources(sources, origin=isa.PROGRAM_BASE)
-        want = mkimage._sectored(tas.to_texe(memory, assembler.entry()))
+        origin = isa.ROM_BASE if flat else isa.PROGRAM_BASE
+        assembler, memory = tas.assemble_sources(sources, origin=origin)
+        if flat:
+            want = tas.to_image(memory)
+        else:
+            want = mkimage._sectored(tas.to_texe(memory, assembler.entry()))
         tree = mkimage.read_tree(after.read_bytes())
         got = bytes(tree["built"][1]) if "built" in tree else b""
         lines = sum(text.count("\n") for _, text in sources)
