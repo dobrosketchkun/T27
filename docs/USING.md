@@ -1,6 +1,8 @@
 # Using T27
 
-This is for sitting down at the machine. Nothing here is about building it.
+This is for sitting down at the machine. Nothing here is about building it —
+that, the emulator's own options, the debugger and packaging are in
+`TOOLS.md`.
 
 ## Turning it on
 

@@ -37,6 +37,8 @@ usage: t27 [options]
     --trace               print every instruction as it runs, to stderr
     --trace-from <n>      trace only from step n, so a window can be looked at
                           without writing the gigabytes that precede it
+    --snapshot <file>     write the whole machine out when it stops
+    --restore <file>      start from a snapshot instead of a ROM
     --symbols <file>      .tsym file, so traces and the debugger can name things
     --lines <file>        .tline file, to break on a source line
     --debug               stop at the first instruction and take commands

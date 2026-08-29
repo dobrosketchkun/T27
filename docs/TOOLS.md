@@ -1,0 +1,256 @@
+# The tools on this computer
+
+`docs/USING.md` is the system from inside — the shell, the programs, the keys. This is the other side of the glass: the task runner that builds it, the emulator that runs it, the debugger, and how to hand the whole thing to somebody who has none of this repository.
+
+Three native binaries do everything the machine needs. Python builds the disk and gets out of the way before the first instruction executes.
+
+| | |
+|---|---|
+| `t27` | the machine, on this terminal |
+| `t27-gui` | the machine, with a screen, a keyboard and a mouse |
+| `t27-copy` | files, to and from a running machine over the network |
+| `do.py` | a task runner that builds all of the above and the disk they take |
+
+Built binaries land in `build/rust/release/` (and `build/rust/debug/`, which `do.py run` and `do.py gui` use). Nothing is ever written beside its source.
+
+---
+
+## 1. What you need
+
+A Rust toolchain, and Python 3.10 or newer to run `do.py`. Nothing else: no build system, no package manager, no virtual environment. The first command that needs the emulator will build it with cargo, which takes a minute once.
+
+Inside this checkout `do.py` insists on one of two named conda environments, because every interpreter on that machine belongs to a conda install and picking the wrong one is a real mistake. On a computer with no conda, any Python 3.10 or newer will do and nothing complains.
+
+---
+
+## 2. `do.py`
+
+`python do.py` with no arguments lists every command with its first line of help. A command appears only when an epoch needs one, so this list grows; below is all of it today, grouped by what the commands are for.
+
+### Building and running
+
+| | |
+|---|---|
+| `do.py asm <program>` | compile and assemble one program, or the whole system from `sw/kernel` |
+| `do.py run <program>` | build it and boot it on this terminal, from a fresh image every time |
+| `do.py gui <program>` | the same, in a window |
+| `do.py boot` | the whole system, on this terminal, with a disk that keeps your files |
+| `do.py boot --screen` | the same system in a window |
+| `do.py boot --fresh` | throw that disk away and start from the built one |
+
+`<program>` is a directory of sources or a single file: `do.py run sw/hello`, `do.py asm sw/app/paint`. Building `sw/kernel` builds an operating system — the kernel plus every program under `sw/user` and `sw/app`, laid out on a disk by `tools/mkimage`.
+
+`run` and `gui` start a freshly built image every time, which is what a test wants. `boot` keeps one disk in the drive (`build/disk.timg`) and writes it back when the machine stops, so a file written in one session is there in the next. The kernel and the programs on that disk are *not* kept: they are reinstalled from the build on every boot, because a disk quietly running last week's kernel is how a fixed bug came back.
+
+### Checking it
+
+| | |
+|---|---|
+| `do.py test` | the spec check, the Rust and Python unit tests, then conformance, screen, network, and every self-check in the next table |
+| `do.py conformance` | guest programs, compared against their expected output exactly |
+| `do.py screen` | graphical cases, read back off the pixels by matching each cell against a glyph |
+| `do.py network` | two machines on one segment, and what each of them said |
+| `do.py fuzz [rounds] [seed]` | the differential fuzzer: the generated decoder against the fast one |
+| `do.py check` | are the generated tables still what `spec/` says — what CI runs |
+| `do.py gen` | regenerate them |
+
+### The machine checking itself
+
+| | |
+|---|---|
+| `do.py assembler [program]` | assemble a program on the machine, compare every tryte with the host's |
+| `do.py compiler [program]` | compile one on the machine, compare every character of the assembly |
+| `do.py selfhost` | the machine compiles and assembles its own compiler; the result must be the program it was given |
+| `do.py image` | the machine lays out a disk, compared byte for byte with `mkimage`'s, and then booted |
+| `do.py rebuild` | every program and the kernel, rebuilt on the guest onto a blank disk, which is then booted and used |
+
+`rebuild` is minutes rather than seconds — nine hundred thousand words of source through a compiler running on a ternary machine — so it is a command rather than a stage of `do.py test`. What it needs from the host is the sources and nothing else.
+
+### Files, pictures and packages
+
+| | |
+|---|---|
+| `do.py install <program\|file>` | put something on the disk `boot` keeps, without rebuilding |
+| `do.py install --list` / `--remove <name>` | what has been added, and taking it out again |
+| `do.py copy <from> <to>` | move a file to or from a running machine (§6) |
+| `do.py shots [name]` | take the screenshots in `README.md` again |
+| `do.py package` | one directory with everything needed to run T27 and nothing else (§7) |
+| `do.py wasm` | build for WebAssembly, check it under node, lay out a page |
+| `do.py clean` | remove `build/` |
+
+`install` writes to `/apps`, which no build touches; everything the build produces lives in `/system`, which is replaced wholesale on every boot. That is the whole difference between a program that came with the system and one somebody added, and the disk records it rather than a list anybody maintains.
+
+---
+
+## 3. `t27` — the machine on a terminal
+
+```
+t27 --rom rom.bin --disk disk.timg
+```
+
+The ROM is loaded at address 0 and started there; it finds the kernel on the disk and boots it. Everything the guest writes to its console comes out on stdout, and what you type goes in.
+
+| | |
+|---|---|
+| `--rom <file>` | boot ROM, loaded at address 0 and started there |
+| `--disk <file>` | the `.timg` in the block device |
+| `--disk-out <file>` | write the disk back out when the machine stops |
+| `--blank <sectors>` | put a blank disk in the second drive |
+| `--blank-out <file>` | write that one out when the machine stops |
+| `--load <file>` | a flat image at 0, started there, with no ROM |
+| `--time <seconds\|now>` | what the clock starts at (default: the epoch) |
+| `--ram <trytes>` | RAM size (default 3^16 = 43,046,721) |
+| `--max-steps <n>` | give up after n instructions (default 10,000,000; `0` for no limit) |
+| `--stats` | instruction count and final registers, to stderr |
+| `--coverage` | which instructions ran, and which never did |
+| `--trace` / `--trace-from <n>` | every instruction as it runs, to stderr, optionally only from step n |
+| `--symbols <file>` / `--lines <file>` | the `.tsym` and `.tline` a build writes, so traces name things |
+| `--snapshot <file>` / `--restore <file>` | write the whole machine out when it stops; start from one |
+| `--debug` | stop at the first instruction and take commands (§5) |
+| `--history <n>` | instructions to remember, for the debugger's `back` (default 200,000) |
+| `--net <port>`, `--net-peer <where>`, `--net-address <n>` | the network link (§6) |
+
+**`--max-steps` will stop a long run.** Ten million instructions is a fraction of a second of guest time and plenty for a test; a session somebody sits in front of wants `--max-steps 0`. `do.py boot` passes that already, `do.py run` does not — anything after `--` on a `do.py run` or `do.py gui` line goes to the emulator, so `do.py run sw/hello -- --max-steps 0 --trace` is how those flags are reached without leaving the task runner.
+
+The exit status is the guest's own, clamped to 0–255: a program that calls `exit(2)` makes `t27` exit 2.
+
+A trace names what it can and shows what changed:
+
+```
+       1 rom._start         ldi s0, 270                s0 = 270 (0t+0+000)
+       2 rom._start+3       ldi t0, 0
+       7 rom._start+18      ldw t1, s0, 0              t1 = 21309111129 (0t+-00+0000+-0--0000+00+0)
+      11 rom._start+30      br3 t3, +23, +0, +23
+```
+
+---
+
+## 4. `t27-gui` — the machine with a screen
+
+```
+t27-gui --rom rom.bin --disk disk.timg --disk-out disk.timg
+```
+
+A window, 1280 by 720, with the guest's framebuffer in it; the keyboard and the mouse go to the guest, and the kernel notices there is a screen and comes up on it rather than on the serial line. It takes the same ROM, disk, RAM, time, snapshot-restore and network options as `t27`, and these of its own:
+
+| | |
+|---|---|
+| `--steps <n>` | instructions between frames (default 500,000) |
+| `--frames <n>` | quit after this many turns of the loop |
+| `--screenshot <file>` | write the last presented frame as a PPM and quit |
+| `--mouse <script>` | drive the pointer: `x,y,buttons[,wheel];...`, one step a frame, buttons `l`, `m`, `r` or `-` |
+| `--stats` | instructions and frames, to stderr |
+
+**Scripting it.** With `--frames`, the run is fixed-length and reproducible: real keys and the real pointer are ignored, `--mouse` moves the pointer one step a frame, and whatever is on the standard input is typed one key a frame — control and a letter as the byte a terminal sends (26 is ctrl+z), and a NUL to wait a frame without typing anything. That is how `tests/screen` and `do.py shots` work, and `tools/screenshots.py` is a readable example of building such a script.
+
+There is no `--snapshot` here: the window can restore a snapshot but not take one. Take it with `t27`.
+
+---
+
+## 5. The debugger
+
+`t27 --debug` stops before the first instruction and prompts. Give it `--symbols` and `--lines` from the build and it names functions and source lines:
+
+```
+$ t27 --rom build/rom.bin --disk build/hello.timg \
+      --symbols build/hello.tsym --lines build/hello.tline --debug
+T27 2.0.0 debugger. `help` for commands.
+  rom._start  (0)  rom.tasm:14
+(t27) break puts
+  breakpoint 0 at 19767
+(t27) run
+  breakpoint 0 at puts  (19767)  rt.t27:22  (step 403)
+-> puts               addi sp, sp, -6
+(t27) reg a0
+  a0               20517   0t+00+0++0-0
+```
+
+| | |
+|---|---|
+| `run` | start, or continue after a stop |
+| `step [n]`, `back [n]` | forward, or **backwards** — the emulator keeps the last `--history` instructions |
+| `break <where>`, `delete <n>` | stop when execution reaches there |
+| `watch <where> [words]`, `unwatch <n>` | stop when that memory changes |
+| `info` | breakpoints and watchpoints |
+| `reg [name]`, `sys` | registers, and system registers, in decimal and trits |
+| `mem <where> [words]`, `dis [where] [count]` | memory, and disassembly |
+| `where`, `labels [prefix]` | current location, and known symbols |
+| `quit` | |
+
+`<where>` is a label, `label+offset`, a decimal address, or `0t` notation. A source line works too, when `--lines` was given: `break gcd.t27:26`.
+
+`do.py asm <program>` writes the `.tsym` and `.tline` beside the image in `build/`.
+
+---
+
+## 6. Two machines, and files across the wire
+
+The link is a segment: each machine listens on a port and is told where the others are.
+
+```
+t27 --rom rom.bin --disk a.timg --net 9001 --net-peer 9002
+t27 --rom rom.bin --disk b.timg --net 9002 --net-peer 9001
+```
+
+`--net-address <n>` sets this link's address on the segment; without it, the listening port is used. `do.py network` starts exactly this pair and checks what each machine said; `sw/app/chat` is the program to run on both of them.
+
+`t27-copy` is the third party on that segment. Start a machine with `--net 9001 --net-peer 9002`, run `share` on it, and:
+
+```
+t27-copy notes.txt t27:/notes.txt        onto the machine
+t27-copy t27:/system/testcard.png .      off it
+t27-copy --list t27:/system              what is there
+t27-copy --who                           which machines answer
+```
+
+`t27:` marks the side that is on the machine. It listens on 9002 and talks to 9001 unless `--port` and `--peer` say otherwise; `--machine <n>` picks one when several answer. `do.py copy` is the same thing for somebody working in the repository, who should not have to know where the build put the binary.
+
+---
+
+## 7. Giving it to somebody else
+
+```
+python do.py package
+```
+
+writes `build/package/t27/` and a `.zip` beside it — about 29 MB, of which nearly all is the disk:
+
+```
+t27-gui.exe          the machine, with a screen
+t27.exe              the machine, on a terminal
+t27-copy.exe         files, to and from a machine running `share`
+rom.bin              the boot ROM
+system.timg          the disk: kernel, programs, font, pictures
+run.bat / run.sh     what a person double-clicks
+README.txt           the above, for somebody who has never seen this
+```
+
+The binaries are native, so an archive is for one kind of computer, not all of them. Nothing in it needs Python, a runtime, or anything installed.
+
+`system.timg` is never written to. The run scripts copy it to `disk.timg` the first time and use that from then on, so what somebody writes survives, and deleting `disk.timg` starts again from a clean system. That is also the whole recipe by hand:
+
+```
+copy system.timg disk.timg
+t27-gui --rom rom.bin --disk disk.timg --disk-out disk.timg --time now
+```
+
+`--time now` is there because the machine's clock otherwise starts at the epoch, and files written in 1970 look strange in a file manager.
+
+---
+
+## 8. Where things end up
+
+Everything generated goes in `build/` and nothing is written beside its source (`docs/LAYOUT.md` §5). After a full build it holds:
+
+| | |
+|---|---|
+| `rom.bin` | the boot ROM, flat, loaded at address 0 |
+| `<name>.timg` | a disk image: `kernel.timg` is the whole system |
+| `<name>.texe` | one program, before it goes on a disk |
+| `<name>.gen.tasm` | what the compiler emitted, which is worth reading when a program misbehaves |
+| `<name>.tsym`, `<name>.tline` | symbols and source lines, for traces and the debugger |
+| `disk.timg` | the disk `do.py boot` keeps between sessions |
+| `rust/release/`, `rust/debug/` | the binaries |
+| `package/`, `t27-<version>.zip` | what `do.py package` made |
+
+`do.py clean` removes all of it. The generated tables under `hw/` and `tools/` are committed and stay — they are regenerated by `do.py gen` and checked by `do.py check`.
