@@ -1,0 +1,714 @@
+// h_expr.t27 — statements, conditions, expressions and calls.
+
+// `small_constant` has two answers -- the value and whether there was one --
+// and a function returns one word.
+var small_ok = 0
+
+// ── operands that need no stack ──────────────────────────────────────────
+//
+// The obvious way to compile `a + b` is: work out a, push it, work out b, pop
+// a, add. That is five instructions of stack traffic around one add, and
+// almost every b in this language is a variable, a constant or a literal --
+// something that can be loaded straight into the other register while a sits
+// in a0. That is what the rest of this file is mostly about.
+
+func is_simple(n) -> word {
+    let what = kind(n)
+    if what == N_NUMBER {
+        return within(slot(n, 0), LDI_REACH)
+    }
+    if what == N_STRING {
+        return 1
+    }
+    if what == N_NAME {
+        if local_find(slot(n, 0), slot(n, 1)) >= 0 {
+            return 1
+        }
+        let sort = sym_kind(slot(n, 0), slot(n, 1))
+        if sort == SYM_CONST {
+            return within(sym_value(slot(n, 0), slot(n, 1)), LDI_REACH)
+        }
+        if sort == SYM_GLOBAL {
+            return 1
+        }
+        if sort == SYM_EXTERN {
+            return 1
+        }
+        return 0
+    }
+    return 0
+}
+
+func within(value, limit) -> word {
+    if value > limit {
+        return 0
+    }
+    if value < 0 - limit {
+        return 0
+    }
+    return 1
+}
+
+// Load a simple operand into a register. Ask `is_simple` first.
+func into(n, register) {
+    let what = kind(n)
+    if what == N_NUMBER {
+        emit_number_op("li", register, slot(n, 0))
+        return
+    }
+    if what == N_STRING {
+        emit_load_str(register, string_label(slot(n, 0)))
+        return
+    }
+    if what == N_NAME {
+        let held = held_in(slot(n, 0), slot(n, 1))
+        if held >= 0 {
+            emit_two("mov", register, held)
+            return
+        }
+        let which = local_find(slot(n, 0), slot(n, 1))
+        if which >= 0 {
+            emit_offset("ldw", register, R_FP, local_offset[which])
+            return
+        }
+        let sort = sym_kind(slot(n, 0), slot(n, 1))
+        if sort == SYM_CONST {
+            emit_number_op("li", register, sym_value(slot(n, 0), slot(n, 1)))
+            return
+        }
+        if sort == SYM_GLOBAL {
+            emit_load_name(register, slot(n, 0), slot(n, 1))
+            if sym_value(slot(n, 0), slot(n, 1)) <= 1 {
+                emit_offset("ldw", register, register, 0)
+            }
+            return
+        }
+        emit_load_name(register, slot(n, 0), slot(n, 1))
+        return
+    }
+    gen_error(n, "that is not a simple operand")
+}
+
+// Which register a local lives in, or -1 for the ones that stay in the frame.
+func held_in(p, n) -> word {
+    let which = local_find(p, n)
+    if which >= 0 {
+        return local_reg[which]
+    }
+    return -1
+}
+
+// The value, if this is a literal that fits an instruction's immediate.
+func small_constant(n) -> word {
+    small_ok = 0
+    var value = 0
+    if kind(n) == N_NUMBER {
+        value = slot(n, 0)
+    } else {
+        if kind(n) == N_NAME {
+            if sym_kind(slot(n, 0), slot(n, 1)) == SYM_CONST {
+                if local_find(slot(n, 0), slot(n, 1)) < 0 {
+                    value = sym_value(slot(n, 0), slot(n, 1))
+                } else {
+                    return 0
+                }
+            } else {
+                return 0
+            }
+        } else {
+            return 0
+        }
+    }
+    if within(value, IMM_REACH) == 0 {
+        return 0
+    }
+    small_ok = 1
+    return value
+}
+
+// `k` such that value is 3^k, or -1. Multiplying by one is k = 0.
+func power_of_three(value) -> word {
+    if value < 1 {
+        return -1
+    }
+    var v = value
+    var power = 0
+    while modulo(v, 3) == 0 {
+        v = divide(v, 3)
+        power = power + 1
+    }
+    if v == 1 {
+        return power
+    }
+    return -1
+}
+
+func load_constant(value) {
+    if within(value, LDI_REACH) != 0 {
+        emit_number_op("li", R_A0, value)
+        return
+    }
+    emit_load_word(R_A0, word_label(value))
+    emit_offset("ldw", R_A0, R_A0, 0)
+}
+
+// ── statements ───────────────────────────────────────────────────────────
+
+func gen_statement(n) {
+    if failed != 0 {
+        return
+    }
+    at_node(n)
+    let what = kind(n)
+    if what == N_LET {
+        gen_expression(slot(n, 2))
+        let offset = allocate_local(slot(n, 0), slot(n, 1), n)
+        if slot(n, 3) != 0 {
+            local_mutable[local_count - 1] = 1
+        }
+        let register = register_for(slot(n, 0), slot(n, 1))
+        if register >= 0 {
+            local_reg[local_count - 1] = register
+            emit_two("mov", register, R_A0)
+        } else {
+            emit_offset("stw", R_A0, R_FP, offset)
+        }
+        return
+    }
+    if what == N_ASSIGN {
+        gen_assignment(n)
+        return
+    }
+    if what == N_RETURN {
+        if slot(n, 0) != 0 {
+            gen_expression(slot(n, 0))
+        }
+        emit_jump_text(slot(this_func, 0), slot(this_func, 1), ".return")
+        return
+    }
+    if what == N_IF {
+        gen_if(n)
+        return
+    }
+    if what == N_WHILE {
+        gen_while(n)
+        return
+    }
+    if what == N_BRANCH {
+        gen_branch(n)
+        return
+    }
+    if what == N_BREAK {
+        if loop_depth == 0 {
+            gen_error(n, "break outside a loop")
+            return
+        }
+        emit_jump(loop_end[loop_depth - 1])
+        return
+    }
+    if what == N_CONTINUE {
+        if loop_depth == 0 {
+            gen_error(n, "continue outside a loop")
+            return
+        }
+        emit_jump(loop_top[loop_depth - 1])
+        return
+    }
+    if what == N_BLOCK {
+        gen_list(slot(n, 0), slot(n, 1))
+        return
+    }
+    if what == N_EXPR {
+        gen_expression(slot(n, 0))
+        return
+    }
+    if what == N_ASM {
+        gen_asm(slot(n, 0))
+        return
+    }
+    gen_error(n, "cannot generate that")
+}
+
+func gen_list(start, count) {
+    var i = 0
+    while i < count {
+        gen_statement(item(start, i))
+        if failed != 0 {
+            return
+        }
+        i = i + 1
+    }
+}
+
+// Raw assembly, a line at a time, with the blank ones left out and the rest
+// trimmed -- for the handful of things a language cannot say.
+func gen_asm(which) {
+    let p = str_text(which)
+    let n = str_length(which)
+    var i = 0
+    while i < n {
+        var stop = i
+        while stop < n {
+            if @(p + stop * 3) == 10 {
+                break
+            }
+            stop = stop + 1
+        }
+        var a = i
+        var b = stop
+        while a < b {
+            if is_space(@(p + a * 3)) == 0 {
+                break
+            }
+            a = a + 1
+        }
+        while b > a {
+            if is_space(@(p + (b - 1) * 3)) == 0 {
+                break
+            }
+            b = b - 1
+        }
+        if b > a {
+            indent()
+            put_span(p + a * 3, b - a)
+            end_line()
+        }
+        i = stop + 1
+    }
+}
+
+func gen_assignment(n) {
+    let target = slot(n, 0)
+    if kind(target) == N_NAME {
+        let sort = sym_kind(slot(target, 0), slot(target, 1))
+        let which = local_find(slot(target, 0), slot(target, 1))
+        if which < 0 {
+            if sort == SYM_GLOBAL {
+                if sym_value(slot(target, 0), slot(target, 1)) > 1 {
+                    gen_error(n, "that is an array; assign to an element")
+                    return
+                }
+            }
+        }
+        gen_expression(slot(n, 1))
+        if which >= 0 {
+            if local_mutable[which] == 0 {
+                gen_error(n, "that was declared with `let`; use `var` to reassign it")
+                return
+            }
+            if local_reg[which] >= 0 {
+                emit_two("mov", local_reg[which], R_A0)
+            } else {
+                emit_offset("stw", R_A0, R_FP, local_offset[which])
+            }
+            return
+        }
+        if sort == SYM_GLOBAL {
+            emit_load_name(R_T0, slot(target, 0), slot(target, 1))
+            emit_offset("stw", R_A0, R_T0, 0)
+            return
+        }
+        if sort == SYM_EXTERN {
+            emit_load_name(R_T0, slot(target, 0), slot(target, 1))
+            emit_offset("stw", R_A0, R_T0, 0)
+            return
+        }
+        gen_error(n, "that name is not defined")
+        return
+    }
+    if kind(target) == N_INDEX {
+        gen_expression(slot(target, 0))
+        gen_index_offset(slot(target, 1))
+        gen_store_through(n)
+        return
+    }
+    if kind(target) == N_DEREF {
+        gen_expression(slot(target, 0))
+        gen_store_through(n)
+        return
+    }
+    gen_error(n, "cannot assign to that")
+}
+
+// The address is in a0 and the index has to join it: `a[i] = v` is a store to
+// `a + i * 3`.
+func gen_index_offset(offset) {
+    let fixed = small_constant(offset)
+    if small_ok != 0 {
+        if within(fixed * 3, IMM_REACH) != 0 {
+            emit_offset("addi", R_A0, R_A0, fixed * 3)
+            return
+        }
+    }
+    if is_simple(offset) != 0 {
+        into(offset, R_T0)
+        emit_offset("shfi", R_T0, R_T0, 1)
+        emit_three("add", R_A0, R_A0, R_T0)
+        return
+    }
+    push_a0()
+    gen_expression(offset)
+    emit_offset("shfi", R_A0, R_A0, 1)
+    pop_into(R_T0)
+    emit_three("add", R_A0, R_T0, R_A0)
+}
+
+// The address is in a0; the value can join it in t0 without the stack
+// whenever it is something simple, which most of them are.
+func gen_store_through(n) {
+    if is_simple(slot(n, 1)) != 0 {
+        into(slot(n, 1), R_T0)
+        emit_offset("stw", R_T0, R_A0, 0)
+        return
+    }
+    push_a0()
+    gen_expression(slot(n, 1))
+    pop_into(R_T0)
+    emit_offset("stw", R_A0, R_T0, 0)
+}
+
+func gen_if(n) {
+    let otherwise = new_label(H_ELSE)
+    let end = new_label(H_ENDIF)
+    gen_condition(slot(n, 0), otherwise)
+    gen_list(slot(n, 1), slot(n, 2))
+    if slot(n, 4) != 0 {
+        emit_jump(end)
+    }
+    emit_label(otherwise)
+    gen_list(slot(n, 3), slot(n, 4))
+    if slot(n, 4) != 0 {
+        emit_label(end)
+    }
+}
+
+func gen_while(n) {
+    let top = new_label(H_WHILE)
+    let end = new_label(H_ENDWHILE)
+    emit_label(top)
+    gen_condition(slot(n, 0), end)
+    if loop_depth >= MAX_LOOPS {
+        gen_error(n, "loops nested deeper than this compiler will hold")
+        return
+    }
+    loop_top[loop_depth] = top
+    loop_end[loop_depth] = end
+    loop_depth = loop_depth + 1
+    gen_list(slot(n, 1), slot(n, 2))
+    loop_depth = loop_depth - 1
+    emit_jump(top)
+    emit_label(end)
+}
+
+// The one construct that exists because of the radix: one BR3, three
+// destinations, no comparison and no flags.
+func gen_branch(n) {
+    gen_expression(slot(n, 0))
+    // `zero` is a keyword, so the middle arm is spelled out.
+    let negative = new_label(H_NEG)
+    let middle = new_label(H_ZERO)
+    let positive = new_label(H_POS)
+    let end = new_label(H_ENDBRANCH)
+    emit_br3(negative, middle, positive)
+    emit_label(negative)
+    gen_list(slot(n, 1), slot(n, 2))
+    emit_jump(end)
+    emit_label(middle)
+    gen_list(slot(n, 3), slot(n, 4))
+    emit_jump(end)
+    emit_label(positive)
+    gen_list(slot(n, 5), slot(n, 6))
+    emit_jump(end)
+    emit_label(end)
+}
+
+func emit_br3(a, b, c) {
+    op_line("br3")
+    put_text("a0, ")
+    put_label(a)
+    put_text(", ")
+    put_label(b)
+    put_text(", ")
+    put_label(c)
+    end_line()
+}
+
+// ── conditions ───────────────────────────────────────────────────────────
+
+func is_comparison(op) -> word {
+    if op == OP_LT {
+        return 1
+    }
+    if op == OP_LE {
+        return 1
+    }
+    if op == OP_GT {
+        return 1
+    }
+    if op == OP_GE {
+        return 1
+    }
+    if op == OP_EQ {
+        return 1
+    }
+    if op == OP_NE {
+        return 1
+    }
+    return 0
+}
+
+// Which arms of the three-way branch mean "true" for a comparison: CMP gives
+// -1, 0 or +1, and each test keeps a different subset.
+func arm_is_true(op, arm) -> word {
+    if op == OP_LT {
+        return arm == 0
+    }
+    if op == OP_LE {
+        if arm == 0 {
+            return 1
+        }
+        return arm == 1
+    }
+    if op == OP_GT {
+        return arm == 2
+    }
+    if op == OP_GE {
+        if arm == 2 {
+            return 1
+        }
+        return arm == 1
+    }
+    if op == OP_EQ {
+        return arm == 1
+    }
+    if op == OP_NE {
+        return arm != 1
+    }
+    return 0
+}
+
+// Work out a condition and jump to `false_label` if it is false. A comparison
+// goes straight to CMP and BR3 rather than making a boolean and testing it,
+// which is where the three-way branch earns its keep in ordinary code.
+func gen_condition(n, false_label) {
+    if failed != 0 {
+        return
+    }
+    if kind(n) == N_BINARY {
+        let op = slot(n, 0)
+        if is_comparison(op) != 0 {
+            gen_compare(n)
+            let keep = new_label(H_TRUE)
+            emit_br3(arm_target(op, 0, keep, false_label),
+                     arm_target(op, 1, keep, false_label),
+                     arm_target(op, 2, keep, false_label))
+            emit_label(keep)
+            return
+        }
+        if op == OP_ANDAND {
+            gen_condition(slot(n, 1), false_label)
+            gen_condition(slot(n, 2), false_label)
+            return
+        }
+        if op == OP_OROR {
+            let taken = new_label(H_OR)
+            let skip = new_label(H_ORELSE)
+            gen_condition(slot(n, 1), skip)
+            emit_jump(taken)
+            emit_label(skip)
+            gen_condition(slot(n, 2), false_label)
+            emit_label(taken)
+            return
+        }
+    }
+    if kind(n) == N_UNARY {
+        if slot(n, 0) == OP_NOT {
+            let true_label = new_label(H_NOT)
+            gen_condition(slot(n, 1), true_label)
+            emit_jump(false_label)
+            emit_label(true_label)
+            return
+        }
+    }
+    // Anything else: true when it is not zero.
+    gen_expression(n)
+    let kept = new_label(H_TRUE)
+    emit_br3(kept, false_label, kept)
+    emit_label(kept)
+}
+
+func arm_target(op, arm, keep, false_label) -> word {
+    if arm_is_true(op, arm) != 0 {
+        return keep
+    }
+    return false_label
+}
+
+// Leave -1, 0 or +1 in a0 for `left <op> right`.
+func gen_compare(n) {
+    if is_simple(slot(n, 2)) != 0 {
+        gen_expression(slot(n, 1))
+        into(slot(n, 2), R_T0)
+        emit_three("cmp", R_A0, R_A0, R_T0)
+        return
+    }
+    gen_expression(slot(n, 1))
+    push_a0()
+    gen_expression(slot(n, 2))
+    pop_into(R_T0)
+    emit_three("cmp", R_A0, R_T0, R_A0)
+}
+
+// ── expressions ──────────────────────────────────────────────────────────
+
+func gen_expression(n) {
+    if failed != 0 {
+        return
+    }
+    at_node(n)
+    let what = kind(n)
+    if what == N_NUMBER {
+        load_constant(slot(n, 0))
+        return
+    }
+    if what == N_STRING {
+        emit_load_str(R_A0, string_label(slot(n, 0)))
+        return
+    }
+    if what == N_NAME {
+        gen_name(n)
+        return
+    }
+    if what == N_UNARY {
+        gen_expression(slot(n, 1))
+        if slot(n, 0) == OP_MINUS {
+            emit_two("neg", R_A0, R_A0)
+            return
+        }
+        // `!` as a value: 1 when zero, else 0.
+        let true_label = new_label(H_NZ)
+        let end = new_label(H_NZEND)
+        emit_br3(true_label, true_label, true_label)
+        emit_label(true_label)
+        emit_two("sign", R_A0, R_A0)
+        emit_three("tmul", R_A0, R_A0, R_A0)
+        emit_number_op("li", R_T0, 1)
+        emit_three("sub", R_A0, R_T0, R_A0)
+        emit_label(end)
+        return
+    }
+    if what == N_BINARY {
+        gen_binary(n)
+        return
+    }
+    if what == N_CALL {
+        gen_call(n)
+        return
+    }
+    if what == N_INDEX {
+        // `a[i]` is `a + i * 3` and then a load. A constant index needs no
+        // arithmetic at all, and a simple one needs no stack.
+        let fixed = small_constant(slot(n, 1))
+        if small_ok != 0 {
+            if within(fixed * 3, IMM_REACH) != 0 {
+                gen_expression(slot(n, 0))
+                emit_offset("addi", R_T0, R_A0, fixed * 3)
+                emit_offset("ldw", R_A0, R_T0, 0)
+                return
+            }
+        }
+        if is_simple(slot(n, 1)) != 0 {
+            gen_expression(slot(n, 0))
+            into(slot(n, 1), R_T0)
+            emit_offset("shfi", R_T0, R_T0, 1)
+            emit_three("add", R_T0, R_A0, R_T0)
+            emit_offset("ldw", R_A0, R_T0, 0)
+            return
+        }
+        gen_expression(slot(n, 0))
+        push_a0()
+        gen_expression(slot(n, 1))
+        emit_offset("shfi", R_A0, R_A0, 1)
+        pop_into(R_T0)
+        emit_three("add", R_T0, R_T0, R_A0)
+        emit_offset("ldw", R_A0, R_T0, 0)
+        return
+    }
+    if what == N_DEREF {
+        gen_expression(slot(n, 0))
+        emit_offset("ldw", R_A0, R_A0, 0)
+        return
+    }
+    if what == N_ADDR {
+        gen_address_of(n)
+        return
+    }
+    gen_error(n, "cannot work that out")
+}
+
+func gen_name(n) {
+    let held = held_in(slot(n, 0), slot(n, 1))
+    if held >= 0 {
+        emit_two("mov", R_A0, held)
+        return
+    }
+    let which = local_find(slot(n, 0), slot(n, 1))
+    if which >= 0 {
+        emit_offset("ldw", R_A0, R_FP, local_offset[which])
+        return
+    }
+    let sort = sym_kind(slot(n, 0), slot(n, 1))
+    if sort == SYM_CONST {
+        load_constant(sym_value(slot(n, 0), slot(n, 1)))
+        return
+    }
+    if sort == SYM_GLOBAL {
+        // An array names its address, not its first element. A scalar names
+        // its value. The same rule C settled on, for the same reason.
+        if sym_value(slot(n, 0), slot(n, 1)) > 1 {
+            emit_load_name(R_A0, slot(n, 0), slot(n, 1))
+        } else {
+            emit_load_name(R_T0, slot(n, 0), slot(n, 1))
+            emit_offset("ldw", R_A0, R_T0, 0)
+        }
+        return
+    }
+    if sort == SYM_EXTERN {
+        emit_load_name(R_A0, slot(n, 0), slot(n, 1))
+        return
+    }
+    gen_error(n, "that name is not defined")
+}
+
+func gen_address_of(n) {
+    let target = slot(n, 0)
+    if kind(target) == N_NAME {
+        let which = local_find(slot(target, 0), slot(target, 1))
+        if which >= 0 {
+            emit_offset("addi", R_A0, R_FP, local_offset[which])
+            return
+        }
+        let sort = sym_kind(slot(target, 0), slot(target, 1))
+        if sort == SYM_GLOBAL {
+            emit_load_name(R_A0, slot(target, 0), slot(target, 1))
+            return
+        }
+        if sort == SYM_EXTERN {
+            emit_load_name(R_A0, slot(target, 0), slot(target, 1))
+            return
+        }
+        gen_error(n, "that name is not defined")
+        return
+    }
+    if kind(target) == N_INDEX {
+        gen_expression(slot(target, 0))
+        push_a0()
+        gen_expression(slot(target, 1))
+        emit_number_op("li", R_T1, 3)
+        emit_three("mul", R_A0, R_A0, R_T1)
+        pop_into(R_T0)
+        emit_three("add", R_A0, R_T0, R_A0)
+        return
+    }
+    gen_error(n, "cannot take the address of that")
+}

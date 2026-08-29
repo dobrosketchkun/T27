@@ -1,0 +1,412 @@
+// i_pool.t27 — operators, calls, and the literals they leave behind.
+
+func direct_text(op) -> word {
+    if op == OP_PLUS    { return "add" }
+    if op == OP_MINUS   { return "sub" }
+    if op == OP_STAR    { return "mul" }
+    if op == OP_SLASH   { return "div" }
+    if op == OP_PERCENT { return "rem" }
+    if op == OP_SHL     { return "shf" }
+    if op == OP_MIN     { return "tmin" }
+    if op == OP_MAX     { return "tmax" }
+    if op == OP_CONS    { return "tcons" }
+    if op == OP_ANY     { return "tany" }
+    if op == OP_TMUL    { return "tmul" }
+    return 0
+}
+
+// Operators where the two sides can be worked out in either order.
+func is_commutative(op) -> word {
+    if op == OP_PLUS {
+        return 1
+    }
+    if op == OP_STAR {
+        return 1
+    }
+    if op >= OP_MIN {
+        if op <= OP_TMUL {
+            return 1
+        }
+    }
+    return 0
+}
+
+func gen_binary(n) {
+    let op = slot(n, 0)
+    if is_comparison(op) != 0 {
+        // As a value rather than a condition: 1 or 0.
+        gen_compare(n)
+        let is_true = new_label(H_T)
+        let is_false = new_label(H_F)
+        let end = new_label(H_CMPEND)
+        emit_br3(value_arm(op, 0, is_true, is_false),
+                 value_arm(op, 1, is_true, is_false),
+                 value_arm(op, 2, is_true, is_false))
+        emit_label(is_true)
+        emit_number_op("li", R_A0, 1)
+        emit_jump(end)
+        emit_label(is_false)
+        emit_number_op("li", R_A0, 0)
+        emit_label(end)
+        return
+    }
+    if op == OP_ANDAND {
+        gen_logical(n)
+        return
+    }
+    if op == OP_OROR {
+        gen_logical(n)
+        return
+    }
+    if op == OP_SHR {
+        // One shift instruction; the sign of the amount picks the direction,
+        // so a right shift is a left shift by a negated amount.
+        if is_simple(slot(n, 2)) != 0 {
+            gen_expression(slot(n, 1))
+            into(slot(n, 2), R_T0)
+            emit_two("neg", R_T0, R_T0)
+            emit_three("shf", R_A0, R_A0, R_T0)
+            return
+        }
+        gen_expression(slot(n, 1))
+        push_a0()
+        gen_expression(slot(n, 2))
+        emit_two("neg", R_A0, R_A0)
+        pop_into(R_T0)
+        emit_three("shf", R_A0, R_T0, R_A0)
+        return
+    }
+
+    let instruction = direct_text(op)
+    if instruction == 0 {
+        gen_error(n, "unknown operator")
+        return
+    }
+
+    // Multiplying by a power of three is a shift, which is what a shift *is*
+    // on this machine. `a[i]` is `a + i * 3`, so this is every array access
+    // there has ever been.
+    let fixed = small_constant(slot(n, 2))
+    let had_small = small_ok
+    if had_small != 0 {
+        if op == OP_STAR {
+            let power = power_of_three(fixed)
+            if power >= 0 {
+                gen_expression(slot(n, 1))
+                if power != 0 {
+                    emit_offset("shfi", R_A0, R_A0, power)
+                }
+                return
+            }
+        }
+        // Adding or subtracting a literal is one instruction with the number
+        // inside it. Addressing is made of these: `x + 3`, `at - 1`.
+        if op == OP_PLUS {
+            gen_expression(slot(n, 1))
+            emit_offset("addi", R_A0, R_A0, fixed)
+            return
+        }
+        if op == OP_MINUS {
+            gen_expression(slot(n, 1))
+            emit_offset("addi", R_A0, R_A0, 0 - fixed)
+            return
+        }
+    }
+
+    if is_simple(slot(n, 2)) != 0 {
+        gen_expression(slot(n, 1))
+        into(slot(n, 2), R_T0)
+        emit_three(instruction, R_A0, R_A0, R_T0)
+        return
+    }
+
+    // The other way round, when the operator does not mind which side is
+    // which. `y * (stride + 1)` is this: the complicated half goes in a0 and
+    // the simple half joins it.
+    if is_commutative(op) != 0 {
+        if is_simple(slot(n, 1)) != 0 {
+            gen_expression(slot(n, 2))
+            into(slot(n, 1), R_T0)
+            emit_three(instruction, R_A0, R_T0, R_A0)
+            return
+        }
+    }
+
+    gen_expression(slot(n, 1))
+    push_a0()
+    gen_expression(slot(n, 2))
+    pop_into(R_T0)
+    emit_three(instruction, R_A0, R_T0, R_A0)
+}
+
+func value_arm(op, arm, is_true, is_false) -> word {
+    if arm_is_true(op, arm) != 0 {
+        return is_true
+    }
+    return is_false
+}
+
+func gen_logical(n) {
+    let false_label = new_label(H_F)
+    let end = new_label(H_BEND)
+    gen_condition(n, false_label)
+    emit_number_op("li", R_A0, 1)
+    emit_jump(end)
+    emit_label(false_label)
+    emit_number_op("li", R_A0, 0)
+    emit_label(end)
+}
+
+// ── calls ────────────────────────────────────────────────────────────────
+
+// An argument that has to be known at compile time.
+func constant_operand_of(n, what) -> word {
+    if kind(n) == N_NUMBER {
+        return slot(n, 0)
+    }
+    if kind(n) == N_NAME {
+        if sym_kind(slot(n, 0), slot(n, 1)) == SYM_CONST {
+            return sym_value(slot(n, 0), slot(n, 1))
+        }
+    }
+    gen_error(n, what)
+    return 0
+}
+
+// System register access, which no sequence of ordinary expressions can
+// express. Calls rather than an `asm` escape, so the kernel is written in the
+// language all the way down.
+func intrinsic(n) -> word {
+    let p = slot(n, 0)
+    let len = slot(n, 1)
+    let count = slot(n, 3)
+    if text_is(p, len, "sysread") != 0 {
+        if count != 1 {
+            gen_error(n, "sysread takes a register number")
+            return 1
+        }
+        emit_number_op("rdsys", R_A0,
+                       constant_operand_of(item(slot(n, 2), 0), "that must be a constant"))
+        return 1
+    }
+    if text_is(p, len, "syscall") != 0 {
+        // TRAP takes its number as an immediate, so it cannot be computed.
+        // Arguments go through the stack for the same reason ordinary calls
+        // do: working out a later one could destroy an earlier one.
+        if count == 0 {
+            gen_error(n, "syscall takes a number")
+            return 1
+        }
+        let number = constant_operand_of(item(slot(n, 2), 0), "that must be a constant")
+        if count - 1 > 6 {
+            gen_error(n, "at most six arguments (spec/abi.toml)")
+            return 1
+        }
+        var i = 1
+        while i < count {
+            gen_expression(item(slot(n, 2), i))
+            push_a0()
+            i = i + 1
+        }
+        i = count - 1
+        while i >= 1 {
+            pop_into(i - 1)
+            i = i - 1
+        }
+        op_line("trap")
+        put_number(number)
+        end_line()
+        return 1
+    }
+    if text_is(p, len, "syswrite") != 0 {
+        if count != 2 {
+            gen_error(n, "syswrite takes a register number and a value")
+            return 1
+        }
+        let which = constant_operand_of(item(slot(n, 2), 0), "that must be a constant")
+        gen_expression(item(slot(n, 2), 1))
+        emit_number_op("wrsys", R_A0, which)
+        return 1
+    }
+    return 0
+}
+
+func gen_call(n) {
+    if intrinsic(n) != 0 {
+        return
+    }
+    let p = slot(n, 0)
+    let len = slot(n, 1)
+    let sort = sym_kind(p, len)
+    if sort != SYM_FUNC {
+        if sort != SYM_EXTERN {
+            gen_error(n, "that name is not defined")
+            return
+        }
+    }
+    let count = slot(n, 3)
+    if sort == SYM_FUNC {
+        if sym_value(p, len) != count {
+            gen_error(n, "that function takes a different number of arguments")
+            return
+        }
+    }
+    if count > 6 {
+        gen_error(n, "at most six arguments (spec/abi.toml)")
+        return
+    }
+
+    // Work the complicated arguments out onto the stack, then load the
+    // registers: an argument cannot go straight into a0..a5 because working
+    // out a later one might call something and destroy it. That is only true
+    // of arguments that take work, though -- a variable, a constant or a
+    // literal can be loaded last, into its own register, and most are.
+    var i = 0
+    while i < count {
+        if is_simple(item(slot(n, 2), i)) == 0 {
+            gen_expression(item(slot(n, 2), i))
+            push_a0()
+        }
+        i = i + 1
+    }
+    i = count - 1
+    while i >= 0 {
+        if is_simple(item(slot(n, 2), i)) == 0 {
+            pop_into(i)
+        }
+        i = i - 1
+    }
+    i = 0
+    while i < count {
+        if is_simple(item(slot(n, 2), i)) != 0 {
+            into(item(slot(n, 2), i), i)
+        }
+        i = i + 1
+    }
+    emit_call(p, len)
+}
+
+// ── literal pools ────────────────────────────────────────────────────────
+
+func put_str_label(which) {
+    put_text(".str")
+    put_number(which)
+}
+
+func put_word_label(which) {
+    put_text(".word")
+    put_number(which)
+}
+
+func emit_load_str(register, which) {
+    op_line("li")
+    put_text(reg_text(register))
+    put_text(", ")
+    put_str_label(which)
+    end_line()
+}
+
+func emit_load_word(register, which) {
+    op_line("li")
+    put_text(reg_text(register))
+    put_text(", ")
+    put_word_label(which)
+    end_line()
+}
+
+// The same text twice is one string: two literals that say the same thing
+// share a label, as they do in the host.
+func string_label(which) -> word {
+    var i = 0
+    while i < pooled_count {
+        if same_text(str_text(pooled_str[i]), str_length(pooled_str[i]),
+                     str_text(which), str_length(which)) != 0 {
+            return i
+        }
+        i = i + 1
+    }
+    if pooled_count >= 2048 {
+        gen_error(0, "more strings than this compiler will hold")
+        return 0
+    }
+    let name = pooled_count
+    pooled_str[name] = which
+    pooled_count = pooled_count + 1
+
+    to_data = 1
+    begin_line()
+    put_str_label(name)
+    put_char(58)
+    end_line()
+    indent()
+    put_text(".string ")
+    put_char(34)
+    put_escaped(str_text(which), str_length(which))
+    put_char(34)
+    end_line()
+    to_data = 0
+    return name
+}
+
+// The four the host escapes on the way out, and only those: a string that
+// holds anything else goes through as it is, and the assembler reads it the
+// same way.
+func put_escaped(p, n) {
+    var i = 0
+    while i < n {
+        let c = @(p + i * 3)
+        if c == 92 {
+            put_char(92)
+            put_char(92)
+        } else {
+            if c == 34 {
+                put_char(92)
+                put_char(34)
+            } else {
+                if c == 10 {
+                    put_char(92)
+                    put_char(110)
+                } else {
+                    if c == 9 {
+                        put_char(92)
+                        put_char(116)
+                    } else {
+                        put_char(c)
+                    }
+                }
+            }
+        }
+        i = i + 1
+    }
+}
+
+// A constant too wide for an instruction lives in memory. Numbered in the
+// order they are met, like the strings.
+func word_label(value) -> word {
+    var i = 0
+    while i < pooled_word_count {
+        if pooled_word[i] == value {
+            return i
+        }
+        i = i + 1
+    }
+    if pooled_word_count >= 512 {
+        gen_error(0, "more wide constants than this compiler will hold")
+        return 0
+    }
+    let name = pooled_word_count
+    pooled_word[name] = value
+    pooled_word_count = pooled_word_count + 1
+
+    to_data = 1
+    begin_line()
+    put_word_label(name)
+    put_char(58)
+    end_line()
+    indent()
+    put_text(".word ")
+    put_number(value)
+    end_line()
+    to_data = 0
+    return name
+}

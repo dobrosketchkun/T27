@@ -1141,6 +1141,146 @@ def cmd_assembler(argv: list[str]) -> int:
     return 1 if failures else 0
 
 
+def _guest_disk(helpers: list[str], files: list[tuple[str, str]]):
+    """A disk with the kernel, a shell, the tools named, and some sources.
+
+    Nothing else: a program's own assembly runs to thousands of sectors and
+    the full system leaves a hundred and sixty free.
+    """
+    sys.path.insert(0, str(ROOT / "tools"))
+    import mkimage  # noqa: PLC0415
+
+    build_texe("sw/kernel")
+    for helper in helpers:
+        build_texe(str(USER / helper))
+    kernel = (BUILD / "kernel.texe").read_bytes()
+    tools = [(h, (BUILD / f"{h}.texe").read_bytes()) for h in helpers]
+    image = mkimage.build(kernel, tools, [])
+    for leaf, text in files:
+        image = mkimage.install(
+            image, leaf, mkimage._words([ord(c) for c in text]), False
+        )
+    return image
+
+
+def _guest_run(image: bytes, script: str, name: str) -> tuple[str, dict]:
+    """Boot that disk, type that, and read the disk back."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    import mkimage  # noqa: PLC0415
+
+    cargo_build_fast()
+    rom = build_rom()
+    disk, after = BUILD / f"{name}.timg", BUILD / f"{name}-after.timg"
+    disk.write_bytes(image)
+    emulator = BUILD / "rust" / "release" / ("t27.exe" if os.name == "nt" else "t27")
+    said = subprocess.run(
+        [str(emulator), "--rom", str(rom), "--disk", str(disk),
+         "--disk-out", str(after), "--max-steps", "0"],
+        input=script.encode(), capture_output=True, timeout=7200,
+    )
+    return said.stdout.decode(errors="replace"), mkimage.read_tree(after.read_bytes())
+
+
+def _guest_text(tree: dict, name: str) -> str:
+    """A text file the guest wrote, back as characters."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    import mkimage  # noqa: PLC0415
+
+    if name not in tree:
+        return ""
+    raw = tree[name][1]
+    return "".join(chr(mkimage._word_at(raw, i)) for i in range(len(raw) // 6))
+
+
+def cmd_compiler(argv: list[str]) -> int:
+    """Compile a program on the machine and compare it with the host's.
+
+        do.py compiler [program]...      (default: sw/user/cat)
+
+    sw/user/comp is a second compiler: the same passes, the same peepholes,
+    the same register plan and the same label numbering, written in the
+    language and running on the machine. The two must emit the same assembly
+    character for character, and this is what says whether they do.
+
+    Both are given the *guest's* file names, because a `.line` directive names
+    the file it came from and the two would otherwise differ on every line
+    that mentions one.
+    """
+    targets = argv or ["sw/user/cat"]
+    tcomp = tcomp_module()
+    failures = 0
+    for target in targets:
+        name, paths = program_sources(target)
+        language = [path for path in paths if path.suffix == ".t27"]
+        pairs = [
+            (f"/apps/src{i}.t27", path.read_text(encoding="utf-8"))
+            for i, path in enumerate(language)
+        ]
+        image = _guest_disk(["sh", "comp"], [(leaf[6:], text) for leaf, text in pairs])
+        script = "comp " + " ".join(leaf for leaf, _ in pairs) + " built.tasm\n"
+        said, tree = _guest_run(image, script, "compiler")
+        got = _guest_text(tree, "built.tasm")
+        want = tcomp.compile_sources(pairs)
+        lines = sum(text.count("\n") for _, text in pairs)
+        if got == want:
+            print(f"  ok   {name} \u2014 {lines} lines, every character")
+            continue
+        failures += 1
+        print(f"  FAIL {name} \u2014 guest {len(got)} characters, host {len(want)}")
+        for i, (x, y) in enumerate(zip(want.split("\n"), got.split("\n"))):
+            if x != y:
+                print(f"       line {i + 1}\n         host  {x!r}\n         guest {y!r}")
+                break
+        for line in said.splitlines():
+            if line.startswith("comp:"):
+                print(f"       {line}")
+    return 1 if failures else 0
+
+
+def cmd_selfhost(argv: list[str]) -> int:
+    """The machine builds its own compiler, and we compare it with ours.
+
+        do.py selfhost
+
+    The whole loop on the guest: `comp` compiles the compiler's own source,
+    `asm` assembles what it wrote, and the program that comes out is compared
+    with the one this build shipped. Byte for byte, or it is not a fixpoint.
+    """
+    sys.path.insert(0, str(ROOT / "tools"))
+    import mkimage  # noqa: PLC0415
+
+    name, paths = program_sources("sw/user/comp")
+    files, language, assembly = [], [], []
+    for i, path in enumerate(paths):
+        leaf = f"src{i}.t27" if path.suffix == ".t27" else path.name
+        (language if path.suffix == ".t27" else assembly).append("/apps/" + leaf)
+        files.append((leaf, path.read_text(encoding="utf-8")))
+    image = _guest_disk(["sh", "comp", "asm"], files)
+    script = (
+        "comp " + " ".join(language) + " self.tasm\n"
+        + "asm self.tasm " + " ".join(assembly) + " comp2\n"
+    )
+    said, tree = _guest_run(image, script, "selfhost")
+    if "comp2" not in tree:
+        print("  FAIL the machine did not get as far as writing a program")
+        for line in said.splitlines():
+            if line.startswith(("comp:", "asm:")):
+                print(f"       {line}")
+        return 1
+    got = bytes(tree["comp2"][1])
+    want = mkimage._sectored((BUILD / "comp.texe").read_bytes())
+    if got == want:
+        print(f"  ok   the compiler the machine built is the one it was given"
+              f" \u2014 {len(want)} bytes")
+        return 0
+    print(f"  FAIL guest {len(got)} bytes, shipped {len(want)}")
+    for i in range(min(len(got), len(want))):
+        if got[i] != want[i]:
+            print(f"       first difference at tryte {i // 2}")
+            break
+    return 1
+
+
 def cmd_test(argv: list[str]) -> int:
     """Spec check, Rust and Python unit tests, then conformance."""
     stages = []
@@ -1174,6 +1314,12 @@ def cmd_test(argv: list[str]) -> int:
 
     print("\nassembler")
     stages.append(("assembler", cmd_assembler([])))
+
+    print("\ncompiler")
+    stages.append(("compiler", cmd_compiler([])))
+
+    print("\nself-hosting")
+    stages.append(("self-hosting", cmd_selfhost([])))
 
     failed = [name for name, rc in stages if rc]
     print("\nFAILED: " + ", ".join(failed) if failed else "\nok")
@@ -1302,6 +1448,8 @@ COMMANDS = {
     "screen": cmd_screen,
     "network": cmd_network,
     "assembler": cmd_assembler,
+    "compiler": cmd_compiler,
+    "selfhost": cmd_selfhost,
     "test": cmd_test,
     "fuzz": cmd_fuzz,
     "package": cmd_package,

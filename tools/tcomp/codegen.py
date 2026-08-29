@@ -80,6 +80,7 @@ class Generator:
         self.next_label = 0
         self.last_line: tuple[str, int] | None = None
         self.strings: dict[str, str] = {}
+        self.words: dict[int, str] = {}
 
     # ─── emitting ──────────────────────────────────────────────────────────
 
@@ -797,7 +798,14 @@ class Generator:
         value = None
         if isinstance(node, ast.Number):
             value = node.value
-        elif isinstance(node, ast.Name) and node.name in self.consts:
+        elif (
+            isinstance(node, ast.Name)
+            and node.name not in self.locals
+            and node.name in self.consts
+        ):
+            # A local of the same name shadows the constant, as it does
+            # everywhere else. Without that test `a[PAD]` inside a function
+            # with a local called PAD indexed by the constant instead.
             value = self.consts[node.name]
         if value is None:
             return None
@@ -1033,11 +1041,18 @@ class Generator:
         return self.strings[text]
 
     def word_label(self, value: int) -> str:
-        name = f".word{abs(hash(value)) % 1000000}"
-        if f"{name}:" not in self.data:
-            self.data.append(f"{name}:")
+        """A constant too wide for an instruction, in memory.
+
+        Numbered in the order they are met, as the strings are. It used to be
+        numbered by the value's hash, which was shorter to write and gave two
+        different constants the same label whenever their last six digits
+        agreed -- and the second one would then quietly load the first.
+        """
+        if value not in self.words:
+            self.words[value] = f".word{len(self.words)}"
+            self.data.append(f"{self.words[value]}:")
             self.data.append(f"        .word {value}")
-        return name
+        return self.words[value]
 
 
 def compile_sources(sources: list[tuple[str, str]]) -> str:

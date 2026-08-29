@@ -162,6 +162,7 @@ independent implementations that check each other are this one and the guest's
 spec/isa.toml ──┬──> hw/core/src/generated/isa.rs      opcode consts, decode table
                 ├──> tools/tas/generated/isa.py        mnemonics, operand shapes
                 ├──> sw/user/asm/isa.tasm              the same, for the guest
+                ├──> sw/user/comp/spec.tasm            the names, for its compiler
                 └──> docs/ISA.md                       the tables in the prose doc
 ```
 

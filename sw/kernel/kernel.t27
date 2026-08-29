@@ -59,7 +59,14 @@ var last_page = 0                  // highest page there is; the machine says
 var sector_buffer[243]
 var name_store[NPROC * 12]
 var spawn_name[243]
-var spawn_args[128]
+// A command line, on its way from whoever spawned a program to the program.
+// As long as the shell's own line, because that is where most of them come
+// from and a shorter one here would cut them off without saying so -- which
+// is what a hardcoded 64 in copy_out did until a compiler was handed nine
+// files to compile and silently read four.
+const ARGS_WORDS = 243
+
+var spawn_args[ARGS_WORDS]
 var path_buffer[243]
 var path_other[243]
 var first_program = "sh"
@@ -624,9 +631,9 @@ func copy_in(root, address, into, limit) {
     @(into + (limit - 1) * 3) = 0
 }
 
-func copy_out(root, address, from) {
+func copy_out(root, address, from, limit) {
     var i = 0
-    while i < 64 {
+    while i < limit {
         let c = @(from + i * 3)
         user_write(root, address + i * 3, c)
         if c == 0 {
@@ -1389,7 +1396,7 @@ func sys_spawn(slot, path, command, in, out, err) -> word {
             return -1
         }
     }
-    copy_in(root, command, spawn_args, 128)
+    copy_in(root, command, spawn_args, ARGS_WORDS)
 
     let child = load_program(ref, spawn_name)
     if child < 0 {
@@ -1400,7 +1407,7 @@ func sys_spawn(slot, path, command, in, out, err) -> word {
     fd_hand_over(child, slot, in, out, err)
     // The command line lands on the child's second page, which no program of a
     // sane size reaches into.
-    copy_out(proc_root[child], ARGS_BASE, spawn_args)
+    copy_out(proc_root[child], ARGS_BASE, spawn_args, ARGS_WORDS)
     return child
 }
 

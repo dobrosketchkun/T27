@@ -1,0 +1,353 @@
+// b_text.t27 — the source going in, and the assembly coming out.
+
+const READ_CHUNK = 486
+
+var chunk[READ_CHUNK]
+
+// ── characters ───────────────────────────────────────────────────────────
+
+func char_at(i) -> word {
+    return @(text + i * 3)
+}
+
+func is_space(c) -> word {
+    if c == 32 {
+        return 1
+    }
+    if c == 9 {
+        return 1
+    }
+    if c == 13 {
+        return 1
+    }
+    return 0
+}
+
+func is_digit(c) -> word {
+    if c < 48 {
+        return 0
+    }
+    if c > 57 {
+        return 0
+    }
+    return 1
+}
+
+func is_letter(c) -> word {
+    if c == 95 {
+        return 1
+    }
+    if c >= 65 {
+        if c <= 90 {
+            return 1
+        }
+    }
+    if c >= 97 {
+        if c <= 122 {
+            return 1
+        }
+    }
+    return 0
+}
+
+func is_name_char(c) -> word {
+    if is_letter(c) != 0 {
+        return 1
+    }
+    return is_digit(c)
+}
+
+// ── comparing ────────────────────────────────────────────────────────────
+//
+// A name is an address and a length, never an index, so that the same
+// comparison works on a span of the source and on a string constant here.
+
+func same_text(a, an, b, bn) -> word {
+    if an != bn {
+        return 0
+    }
+    var i = 0
+    while i < an {
+        if @(a + i * 3) != @(b + i * 3) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func text_is(p, n, s) -> word {
+    var i = 0
+    while i < n {
+        let want = @(s + i * 3)
+        if want == 0 {
+            return 0
+        }
+        if @(p + i * 3) != want {
+            return 0
+        }
+        i = i + 1
+    }
+    if @(s + n * 3) != 0 {
+        return 0
+    }
+    return 1
+}
+
+func copy_string(into, from) {
+    var i = 0
+    while @(from + i * 3) != 0 {
+        @(into + i * 3) = @(from + i * 3)
+        i = i + 1
+    }
+    @(into + i * 3) = 0
+}
+
+// ── reading the source ───────────────────────────────────────────────────
+
+func text_room_for(more) {
+    if text_length + more <= text_room {
+        return
+    }
+    var bigger = text_room * 2
+    if bigger < text_length + more {
+        bigger = text_length + more
+    }
+    if bigger < 16384 {
+        bigger = 16384
+    }
+    let fresh = alloc(bigger * 3)
+    var i = 0
+    while i < text_length {
+        @(fresh + i * 3) = @(text + i * 3)
+        i = i + 1
+    }
+    text = fresh
+    text_room = bigger
+}
+
+func read_source(path) -> word {
+    let fd = open(path, OPEN_READ)
+    if fd < 0 {
+        return -1
+    }
+    if file_count >= MAX_FILES {
+        close(fd)
+        return -1
+    }
+    file_start[file_count] = text_length
+    file_name[file_count] = path
+    file_count = file_count + 1
+    while 1 == 1 {
+        let got = read(fd, chunk, READ_CHUNK)
+        if got <= 0 {
+            break
+        }
+        text_room_for(got)
+        var i = 0
+        while i < got {
+            @(text + (text_length + i) * 3) = chunk[i]
+            i = i + 1
+        }
+        text_length = text_length + got
+    }
+    close(fd)
+    if text_length > 0 {
+        if char_at(text_length - 1) != 10 {
+            text_room_for(1)
+            @(text + text_length * 3) = 10
+            text_length = text_length + 1
+        }
+    }
+    return 0
+}
+
+// ── the assembly being written ───────────────────────────────────────────
+//
+// Lines, because the pass that fixes up branches too far to reach has to
+// count them and put more between them. Characters go in one pool and a line
+// is a place in it and a length.
+
+var out_chars = 0
+var out_used = 0
+var out_room = 0
+
+var line_start = 0                      // one entry a line
+var line_len = 0
+var line_count = 0
+var line_room = 0
+
+var building = 0                        // where the line being written began
+
+func out_room_for(more) {
+    if out_used + more <= out_room {
+        return
+    }
+    var bigger = out_room * 2
+    if bigger < out_used + more {
+        bigger = out_used + more
+    }
+    if bigger < 65536 {
+        bigger = 65536
+    }
+    let fresh = alloc(bigger * 3)
+    var i = 0
+    while i < out_used {
+        @(fresh + i * 3) = @(out_chars + i * 3)
+        i = i + 1
+    }
+    out_chars = fresh
+    out_room = bigger
+}
+
+func line_room_for(more) {
+    if line_count + more <= line_room {
+        return
+    }
+    var bigger = line_room * 2
+    if bigger < line_count + more {
+        bigger = line_count + more
+    }
+    if bigger < 4096 {
+        bigger = 4096
+    }
+    let starts = alloc(bigger * 3)
+    let lengths = alloc(bigger * 3)
+    var i = 0
+    while i < line_count {
+        @(starts + i * 3) = @(line_start + i * 3)
+        @(lengths + i * 3) = @(line_len + i * 3)
+        i = i + 1
+    }
+    line_start = starts
+    line_len = lengths
+    line_room = bigger
+}
+
+func put_char(c) {
+    out_room_for(1)
+    @(out_chars + out_used * 3) = c
+    out_used = out_used + 1
+}
+
+func put_text(s) {
+    var i = 0
+    while @(s + i * 3) != 0 {
+        put_char(@(s + i * 3))
+        i = i + 1
+    }
+}
+
+func put_span(p, n) {
+    var i = 0
+    while i < n {
+        put_char(@(p + i * 3))
+        i = i + 1
+    }
+}
+
+var digits_out[24]
+
+func put_number(n) {
+    if n == 0 {
+        put_char(48)
+        return
+    }
+    var v = n
+    if v < 0 {
+        put_char(45)
+        v = 0 - v
+    }
+    var i = 24
+    while v != 0 {
+        // REM is centred, so a digit can come out negative and the quotient
+        // one too large. The borrow is paid back here, as it is everywhere
+        // else in this system that takes a number apart.
+        var d = v % 10
+        var q = v / 10
+        if d < 0 {
+            d = d + 10
+            q = q - 1
+        }
+        i = i - 1
+        digits_out[i] = d + 48
+        v = q
+    }
+    while i < 24 {
+        put_char(digits_out[i])
+        i = i + 1
+    }
+}
+
+// String and word literals are collected as they are met and written out
+// after everything else, so a line can be sent to either list. The characters
+// share one pool either way; only the order of the lines differs.
+var to_data = 0
+
+var dline_start = 0
+var dline_len = 0
+var dline_count = 0
+var dline_room = 0
+
+func dline_room_for(more) {
+    if dline_count + more <= dline_room {
+        return
+    }
+    var bigger = dline_room * 2
+    if bigger < dline_count + more {
+        bigger = dline_count + more
+    }
+    if bigger < 1024 {
+        bigger = 1024
+    }
+    let starts = alloc(bigger * 3)
+    let lengths = alloc(bigger * 3)
+    var i = 0
+    while i < dline_count {
+        @(starts + i * 3) = @(dline_start + i * 3)
+        @(lengths + i * 3) = @(dline_len + i * 3)
+        i = i + 1
+    }
+    dline_start = starts
+    dline_len = lengths
+    dline_room = bigger
+}
+
+// A line begins, and ends when the next one does.
+func begin_line() {
+    building = out_used
+}
+
+func end_line() {
+    if to_data != 0 {
+        dline_room_for(1)
+        @(dline_start + dline_count * 3) = building
+        @(dline_len + dline_count * 3) = out_used - building
+        dline_count = dline_count + 1
+        return
+    }
+    line_room_for(1)
+    @(line_start + line_count * 3) = building
+    @(line_len + line_count * 3) = out_used - building
+    line_count = line_count + 1
+}
+
+// The literals, once the code is finished with.
+func flush_data() {
+    line_room_for(dline_count)
+    var i = 0
+    while i < dline_count {
+        @(line_start + line_count * 3) = @(dline_start + i * 3)
+        @(line_len + line_count * 3) = @(dline_len + i * 3)
+        line_count = line_count + 1
+        i = i + 1
+    }
+}
+
+func line_text(i) -> word {
+    return out_chars + @(line_start + i * 3) * 3
+}
+
+func line_size(i) -> word {
+    return @(line_len + i * 3)
+}

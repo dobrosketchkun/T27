@@ -629,6 +629,54 @@ def gen_rust(
 # ─── Python, for tools/ ────────────────────────────────────────────────────
 
 
+def gen_guest_spec(isa: dict, python_text: str) -> str:
+    """The names spec/ defines, for the compiler on the machine to know.
+
+    `sw/user/comp` needs what `tools/tcomp/builtins.py` needs and nothing
+    else: every constant a program may use without declaring it, and how far
+    a three-way branch reaches. The assembler's table beside this one carries
+    the instruction encodings as well; the compiler never encodes anything, so
+    it does not carry them.
+    """
+    namespace: dict = {}
+    exec(compile(python_text, "<generated isa.py>", "exec"), namespace)  # noqa: S102
+    symbols = list(dict(namespace["BUILTIN_SYMBOLS"]).items())
+    widths = [f["width"] for f in isa["formats"]["B"]["fields"] if f["kind"] == "reloff"]
+    reach = (3 ** min(widths) - 1) // 2
+
+    def words(values: list, per: int) -> str:
+        rows = [values[i : i + per] for i in range(0, len(values), per)]
+        return "\n".join("        .word " + ", ".join(str(v) for v in row) for row in rows)
+
+    names = [f"s_{i}" for i in range(len(symbols))]
+    out = [
+        f"; spec.tasm — {BANNER.format(source=ALL_SOURCES)}",
+        ";",
+        "; Device addresses, system call numbers, trap causes, key codes and",
+        "; sizes: everything a program written in the language may name without",
+        "; declaring it. tools/tcomp reads the same list out of the assembler's",
+        "; Python table; this is the guest compiler's copy of it.",
+        ";",
+        "; Assembly rather than the language because a name has to be an address",
+        "; and an array initialiser here cannot hold one.",
+        "",
+        "; How far one arm of a three-way branch reaches, in words. Past this the",
+        "; compiler sends the branch to a jump standing beside it.",
+        "spec_branch_reach:",
+        f"        .word {reach}",
+        "",
+        "spec_symbols:",
+        f"        .word {len(symbols)}",
+        "spec_symbol_name:",
+        words(names, 4),
+        "spec_symbol_value:",
+        words([value for _, value in symbols], 4),
+        "",
+    ]
+    out += [f'{name}:  .string "{text}"' for name, (text, _) in zip(names, symbols)]
+    return "\n".join(out) + "\n"
+
+
 def gen_guest_isa(isa: dict, abi: dict, python_text: str) -> str:
     """The same tables again, as assembly the guest can read.
 
@@ -1717,6 +1765,12 @@ def main(check_only: bool = False) -> int:
         ),
         ROOT / "sw" / "user" / "asm" / "isa.tasm": gen_guest_isa(
             isa, abi, gen_python(
+                isa, devices, traps, abi, formats, syscalls, filesystem, mmu,
+                windows, network, transfer,
+            ),
+        ),
+        ROOT / "sw" / "user" / "comp" / "spec.tasm": gen_guest_spec(
+            isa, gen_python(
                 isa, devices, traps, abi, formats, syscalls, filesystem, mmu,
                 windows, network, transfer,
             ),

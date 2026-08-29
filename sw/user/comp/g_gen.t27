@@ -1,0 +1,408 @@
+// g_gen.t27 — the syntax tree into assembly.
+//
+// Single-accumulator with a stack, exactly as tools/tcomp does it: a binary
+// operation works its left side out into a0, pushes it, works its right side
+// out into a0, pops the left into t0 and combines -- except where one of the
+// peepholes below applies, and they apply to most of the code anyone writes.
+//
+// Frame layout, per spec/abi.toml (the stack grows down):
+//
+//         fp+3    saved ra
+//         fp+0    saved fp        <- fp
+//         fp-3    first local
+//         fp-6    second local    <- sp after the prologue
+
+// LDI reaches this far; anything wider has to come from memory.
+const LDI_REACH = 193710244
+
+// An R-format immediate is twelve trits.
+const IMM_REACH = 265720
+
+// ── which locals live in a register ──────────────────────────────────────
+//
+// Everything used to live in the frame, so `i = i + 1` was a load, an add and
+// a store. There are eight callee-saved registers doing nothing; the busiest
+// few locals go in them and the rest keep their slots. A register is not
+// free -- it belongs to the caller, so it is saved on the way in and put back
+// on the way out -- so a name has to be mentioned enough to pay for that.
+const USES_TO_EARN_A_REGISTER = 4
+
+const MAX_NAMES = 256
+
+var seen_at[MAX_NAMES]                  // names mentioned in this function
+var seen_len[MAX_NAMES]
+var seen_uses[MAX_NAMES]
+var seen_count = 0
+
+var taken_at[MAX_NAMES]                 // names whose address is taken
+var taken_len[MAX_NAMES]
+var taken_count = 0
+
+var told_at[MAX_NAMES]                  // names declared, in order
+var told_len[MAX_NAMES]
+var told_count = 0
+
+func note_use(p, n) {
+    var i = 0
+    while i < seen_count {
+        if same_text(seen_at[i], seen_len[i], p, n) != 0 {
+            seen_uses[i] = seen_uses[i] + 1
+            return
+        }
+        i = i + 1
+    }
+    if seen_count >= MAX_NAMES {
+        return
+    }
+    seen_at[seen_count] = p
+    seen_len[seen_count] = n
+    seen_uses[seen_count] = 1
+    seen_count = seen_count + 1
+}
+
+func uses_of(p, n) -> word {
+    var i = 0
+    while i < seen_count {
+        if same_text(seen_at[i], seen_len[i], p, n) != 0 {
+            return seen_uses[i]
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+func note_taken(p, n) {
+    if taken_count >= MAX_NAMES {
+        return
+    }
+    taken_at[taken_count] = p
+    taken_len[taken_count] = n
+    taken_count = taken_count + 1
+}
+
+func was_taken(p, n) -> word {
+    var i = 0
+    while i < taken_count {
+        if same_text(taken_at[i], taken_len[i], p, n) != 0 {
+            return 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+func note_told(p, n) {
+    var i = 0
+    while i < told_count {
+        if same_text(told_at[i], told_len[i], p, n) != 0 {
+            return                      // declared twice: the first place wins
+        }
+        i = i + 1
+    }
+    if told_count >= MAX_NAMES {
+        return
+    }
+    told_at[told_count] = p
+    told_len[told_count] = n
+    told_count = told_count + 1
+}
+
+// Locals somebody took the address of cannot leave the frame.
+func walk_taken(n) {
+    if n == 0 {
+        return
+    }
+    if kind(n) == N_ADDR {
+        if kind(slot(n, 0)) == N_NAME {
+            note_taken(slot(slot(n, 0), 0), slot(slot(n, 0), 1))
+        }
+    }
+    var k = 0
+    while 1 == 1 {
+        let c = child(n, k)
+        if c == 0 {
+            return
+        }
+        walk_taken(c)
+        k = k + 1
+    }
+}
+
+// How often each name is mentioned. A loop counter beats a name used once,
+// and the registers should go to whatever is read most.
+func walk_uses(n) {
+    if n == 0 {
+        return
+    }
+    let what = kind(n)
+    if what == N_NAME {
+        note_use(slot(n, 0), slot(n, 1))
+    }
+    if what == N_LET {
+        note_use(slot(n, 0), slot(n, 1))
+    }
+    if what == N_ASSIGN {
+        if kind(slot(n, 0)) == N_NAME {
+            note_use(slot(slot(n, 0), 0), slot(slot(n, 0), 1))
+        }
+    }
+    var k = 0
+    while 1 == 1 {
+        let c = child(n, k)
+        if c == 0 {
+            return
+        }
+        walk_uses(c)
+        k = k + 1
+    }
+}
+
+// Every parameter and `let`, in the order they are declared.
+func walk_told(n) {
+    if n == 0 {
+        return
+    }
+    let what = kind(n)
+    if what == N_FUNC {
+        var p = 0
+        while p < slot(n, 3) {
+            let param = item(slot(n, 2), p)
+            note_told(slot(param, 0), slot(param, 1))
+            p = p + 1
+        }
+        var s = 0
+        while s < slot(n, 5) {
+            walk_told(item(slot(n, 4), s))
+            s = s + 1
+        }
+        return
+    }
+    if what == N_LET {
+        note_told(slot(n, 0), slot(n, 1))
+        return
+    }
+    var k = 0
+    while 1 == 1 {
+        let c = child(n, k)
+        if c == 0 {
+            return
+        }
+        walk_told(c)
+        k = k + 1
+    }
+}
+
+func plan_registers(n) {
+    seen_count = 0
+    taken_count = 0
+    told_count = 0
+    reg_count = 0
+    walk_taken(n)
+    walk_uses(n)
+    walk_told(n)
+
+    // Whoever is mentioned most, and the order of declaration decides a tie:
+    // the sort is by count alone and leaves equal counts where they were.
+    var wanted = 0
+    var i = 0
+    while i < told_count {
+        if was_taken(told_at[i], told_len[i]) != 0 {
+            i = i + 1
+            continue
+        }
+        let mine = uses_of(told_at[i], told_len[i])
+        if mine < USES_TO_EARN_A_REGISTER {
+            i = i + 1
+            continue
+        }
+        var where = wanted
+        while where > 0 {
+            if uses_of(reg_at[where - 1], reg_len[where - 1]) >= mine {
+                break
+            }
+            where = where - 1
+        }
+        if where < MAX_SAVED {
+            var k = wanted
+            if k >= MAX_SAVED {
+                k = MAX_SAVED - 1       // the last one falls off the end
+            }
+            while k > where {
+                reg_at[k] = reg_at[k - 1]
+                reg_len[k] = reg_len[k - 1]
+                k = k - 1
+            }
+            reg_at[where] = told_at[i]
+            reg_len[where] = told_len[i]
+            if wanted < MAX_SAVED {
+                wanted = wanted + 1
+            }
+        }
+        i = i + 1
+    }
+    reg_count = wanted
+    i = 0
+    while i < reg_count {
+        reg_which[i] = R_S0 + i
+        i = i + 1
+    }
+}
+
+func register_for(p, n) -> word {
+    var i = 0
+    while i < reg_count {
+        if same_text(reg_at[i], reg_len[i], p, n) != 0 {
+            return reg_which[i]
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+// ── functions ────────────────────────────────────────────────────────────
+
+func count_locals(n) -> word {
+    let what = kind(n)
+    if what == N_FUNC {
+        var total = slot(n, 3)
+        var i = 0
+        while i < slot(n, 5) {
+            total = total + count_locals(item(slot(n, 4), i))
+            i = i + 1
+        }
+        return total
+    }
+    if what == N_LET {
+        return 1
+    }
+    if what == N_IF {
+        return count_in_list(slot(n, 1), slot(n, 2)) + count_in_list(slot(n, 3), slot(n, 4))
+    }
+    if what == N_WHILE {
+        return count_in_list(slot(n, 1), slot(n, 2))
+    }
+    if what == N_BLOCK {
+        return count_in_list(slot(n, 0), slot(n, 1))
+    }
+    if what == N_BRANCH {
+        return count_in_list(slot(n, 1), slot(n, 2))
+             + count_in_list(slot(n, 3), slot(n, 4))
+             + count_in_list(slot(n, 5), slot(n, 6))
+    }
+    return 0
+}
+
+func count_in_list(start, count) -> word {
+    var total = 0
+    var i = 0
+    while i < count {
+        total = total + count_locals(item(start, i))
+        i = i + 1
+    }
+    return total
+}
+
+// Scopes do not reuse slots: a frame with one slot a declaration is simpler
+// to reason about, and a function with enough locals to care about wants
+// splitting. A repeat is always a mistake -- there is no block scoping, so
+// two `var`s of one name would share a slot and miscompile in silence.
+func allocate_local(p, n, node) -> word {
+    if local_find(p, n) >= 0 {
+        gen_error(node, "that name is already a local in this function")
+        return 0
+    }
+    let offset = 0 - 3 * (local_count + 1)
+    local_add(p, n, offset)
+    return offset
+}
+
+func gen_function(n) {
+    if slot(n, 3) > 6 {
+        gen_error(n, "at most six parameters (spec/abi.toml)")
+        return
+    }
+    this_func = n
+    local_count = 0
+    plan_registers(n)
+    frame_slots = count_locals(n)
+
+    at_node(n)
+    emit_label_span(slot(n, 0), slot(n, 1))
+    emit_offset("addi", R_SP, R_SP, -6)
+    emit_offset("stw", R_RA, R_SP, 3)
+    emit_offset("stw", R_FP, R_SP, 0)
+    emit_two("mov", R_FP, R_SP)
+    if frame_slots + reg_count > 0 {
+        emit_offset("addi", R_SP, R_SP, 0 - 3 * (frame_slots + reg_count))
+    }
+    // A callee-saved register is the caller's, so it goes back on the way
+    // out. Its slot sits above the locals, which are counted downwards.
+    saved_count = 0
+    var i = 0
+    while i < reg_count {
+        let where = 0 - 3 * (frame_slots + i + 1)
+        saved_reg[saved_count] = reg_which[i]
+        saved_where[saved_count] = where
+        saved_count = saved_count + 1
+        emit_offset("stw", reg_which[i], R_FP, where)
+        i = i + 1
+    }
+
+    // Arguments arrive in a0..a5. The ones that stay in the frame are put
+    // there so a call inside this function cannot destroy them, and the ones
+    // with a register go into it for the same reason.
+    i = 0
+    while i < slot(n, 3) {
+        let param = item(slot(n, 2), i)
+        let offset = allocate_local(slot(param, 0), slot(param, 1), param)
+        local_mutable[local_count - 1] = 1
+        let register = register_for(slot(param, 0), slot(param, 1))
+        if register >= 0 {
+            local_reg[local_count - 1] = register
+            emit_two("mov", register, i)
+        } else {
+            emit_offset("stw", i, R_FP, offset)
+        }
+        i = i + 1
+    }
+
+    i = 0
+    while i < slot(n, 5) {
+        gen_statement(item(slot(n, 4), i))
+        if failed != 0 {
+            return
+        }
+        i = i + 1
+    }
+
+    begin_line()
+    put_span(slot(n, 0), slot(n, 1))
+    put_text(".return:")
+    end_line()
+    i = 0
+    while i < saved_count {
+        emit_offset("ldw", saved_reg[i], R_FP, saved_where[i])
+        i = i + 1
+    }
+    emit_two("mov", R_SP, R_FP)
+    emit_offset("ldw", R_FP, R_SP, 0)
+    emit_offset("ldw", R_RA, R_SP, 3)
+    emit_offset("addi", R_SP, R_SP, 6)
+    emit_plain("ret")
+    emit_blank()
+    this_func = 0
+    reg_count = 0
+}
+
+func gen_error(n, message) {
+    warn("comp: ")
+    if n != 0 {
+        warn(file_name[node_where(n)])
+        warn(":")
+        warn_number(node_line(n))
+        warn(": ")
+    }
+    warn(message)
+    newline()
+    failed = 1
+}

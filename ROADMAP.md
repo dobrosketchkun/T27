@@ -1501,9 +1501,58 @@ moving everything after it — but there are two assemblers now, and they would
 have to do it identically forever. Relaxation is exactly the sort of thing two
 implementations drift on. In the compiler there is one of them.
 
-**What is not done.** The compiler itself, which is the larger half. Nothing on
-the machine writes a disk image, so a program it assembles can be run but not
-shipped.
+---
+
+## E19 — The machine builds its own compiler
+
+`sw/user/comp` is the compiler, in the language it compiles, running on the
+machine. It is the same compiler as `tools/tcomp` and not a different one that
+happens to agree: same passes, same peepholes, same register plan, same label
+numbering. Where the host uses a dictionary this uses parallel arrays, and
+where it recurses over dataclass fields this walks fixed slots, and those were
+the only differences allowed.
+
+**The fixpoint.** `do.py selfhost` runs the whole loop on the guest: `comp`
+compiles the compiler's own source, `asm` assembles what it wrote, and the
+program that comes out is compared with the one the build shipped. 367,416
+bytes, identical, in about sixteen seconds and 900 million instructions. That
+is the test the assembler could not have on its own, and the reason for
+building the compiler second.
+
+Before that, `do.py compiler` compares the *assembly* character for character,
+which is where a difference is legible: a compiler that emits `addi a0, a0, 3`
+where the other emits `shfi` has one bug, and finding it in a diff of text
+takes a minute where finding it in a diff of trytes takes an afternoon. Every
+program passes, including the editor -- nine files, 5,300 lines of source,
+532,905 characters of assembly, the same to the character.
+
+**What the port cost.** About 2,600 lines, and four kinds of work:
+
+- **The tree.** No records, so a node is a kind, a line, a file and eight
+  slots. What mattered was not the shape but the *order*: the register planner
+  walks the tree and hands registers out in the order it meets names, so a
+  node's children have to be visited in the same order as the host's dataclass
+  fields. One `child(node, k)` function, so the three passes that walk a
+  function cannot disagree about it.
+- **Two answers from one word.** `small_constant` returns a value *and*
+  whether there was one; the host returns `None`. A global says which.
+- **Labels.** A label is a number and the word in front of it, packed into one
+  word, so a loop can keep two of them for `break` and `continue` to find.
+- **Growing pools that move.** The branch pass reads the old lines while
+  writing new ones, and writing can move the pool they are both in. Everything
+  in that pass is an index; the one place that held a pointer across a write
+  was the bug that took longest to find.
+
+**And a kernel bug of the usual family.** The command line a program is given
+was copied out with a hardcoded 64-word limit while the buffer holding it was
+128 -- so `comp` handed nine files silently read four, and then complained that
+a function it had never been shown was not defined. The limit is now one
+constant, as long as the shell's own line. Twelve files fit; sixty-four
+characters did not.
+
+**What is not done.** Nothing on the machine writes a disk image, so a program
+it builds can be run but not shipped. That is the last piece, and it is the
+one that would let the machine rebuild its own disk from source.
 
 ---
 

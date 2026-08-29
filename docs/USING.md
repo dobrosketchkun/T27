@@ -236,6 +236,7 @@ does not. `.` is here and `..` is above.
 | `stat <file>` | everything the directory knows: size, permissions, dates |
 | `wc [file]` | count lines and words |
 | `asm [--flat] <source.tasm>... <name>` | assemble; the result is a program you can run |
+| `comp <source.t27>... <out.tasm>` | compile the language into assembly |
 | `df` | how much room is left |
 | `echo <words>` | print its arguments |
 | `clear` | a clean page |
@@ -356,8 +357,29 @@ With `--flat` it writes the image on its own -- no header, starting at address
 zero -- which is what the boot ROM is, since the first code to run has nothing
 to read a header with. `do.py assembler` checks that one too.
 
-What it is not is a compiler: `.t27` files are still compiled on the host.
 `/system/hello.tasm` is on the disk so there is something to try it on.
+
+## Building the compiler with itself
+
+`comp` is the compiler for the language everything above assembly is written
+in, and it runs here too:
+
+```
+/ $ comp a_state.t27 b_text.t27 ... k_main.t27 self.tasm
+/ $ asm self.tasm spec.tasm urt.tasm comp2
+```
+
+Those two lines are the whole toolchain. Given its own source, `comp` writes
+the assembly for a compiler, `asm` turns that into a program, and the program
+that comes out is byte for byte the `comp` that was running -- 367,416 bytes,
+about sixteen seconds, and `do.py selfhost` checks it every time the suite
+runs. `do.py compiler` checks the easier half: that the assembly the machine
+writes is the same, character for character, as the assembly the host writes
+for the same source.
+
+Cross-compiling from a desktop is still the fast path and is meant to stay
+that way. What this buys is not speed: it is that nothing in the system now
+depends on a computer that is not this one.
 
 ## Processes
 

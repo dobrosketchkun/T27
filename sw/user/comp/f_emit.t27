@@ -1,0 +1,259 @@
+// f_emit.t27 — writing the assembly out.
+//
+// Every line the host writes is written here the same way, down to the
+// spacing: a mnemonic sits in five columns with a space after it, and the
+// whole line is indented eight. `do.py compiler` compares the two character
+// for character, so the padding is not decoration -- it is the contract.
+
+const R_A0 = 0
+const R_T0 = 6
+const R_T1 = 7
+const R_S0 = 8
+const R_FP = 16
+const R_SP = 17
+const R_RA = 18
+
+func reg_text(code) -> word {
+    if code == 0  { return "a0" }
+    if code == 1  { return "a1" }
+    if code == 2  { return "a2" }
+    if code == 3  { return "a3" }
+    if code == 4  { return "a4" }
+    if code == 5  { return "a5" }
+    if code == 6  { return "t0" }
+    if code == 7  { return "t1" }
+    if code == 8  { return "s0" }
+    if code == 9  { return "s1" }
+    if code == 10 { return "s2" }
+    if code == 11 { return "s3" }
+    if code == 12 { return "s4" }
+    if code == 13 { return "s5" }
+    if code == 14 { return "s6" }
+    if code == 15 { return "s7" }
+    if code == 16 { return "fp" }
+    if code == 17 { return "sp" }
+    if code == 18 { return "ra" }
+    return "?"
+}
+
+// ── labels ───────────────────────────────────────────────────────────────
+//
+// A label is its number and the word in front of it, packed together so that
+// one word can be passed around and rendered wherever it is needed -- a loop
+// keeps two of them for `break` and `continue` to find.
+
+const H_L         = 0
+const H_ELSE      = 1
+const H_ENDIF     = 2
+const H_WHILE     = 3
+const H_ENDWHILE  = 4
+const H_NEG       = 5
+const H_ZERO      = 6
+const H_POS       = 7
+const H_ENDBRANCH = 8
+const H_TRUE      = 9
+const H_OR        = 10
+const H_ORELSE    = 11
+const H_NOT       = 12
+const H_NZ        = 13
+const H_NZEND     = 14
+const H_T         = 15
+const H_F         = 16
+const H_CMPEND    = 17
+const H_BEND      = 18
+const H_FAR       = 19
+const H_HINTS     = 32                  // room to pack against
+
+func hint_text(code) -> word {
+    if code == H_L         { return "L" }
+    if code == H_ELSE      { return "else" }
+    if code == H_ENDIF     { return "endif" }
+    if code == H_WHILE     { return "while" }
+    if code == H_ENDWHILE  { return "endwhile" }
+    if code == H_NEG       { return "neg" }
+    if code == H_ZERO      { return "zero" }
+    if code == H_POS       { return "pos" }
+    if code == H_ENDBRANCH { return "endbranch" }
+    if code == H_TRUE      { return "true" }
+    if code == H_OR        { return "or" }
+    if code == H_ORELSE    { return "orelse" }
+    if code == H_NOT       { return "not" }
+    if code == H_NZ        { return "nz" }
+    if code == H_NZEND     { return "nzend" }
+    if code == H_T         { return "t" }
+    if code == H_F         { return "f" }
+    if code == H_CMPEND    { return "cmpend" }
+    if code == H_BEND      { return "bend" }
+    if code == H_FAR       { return "far" }
+    return "L"
+}
+
+func new_label(hint) -> word {
+    next_label = next_label + 1
+    return next_label * H_HINTS + hint
+}
+
+func put_label(label) {
+    put_char(46)                        // '.'
+    put_text(hint_text(modulo(label, H_HINTS)))
+    put_number(divide(label, H_HINTS))
+}
+
+// ── lines ────────────────────────────────────────────────────────────────
+
+func indent() {
+    begin_line()
+    put_text("        ")
+}
+
+// A mnemonic in five columns, then a space, ready for its operands.
+func op_line(name) {
+    indent()
+    put_text(name)
+    var n = length_of(name)
+    while n < 5 {
+        put_char(32)
+        n = n + 1
+    }
+    put_char(32)
+}
+
+func emit_plain(text) {
+    indent()
+    put_text(text)
+    end_line()
+}
+
+func emit_blank() {
+    begin_line()
+    end_line()
+}
+
+func emit_label_span(p, n) {
+    begin_line()
+    put_span(p, n)
+    put_char(58)
+    end_line()
+}
+
+func emit_label(label) {
+    begin_line()
+    put_label(label)
+    put_char(58)
+    end_line()
+}
+
+// `j .L3` and `call name` are most of what is emitted; each gets a helper so
+// that the spacing lives in one place.
+func emit_jump(label) {
+    op_line("j")
+    put_label(label)
+    end_line()
+}
+
+func emit_jump_text(p, n, tail) {
+    op_line("j")
+    put_span(p, n)
+    put_text(tail)
+    end_line()
+}
+
+func emit_call(p, n) {
+    op_line("call")
+    put_span(p, n)
+    end_line()
+}
+
+// `mov a, b`, `neg a, b`, and the rest of the two-register forms.
+func emit_two(name, a, b) {
+    op_line(name)
+    put_text(reg_text(a))
+    put_text(", ")
+    put_text(reg_text(b))
+    end_line()
+}
+
+func emit_three(name, a, b, c) {
+    op_line(name)
+    put_text(reg_text(a))
+    put_text(", ")
+    put_text(reg_text(b))
+    put_text(", ")
+    put_text(reg_text(c))
+    end_line()
+}
+
+// `addi a, b, 12`, `ldw a, fp, -3`, `stw a0, t0, 0`.
+func emit_offset(name, a, b, offset) {
+    op_line(name)
+    put_text(reg_text(a))
+    put_text(", ")
+    put_text(reg_text(b))
+    put_text(", ")
+    put_number(offset)
+    end_line()
+}
+
+func emit_number_op(name, a, value) {
+    op_line(name)
+    put_text(reg_text(a))
+    put_text(", ")
+    put_number(value)
+    end_line()
+}
+
+func emit_load_label(a, label) {
+    op_line("li")
+    put_text(reg_text(a))
+    put_text(", ")
+    put_label(label)
+    end_line()
+}
+
+func emit_load_name(a, p, n) {
+    op_line("li")
+    put_text(reg_text(a))
+    put_text(", ")
+    put_span(p, n)
+    end_line()
+}
+
+// ── where the code came from ─────────────────────────────────────────────
+//
+// `.line "file", 42` before anything a new source line generates, so that a
+// fault in a compiled program is reported against the line somebody wrote
+// rather than against the assembly in between.
+func at_node(n) {
+    let line = node_line(n)
+    if line == 0 {
+        return
+    }
+    let where = node_where(n)
+    if where == last_file {
+        if line == last_line {
+            return
+        }
+    }
+    indent()
+    put_text(".line ")
+    put_char(34)
+    put_text(file_name[where])
+    put_char(34)
+    put_text(", ")
+    put_number(line)
+    end_line()
+    last_file = where
+    last_line = line
+}
+
+// ── the stack the accumulator spills to ──────────────────────────────────
+
+func push_a0() {
+    emit_offset("addi", R_SP, R_SP, -3)
+    emit_offset("stw", R_A0, R_SP, 0)
+}
+
+func pop_into(register) {
+    emit_offset("ldw", register, R_SP, 0)
+    emit_offset("addi", R_SP, R_SP, 3)
+}

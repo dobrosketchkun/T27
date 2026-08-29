@@ -1,0 +1,166 @@
+// a_state.t27 — the compiler's memory.
+//
+//     comp one.t27 two.t27 out.tasm
+//
+// The second compiler. tools/tcomp is the first, runs on the host and is
+// written in Python; this one runs on the machine and is written in the
+// language it compiles. They must produce the same assembly, character for
+// character, which is what `do.py compiler` checks -- and eventually the same
+// assembly for this file, which is the only test of a compiler that cannot be
+// argued with.
+//
+// It is the same compiler, not a different one that happens to agree: same
+// passes, same peepholes, same register plan, same label numbering. Where the
+// host uses a dictionary this uses parallel arrays, and where it recurses over
+// dataclass fields this walks fixed slots, and those are the only differences
+// that were allowed.
+
+// ── growable pools ───────────────────────────────────────────────────────
+//
+// Nothing here is freed. A compiler reads a file, writes a file and exits,
+// which is the one shape of program a bump allocator is exactly right for.
+
+const NODE_SLOTS = 8                    // a..h; `branch` needs seven
+
+var nd_kind = 0                         // one block, NODE_SLOTS + 2 a node
+var nd_line = 0
+var nd_where = 0                        // which file, into the file table
+var nd_slot = 0                         // NODE_SLOTS words a node
+var node_count = 1                      // node 0 means "nothing"
+var node_room = 0
+
+// Statement bodies, argument lists, parameters: a list is a place in here and
+// a count. Built on the working stack below and copied in when it is finished,
+// so a list is contiguous and costs two words wherever it is mentioned.
+var list_pool = 0
+var list_count = 0
+var list_room = 0
+
+const STACK_DEEP = 4096                 // lists under construction, all nested
+var stack[STACK_DEEP]
+var stack_at = 0
+
+// Values a `var x[3] = { 1, 2, 3 }` was given.
+var init_pool = 0
+var init_count = 0
+var init_room = 0
+
+// ── the source ───────────────────────────────────────────────────────────
+//
+// Every file in one run of words, as in the assembler: a name is an address
+// into it and a length, and nothing is copied out.
+
+const MAX_FILES = 32
+const PATH_WORDS = 240
+
+var text = 0
+var text_length = 0
+var text_room = 0
+
+var file_count = 0
+var file_start[MAX_FILES]
+var file_name[MAX_FILES]                // a lasting copy of the path
+
+// ── tokens ───────────────────────────────────────────────────────────────
+
+const TOK_EOF    = 0
+const TOK_NAME   = 1
+const TOK_KEY    = 2
+const TOK_OP     = 3
+const TOK_NUMBER = 4
+const TOK_STRING = 5
+
+var tk_kind = 0                         // parallel arrays, one word a token
+var tk_at = 0                           // the text, for a name or a keyword
+var tk_len = 0
+var tk_value = 0                        // a number, or a string pool index
+var tk_line = 0
+var tk_file = 0
+var token_count = 0
+var token_room = 0
+
+var at = 0                              // which token the parser is looking at
+
+// Strings, unescaped once when they are read, because `"a\nb"` and what it
+// means are different text and the compiler needs both.
+var str_pool = 0
+var str_count = 0                       // characters used
+var str_room = 0
+var str_start[2048]                     // one entry a string literal
+var str_len[2048]
+var str_total = 0
+
+// ── what the compiler knows ──────────────────────────────────────────────
+//
+// Four tables of names: constants (with a value), globals (with a size in
+// words), functions (with a parameter count) and externs. Looked up on every
+// name in the program, so they are hashed like the assembler's symbols.
+
+const BUCKETS = 6561                    // 3^8
+
+const SYM_CONST  = 1
+const SYM_GLOBAL = 2
+const SYM_FUNC   = 3
+const SYM_EXTERN = 4
+
+const SYM_NAME   = 0                    // address of the first character
+const SYM_LEN    = 1
+const SYM_KIND   = 2
+const SYM_VALUE  = 3                    // value, size, or parameter count
+const SYM_NEXT   = 4
+const SYM_FIELDS = 5
+
+var syms = 0
+var sym_count = 0
+var sym_room = 0
+var bucket[BUCKETS]
+
+// Locals belong to one function and are dropped at the end of it, so they are
+// a plain list: a frame has a handful of names and a scan of them is faster
+// than a hash of the name would be.
+const MAX_LOCALS = 256
+
+var local_at[MAX_LOCALS]                // name
+var local_len[MAX_LOCALS]
+var local_offset[MAX_LOCALS]            // from the frame pointer
+var local_reg[MAX_LOCALS]               // which saved register, or -1
+var local_mutable[MAX_LOCALS]
+var local_count = 0
+
+// ── generating ───────────────────────────────────────────────────────────
+
+var next_label = 0                      // .L1, .L2, ... in the host's order
+var last_file = -1                      // what `.line` last said
+var last_line = -1
+
+const MAX_LOOPS = 64
+var loop_top[MAX_LOOPS]                 // where `continue` goes
+var loop_end[MAX_LOOPS]                 // and `break`
+var loop_depth = 0
+
+var this_func = 0                       // the function being generated
+var frame_slots = 0
+const MAX_SAVED = 8
+var saved_reg[MAX_SAVED]                // registers this function borrowed
+var saved_where[MAX_SAVED]
+var saved_count = 0
+
+// Which local is in which register. Here rather than beside the code that
+// fills it in, because an array's size has to be a constant the compiler has
+// already read, and it reads one file at a time.
+var reg_at[MAX_SAVED]
+var reg_len[MAX_SAVED]
+var reg_which[MAX_SAVED]
+var reg_count = 0
+
+// The literal pools, which are emitted after everything else.
+var data_start = 0                      // first line of the data section
+var pooled_str[2048]                    // string literal -> which .strN
+var pooled_count = 0
+var pooled_word[512]                    // wide constants already given a label
+var pooled_word_count = 0
+
+var failed = 0
+
+var scratch[PATH_WORDS]
+var out_path[PATH_WORDS]

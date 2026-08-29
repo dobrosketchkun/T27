@@ -622,9 +622,9 @@ ask
 cat
 chat
 clear
+comp
 cp
 crash
-demo
 """
 
 # What is running, in a window. The same call `ps` makes from a terminal --

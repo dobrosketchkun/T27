@@ -1,0 +1,439 @@
+// d_tree.t27 — the syntax tree, and the names the compiler knows.
+//
+// The host's tree is dataclasses; this is parallel arrays and fixed slots.
+// What matters is that the two agree on the *order* of a node's children,
+// because the register plan walks the tree and hands registers out in the
+// order it meets names. The slots below are in the same order as the fields
+// in tools/tcomp/ast.py, for that reason and no other.
+
+const N_NUMBER   = 1                    // s0 value
+const N_STRING   = 2                    // s0 which string
+const N_NAME     = 3                    // s0 at, s1 length
+const N_UNARY    = 4                    // s0 op, s1 operand
+const N_BINARY   = 5                    // s0 op, s1 left, s2 right
+const N_CALL     = 6                    // s0 at, s1 length, s2 args, s3 count
+const N_INDEX    = 7                    // s0 base, s1 offset
+const N_ADDR     = 8                    // s0 target
+const N_DEREF    = 9                    // s0 address
+const N_LET      = 10                   // s0 at, s1 len, s2 value, s3 mutable
+const N_ASSIGN   = 11                   // s0 target, s1 value
+const N_RETURN   = 12                   // s0 value, or 0
+const N_IF       = 13                   // s0 cond, s1/s2 then, s3/s4 else
+const N_WHILE    = 14                   // s0 cond, s1/s2 body
+const N_BRANCH   = 15                   // s0 value, s1/s2 s3/s4 s5/s6 arms
+const N_BREAK    = 16
+const N_CONTINUE = 17
+const N_EXPR     = 18                   // s0 value
+const N_BLOCK    = 19                   // s0/s1 body
+const N_ASM      = 20                   // s0 which string
+const N_PARAM    = 21                   // s0 at, s1 length
+const N_FUNC     = 22                   // s0/s1 name, s2/s3 params, s4/s5 body, s6 returns
+const N_GLOBAL   = 23                   // s0/s1 name, s2 size, s3/s4 initial
+const N_CONST    = 24                   // s0/s1 name, s2 value
+const N_EXTERN   = 25                   // s0/s1 name, s2 is a function
+
+func node_room_for(more) {
+    if node_count + more <= node_room {
+        return
+    }
+    var bigger = node_room * 2
+    if bigger < node_count + more {
+        bigger = node_count + more
+    }
+    if bigger < 8192 {
+        bigger = 8192
+    }
+    let kinds = alloc(bigger * 3)
+    let lines = alloc(bigger * 3)
+    let wheres = alloc(bigger * 3)
+    let slots = alloc(bigger * NODE_SLOTS * 3)
+    // Node zero means "nothing" and is counted from the start, so the first
+    // time round there is a node to copy and nowhere to copy it from.
+    if node_room == 0 {
+        nd_kind = kinds
+        nd_line = lines
+        nd_where = wheres
+        nd_slot = slots
+        node_room = bigger
+        return
+    }
+    var i = 0
+    while i < node_count {
+        @(kinds + i * 3) = @(nd_kind + i * 3)
+        @(lines + i * 3) = @(nd_line + i * 3)
+        @(wheres + i * 3) = @(nd_where + i * 3)
+        i = i + 1
+    }
+    i = 0
+    while i < node_count * NODE_SLOTS {
+        @(slots + i * 3) = @(nd_slot + i * 3)
+        i = i + 1
+    }
+    nd_kind = kinds
+    nd_line = lines
+    nd_where = wheres
+    nd_slot = slots
+    node_room = bigger
+}
+
+func new_node(kind, line, where) -> word {
+    node_room_for(1)
+    let i = node_count
+    @(nd_kind + i * 3) = kind
+    @(nd_line + i * 3) = line
+    @(nd_where + i * 3) = where
+    var k = 0
+    while k < NODE_SLOTS {
+        @(nd_slot + (i * NODE_SLOTS + k) * 3) = 0
+        k = k + 1
+    }
+    node_count = i + 1
+    return i
+}
+
+func kind(n) -> word {
+    return @(nd_kind + n * 3)
+}
+
+func slot(n, k) -> word {
+    return @(nd_slot + (n * NODE_SLOTS + k) * 3)
+}
+
+func set_slot(n, k, value) {
+    @(nd_slot + (n * NODE_SLOTS + k) * 3) = value
+}
+
+func node_line(n) -> word {
+    return @(nd_line + n * 3)
+}
+
+func node_where(n) -> word {
+    return @(nd_where + n * 3)
+}
+
+// ── lists ────────────────────────────────────────────────────────────────
+//
+// A body is parsed onto the working stack and copied here when it closes, so
+// a list is contiguous and a node needs two words to name one. Blocks nest,
+// which is what the stack is for.
+
+func list_room_for(more) {
+    if list_count + more <= list_room {
+        return
+    }
+    var bigger = list_room * 2
+    if bigger < list_count + more {
+        bigger = list_count + more
+    }
+    if bigger < 8192 {
+        bigger = 8192
+    }
+    let fresh = alloc(bigger * 3)
+    var i = 0
+    while i < list_count {
+        @(fresh + i * 3) = @(list_pool + i * 3)
+        i = i + 1
+    }
+    list_pool = fresh
+    list_room = bigger
+}
+
+func push_item(n) {
+    if stack_at >= STACK_DEEP {
+        parse_error(0, "more nesting than this compiler will hold")
+        return
+    }
+    stack[stack_at] = n
+    stack_at = stack_at + 1
+}
+
+// Everything pushed since `mark` becomes a list. Returns where it starts;
+// the caller already knows how many there are.
+func take_list(mark) -> word {
+    let count = stack_at - mark
+    list_room_for(count)
+    let where = list_count
+    var i = 0
+    while i < count {
+        @(list_pool + (where + i) * 3) = stack[mark + i]
+        i = i + 1
+    }
+    list_count = list_count + count
+    stack_at = mark
+    return where
+}
+
+func item(start, i) -> word {
+    return @(list_pool + (start + i) * 3)
+}
+
+func init_room_for(more) {
+    if init_count + more <= init_room {
+        return
+    }
+    var bigger = init_room * 2
+    if bigger < init_count + more {
+        bigger = init_count + more
+    }
+    if bigger < 1024 {
+        bigger = 1024
+    }
+    let fresh = alloc(bigger * 3)
+    var i = 0
+    while i < init_count {
+        @(fresh + i * 3) = @(init_pool + i * 3)
+        i = i + 1
+    }
+    init_pool = fresh
+    init_room = bigger
+}
+
+func add_initial(value) {
+    init_room_for(1)
+    @(init_pool + init_count * 3) = value
+    init_count = init_count + 1
+}
+
+func initial_at(start, i) -> word {
+    return @(init_pool + (start + i) * 3)
+}
+
+// ── walking ──────────────────────────────────────────────────────────────
+//
+// The k-th child of a node, counting the elements of its lists in place, and
+// 0 once there are none left. One function, so the three passes that walk a
+// function -- what is addressed, what is mentioned, what is declared -- agree
+// about the order without three chances to disagree.
+
+func list_child(start, count, k) -> word {
+    if k < count {
+        return item(start, k)
+    }
+    return 0
+}
+
+func child(n, k) -> word {
+    let what = kind(n)
+    if what == N_UNARY {
+        if k == 0 {
+            return slot(n, 1)
+        }
+        return 0
+    }
+    if what == N_BINARY {
+        if k == 0 {
+            return slot(n, 1)
+        }
+        if k == 1 {
+            return slot(n, 2)
+        }
+        return 0
+    }
+    if what == N_CALL {
+        return list_child(slot(n, 2), slot(n, 3), k)
+    }
+    if what == N_INDEX {
+        if k == 0 {
+            return slot(n, 0)
+        }
+        if k == 1 {
+            return slot(n, 1)
+        }
+        return 0
+    }
+    if what == N_ADDR {
+        if k == 0 {
+            return slot(n, 0)
+        }
+        return 0
+    }
+    if what == N_DEREF {
+        if k == 0 {
+            return slot(n, 0)
+        }
+        return 0
+    }
+    if what == N_LET {
+        if k == 0 {
+            return slot(n, 2)
+        }
+        return 0
+    }
+    if what == N_ASSIGN {
+        if k == 0 {
+            return slot(n, 0)
+        }
+        if k == 1 {
+            return slot(n, 1)
+        }
+        return 0
+    }
+    if what == N_RETURN {
+        if k == 0 {
+            return slot(n, 0)
+        }
+        return 0
+    }
+    if what == N_EXPR {
+        if k == 0 {
+            return slot(n, 0)
+        }
+        return 0
+    }
+    return child_of_block(n, k)
+}
+
+// The ones whose children are mostly lists, kept apart so that neither
+// function grows past what a branch can jump over.
+func child_of_block(n, k) -> word {
+    let what = kind(n)
+    if what == N_IF {
+        if k == 0 {
+            return slot(n, 0)
+        }
+        if k - 1 < slot(n, 2) {
+            return item(slot(n, 1), k - 1)
+        }
+        return list_child(slot(n, 3), slot(n, 4), k - 1 - slot(n, 2))
+    }
+    if what == N_WHILE {
+        if k == 0 {
+            return slot(n, 0)
+        }
+        return list_child(slot(n, 1), slot(n, 2), k - 1)
+    }
+    if what == N_BLOCK {
+        return list_child(slot(n, 0), slot(n, 1), k)
+    }
+    if what == N_BRANCH {
+        if k == 0 {
+            return slot(n, 0)
+        }
+        var rest = k - 1
+        if rest < slot(n, 2) {
+            return item(slot(n, 1), rest)
+        }
+        rest = rest - slot(n, 2)
+        if rest < slot(n, 4) {
+            return item(slot(n, 3), rest)
+        }
+        return list_child(slot(n, 5), slot(n, 6), rest - slot(n, 4))
+    }
+    if what == N_FUNC {
+        if k < slot(n, 3) {
+            return item(slot(n, 2), k)
+        }
+        return list_child(slot(n, 4), slot(n, 5), k - slot(n, 3))
+    }
+    return 0
+}
+
+// ── the names the whole unit shares ──────────────────────────────────────
+
+func sym_field(i, which) -> word {
+    return syms + (i * SYM_FIELDS + which) * 3
+}
+
+func sym_room_for(more) {
+    if sym_count + more <= sym_room {
+        return
+    }
+    var bigger = sym_room * 2
+    if bigger < sym_count + more {
+        bigger = sym_count + more
+    }
+    if bigger < 1024 {
+        bigger = 1024
+    }
+    let fresh = alloc(bigger * SYM_FIELDS * 3)
+    var i = 0
+    while i < sym_count * SYM_FIELDS {
+        @(fresh + i * 3) = @(syms + i * 3)
+        i = i + 1
+    }
+    syms = fresh
+    sym_room = bigger
+}
+
+func name_hash(a, n) -> word {
+    var h = 0
+    var i = 0
+    while i < n {
+        h = h * 4 + @(a + i * 3)
+        h = modulo(h, BUCKETS)
+        i = i + 1
+    }
+    return h
+}
+
+func sym_find(a, n) -> word {
+    var i = bucket[name_hash(a, n)] - 1
+    while i >= 0 {
+        if same_text(@sym_field(i, SYM_NAME), @sym_field(i, SYM_LEN), a, n) != 0 {
+            return i
+        }
+        i = @sym_field(i, SYM_NEXT) - 1
+    }
+    return -1
+}
+
+func sym_add(a, n, what, value) {
+    let already = sym_find(a, n)
+    if already >= 0 {
+        @sym_field(already, SYM_KIND) = what
+        @sym_field(already, SYM_VALUE) = value
+        return
+    }
+    sym_room_for(1)
+    let i = sym_count
+    let b = name_hash(a, n)
+    @sym_field(i, SYM_NAME) = a
+    @sym_field(i, SYM_LEN) = n
+    @sym_field(i, SYM_KIND) = what
+    @sym_field(i, SYM_VALUE) = value
+    @sym_field(i, SYM_NEXT) = bucket[b]
+    bucket[b] = i + 1
+    sym_count = i + 1
+}
+
+func sym_kind(a, n) -> word {
+    let i = sym_find(a, n)
+    if i < 0 {
+        return 0
+    }
+    return @sym_field(i, SYM_KIND)
+}
+
+func sym_value(a, n) -> word {
+    let i = sym_find(a, n)
+    if i < 0 {
+        return 0
+    }
+    return @sym_field(i, SYM_VALUE)
+}
+
+// ── the names one function has ───────────────────────────────────────────
+
+func local_find(a, n) -> word {
+    var i = 0
+    while i < local_count {
+        if same_text(local_at[i], local_len[i], a, n) != 0 {
+            return i
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+func local_add(a, n, offset) -> word {
+    if local_count >= MAX_LOCALS {
+        return -1
+    }
+    local_at[local_count] = a
+    local_len[local_count] = n
+    local_offset[local_count] = offset
+    local_reg[local_count] = -1
+    local_mutable[local_count] = 0
+    local_count = local_count + 1
+    return local_count - 1
+}

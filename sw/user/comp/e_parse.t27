@@ -1,0 +1,734 @@
+// e_parse.t27 — recursive descent, with precedence climbing for expressions.
+//
+// The same grammar as tools/tcomp/parser.py, in the same order, because the
+// two have to agree about what a program means before they can agree about
+// what it compiles to.
+
+const PRECEDENCES = 7                        // how many precedence levels there are
+
+// Two globals rather than two return values: a list is a place and a count,
+// and the language returns one word.
+var made_start = 0
+var made_count = 0
+
+func parse_error(token, message) {
+    warn("comp: ")
+    var which = 0
+    if token >= 0 {
+        which = @(tk_file + token * 3)
+    }
+    warn(file_name[which])
+    warn(":")
+    if token >= 0 {
+        warn_number(@(tk_line + token * 3))
+    } else {
+        warn_number(0)
+    }
+    warn(": ")
+    warn(message)
+    newline()
+    failed = 1
+}
+
+// ── looking at tokens ────────────────────────────────────────────────────
+
+func looking_at_op(code) -> word {
+    if kind_of(at) != TOK_OP {
+        return 0
+    }
+    return value_of(at) == code
+}
+
+func looking_at_key(code) -> word {
+    if kind_of(at) != TOK_KEY {
+        return 0
+    }
+    return value_of(at) == code
+}
+
+func advance() -> word {
+    let here = at
+    if kind_of(at) != TOK_EOF {
+        at = at + 1
+    }
+    return here
+}
+
+func accept_op(code) -> word {
+    if looking_at_op(code) != 0 {
+        advance()
+        return 1
+    }
+    return 0
+}
+
+func accept_key(code) -> word {
+    if looking_at_key(code) != 0 {
+        advance()
+        return 1
+    }
+    return 0
+}
+
+func expect_op(code) -> word {
+    if looking_at_op(code) == 0 {
+        expected(op_text(code))
+        return -1
+    }
+    return advance()
+}
+
+func expect_key(code) -> word {
+    if looking_at_key(code) == 0 {
+        expected(keyword_text(code))
+        return -1
+    }
+    return advance()
+}
+
+func expected(what) {
+    warn("comp: ")
+    warn(file_name[@(tk_file + at * 3)])
+    warn(":")
+    warn_number(@(tk_line + at * 3))
+    warn(": expected ")
+    warn(what)
+    warn(", found ")
+    if kind_of(at) == TOK_EOF {
+        warn("end")
+    } else {
+        write(FD_STDERR, text_of(at), length_of_token(at))
+    }
+    newline()
+    failed = 1
+}
+
+func expect_name() -> word {
+    if kind_of(at) != TOK_NAME {
+        expected("a name")
+        return -1
+    }
+    return advance()
+}
+
+// ── declarations ─────────────────────────────────────────────────────────
+
+func parse_program() {
+    let mark = stack_at
+    while kind_of(at) != TOK_EOF {
+        let one = declaration()
+        if failed != 0 {
+            return
+        }
+        push_item(one)
+    }
+    made_count = stack_at - mark
+    made_start = take_list(mark)
+}
+
+func declaration() -> word {
+    if looking_at_key(KW_FUNC) != 0 {
+        return function()
+    }
+    if looking_at_key(KW_VAR) != 0 {
+        return global_variable()
+    }
+    if looking_at_key(KW_CONST) != 0 {
+        return constant()
+    }
+    if looking_at_key(KW_EXTERN) != 0 {
+        return extern_declaration()
+    }
+    expected("a declaration")
+    return 0
+}
+
+func function() -> word {
+    let word_at = expect_key(KW_FUNC)
+    let name = expect_name()
+    if failed != 0 {
+        return 0
+    }
+    let n = new_node(N_FUNC, @(tk_line + word_at * 3), @(tk_file + word_at * 3))
+    set_slot(n, 0, text_of(name))
+    set_slot(n, 1, length_of_token(name))
+    expect_op(OP_LPAREN)
+    let mark = stack_at
+    while looking_at_op(OP_RPAREN) == 0 {
+        let p = expect_name()
+        if failed != 0 {
+            return 0
+        }
+        let param = new_node(N_PARAM, @(tk_line + p * 3), @(tk_file + p * 3))
+        set_slot(param, 0, text_of(p))
+        set_slot(param, 1, length_of_token(p))
+        push_item(param)
+        if accept_op(OP_COMMA) == 0 {
+            break
+        }
+    }
+    let params = stack_at - mark
+    set_slot(n, 3, params)
+    set_slot(n, 2, take_list(mark))
+    expect_op(OP_RPAREN)
+    if accept_op(OP_ARROW) != 0 {
+        set_slot(n, 6, 1)
+        expect_key(KW_WORD)
+    }
+    block()
+    set_slot(n, 4, made_start)
+    set_slot(n, 5, made_count)
+    return n
+}
+
+func global_variable() -> word {
+    let word_at = expect_key(KW_VAR)
+    let name = expect_name()
+    if failed != 0 {
+        return 0
+    }
+    let n = new_node(N_GLOBAL, @(tk_line + word_at * 3), @(tk_file + word_at * 3))
+    set_slot(n, 0, text_of(name))
+    set_slot(n, 1, length_of_token(name))
+    var size = 1
+    if accept_op(OP_LSQUARE) != 0 {
+        size = constant_expression()
+        expect_op(OP_RSQUARE)
+    }
+    var count = 0
+    let where = init_count
+    if accept_op(OP_ASSIGN) != 0 {
+        if kind_of(at) == TOK_STRING {
+            let which = value_of(advance())
+            var i = 0
+            while i < str_length(which) {
+                add_initial(@(str_text(which) + i * 3))
+                i = i + 1
+            }
+            add_initial(0)              // one word a character, and a zero
+            count = str_length(which) + 1
+        } else {
+            if accept_op(OP_LBRACE) != 0 {
+                while looking_at_op(OP_RBRACE) == 0 {
+                    add_initial(constant_expression())
+                    count = count + 1
+                    if accept_op(OP_COMMA) == 0 {
+                        break
+                    }
+                }
+                expect_op(OP_RBRACE)
+            } else {
+                add_initial(constant_expression())
+                count = 1
+            }
+        }
+        if count > size {
+            size = count
+        }
+    }
+    set_slot(n, 2, size)
+    set_slot(n, 3, where)
+    set_slot(n, 4, count)
+    return n
+}
+
+func constant() -> word {
+    let word_at = expect_key(KW_CONST)
+    let name = expect_name()
+    if failed != 0 {
+        return 0
+    }
+    expect_op(OP_ASSIGN)
+    let n = new_node(N_CONST, @(tk_line + word_at * 3), @(tk_file + word_at * 3))
+    set_slot(n, 0, text_of(name))
+    set_slot(n, 1, length_of_token(name))
+    set_slot(n, 2, constant_expression())
+    // Usable in an array size, which has to be known while parsing.
+    sym_add(text_of(name), length_of_token(name), SYM_CONST, slot(n, 2))
+    return n
+}
+
+func extern_declaration() -> word {
+    let word_at = expect_key(KW_EXTERN)
+    var is_function = 1
+    if accept_key(KW_FUNC) == 0 {
+        is_function = 0
+        expect_key(KW_VAR)
+    }
+    let name = expect_name()
+    if failed != 0 {
+        return 0
+    }
+    let n = new_node(N_EXTERN, @(tk_line + word_at * 3), @(tk_file + word_at * 3))
+    set_slot(n, 0, text_of(name))
+    set_slot(n, 1, length_of_token(name))
+    set_slot(n, 2, is_function)
+    return n
+}
+
+// Literals, named constants, and simple arithmetic on them.
+func constant_expression() -> word {
+    var value = constant_operand()
+    while 1 == 1 {
+        var op = 0
+        if looking_at_op(OP_PLUS) != 0 {
+            op = OP_PLUS
+        }
+        if looking_at_op(OP_MINUS) != 0 {
+            op = OP_MINUS
+        }
+        if looking_at_op(OP_STAR) != 0 {
+            op = OP_STAR
+        }
+        if op == 0 {
+            return value
+        }
+        advance()
+        let right = constant_operand()
+        if op == OP_PLUS {
+            value = value + right
+        }
+        if op == OP_MINUS {
+            value = value - right
+        }
+        if op == OP_STAR {
+            value = value * right
+        }
+    }
+    return value
+}
+
+func constant_operand() -> word {
+    if kind_of(at) == TOK_NUMBER {
+        return value_of(advance())
+    }
+    if kind_of(at) == TOK_NAME {
+        if sym_kind(text_of(at), length_of_token(at)) == SYM_CONST {
+            let v = sym_value(text_of(at), length_of_token(at))
+            advance()
+            return v
+        }
+    }
+    expected("a constant")
+    return 0
+}
+
+// ── statements ───────────────────────────────────────────────────────────
+
+func block() {
+    expect_op(OP_LBRACE)
+    let mark = stack_at
+    while looking_at_op(OP_RBRACE) == 0 {
+        if kind_of(at) == TOK_EOF {
+            expected("a closing brace")
+            made_start = 0
+            made_count = 0
+            return
+        }
+        push_item(statement())
+        if failed != 0 {
+            made_start = 0
+            made_count = 0
+            return
+        }
+    }
+    expect_op(OP_RBRACE)
+    made_count = stack_at - mark
+    made_start = take_list(mark)
+}
+
+func statement() -> word {
+    let here = at
+    let line = @(tk_line + here * 3)
+    let where = @(tk_file + here * 3)
+
+    if looking_at_op(OP_LBRACE) != 0 {
+        block()
+        let back = new_node(N_BLOCK, line, where)
+        set_slot(back, 0, made_start)
+        set_slot(back, 1, made_count)
+        return back
+    }
+    if looking_at_key(KW_LET) != 0 {
+        return let_statement(0)
+    }
+    if looking_at_key(KW_VAR) != 0 {
+        return let_statement(1)
+    }
+    if looking_at_key(KW_RETURN) != 0 {
+        advance()
+        let loop = new_node(N_RETURN, line, where)
+        // A bare `return` ends at a block, a semicolon, or the next branch
+        // arm -- those labels are keywords, so they can never begin a value.
+        if ends_a_statement() == 0 {
+            set_slot(loop, 0, expression(0))
+        }
+        accept_op(OP_SEMI)
+        return loop
+    }
+    if looking_at_key(KW_IF) != 0 {
+        return if_statement()
+    }
+    if looking_at_key(KW_WHILE) != 0 {
+        advance()
+        let said = new_node(N_WHILE, line, where)
+        set_slot(said, 0, expression(0))
+        block()
+        set_slot(said, 1, made_start)
+        set_slot(said, 2, made_count)
+        return said
+    }
+    if looking_at_key(KW_BRANCH) != 0 {
+        return branch_statement()
+    }
+    if looking_at_key(KW_BREAK) != 0 {
+        advance()
+        accept_op(OP_SEMI)
+        return new_node(N_BREAK, line, where)
+    }
+    if looking_at_key(KW_CONTINUE) != 0 {
+        advance()
+        accept_op(OP_SEMI)
+        return new_node(N_CONTINUE, line, where)
+    }
+    if looking_at_key(KW_ASM) != 0 {
+        advance()
+        if kind_of(at) != TOK_STRING {
+            expected("a string")
+            return 0
+        }
+        let put = new_node(N_ASM, line, where)
+        set_slot(put, 0, value_of(advance()))
+        accept_op(OP_SEMI)
+        return put
+    }
+
+    // Otherwise an expression, possibly an assignment.
+    let target = expression(0)
+    if accept_op(OP_ASSIGN) != 0 {
+        let alone = new_node(N_ASSIGN, line, where)
+        set_slot(alone, 0, target)
+        set_slot(alone, 1, expression(0))
+        accept_op(OP_SEMI)
+        return alone
+    }
+    accept_op(OP_SEMI)
+    let n = new_node(N_EXPR, line, where)
+    set_slot(n, 0, target)
+    return n
+}
+
+func ends_a_statement() -> word {
+    if looking_at_op(OP_RBRACE) != 0 {
+        return 1
+    }
+    if looking_at_op(OP_SEMI) != 0 {
+        return 1
+    }
+    if looking_at_key(KW_NEG) != 0 {
+        return 1
+    }
+    if looking_at_key(KW_ZERO) != 0 {
+        return 1
+    }
+    if looking_at_key(KW_POS) != 0 {
+        return 1
+    }
+    return 0
+}
+
+func let_statement(mutable) -> word {
+    let here = advance()
+    let name = expect_name()
+    if failed != 0 {
+        return 0
+    }
+    expect_op(OP_ASSIGN)
+    let n = new_node(N_LET, @(tk_line + here * 3), @(tk_file + here * 3))
+    set_slot(n, 0, text_of(name))
+    set_slot(n, 1, length_of_token(name))
+    set_slot(n, 2, expression(0))
+    set_slot(n, 3, mutable)
+    accept_op(OP_SEMI)
+    return n
+}
+
+func if_statement() -> word {
+    let here = expect_key(KW_IF)
+    let n = new_node(N_IF, @(tk_line + here * 3), @(tk_file + here * 3))
+    set_slot(n, 0, expression(0))
+    block()
+    set_slot(n, 1, made_start)
+    set_slot(n, 2, made_count)
+    if accept_key(KW_ELSE) != 0 {
+        if looking_at_key(KW_IF) != 0 {
+            let mark = stack_at
+            push_item(if_statement())
+            set_slot(n, 4, stack_at - mark)
+            set_slot(n, 3, take_list(mark))
+        } else {
+            block()
+            set_slot(n, 3, made_start)
+            set_slot(n, 4, made_count)
+        }
+    }
+    return n
+}
+
+// `branch x { neg: ... zero: ... pos: ... }` -- one BR3, three arms. Arms may
+// come in any order and any may be left out; a missing arm falls through to
+// whatever follows.
+func branch_statement() -> word {
+    let here = expect_key(KW_BRANCH)
+    let n = new_node(N_BRANCH, @(tk_line + here * 3), @(tk_file + here * 3))
+    set_slot(n, 0, expression(0))
+    expect_op(OP_LBRACE)
+    // An arm that is there and empty is not an arm that is missing, so which
+    // ones have been seen is kept apart from how long they are.
+    var seen_neg = 0
+    var seen_zero = 0
+    var seen_pos = 0
+    while looking_at_op(OP_RBRACE) == 0 {
+        var which = 0
+        if accept_key(KW_NEG) != 0 {
+            which = 1
+            if seen_neg != 0 {
+                parse_error(at, "that branch has two neg arms")
+                return n
+            }
+            seen_neg = 1
+        } else {
+            if accept_key(KW_ZERO) != 0 {
+                which = 3
+                if seen_zero != 0 {
+                    parse_error(at, "that branch has two zero arms")
+                    return n
+                }
+                seen_zero = 1
+            } else {
+                if accept_key(KW_POS) != 0 {
+                    which = 5
+                    if seen_pos != 0 {
+                        parse_error(at, "that branch has two pos arms")
+                        return n
+                    }
+                    seen_pos = 1
+                } else {
+                    expected("neg, zero or pos")
+                    return n
+                }
+            }
+        }
+        expect_op(OP_COLON)
+        let mark = stack_at
+        while arm_goes_on() != 0 {
+            push_item(statement())
+            if failed != 0 {
+                return n
+            }
+        }
+        let count = stack_at - mark
+        set_slot(n, which + 1, count)
+        set_slot(n, which, take_list(mark))
+    }
+    expect_op(OP_RBRACE)
+    return n
+}
+
+func arm_goes_on() -> word {
+    if kind_of(at) == TOK_EOF {
+        expected("a closing brace")
+        return 0
+    }
+    if looking_at_op(OP_RBRACE) != 0 {
+        return 0
+    }
+    if looking_at_key(KW_NEG) != 0 {
+        return 0
+    }
+    if looking_at_key(KW_ZERO) != 0 {
+        return 0
+    }
+    if looking_at_key(KW_POS) != 0 {
+        return 0
+    }
+    return 1
+}
+
+// ── expressions ──────────────────────────────────────────────────────────
+
+// Loosest first. Comparisons do not chain.
+func op_level(op) -> word {
+    if op == OP_OROR {
+        return 0
+    }
+    if op == OP_ANDAND {
+        return 1
+    }
+    if op == OP_EQ {
+        return 2
+    }
+    if op == OP_NE {
+        return 2
+    }
+    if op == OP_LT {
+        return 2
+    }
+    if op == OP_LE {
+        return 2
+    }
+    if op == OP_GT {
+        return 2
+    }
+    if op == OP_GE {
+        return 2
+    }
+    if op >= OP_MIN {
+        if op <= OP_TMUL {
+            return 3
+        }
+    }
+    if op == OP_PLUS {
+        return 4
+    }
+    if op == OP_MINUS {
+        return 4
+    }
+    if op == OP_STAR {
+        return 5
+    }
+    if op == OP_SLASH {
+        return 5
+    }
+    if op == OP_PERCENT {
+        return 5
+    }
+    if op == OP_SHL {
+        return 6
+    }
+    if op == OP_SHR {
+        return 6
+    }
+    return -1
+}
+
+func expression(level) -> word {
+    if level >= PRECEDENCES {
+        return unary()
+    }
+    var left = expression(level + 1)
+    while kind_of(at) == TOK_OP {
+        if op_level(value_of(at)) != level {
+            return left
+        }
+        let here = advance()
+        let n = new_node(N_BINARY, @(tk_line + here * 3), @(tk_file + here * 3))
+        set_slot(n, 0, value_of(here))
+        set_slot(n, 1, left)
+        set_slot(n, 2, expression(level + 1))
+        left = n
+    }
+    return left
+}
+
+func unary() -> word {
+    let here = at
+    let line = @(tk_line + here * 3)
+    let where = @(tk_file + here * 3)
+    if looking_at_op(OP_MINUS) != 0 {
+        advance()
+        let minus = new_node(N_UNARY, line, where)
+        set_slot(minus, 0, OP_MINUS)
+        set_slot(minus, 1, unary())
+        return minus
+    }
+    if looking_at_op(OP_NOT) != 0 {
+        advance()
+        let flip = new_node(N_UNARY, line, where)
+        set_slot(flip, 0, OP_NOT)
+        set_slot(flip, 1, unary())
+        return flip
+    }
+    if looking_at_op(OP_AMP) != 0 {
+        advance()
+        let address = new_node(N_ADDR, line, where)
+        set_slot(address, 0, unary())
+        return address
+    }
+    if looking_at_op(OP_AT) != 0 {
+        // `@p` reads the word at p. A distinct symbol rather than `*`, which
+        // would be ambiguous with multiplication in a language with no
+        // declared pointer types.
+        advance()
+        let read = new_node(N_DEREF, line, where)
+        set_slot(read, 0, unary())
+        return read
+    }
+    return postfix()
+}
+
+func postfix() -> word {
+    var node = primary()
+    while looking_at_op(OP_LSQUARE) != 0 {
+        let here = advance()
+        let n = new_node(N_INDEX, @(tk_line + here * 3), @(tk_file + here * 3))
+        set_slot(n, 0, node)
+        set_slot(n, 1, expression(0))
+        expect_op(OP_RSQUARE)
+        node = n
+    }
+    return node
+}
+
+func primary() -> word {
+    let here = at
+    let line = @(tk_line + here * 3)
+    let where = @(tk_file + here * 3)
+    if kind_of(at) == TOK_NUMBER {
+        advance()
+        let number = new_node(N_NUMBER, line, where)
+        set_slot(number, 0, value_of(here))
+        return number
+    }
+    if kind_of(at) == TOK_STRING {
+        advance()
+        let literal = new_node(N_STRING, line, where)
+        set_slot(literal, 0, value_of(here))
+        return literal
+    }
+    if kind_of(at) == TOK_NAME {
+        advance()
+        if looking_at_op(OP_LPAREN) != 0 {
+            advance()
+            let called = new_node(N_CALL, line, where)
+            set_slot(called, 0, text_of(here))
+            set_slot(called, 1, length_of_token(here))
+            let mark = stack_at
+            while looking_at_op(OP_RPAREN) == 0 {
+                push_item(expression(0))
+                if failed != 0 {
+                    return called
+                }
+                if accept_op(OP_COMMA) == 0 {
+                    break
+                }
+            }
+            set_slot(called, 3, stack_at - mark)
+            set_slot(called, 2, take_list(mark))
+            expect_op(OP_RPAREN)
+            return called
+        }
+        let named = new_node(N_NAME, line, where)
+        set_slot(named, 0, text_of(here))
+        set_slot(named, 1, length_of_token(here))
+        return named
+    }
+    if looking_at_op(OP_LPAREN) != 0 {
+        advance()
+        let inner = expression(0)
+        expect_op(OP_RPAREN)
+        return inner
+    }
+    expected("an expression")
+    return 0
+}

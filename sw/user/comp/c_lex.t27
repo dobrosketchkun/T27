@@ -1,0 +1,602 @@
+// c_lex.t27 — words, numbers, strings and punctuation.
+//
+// Nothing exotic. Literals take the same three forms the assembler's do --
+// decimal, `0t` trit notation, and character constants -- because a program
+// that has to write out a trit pattern should be able to write it the way the
+// machine prints it.
+
+// Keywords, in no particular order: they are matched by name.
+const KW_FUNC     = 1
+const KW_RETURN   = 2
+const KW_LET      = 3
+const KW_VAR      = 4
+const KW_CONST    = 5
+const KW_IF       = 6
+const KW_ELSE     = 7
+const KW_WHILE    = 8
+const KW_BREAK    = 9
+const KW_CONTINUE = 10
+const KW_BRANCH   = 11
+const KW_NEG      = 12
+const KW_ZERO     = 13
+const KW_POS      = 14
+const KW_WORD     = 15
+const KW_ASM      = 16
+const KW_EXTERN   = 17
+const KW_LAST     = 17
+
+// Operators, longest first, so `<<` is never read as two `<`. The order of
+// these numbers is the order they are tried in.
+const OP_SHL      = 1
+const OP_SHR      = 2
+const OP_LE       = 3
+const OP_GE       = 4
+const OP_EQ       = 5
+const OP_NE       = 6
+const OP_ARROW    = 7
+const OP_ANDAND   = 8
+const OP_OROR     = 9
+const OP_PLUS     = 10
+const OP_MINUS    = 11
+const OP_STAR     = 12
+const OP_SLASH    = 13
+const OP_PERCENT  = 14
+const OP_LT       = 15
+const OP_GT       = 16
+const OP_ASSIGN   = 17
+const OP_NOT      = 18
+const OP_AMP      = 19
+const OP_LPAREN   = 20
+const OP_RPAREN   = 21
+const OP_LBRACE   = 22
+const OP_RBRACE   = 23
+const OP_LSQUARE  = 24
+const OP_RSQUARE  = 25
+const OP_COMMA    = 26
+const OP_SEMI     = 27
+const OP_COLON    = 28
+const OP_AT       = 29
+const OP_PUNCT    = 29                  // the last one that is punctuation
+
+// Tritwise operators are words rather than symbols: there is no traditional
+// spelling to borrow, and invented punctuation would read worse than the name.
+const OP_MIN      = 30
+const OP_MAX      = 31
+const OP_CONS     = 32
+const OP_ANY      = 33
+const OP_TMUL     = 34
+const OP_LAST     = 34
+
+func keyword_text(code) -> word {
+    if code == KW_FUNC     { return "func" }
+    if code == KW_RETURN   { return "return" }
+    if code == KW_LET      { return "let" }
+    if code == KW_VAR      { return "var" }
+    if code == KW_CONST    { return "const" }
+    if code == KW_IF       { return "if" }
+    if code == KW_ELSE     { return "else" }
+    if code == KW_WHILE    { return "while" }
+    if code == KW_BREAK    { return "break" }
+    if code == KW_CONTINUE { return "continue" }
+    if code == KW_BRANCH   { return "branch" }
+    if code == KW_NEG      { return "neg" }
+    if code == KW_ZERO     { return "zero" }
+    if code == KW_POS      { return "pos" }
+    if code == KW_WORD     { return "word" }
+    if code == KW_ASM      { return "asm" }
+    if code == KW_EXTERN   { return "extern" }
+    return 0
+}
+
+func op_text(code) -> word {
+    if code == OP_SHL      { return "<<" }
+    if code == OP_SHR      { return ">>" }
+    if code == OP_LE       { return "<=" }
+    if code == OP_GE       { return ">=" }
+    if code == OP_EQ       { return "==" }
+    if code == OP_NE       { return "!=" }
+    if code == OP_ARROW    { return "->" }
+    if code == OP_ANDAND   { return "&&" }
+    if code == OP_OROR     { return "||" }
+    if code == OP_PLUS     { return "+" }
+    if code == OP_MINUS    { return "-" }
+    if code == OP_STAR     { return "*" }
+    if code == OP_SLASH    { return "/" }
+    if code == OP_PERCENT  { return "%" }
+    if code == OP_LT       { return "<" }
+    if code == OP_GT       { return ">" }
+    if code == OP_ASSIGN   { return "=" }
+    if code == OP_NOT      { return "!" }
+    if code == OP_AMP      { return "&" }
+    if code == OP_LPAREN   { return "(" }
+    if code == OP_RPAREN   { return ")" }
+    if code == OP_LBRACE   { return "{" }
+    if code == OP_RBRACE   { return "}" }
+    if code == OP_LSQUARE  { return "[" }
+    if code == OP_RSQUARE  { return "]" }
+    if code == OP_COMMA    { return "," }
+    if code == OP_SEMI     { return ";" }
+    if code == OP_COLON    { return ":" }
+    if code == OP_AT       { return "@" }
+    if code == OP_MIN      { return "min" }
+    if code == OP_MAX      { return "max" }
+    if code == OP_CONS     { return "consensus" }
+    if code == OP_ANY      { return "any" }
+    if code == OP_TMUL     { return "tmul" }
+    return 0
+}
+
+// ── the string pool ──────────────────────────────────────────────────────
+
+func str_room_for(more) {
+    if str_count + more <= str_room {
+        return
+    }
+    var bigger = str_room * 2
+    if bigger < str_count + more {
+        bigger = str_count + more
+    }
+    if bigger < 8192 {
+        bigger = 8192
+    }
+    let fresh = alloc(bigger * 3)
+    var i = 0
+    while i < str_count {
+        @(fresh + i * 3) = @(str_pool + i * 3)
+        i = i + 1
+    }
+    str_pool = fresh
+    str_room = bigger
+}
+
+func escape_of(c) -> word {
+    if c == 110 { return 10 }
+    if c == 116 { return 9 }
+    if c == 114 { return 13 }
+    if c == 48  { return 0 }
+    if c == 92  { return 92 }
+    if c == 34  { return 34 }
+    if c == 39  { return 39 }
+    return -1
+}
+
+// The characters between the quotes, with the escapes taken out, kept in the
+// pool. Returns which string it is, or -1 if an escape is not one.
+func keep_string(from, to) -> word {
+    if str_total >= 2048 {
+        lex_error("more strings than this compiler will hold")
+        return -1
+    }
+    let where = str_count
+    var i = from
+    while i < to {
+        var c = char_at(i)
+        if c == 92 {
+            if i + 1 >= to {
+                lex_error("a backslash at the end of a string")
+                return -1
+            }
+            c = escape_of(char_at(i + 1))
+            if c < 0 {
+                lex_error("unknown escape")
+                return -1
+            }
+            i = i + 1
+        }
+        str_room_for(1)
+        @(str_pool + str_count * 3) = c
+        str_count = str_count + 1
+        i = i + 1
+    }
+    str_start[str_total] = where
+    str_len[str_total] = str_count - where
+    str_total = str_total + 1
+    return str_total - 1
+}
+
+func str_text(which) -> word {
+    return str_pool + str_start[which] * 3
+}
+
+func str_length(which) -> word {
+    return str_len[which]
+}
+
+// ── tokens ───────────────────────────────────────────────────────────────
+
+var lex_line = 0
+var lex_file = 0
+
+// A number on the way to somebody's terminal rather than into the output.
+var warn_digits[24]
+
+func warn_number(n) {
+    var v = n
+    if v == 0 {
+        warn_digits[0] = 48
+        write(FD_STDERR, warn_digits, 1)
+        return
+    }
+    if v < 0 {
+        warn_digits[0] = 45
+        write(FD_STDERR, warn_digits, 1)
+        v = 0 - v
+    }
+    var i = 24
+    while v != 0 {
+        var d = v % 10
+        var q = v / 10
+        if d < 0 {
+            d = d + 10
+            q = q - 1
+        }
+        i = i - 1
+        warn_digits[i] = d + 48
+        v = q
+    }
+    write(FD_STDERR, warn_digits + i * 3, 24 - i)
+}
+
+func lex_error(message) {
+    warn("comp: ")
+    warn(file_name[lex_file])
+    warn(":")
+    warn_number(lex_line)
+    warn(": ")
+    warn(message)
+    newline()
+    failed = 1
+}
+
+func token_room_for(more) {
+    if token_count + more <= token_room {
+        return
+    }
+    var bigger = token_room * 2
+    if bigger < token_count + more {
+        bigger = token_count + more
+    }
+    if bigger < 16384 {
+        bigger = 16384
+    }
+    let kinds = alloc(bigger * 3)
+    let ats = alloc(bigger * 3)
+    let lens = alloc(bigger * 3)
+    let values = alloc(bigger * 3)
+    let lines = alloc(bigger * 3)
+    let files = alloc(bigger * 3)
+    var i = 0
+    while i < token_count {
+        @(kinds + i * 3) = @(tk_kind + i * 3)
+        @(ats + i * 3) = @(tk_at + i * 3)
+        @(lens + i * 3) = @(tk_len + i * 3)
+        @(values + i * 3) = @(tk_value + i * 3)
+        @(lines + i * 3) = @(tk_line + i * 3)
+        @(files + i * 3) = @(tk_file + i * 3)
+        i = i + 1
+    }
+    tk_kind = kinds
+    tk_at = ats
+    tk_len = lens
+    tk_value = values
+    tk_line = lines
+    tk_file = files
+    token_room = bigger
+}
+
+func add_token(kind, from, length, value) {
+    token_room_for(1)
+    @(tk_kind + token_count * 3) = kind
+    @(tk_at + token_count * 3) = text + from * 3
+    @(tk_len + token_count * 3) = length
+    @(tk_value + token_count * 3) = value
+    @(tk_line + token_count * 3) = lex_line
+    @(tk_file + token_count * 3) = lex_file
+    token_count = token_count + 1
+}
+
+func kind_of(i) -> word {
+    return @(tk_kind + i * 3)
+}
+
+func value_of(i) -> word {
+    return @(tk_value + i * 3)
+}
+
+func text_of(i) -> word {
+    return @(tk_at + i * 3)
+}
+
+func length_of_token(i) -> word {
+    return @(tk_len + i * 3)
+}
+
+// Which keyword or word-operator a name is, or 0 for neither.
+func word_kind(p, n) -> word {
+    var code = 1
+    while code <= KW_LAST {
+        if text_is(p, n, keyword_text(code)) != 0 {
+            return code
+        }
+        code = code + 1
+    }
+    return 0
+}
+
+func word_operator(p, n) -> word {
+    var code = OP_PUNCT + 1
+    while code <= OP_LAST {
+        if text_is(p, n, op_text(code)) != 0 {
+            return code
+        }
+        code = code + 1
+    }
+    return 0
+}
+
+// `0t+--`, most significant first.
+func trits_at(from, to) -> word {
+    var value = 0
+    var i = from + 2
+    while i < to {
+        let c = char_at(i)
+        if c == 43 {
+            value = value * 3 + 1
+        } else {
+            if c == 45 {
+                value = value * 3 - 1
+            } else {
+                value = value * 3
+            }
+        }
+        i = i + 1
+    }
+    return value
+}
+
+func digits_at(from, to) -> word {
+    var value = 0
+    var i = from
+    var sign = 1
+    if char_at(i) == 45 {
+        sign = -1
+        i = i + 1
+    }
+    while i < to {
+        value = value * 10 + (char_at(i) - 48)
+        i = i + 1
+    }
+    return value * sign
+}
+
+// Where a number starting here ends, or `from` if there is no number.
+func number_ends(from) -> word {
+    var i = from
+    if char_at(i) == 45 {
+        i = i + 1
+    }
+    if i + 1 < text_length {
+        if char_at(i) == 48 {
+            if char_at(i + 1) == 116 {
+                // `0t` and at least one trit.
+                var k = i + 2
+                while k < text_length {
+                    let c = char_at(k)
+                    if c != 43 {
+                        if c != 45 {
+                            if c != 48 {
+                                break
+                            }
+                        }
+                    }
+                    k = k + 1
+                }
+                if k > i + 2 {
+                    return k
+                }
+            }
+        }
+    }
+    var j = i
+    while j < text_length {
+        if is_digit(char_at(j)) == 0 {
+            break
+        }
+        j = j + 1
+    }
+    if j == i {
+        return from
+    }
+    return j
+}
+
+// A leading `-` is part of a number only where a value cannot already have
+// ended; after a name, a number or a closing bracket it is subtraction.
+func minus_can_be_a_sign() -> word {
+    if token_count == 0 {
+        return 1
+    }
+    let last = token_count - 1
+    if kind_of(last) != TOK_OP {
+        return 0
+    }
+    if value_of(last) == OP_RPAREN {
+        return 0
+    }
+    if value_of(last) == OP_RSQUARE {
+        return 0
+    }
+    return 1
+}
+
+func tokenize() {
+    var i = 0
+    lex_file = 0
+    lex_line = 1
+    while i < text_length {
+        // Crossing into the next file starts its line numbering again.
+        while lex_file + 1 < file_count {
+            if i < file_start[lex_file + 1] {
+                break
+            }
+            lex_file = lex_file + 1
+            lex_line = 1
+        }
+        let c = char_at(i)
+        if c == 10 {
+            lex_line = lex_line + 1
+            i = i + 1
+            continue
+        }
+        if is_space(c) != 0 {
+            i = i + 1
+            continue
+        }
+        if c == 47 {
+            if i + 1 < text_length {
+                if char_at(i + 1) == 47 {
+                    while i < text_length {
+                        if char_at(i) == 10 {
+                            break
+                        }
+                        i = i + 1
+                    }
+                    continue
+                }
+            }
+        }
+        if c == 34 {
+            var j = i + 1
+            while j < text_length {
+                if char_at(j) == 34 {
+                    break
+                }
+                if char_at(j) == 92 {
+                    j = j + 1
+                }
+                j = j + 1
+            }
+            if j >= text_length {
+                lex_error("unterminated string")
+                return
+            }
+            let which = keep_string(i + 1, j)
+            if which < 0 {
+                return
+            }
+            add_token(TOK_STRING, i, j + 1 - i, which)
+            i = j + 1
+            continue
+        }
+        if c == 39 {
+            var q = i + 1
+            while q < text_length {
+                if char_at(q) == 39 {
+                    break
+                }
+                if char_at(q) == 92 {
+                    q = q + 1
+                }
+                q = q + 1
+            }
+            if q >= text_length {
+                lex_error("unterminated character literal")
+                return
+            }
+            let one = keep_string(i + 1, q)
+            if one < 0 {
+                return
+            }
+            if str_length(one) != 1 {
+                lex_error("that is not a single character")
+                return
+            }
+            add_token(TOK_NUMBER, i, q + 1 - i, @str_text(one))
+            i = q + 1
+            continue
+        }
+        if is_letter(c) != 0 {
+            var stop = i
+            while stop < text_length {
+                if is_name_char(char_at(stop)) == 0 {
+                    break
+                }
+                stop = stop + 1
+            }
+            let key = word_kind(text + i * 3, stop - i)
+            if key != 0 {
+                add_token(TOK_KEY, i, stop - i, key)
+            } else {
+                let word_op = word_operator(text + i * 3, stop - i)
+                if word_op != 0 {
+                    add_token(TOK_OP, i, stop - i, word_op)
+                } else {
+                    add_token(TOK_NAME, i, stop - i, 0)
+                }
+            }
+            i = stop
+            continue
+        }
+        if is_digit(c) != 0 {
+            let ends = number_ends(i)
+            if ends > i {
+                add_token(TOK_NUMBER, i, ends - i, number_value(i, ends))
+                i = ends
+                continue
+            }
+        }
+        if c == 45 {
+            if minus_can_be_a_sign() != 0 {
+                let signed_end = number_ends(i)
+                if signed_end > i + 1 {
+                    add_token(TOK_NUMBER, i, signed_end - i, number_value(i, signed_end))
+                    i = signed_end
+                    continue
+                }
+            }
+        }
+        let op = punctuation_at(i)
+        if op == 0 {
+            lex_error("unexpected character")
+            return
+        }
+        let n = length_of(op_text(op))
+        add_token(TOK_OP, i, n, op)
+        i = i + n
+    }
+    add_token(TOK_EOF, text_length, 0, 0)
+}
+
+func number_value(from, to) -> word {
+    var start = from
+    if char_at(start) == 45 {
+        start = start + 1
+    }
+    if to > start + 1 {
+        if char_at(start) == 48 {
+            if char_at(start + 1) == 116 {
+                if char_at(from) == 45 {
+                    return 0 - trits_at(start, to)
+                }
+                return trits_at(start, to)
+            }
+        }
+    }
+    return digits_at(from, to)
+}
+
+// The longest operator that starts here, in the order they are numbered.
+func punctuation_at(i) -> word {
+    var code = 1
+    while code <= OP_PUNCT {
+        let s = op_text(code)
+        let n = length_of(s)
+        if i + n <= text_length {
+            if same_text(text + i * 3, n, s, n) != 0 {
+                return code
+            }
+        }
+        code = code + 1
+    }
+    return 0
+}
