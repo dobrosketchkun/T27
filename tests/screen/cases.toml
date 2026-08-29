@@ -465,6 +465,27 @@ screen = """
 new first line
 """
 
+
+# Enter makes a new line, and the line after it survives being typed on.
+#
+# It did not: splitting a line moved the caret to the new one and left the
+# selection mark on the old one, so the next character typed saw a selection
+# spanning the split and deleted it. Enter worked and then un-worked, and the
+# only way to see it work was to type nothing afterwards -- which is why the
+# case types three lines and reads all three.
+[[case]]
+name   = "enter makes a line"
+frames = 380
+mouse  = ""
+type   = "write note\n\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001Bone\ntwo\nsix"
+window = 2
+offset = [14, 38]
+size   = [3, 3]
+screen = """
+one
+two
+six
+"""
 [[case]]
 # Undo takes back a run of typing, not a letter of it: somebody who types a
 # word and changes their mind meant the word. The space is where one run ends,

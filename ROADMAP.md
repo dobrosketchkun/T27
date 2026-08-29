@@ -1173,6 +1173,15 @@ picture viewer, a plot. The scrollbar drawing came out of the list at the same
 time (`ui_bar`), because the editor's two bars would otherwise have been a
 third and fourth implementation of a trough with a block in it.
 
+**The mark follows the caret.** Reported later, and worth writing down because
+of how it hid: pressing Enter made a new line and then the next character typed
+took it away again. A selection here is a mark and a caret with the text
+between them, so there is no separate "is anything selected" flag -- and
+`split_line` moved the caret to the new line while leaving the mark on the old
+one. That is a selection spanning the newline, and the next character replaces
+a selection. Enter worked perfectly if you typed nothing afterwards, which is
+exactly what a test that types one line does. Delete and backspace had it too.
+
 **Undo, out of four primitives.** Everything that changes the text goes
 through exactly four operations -- put a character in, take one out, split a
 line, join two -- and each is reversed by another of the four. So the journal
