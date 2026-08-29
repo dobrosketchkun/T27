@@ -1282,21 +1282,58 @@ under the whole run, and text with no paper -- an editor's three-coloured line
 -- costs nothing extra. Typing into a page of text went from 71 million
 instructions to 41.
 
-**The flicker, properly this time.** Compositing was already deferred to a
-tick, but a tick could still land in the middle of a redraw, and what is in a
-window's surface halfway through one is a cleared page with two lines on it.
-A window now carries a mark from the first thing drawn in it until its program
-says it has finished, and the compositor leaves marked windows alone -- their
-damage waits and goes up whole. A program that draws and then stops without
-saying so is covered too: when it blocks, its windows are finished by
-definition.
+**The flicker, and a fix that was not one.** Compositing already waited for a
+tick rather than happening on every draw, and the measurement says that is
+enough: a window of thirty-seven files is empty at frame 24 and complete at
+frame 25, with no state in between. There is a case for it now.
 
-**What is still slow, and honestly.** Twenty-eight million instructions a
-second is a hundred-odd host cycles an instruction: there is a decode cache,
-but no basic-block cache and no compilation, and the MMU is walked in software
-on a miss. A 1200 by 900 picture still takes long enough to notice. The screen
-is converted a pixel at a time by the front end, which only pays for what
-changed but pays a whole frame when a window moves.
+A window was also marked "being drawn" from its first draw call until its
+program said it had finished, so the compositor would skip it. That was written
+to fix the flicker and it did not: with it removed the list still arrives in
+one frame. What it *did* do was stop a window that draws for a long time from
+ever reaching the screen again -- a picture redrawn after scrolling had its
+damage skipped every time, because the timer always landed mid-redraw. The
+picture viewer's arrow keys and wheel both looked broken for exactly as long as
+that mark existed. It is gone: a change with no measured benefit, holding a
+real bug.
+
+**Asked again: this is a small picture.** Twelve times faster still meant half
+a minute for 950 by 700, on a computer that does a billion things a second.
+That was fair, and the answer was in three more places:
+
+- **The step loop asked three devices whether anything had happened, on every
+  instruction.** Now a device says when it next wants attention -- a timer
+  knows its own deadline -- and is left alone until then, or until the guest
+  touches one of its registers. Worth 55% on its own. The clock went the same
+  way: time is a fixed amount per instruction, so it is multiplied out when
+  somebody asks rather than added up when nobody is.
+- **Every local lived in the frame.** There are eight callee-saved registers
+  and nothing was using them; the busiest few locals in a function go in them
+  now. It costs two instructions a call to save and restore one, so a name has
+  to be mentioned four times to earn one -- otherwise a helper called a million
+  times gets slower for the sake of tidiness. Slightly *more* instructions,
+  a third less time: a load through the MMU is not a register move.
+- **The decoder itself was written the way the rest of this repository is
+  written**, which is to say clearly: a loop over bytes asking which of five
+  filters this row uses, `modulo` called to bring a sum of two bytes under
+  256, a function call per bit and two more per symbol. It is now a loop per
+  filter, a subtraction instead of a division, a table for the 256 possible
+  byte-to-level conversions, and the bit fetch written out inside the Huffman
+  loop -- the one place in that file where a call is spelled out instead of
+  made, with a comment saying why.
+
+Decoding the test card, over the whole day: **42.6 million instructions and
+about five seconds, to 9.0 million and a fifth of a second.** Four times fewer
+instructions, twenty-eight times less time.
+
+**What is still slow, and honestly.** The interpreter does 86 million
+instructions a second on arithmetic in registers and about 50 on real work,
+which is 35 to 60 host cycles an instruction: there is a decode cache, but no
+basic-block cache and no compilation, and the MMU is walked in software on a
+miss. `tcomp` still has no register allocator worth the name -- it keeps the
+busiest few locals in registers and spills the rest, and it never keeps a value
+between statements. A 950 by 700 picture takes about six seconds, which is
+better than three minutes and is not fast.
 
 ---
 

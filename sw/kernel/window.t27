@@ -554,12 +554,6 @@ func win_in_close(id, x, y) -> word {
 var win_edge[27]                       // which edge it is fastened to, or 0
 var win_dirty[27]
 
-// Set by the first thing a program draws and cleared when it says it has
-// finished. The compositor leaves a window alone while this is set: what is in
-// the surface halfway through a redraw is a cleared page with two lines of
-// text on it, and putting *that* on the screen is exactly what the flicker
-// was. The damage stays pending and goes up whole on the next pass.
-var win_drawing[27]
 
 // Where in the window it changed, in the window's own coordinates. A whole
 // window is the fallback, not the rule: one character should cost one cell.
@@ -670,28 +664,6 @@ func win_frame_touched(id, x0, y0, x1, y1) -> word {
 // overlap it -- but only over the rectangle that actually changed. A character
 // in the window at the back costs one character-sized copy per window in front
 // of it, not a screenful.
-// A program that drew and then stopped without saying it had finished should
-// not hold its window off the screen for ever. When there is nothing left to
-// run, there is nothing left to draw either.
-func win_all_settled() {
-    var id = 0
-    while id < WIN_WINDOWS {
-        win_drawing[id] = 0
-        id = id + 1
-    }
-}
-
-// This program has finished a picture.
-func win_settled(slot) {
-    var id = 0
-    while id < WIN_WINDOWS {
-        if win_owner[id] == slot {
-            win_drawing[id] = 0
-        }
-        id = id + 1
-    }
-}
-
 func win_repair() {
     var x0 = 0
     var y0 = 0
@@ -702,10 +674,6 @@ func win_repair() {
     while i < win_count {
         let id = win_order[i]
         if win_dirty[id] != 0 {
-            if win_drawing[id] != 0 {
-                i = i + 1
-                continue               // still being drawn; its turn comes later
-            }
             if win_state[id] == WINDOW_LIVE {
                 let wx0 = win_x[id] + win_dx0[id]
                 let wy0 = win_y[id] + win_dy0[id]

@@ -153,7 +153,14 @@ pub struct Machine {
     /// One entry per device slot. `IP` has exactly one trit per entry, which
     /// is why the slot count and the word width are the same number.
     slots: Vec<Option<Box<dyn Device>>>,
-    now_ns: i128,
+    /// Time is a fixed amount per instruction, so it is not kept -- it is
+    /// worked out from the step count whenever anybody asks. Adding to an
+    /// i128 on every instruction, to produce a number almost nothing reads,
+    /// was costing more than some instructions cost to execute.
+    ///
+    /// This is what waiting adds: the guest gave up its slice and time passed
+    /// while it did, and no instructions ran to account for it.
+    waited_ns: i128,
     history: Option<History>,
     /// Which slots hold a device that keeps time, so the step loop does not
     /// have to ask the ones that do not.
@@ -171,6 +178,10 @@ pub struct Machine {
     /// hit is confirmed by comparing the word, code that rewrites itself
     /// simply misses. Nothing has to be invalidated, ever.
     decoded: Box<[DecodeSlot]>,
+    /// The step at which some device wants a tick. Until then the step loop
+    /// compares a counter and moves on.
+    tick_due_steps: u64,
+    tick_due_ns: i128,
     /// Which device is asserting, and whether that has to be worked out again.
     /// Anything that could change it says so; nothing else is asked.
     irq_stale: bool,
@@ -210,10 +221,12 @@ impl Machine {
             executed: [0; isa::INSNS.len()],
             ram: vec![0; ram_trytes],
             slots: (0..t27_core::WORD_TRITS).map(|_| None).collect(),
-            now_ns: 0,
+            waited_ns: 0,
             ticking: Vec::new(),
             code_page: None,
             decoded: vec![DecodeSlot::EMPTY; DECODE_SLOTS].into_boxed_slice(),
+            tick_due_steps: 0,
+            tick_due_ns: 0,
             irq_stale: true,
             irq_slot: None,
             tlb: vec![None; TLB_SLOTS],
@@ -286,6 +299,7 @@ impl Machine {
 
     pub fn attach(&mut self, device: Box<dyn Device>) {
         self.irq_stale = true;
+        self.tick_due_steps = self.steps;   // it may want ticking at once
         let slot = device.slot() as usize;
         if device.keeps_time() {
             self.ticking.push(slot);
@@ -298,7 +312,7 @@ impl Machine {
     }
 
     pub fn now_ns(&self) -> i128 {
-        self.now_ns
+        self.waited_ns + self.steps as i128 * NANOSECONDS_PER_STEP
     }
 
     // ─── what a snapshot needs to reach ────────────────────────────────────
@@ -312,7 +326,7 @@ impl Machine {
     }
 
     pub(crate) fn set_now_ns(&mut self, now_ns: i128) {
-        self.now_ns = now_ns;
+        self.waited_ns = now_ns - self.steps as i128 * NANOSECONDS_PER_STEP;
     }
 
     pub(crate) fn device_states(&self) -> Vec<(i64, Vec<i64>)> {
@@ -373,7 +387,7 @@ impl Machine {
         self.pc = change.pc;
         self.steps = change.steps;
         self.halted = change.halted;
-        self.now_ns = change.now_ns;
+        self.set_now_ns(change.now_ns);
         Some(change)
     }
 
@@ -643,6 +657,21 @@ impl Machine {
 
     // ─── devices ───────────────────────────────────────────────────────────
 
+    /// Bring one device up to date, because the guest is about to ask it
+    /// something. A device that keeps its own clock -- the timer, the RTC --
+    /// answers from what it was last told the time was.
+    fn touch_device(&mut self, slot: usize) {
+        let now = self.now_ns();
+        if let Some(device) = self.slots[slot].as_mut()
+            && device.keeps_time()
+            && device.tick(now)
+        {
+            self.irq_stale = true;
+        }
+        // Whatever the guest is about to do to it may move its deadline.
+        self.tick_due_steps = self.steps;
+    }
+
     fn device_at(&mut self, addr: i64) -> Result<(usize, i64), Trap> {
         let (slot, index) = devices::decode_address(addr);
         match usize::try_from(slot) {
@@ -694,6 +723,7 @@ impl Machine {
     fn device_read(&mut self, addr: i64) -> Result<i64, Trap> {
         self.irq_stale = true;         // reading a register can acknowledge one
         let (slot, index) = self.device_at(addr)?;
+        self.touch_device(slot);
         match self.slots[slot].as_mut().expect("checked above").read(index) {
             Some(value) => Ok(value),
             None => Err(self.trap(cause::DEVICE_FAULT, addr)),
@@ -703,6 +733,7 @@ impl Machine {
     fn device_write(&mut self, addr: i64, value: i64) -> Result<(), Trap> {
         self.irq_stale = true;
         let (slot, index) = self.device_at(addr)?;
+        self.touch_device(slot);
         let accepted = self.slots[slot]
             .as_mut()
             .expect("checked above")
@@ -821,6 +852,40 @@ impl Machine {
         self.irq_slot
     }
 
+    /// Tick everything that keeps time, and work out when the next one is due.
+    fn run_ticks(&mut self) {
+        let now = self.now_ns();
+        let mut soonest = i128::MAX;
+        for i in 0..self.ticking.len() {
+            let slot = self.ticking[i];
+            if let Some(device) = self.slots[slot].as_mut() {
+                if device.tick(now) {
+                    self.irq_stale = true;
+                }
+                if let Some(next) = device.next_tick_ns() {
+                    soonest = soonest.min(next);
+                }
+            }
+        }
+        self.tick_due_ns = soonest;
+        self.set_tick_due();
+    }
+
+    /// The deadline as a step count, so the step loop compares two integers.
+    fn set_tick_due(&mut self) {
+        if self.tick_due_ns == i128::MAX {
+            self.tick_due_steps = u64::MAX;
+            return;
+        }
+        let ahead = self.tick_due_ns - self.now_ns();
+        if ahead <= 0 {
+            self.tick_due_steps = self.steps;
+            return;
+        }
+        let steps = (ahead + NANOSECONDS_PER_STEP - 1) / NANOSECONDS_PER_STEP;
+        self.tick_due_steps = self.steps.saturating_add(steps.max(1) as u64);
+    }
+
     fn lowest_asserting(&self) -> Option<i64> {
         (0..self.slots.len())
             .find(|&slot| {
@@ -855,8 +920,10 @@ impl Machine {
     // ─── execution ─────────────────────────────────────────────────────────
 
     pub fn step(&mut self) -> Result<(), Fault> {
-        if let Some(recorder) = &mut self.history {
-            recorder.begin(self.pc, self.steps, self.halted, self.now_ns, self.regs, self.sys);
+        if self.history.is_some() {
+            let now = self.now_ns();
+            let recorder = self.history.as_mut().expect("just checked");
+            recorder.begin(self.pc, self.steps, self.halted, now, self.regs, self.sys);
         }
         let outcome = self.step_inner();
         if let Some(recorder) = &mut self.history {
@@ -868,19 +935,14 @@ impl Machine {
     fn step_inner(&mut self) -> Result<(), Fault> {
         // Time advances by a fixed amount per instruction rather than tracking
         // the host clock: determinism matters more than realism here, or the
-        // same program would not produce the same trace twice.
-        self.now_ns += NANOSECONDS_PER_STEP;
+        // same program would not produce the same trace twice. It is not added
+        // up as it goes -- `now_ns()` multiplies when somebody asks.
         // Only the devices that keep time. This used to walk every slot and
         // make a virtual call into each, on every instruction, along with two
         // more sweeps below -- about thirty calls to run one instruction, and
         // most of what the emulator was actually doing.
-        for i in 0..self.ticking.len() {
-            let slot = self.ticking[i];
-            if let Some(device) = self.slots[slot].as_mut()
-                && device.tick(self.now_ns)
-            {
-                self.irq_stale = true;
-            }
+        if self.steps >= self.tick_due_steps {
+            self.run_ticks();
         }
 
         // An interrupt is taken *before* the instruction it interrupts, so
@@ -1159,13 +1221,8 @@ impl Machine {
     /// run has a fixed number of turns -- not because the host clock is read,
     /// which it is not.
     pub fn waited(&mut self, nanoseconds: i128) {
-        self.now_ns += nanoseconds;
-        for i in 0..self.ticking.len() {
-            let slot = self.ticking[i];
-            if let Some(device) = self.slots[slot].as_mut() {
-                device.tick(self.now_ns);
-            }
-        }
+        self.waited_ns += nanoseconds;
+        self.run_ticks();
     }
 
     /// Instructions this machine has never executed.

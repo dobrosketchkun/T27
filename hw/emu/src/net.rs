@@ -204,6 +204,10 @@ impl Device for Net {
         true
     }
 
+    fn next_tick_ns(&self) -> Option<i128> {
+        Some(self.last_poll_ns + POLL_EVERY_NS)
+    }
+
     fn tick(&mut self, now_ns: i128) -> bool {
         if now_ns - self.last_poll_ns < POLL_EVERY_NS {
             return false;

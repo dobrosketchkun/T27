@@ -47,6 +47,19 @@ pub trait Device: std::any::Any {
         false
     }
 
+    /// When this device next needs a tick, in machine nanoseconds, or `None`
+    /// if it does not need one at all until something happens to it.
+    ///
+    /// Ticking three devices on every instruction -- three calls through a
+    /// trait object to be told that nothing was due -- cost more than a third
+    /// of the emulator's speed. A device that knows when it wants attention
+    /// says so, and until then it is left alone. It is also ticked whenever
+    /// the guest reads or writes one of its registers, so a device that keeps
+    /// a clock for its own answers is current whenever anybody asks.
+    fn next_tick_ns(&self) -> Option<i128> {
+        None
+    }
+
     /// A device may ask the machine to stop, with an exit status.
     fn exit_request(&self) -> Option<i64> {
         None
@@ -308,6 +321,16 @@ impl Device for Timer {
             return true;
         }
         false
+    }
+
+    fn next_tick_ns(&self) -> Option<i128> {
+        // Nothing to wait for without a period, and nothing to do about a
+        // deadline that has already fired and not been acknowledged.
+        if self.period_ns > 0 && !self.pending {
+            Some(self.next_deadline)
+        } else {
+            None
+        }
     }
 
     fn save(&self) -> Vec<i64> {

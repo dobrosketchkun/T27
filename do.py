@@ -599,6 +599,27 @@ def cmd_wasm(argv: list[str]) -> int:
     )
 
 
+def output_matches(said: str, wanted: str) -> bool:
+    """Exactly, except where the case wrote `...`.
+
+    One case pins the address of a faulting instruction, which is a real thing
+    to check -- the kernel says *where* a program died -- and a number that
+    moves whenever the compiler emits a different amount of code before that
+    line. Three compiler changes in one afternoon each broke a passing test
+    that was not testing the compiler. `...` matches a run of anything but a
+    newline, so the case can say "an address here" and still say everything
+    else exactly.
+    """
+    if "..." not in wanted:
+        return said == wanted
+    anything = "[^" + chr(92) + "n]*"
+    pattern = "".join(
+        anything if piece == "..." else re.escape(piece)
+        for piece in re.split(r"(\.\.\.)", wanted)
+    )
+    return re.fullmatch(pattern, said) is not None
+
+
 def cmd_conformance(argv: list[str]) -> int:
     """Run every conformance case and compare output exactly."""
     manifest = ROOT / "tests" / "conformance" / "cases.toml"
@@ -639,7 +660,7 @@ def cmd_conformance(argv: list[str]) -> int:
         for mnemonic, count in re.findall(r"^  ([A-Z][A-Z0-9]*) +(\d+)$", stderr, re.M):
             executed[mnemonic] = executed.get(mnemonic, 0) + int(count)
         problems = []
-        if "stdout" in case and stdout != case["stdout"]:
+        if "stdout" in case and not output_matches(stdout, case["stdout"]):
             problems.append(f"stdout {stdout!r}, expected {case['stdout']!r}")
         if "exit" in case and result.returncode != case["exit"]:
             problems.append(f"exit {result.returncode}, expected {case['exit']}")

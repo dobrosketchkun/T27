@@ -322,9 +322,10 @@ Which one runs is decided by what the file begins with, not by what it is
 called. A JPEG that is progressive, lossless or arithmetic coded says so and
 stops, because half decoding one would show a picture that was half right.
 
-A 160 by 120 JPEG takes about three seconds to appear. Nearly all of that is
-the inverse cosine transform, which is written to be read rather than to be
-quick.
+A 160 by 120 picture appears in about a fifth of a second, and a 950 by 700 one
+in about four. Nearly all of that is in the guest: the decoders are written to
+be read, with the two or three loops that actually cost something written out
+the long way and a comment saying why.
 
 Double-clicking a picture in `files` does the same thing. What opens what is a
 file: `/system/openwith`, one rule a line, and a copy called `openwith` in the

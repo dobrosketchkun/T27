@@ -1,0 +1,47 @@
+// spin.t27 — how fast the emulator is, and nothing else.
+//
+// A loop that touches no device, allocates nothing and waits for nothing: what
+// is left is fetch, decode, execute, and the loop. Divide the instruction
+// count by the wall clock and that is the interpreter's own rate.
+//
+//     python do.py asm sw/spin
+//     ./build/rust/release/t27 --rom build/rom.bin --disk build/spin.timg \
+//         --max-steps 0 --stats
+//
+// Three loops, to tell three costs apart: arithmetic is registers and
+// immediates, memory adds a load and a store a turn, and calling adds a
+// prologue, an epilogue and a return. Comparing them says where an
+// optimisation landed -- and, when somebody asks why the machine feels slow,
+// whether the answer is here or in what the guest is asking it to do.
+
+const ROUNDS = 2000000
+
+var cell[8]
+
+func nothing(x) -> word {
+    return x + 1
+}
+
+func main() {
+    var i = 0
+    var total = 0
+    while i < ROUNDS {
+        total = total + i
+        i = i + 1
+    }
+
+    i = 0
+    while i < ROUNDS {
+        cell[0] = cell[0] + i
+        i = i + 1
+    }
+
+    i = 0
+    while i < ROUNDS {
+        total = nothing(total)
+        i = i + 1
+    }
+
+    putnum(total + cell[0])
+    putc(10)
+}

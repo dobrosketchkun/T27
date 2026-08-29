@@ -95,6 +95,18 @@ func paeth(a, b, c) -> word {
 
 // In place: `raw` holds every row as it came out of the stream, each with its
 // filter byte in front. Afterwards the same memory holds the rows unfiltered.
+//
+// One loop per filter rather than one loop asking which filter it is on every
+// byte. The filter is a property of the row -- it is the byte in front of it --
+// and the general loop was fetching a left, an above and a corner, with their
+// edge tests, for filters that use none of them, then comparing the kind five
+// times, then calling `modulo` to bring a sum of two bytes back under 256.
+// Everything a byte is worth doing is in the loop for its filter, and nothing
+// else is.
+//
+// A sum of two bytes is at most 510, so the wrap is a subtraction rather than
+// a division. That was the single most expensive thing in this file.
+
 func unfilter(raw, stride, bpp) -> word {
     var y = 0
     while y < pic_height {
@@ -102,72 +114,140 @@ func unfilter(raw, stride, bpp) -> word {
         let kind = @row
         let here = row + 3
         let above = row - stride * 3   // the previous row, past its filter byte
-        var x = 0
-        while x < stride {
-            let value = @(here + x * 3)
-            var left = 0
-            if x >= bpp {
-                left = @(here + (x - bpp) * 3)
-            }
-            var up = 0
-            if y > 0 {
-                up = @(above + x * 3)
-            }
-            var corner = 0
-            if y > 0 {
-                if x >= bpp {
-                    corner = @(above + (x - bpp) * 3)
-                }
-            }
-            var out = value
-            if kind == 1 {
-                out = value + left
-            }
-            if kind == 2 {
-                out = value + up
-            }
-            if kind == 3 {
-                out = value + divide(left + up, 2)
-            }
-            if kind == 4 {
-                out = value + paeth(left, up, corner)
-            }
-            if kind > 4 {
-                return pic_says("a row is filtered in a way PNG does not have")
-            }
-            @(here + x * 3) = modulo(out, 256)
-            x = x + 1
+        if kind > 4 {
+            return pic_says("a row is filtered in a way PNG does not have")
+        }
+        // 0 is "as it stands", and the fastest thing to do with it is nothing.
+        if kind == 1 {
+            row_sub(here, stride, bpp)
+        }
+        if kind == 2 {
+            row_up(here, above, stride, y)
+        }
+        if kind == 3 {
+            row_average(here, above, stride, bpp, y)
+        }
+        if kind == 4 {
+            row_paeth(here, above, stride, bpp, y)
         }
         y = y + 1
     }
     return 0
 }
 
+// Each byte plus the one `bpp` to its left. The first `bpp` have nothing to
+// their left and are already right.
+func row_sub(here, stride, bpp) {
+    var x = bpp
+    while x < stride {
+        var out = @(here + x * 3) + @(here + (x - bpp) * 3)
+        if out > 255 {
+            out = out - 256
+        }
+        @(here + x * 3) = out
+        x = x + 1
+    }
+}
+
+// Each byte plus the one above it.
+func row_up(here, above, stride, y) {
+    if y == 0 {
+        return                         // nothing above: the bytes stand
+    }
+    var x = 0
+    while x < stride {
+        var out = @(here + x * 3) + @(above + x * 3)
+        if out > 255 {
+            out = out - 256
+        }
+        @(here + x * 3) = out
+        x = x + 1
+    }
+}
+
+func row_average(here, above, stride, bpp, y) {
+    var x = 0
+    while x < stride {
+        var left = 0
+        if x >= bpp {
+            left = @(here + (x - bpp) * 3)
+        }
+        var up = 0
+        if y > 0 {
+            up = @(above + x * 3)
+        }
+        var out = @(here + x * 3) + divide(left + up, 2)
+        if out > 255 {
+            out = out - 256
+        }
+        @(here + x * 3) = out
+        x = x + 1
+    }
+}
+
+func row_paeth(here, above, stride, bpp, y) {
+    var x = 0
+    while x < stride {
+        var left = 0
+        var corner = 0
+        if x >= bpp {
+            left = @(here + (x - bpp) * 3)
+            if y > 0 {
+                corner = @(above + (x - bpp) * 3)
+            }
+        }
+        var up = 0
+        if y > 0 {
+            up = @(above + x * 3)
+        }
+        var out = @(here + x * 3) + paeth(left, up, corner)
+        if out > 255 {
+            out = out - 256
+        }
+        @(here + x * 3) = out
+        x = x + 1
+    }
+}
+
 // ── colour ───────────────────────────────────────────────────────────────
+
+// A byte to one of this machine's colour levels, worked out once for all 256
+// of them. `level_of` divides, and doing that three times a pixel -- through a
+// call, because division with a floor is a function here -- was most of what
+// turning a decoded row into pixels cost.
+var level_table[256]
+
+func fill_level_table() {
+    var i = 0
+    while i < 256 {
+        level_table[i] = level_of(i)
+        i = i + 1
+    }
+}
 
 func pixel_from(row, x, bpp) -> word {
     let at = row + x * bpp * 3
     if png_colour == PNG_GREY {
-        let grey = level_of(@at)
+        let grey = level_table[@at]
         return rgb(grey, grey, grey)
     }
     if png_colour == PNG_GREY_ALPHA {
         // The alpha byte is read past rather than blended: there is nothing
         // behind a picture in this window to blend it with.
-        let shade = level_of(@at)
+        let shade = level_table[@at]
         return rgb(shade, shade, shade)
     }
     if png_colour == PNG_RGB {
-        return rgb(level_of(@at), level_of(@(at + 3)), level_of(@(at + 6)))
+        return rgb(level_table[@at], level_table[@(at + 3)], level_table[@(at + 6)])
     }
     if png_colour == PNG_RGBA {
-        return rgb(level_of(@at), level_of(@(at + 3)), level_of(@(at + 6)))
+        return rgb(level_table[@at], level_table[@(at + 3)], level_table[@(at + 6)])
     }
     // Palette: the byte is an index into the colours the file carried.
     let index = @at
-    return rgb(level_of(item(palette, index * 3)),
-               level_of(item(palette, index * 3 + 1)),
-               level_of(item(palette, index * 3 + 2)))
+    return rgb(level_table[item(palette, index * 3)],
+               level_table[item(palette, index * 3 + 1)],
+               level_table[item(palette, index * 3 + 2)])
 }
 
 // ── the file ─────────────────────────────────────────────────────────────
@@ -237,17 +317,37 @@ func decode_picture(packed, packed_length) -> word {
         return -1
     }
     pic_pixels = alloc(pic_width * pic_height * 3)
+    fill_level_table()
     var y = 0
     while y < pic_height {
         let row = raw + (y * (stride + 1) + 1) * 3
-        var x = 0
-        while x < pic_width {
-            @(pic_pixels + (y * pic_width + x) * 3) = pixel_from(row, x, png_channels)
-            x = x + 1
+        let out = pic_pixels + y * pic_width * 3
+        // Three bytes a pixel and nothing to decide is the common case and the
+        // one worth a loop of its own; everything else goes a pixel at a time
+        // through `pixel_from`, which knows all six kinds.
+        if png_colour == PNG_RGB {
+            rgb_row(row, out)
+        } else {
+            var x = 0
+            while x < pic_width {
+                @(out + x * 3) = pixel_from(row, x, png_channels)
+                x = x + 1
+            }
         }
         y = y + 1
     }
     return 0
+}
+
+func rgb_row(row, out) {
+    var x = 0
+    var at = row
+    while x < pic_width {
+        @(out + x * 3) = rgb(level_table[@at], level_table[@(at + 3)],
+                             level_table[@(at + 6)])
+        at = at + 9
+        x = x + 1
+    }
 }
 
 // `file` is the whole file, a byte to a word. Fills in the size and leaves the

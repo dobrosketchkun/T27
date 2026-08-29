@@ -26,8 +26,6 @@ var two[32]                            // powers of two, so nothing shifts
 var in_base = 0
 var in_length = 0
 var in_at = 0
-var bit_buf = 0
-var bit_left = 0
 
 // Where the uncompressed bytes go, and how much room there is.
 var out_base = 0
@@ -61,6 +59,8 @@ func set_item(base, i, value) {
 }
 
 func inflate_ready() {
+    fill_bit_table()
+    bit_index = 8
     two[0] = 1
     var i = 1
     while i < 32 {
@@ -126,23 +126,67 @@ func inflate_ready() {
 }
 
 // ── bits ─────────────────────────────────────────────────────────────────
+//
+// One byte at a time, with a table saying which trit -- which *bit* -- of it
+// is which. This machine has no AND and no shift by ones, so pulling a bit out
+// of a number means dividing by a power of two, and division with a floor is a
+// function call here. Huffman decoding asks for one bit at a time and asks
+// several million times for a picture; at two calls a bit it was the most
+// expensive thing in the decoder.
+//
+// The table is 256 bytes by 8 bits, filled once. A bit is then an array read.
 
-// `need` bits, least significant first, as DEFLATE stores them. Returns -1 if
-// the input ran out, which a truncated file does rather than announcing itself.
-func take_bits(need) -> word {
-    var value = bit_buf
-    var have = bit_left
-    while have < need {
+var bit_of[2048]
+var bit_byte = 0
+var bit_index = 8                      // 8 means "nothing loaded yet"
+
+func fill_bit_table() {
+    var byte = 0
+    while byte < 256 {
+        var rest = byte
+        var which = 0
+        while which < 8 {
+            let half = divide(rest, 2)
+            bit_of[byte * 8 + which] = rest - half * 2
+            rest = half
+            which = which + 1
+        }
+        byte = byte + 1
+    }
+}
+
+// The next bit of the compressed stream, or -1 if the input ran out -- which
+// a truncated file does rather than announcing itself. Named for its format
+// because the JPEG decoder next door has a bit reader of its own, and they
+// differ: DEFLATE stores bits from the bottom of a byte up, JPEG from the top
+// down.
+func deflate_bit() -> word {
+    if bit_index >= 8 {
         if in_at >= in_length {
             return -1
         }
-        value = value + item(in_base, in_at) * two[have]
+        bit_byte = item(in_base, in_at)
         in_at = in_at + 1
-        have = have + 8
+        bit_index = 0
     }
-    bit_buf = divide(value, two[need])
-    bit_left = have - need
-    return modulo(value, two[need])
+    let bit = bit_of[bit_byte * 8 + bit_index]
+    bit_index = bit_index + 1
+    return bit
+}
+
+// `need` bits, least significant first, as DEFLATE stores them.
+func take_bits(need) -> word {
+    var value = 0
+    var i = 0
+    while i < need {
+        let bit = deflate_bit()
+        if bit < 0 {
+            return -1
+        }
+        value = value + bit * two[i]
+        i = i + 1
+    }
+    return value
 }
 
 // ── Huffman ──────────────────────────────────────────────────────────────
@@ -198,20 +242,31 @@ func construct(count_base, symbol_base, length_base_at, symbols) -> word {
 // One symbol, a bit at a time. The code being read is compared against the
 // first code of each length, which is what makes a canonical code decodable
 // without a table.
+//
+// The bit fetch and the two array reads are written out here rather than
+// called, which is not how the rest of this file is written and is the point:
+// this loop runs several million times for a picture, and a call costs a
+// prologue and an epilogue whatever is inside it. Every other use of them goes
+// through `deflate_bit` and `item` as before.
 func decode(count_base, symbol_base) -> word {
     var code = 0
     var first = 0
     var index = 0
     var len = 1
     while len <= MAX_BITS {
-        let bit = take_bits(1)
-        if bit < 0 {
-            return -1
+        if bit_index >= 8 {
+            if in_at >= in_length {
+                return -1
+            }
+            bit_byte = @(in_base + in_at * 3)
+            in_at = in_at + 1
+            bit_index = 0
         }
-        code = code + bit
-        let count = item(count_base, len)
+        code = code + bit_of[bit_byte * 8 + bit_index]
+        bit_index = bit_index + 1
+        let count = @(count_base + len * 3)
         if code - count < first {
-            return item(symbol_base, index + (code - first))
+            return @(symbol_base + (index + (code - first)) * 3)
         }
         index = index + count
         first = (first + count) * 2
@@ -242,9 +297,11 @@ func inflate_codes() -> word {
             return -1
         }
         if symbol < 256 {
-            if put_out(symbol) < 0 {
+            if out_at >= out_room {
                 return -1
             }
+            @(out_base + out_at * 3) = symbol
+            out_at = out_at + 1
         } else {
             if symbol == 256 {
                 return 0               // end of block
@@ -274,11 +331,15 @@ func inflate_codes() -> word {
             if distance > out_at {
                 return -1              // before the beginning
             }
+            if out_at + length > out_room {
+                return -1
+            }
+            // The same two calls written out, for the same reason: this is
+            // where most of a compressed picture actually comes from.
             var n = 0
             while n < length {
-                if put_out(item(out_base, out_at - distance)) < 0 {
-                    return -1
-                }
+                @(out_base + out_at * 3) = @(out_base + (out_at - distance) * 3)
+                out_at = out_at + 1
                 n = n + 1
             }
         }
@@ -288,8 +349,7 @@ func inflate_codes() -> word {
 
 // Not compressed at all: the length, its complement, then the bytes.
 func inflate_stored() -> word {
-    bit_buf = 0
-    bit_left = 0
+    bit_index = 8                      // whatever was left of a byte is dropped
     if in_at + 4 > in_length {
         return -1
     }
@@ -435,8 +495,7 @@ func inflate(from, from_length, into, into_room) -> word {
     in_base = from
     in_length = from_length
     in_at = 0
-    bit_buf = 0
-    bit_left = 0
+    bit_index = 8
     out_base = into
     out_room = into_room
     out_at = 0

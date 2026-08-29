@@ -1972,7 +1972,6 @@ func handle_syscall(slot, number) {
             // moment to put it on the screen, and it is a better moment than
             // the scheduler running out of work, because something else may be
             // runnable and this window would sit half drawn until it was not.
-            win_settled(slot)
             screen_flush()
             // First time round: set the deadline and sleep. The call is run
             // again when something arrives or the time is up, and answers
@@ -2104,7 +2103,6 @@ func handle_syscall(slot, number) {
     if number == SYS_PRESENT {
         // What a program drew is finished, so say so. Nothing is composited
         // here: the picture goes up on the next tick, whole.
-        win_settled(slot)
         screen_show_soon()
         // Nothing is put on the screen here. What a program drew is already
         // recorded as damage; the compositor runs when the guest has stopped

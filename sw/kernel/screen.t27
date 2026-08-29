@@ -491,9 +491,6 @@ func win_touch(slot, x, y, w, h) {
         screen_dirty = 1               // drawing on the screen itself
         return
     }
-    // Whatever this window looked like a moment ago, it does not look like
-    // that now and it is not finished either.
-    win_drawing[id] = 1
     win_damage_rect(id, x, y, w, h)
 }
 

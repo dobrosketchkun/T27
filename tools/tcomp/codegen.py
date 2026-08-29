@@ -100,6 +100,10 @@ class Generator:
             self.lines.append(f'        .line "{where[0]}", {where[1]}')
             self.last_line = where
 
+    # Locals that live in a callee-saved register rather than a frame slot.
+    # Empty outside a function.
+    in_register: dict = {}
+
     def where(self, node: ast.Node) -> str:
         return f"{node.file or self.filename}:{node.line}"
 
@@ -160,34 +164,141 @@ class Generator:
 
     # ─── functions ─────────────────────────────────────────────────────────
 
+    # ─── which locals live in registers ────────────────────────────────────
+    #
+    # Everything used to live in the frame, so `i = i + 1` was a load, an add
+    # and a store, and the loop that read it did another load every time round.
+    # There are eight callee-saved registers doing nothing; the busiest few
+    # locals go in them, and the rest keep their slots.
+    #
+    # Two rules decide eligibility. A local whose address is taken has to be
+    # somewhere addressable, so it stays in the frame. And an array declared
+    # with `var name[n]` is a slab in the frame, not a value -- but those are
+    # globals here, so only the first rule ever fires.
+
+    SAVED_REGISTERS = ["s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7"]
+
+    def addressed_names(self, node, found=None):
+        """Locals somebody took the address of. Those cannot leave the frame."""
+        if found is None:
+            found = set()
+        if isinstance(node, ast.AddressOf):
+            if isinstance(node.target, ast.Name):
+                found.add(node.target.name)
+        for value in vars(node).values() if hasattr(node, "__dict__") else []:
+            if isinstance(value, ast.Node):
+                self.addressed_names(value, found)
+            elif isinstance(value, list):
+                for item in value:
+                    if isinstance(item, ast.Node):
+                        self.addressed_names(item, found)
+        return found
+
+    def name_uses(self, node, counts=None):
+        """How often each name is mentioned. A loop counter beats a name used
+        once, and the registers should go to whatever is read most."""
+        if counts is None:
+            counts = {}
+        if isinstance(node, ast.Name):
+            counts[node.name] = counts.get(node.name, 0) + 1
+        if isinstance(node, ast.Let):
+            counts[node.name] = counts.get(node.name, 0) + 1
+        if isinstance(node, ast.Assign) and isinstance(node.target, ast.Name):
+            counts[node.target.name] = counts.get(node.target.name, 0) + 1
+        for value in vars(node).values() if hasattr(node, "__dict__") else []:
+            if isinstance(value, ast.Node):
+                self.name_uses(value, counts)
+            elif isinstance(value, list):
+                for item in value:
+                    if isinstance(item, ast.Node):
+                        self.name_uses(item, counts)
+        return counts
+
+    def declared_names(self, node, names=None):
+        """Every parameter and `let`, in the order they are declared."""
+        if names is None:
+            names = []
+        if isinstance(node, ast.Func):
+            names.extend(p.name for p in node.params)
+            for statement in node.body:
+                self.declared_names(statement, names)
+            return names
+        if isinstance(node, ast.Let):
+            names.append(node.name)
+            return names
+        for value in vars(node).values() if hasattr(node, "__dict__") else []:
+            if isinstance(value, ast.Node):
+                self.declared_names(value, names)
+            elif isinstance(value, list):
+                for item in value:
+                    if isinstance(item, ast.Node):
+                        self.declared_names(item, names)
+        return names
+
+    # A register is not free: it belongs to the caller, so it is saved on the
+    # way in and put back on the way out. Two instructions a call, against one
+    # saved on every mention -- so a name has to be mentioned enough to pay for
+    # itself, and a helper called a million times with one use of each argument
+    # must not be made slower for the sake of tidiness.
+    USES_TO_EARN_A_REGISTER = 4
+
+    def plan_registers(self, node: ast.Func) -> None:
+        self.in_register = {}
+        addressed = self.addressed_names(node)
+        counts = self.name_uses(node)
+        wanted = [
+            n
+            for n in dict.fromkeys(self.declared_names(node))
+            if n not in addressed and counts.get(n, 0) >= self.USES_TO_EARN_A_REGISTER
+        ]
+        wanted.sort(key=lambda n: -counts.get(n, 0))
+        for name, register in zip(wanted, self.SAVED_REGISTERS):
+            self.in_register[name] = register
+
     def function(self, node: ast.Func) -> None:
         if len(node.params) > 6:
             raise CompileError(self.where(node), "at most six parameters (spec/abi.toml)")
         self.current = node
         self.locals = {}
         self.mutable = set()
+        self.plan_registers(node)
 
         slots = self.count_locals(node)
+        used = [r for r in self.SAVED_REGISTERS if r in self.in_register.values()]
         self.at(node)
         self.emit_label(node.name)
         self.emit("addi  sp, sp, -6")
         self.emit("stw   ra, sp, 3")
         self.emit("stw   fp, sp, 0")
         self.emit("mov   fp, sp")
-        if slots:
-            self.emit(f"addi  sp, sp, {-WORD * slots}")
+        if slots or used:
+            self.emit(f"addi  sp, sp, {-WORD * (slots + len(used))}")
+        # A callee-saved register is the caller's, so it is put back on the way
+        # out. The slots for that sit above the locals, which are counted from
+        # the frame pointer downwards.
+        self.saved_registers = []
+        for index, register in enumerate(used):
+            where = -WORD * (slots + index + 1)
+            self.saved_registers.append((register, where))
+            self.emit(f"stw   {register}, fp, {where}")
 
-        # Arguments arrive in a0..a5; spill them into the frame so that a call
-        # inside this function cannot destroy them.
+        # Arguments arrive in a0..a5; the ones that stay in the frame are put
+        # there so that a call inside this function cannot destroy them, and
+        # the ones with a register go into it for the same reason.
         for index, param in enumerate(node.params):
             offset = self.allocate(param.name, node)
             self.mutable.add(param.name)
-            self.emit(f"stw   a{index}, fp, {offset}")
+            if param.name in self.in_register:
+                self.emit(f"mov   {self.in_register[param.name]}, a{index}")
+            else:
+                self.emit(f"stw   a{index}, fp, {offset}")
 
         for statement in node.body:
             self.statement(statement)
 
         self.emit_label(f"{node.name}.return")
+        for register, where in self.saved_registers:
+            self.emit(f"ldw   {register}, fp, {where}")
         self.emit("mov   sp, fp")
         self.emit("ldw   fp, sp, 0")
         self.emit("ldw   ra, sp, 3")
@@ -195,6 +306,7 @@ class Generator:
         self.emit("ret")
         self.lines.append("")
         self.current = None
+        self.in_register = {}
 
     def count_locals(self, node) -> int:
         """Every `let` in the function, including inside nested blocks.
@@ -241,7 +353,10 @@ class Generator:
                 offset = self.allocate(node.name, node)
                 if node.mutable:
                     self.mutable.add(node.name)
-                self.emit(f"stw   a0, fp, {offset}")
+                if node.name in self.in_register:
+                    self.emit(f"mov   {self.in_register[node.name]}, a0")
+                else:
+                    self.emit(f"stw   a0, fp, {offset}")
 
             case ast.Assign():
                 self.assignment(node)
@@ -299,7 +414,10 @@ class Generator:
                         self.where(node),
                         f"{target.name} was declared with `let`; use `var` to reassign it",
                     )
-                self.emit(f"stw   a0, fp, {self.locals[target.name]}")
+                if target.name in self.in_register:
+                    self.emit(f"mov   {self.in_register[target.name]}, a0")
+                else:
+                    self.emit(f"stw   a0, fp, {self.locals[target.name]}")
             elif target.name in self.globals or target.name in self.externs:
                 self.emit(f"li    t0, {target.name}")
                 self.emit("stw   a0, t0, 0")
@@ -554,7 +672,9 @@ class Generator:
             case ast.StringLit():
                 self.emit(f"li    {register}, {self.string_label(node.value)}")
             case ast.Name():
-                if node.name in self.locals:
+                if node.name in self.in_register:
+                    self.emit(f"mov   {register}, {self.in_register[node.name]}")
+                elif node.name in self.locals:
                     self.emit(f"ldw   {register}, fp, {self.locals[node.name]}")
                 elif node.name in self.consts:
                     self.emit(f"li    {register}, {self.consts[node.name]}")
@@ -601,7 +721,9 @@ class Generator:
             self.emit("ldw   a0, a0, 0")
 
     def name(self, node: ast.Name) -> None:
-        if node.name in self.locals:
+        if node.name in self.in_register:
+            self.emit(f"mov   a0, {self.in_register[node.name]}")
+        elif node.name in self.locals:
             self.emit(f"ldw   a0, fp, {self.locals[node.name]}")
         elif node.name in self.consts:
             self.load_constant(self.consts[node.name])
