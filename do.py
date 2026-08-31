@@ -282,8 +282,15 @@ def program_sources(target: str) -> tuple[str, list[Path]]:
     # convention does not hand it says so in a file called `uses`, one name a
     # line -- because nobody wants a thousand lines of cryptography compiled
     # into `ls`, and every program image is a file on a disk that is not large.
-    manifest = directory / "uses"
-    if manifest.exists():
+    # Libraries may say `uses` too -- the network stack is built on the
+    # cryptography -- so this walks the list as it grows.
+    wanted = [directory] + libraries
+    at = 0
+    while at < len(wanted):
+        manifest = wanted[at] / "uses"
+        at += 1
+        if not manifest.exists():
+            continue
         for line in manifest.read_text(encoding="utf-8").splitlines():
             name = line.split("#")[0].strip()
             if not name:
@@ -293,6 +300,7 @@ def program_sources(target: str) -> tuple[str, list[Path]]:
                 sys.exit(f"{directory.name}/uses: there is no library sw/{name}")
             if extra not in libraries:
                 libraries.append(extra)
+                wanted.append(extra)
 
     for library in libraries:
         if library.is_dir():
@@ -1010,6 +1018,93 @@ def _dns_and_greeting(name: str, answer: str, greeting: bytes) -> tuple[int, int
     return resolver.server_address[1], greeter.server_address[1], [resolver, greeter]
 
 
+def _gemini_capsule(page: str) -> tuple[int, list]:
+    """A Gemini server on this computer: TLS 1.3, one page, one visitor.
+
+    Python's own TLS, so what is being tested is the client the machine
+    wrote -- its handshake, its cipher and its record layer -- against an
+    implementation that had nothing to do with it. The certificate beside this
+    file is self-signed and lasts a century, because a test that expires is a
+    test that fails on a Tuesday.
+    """
+    import socket  # noqa: PLC0415
+    import ssl  # noqa: PLC0415
+    import threading  # noqa: PLC0415
+
+    where = ROOT / "tests" / "network" / "tls"
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(where / "cert.pem", where / "key.pem")
+    context.minimum_version = ssl.TLSVersion.TLSv1_3
+    # Asking for a client certificate, as real capsules do: a client that
+    # ignores the request must still answer it, and one that does not is
+    # refused with a message that says nothing useful.
+    context.verify_mode = ssl.CERT_OPTIONAL
+
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(4)
+
+    def serve() -> None:
+        while True:
+            try:
+                raw, _ = listener.accept()
+            except OSError:
+                return
+            raw.settimeout(60)
+            try:
+                with context.wrap_socket(raw, server_side=True) as tls:
+                    tls.recv(2048)
+                    tls.sendall(page.encode("utf-8"))
+            except Exception:
+                pass
+
+    threading.Thread(target=serve, daemon=True).start()
+    return listener.getsockname()[1], [listener]
+
+
+def _network_gemini(case: dict, emulator: Path, rom: Path, image: Path) -> int:
+    """The machine fetches a page over TLS it encrypted itself."""
+    resolver_port, _, servers = _dns_and_greeting(
+        case["name_to_resolve"], "127.0.0.1", b""
+    )
+    capsule_port, more = _gemini_capsule(case["page"])
+    servers += more
+    disk = BUILD / "net-gemini.timg"
+    disk.write_bytes(image.read_bytes())
+    said = open(BUILD / "net-gemini.out", "w+b")
+    script = case["type"].format(resolver=resolver_port, port=capsule_port)
+    machine = subprocess.Popen(
+        [str(emulator), "--rom", str(rom), "--disk", str(disk), "--max-steps", "0"],
+        stdin=subprocess.PIPE, stdout=said, stderr=subprocess.DEVNULL)
+    machine.stdin.write(script.encode("utf-8"))
+    machine.stdin.close()
+    try:
+        machine.wait(timeout=case.get("seconds", 120))
+    except subprocess.TimeoutExpired:
+        machine.kill()
+    said.flush()
+    got = (BUILD / "net-gemini.out").read_text(encoding="utf-8", errors="replace")
+    said.close()
+    for server in servers:
+        if hasattr(server, "shutdown"):
+            try:
+                server.shutdown()
+            except Exception:
+                server.close()
+    got = got.replace("\r\n", "\n")
+    missing = [line for line in case["expect"].strip().splitlines() if line not in got]
+    if missing:
+        print(f"  FAIL {case['name']}")
+        for line in missing:
+            print(f"       nothing said {line!r}")
+        print("       what it did say:")
+        for line in got.strip().splitlines()[:14]:
+            print(f"         {line}")
+        return 1
+    print(f"  ok   {case['name']}")
+    return 0
+
+
 def _network_dialled(case: dict, emulator: Path, rom: Path, image: Path) -> int:
     """The machine dials this computer: a name it has to resolve itself, and a
     host that answers.
@@ -1078,6 +1173,9 @@ def cmd_network(argv: list[str]) -> int:
             continue
         if case.get("kind") == "dial":
             failures += _network_dialled(case, emulator, rom, image)
+            continue
+        if case.get("kind") == "gemini":
+            failures += _network_gemini(case, emulator, rom, image)
             continue
         parts = []
         for which, side in (("first", case["first"]), ("second", case["second"])):

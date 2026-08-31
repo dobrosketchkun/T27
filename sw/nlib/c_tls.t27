@@ -1,0 +1,879 @@
+// c_tls.t27 — a TLS 1.3 client, on the machine.
+//
+// RFC 8446, the parts a client needs and no more. One cipher
+// (ChaCha20-Poly1305), one key exchange (X25519), one version (1.3): a
+// handshake here either goes the one way it can go or it fails, which is a
+// great deal less code than a library that has to negotiate with everything
+// that ever existed.
+//
+// What it does:
+//
+//   * sends a ClientHello with a fresh X25519 share
+//   * reads the ServerHello and works out the handshake keys
+//   * decrypts what follows, checks the server's Finished, and sends its own
+//   * carries application data both ways after that
+//
+// What it does not do: verify the signature in CertificateVerify. Gemini
+// trusts certificates on first sight and remembers them -- see d_tofu.t27 --
+// so what protects a second visit is that the certificate is the same one,
+// and this checks that. A first visit is trusted, which is what Gemini's own
+// specification asks of a client and less than a browser does. It is written
+// down here rather than left to be discovered.
+
+// Room for a record and then some: a certificate chain arrives across
+// several records and is put back together in this buffer, so it holds the
+// largest record plus whatever was already waiting.
+const TLS_RECORD_MAX = 40000
+const TLS_RECORD_ROOM = 17000           // the largest one record can be
+const TLS_TRANSCRIPT_MAX = 24000        // hellos, certificates, finished
+const TLS_KEY_BYTES = 32
+const TLS_IV_BYTES = 12
+const TLS_TAG_BYTES = 16
+
+const REC_CHANGE_CIPHER = 20
+const REC_ALERT = 21
+const REC_HANDSHAKE = 22
+const REC_DATA = 23
+
+const HS_CLIENT_HELLO = 1
+const HS_SERVER_HELLO = 2
+const HS_ENCRYPTED_EXTENSIONS = 8
+const HS_CERTIFICATE = 11
+const HS_CERTIFICATE_REQUEST = 13
+const HS_CERTIFICATE_VERIFY = 15
+const HS_FINISHED = 20
+
+var tls_in = 0
+var tls_out = 0
+var tls_transcript = 0
+var tls_transcript_at = 0
+// Where the server's Finished ended. The keys for everything after the
+// handshake come from the transcript up to exactly there -- not from what
+// the client says next, though the client's own Finished is computed over
+// that. Getting this wrong finishes the handshake and then encrypts the
+// first request with keys nobody else has.
+var tls_after_server = 0
+var tls_out_at = 0
+var tls_ready = 0
+
+var tls_secret[32]                      // our X25519 secret, this connection
+var tls_public[32]
+var tls_peer_public[32]
+var tls_shared[32]
+var tls_random[32]
+var tls_session[32]
+
+var tls_early[32]
+var tls_derived[32]
+var tls_handshake_secret[32]
+var tls_master[32]
+var tls_client_hs[32]
+var tls_server_hs[32]
+var tls_client_ap[32]
+var tls_server_ap[32]
+
+var tls_client_key[TLS_KEY_BYTES]
+var tls_client_iv[TLS_IV_BYTES]
+var tls_server_key[TLS_KEY_BYTES]
+var tls_server_iv[TLS_IV_BYTES]
+var tls_nonce[TLS_IV_BYTES]
+var tls_aad[5]
+var tls_small[4]
+var tls_hash[32]
+var tls_hash2[32]
+var tls_finished_key[32]
+var tls_verify[32]
+
+var tls_client_seq = 0
+var tls_server_seq = 0
+var tls_encrypting = 0                  // are we encrypting what we send yet
+var tls_decrypting = 0
+
+// What came out of the last record read: where the payload is and how much.
+// Why the last handshake failed. A connection that does not come up is the
+// commonest thing a network stack has to explain, and "cannot reach it" is
+// not an explanation when the wire was fine and the answer was an alert.
+var tls_fault = 0
+const TLS_FAULT_DIAL = 1
+const TLS_FAULT_HELLO = 2
+const TLS_FAULT_NO_ANSWER = 3
+const TLS_FAULT_NOT_HANDSHAKE = 4
+const TLS_FAULT_NOT_HELLO = 5
+const TLS_FAULT_CIPHER = 6
+const TLS_FAULT_KEY_SHARE = 7
+const TLS_FAULT_HANDSHAKE = 8
+const TLS_FAULT_FINISHED = 9
+const TLS_FAULT_SEND = 10
+const TLS_FAULT_DECRYPT = 11
+const TLS_FAULT_ALERT = 12
+const TLS_FAULT_ROOM = 13
+
+// The last alert the far end sent, when it sent one: the level and the
+// description, which between them say what it disliked.
+var tls_alert_level = 0
+var tls_alert_reason = 0
+
+var tls_body = 0
+var tls_body_bytes = 0
+var tls_body_type = 0
+
+// The leaf certificate, for whoever wants to remember it.
+var tls_cert = 0
+var tls_cert_bytes = 0
+
+// Whether the server asked for a certificate of ours, and the context byte
+// string it asked with. A client that has none still has to say so -- an
+// empty Certificate message, with that context -- and a client that says
+// nothing at all is answered with "unexpected message" and nothing else.
+var tls_asked_for_cert = 0
+var tls_cert_context[64]
+var tls_cert_context_bytes = 0
+
+func tls_begin() -> word {
+    if tls_ready != 0 {
+        return 0
+    }
+    bits_ready()
+    tls_in = alloc(TLS_RECORD_MAX * 3)
+    tls_out = alloc(TLS_RECORD_MAX * 3)
+    tls_transcript = alloc(TLS_TRANSCRIPT_MAX * 3)
+    tls_cert = alloc(TLS_RECORD_MAX * 3)
+    if tls_cert == 0 {
+        return -1
+    }
+    tls_ready = 1
+    return 0
+}
+
+// ── writing ──────────────────────────────────────────────────────────────
+
+func out_byte(value) {
+    @(tls_out + tls_out_at * 3) = umod(value, 256)
+    tls_out_at = tls_out_at + 1
+}
+
+func out_short(value) {
+    out_byte(udiv(value, 256))
+    out_byte(value)
+}
+
+func out_copy(from, count) {
+    var i = 0
+    while i < count {
+        out_byte(@(from + i * 3))
+        i = i + 1
+    }
+}
+
+// A length nobody knows yet: leave two bytes, and fill them in once the thing
+// they measure has been written. Half of writing TLS is this.
+func out_hold() -> word {
+    out_short(0)
+    return tls_out_at
+}
+
+func out_fill(mark) {
+    let length = tls_out_at - mark
+    @(tls_out + (mark - 2) * 3) = udiv(length, 256)
+    @(tls_out + (mark - 1) * 3) = umod(length, 256)
+}
+
+func out_hold_byte() -> word {
+    out_byte(0)
+    return tls_out_at
+}
+
+func out_fill_byte(mark) {
+    @(tls_out + (mark - 1) * 3) = tls_out_at - mark
+}
+
+// ── the transcript ───────────────────────────────────────────────────────
+//
+// Every handshake message, in order, hashed at several points along the way.
+// Kept whole rather than hashed as it goes, because the hash is wanted at
+// three different moments and a hash cannot be rewound.
+
+func tls_transcript_add(bytes, count) {
+    var i = 0
+    while i < count {
+        if tls_transcript_at + i < TLS_TRANSCRIPT_MAX {
+            @(tls_transcript + (tls_transcript_at + i) * 3) = @(bytes + i * 3)
+        }
+        i = i + 1
+    }
+    tls_transcript_at = tls_transcript_at + count
+}
+
+func tls_transcript_hash(out) {
+    sha256(tls_transcript, tls_transcript_at, out)
+}
+
+// ── the key schedule ─────────────────────────────────────────────────────
+
+var tls_zeros[32]
+var tls_empty_hash[32]
+
+func tls_derive_keys(secret, key_out, iv_out) {
+    hkdf_expand_label(secret, "key", tls_zeros, 0, TLS_KEY_BYTES, key_out)
+    hkdf_expand_label(secret, "iv", tls_zeros, 0, TLS_IV_BYTES, iv_out)
+}
+
+// Everything up to the handshake keys. The shape of this is the diagram in
+// section 7.1 of the specification, read downwards.
+func tls_handshake_keys() {
+    var i = 0
+    while i < 32 {
+        tls_zeros[i] = 0
+        i = i + 1
+    }
+    sha256(tls_zeros, 0, tls_empty_hash)
+    hkdf_extract(tls_zeros, 32, tls_zeros, 32, tls_early)
+    hkdf_expand_label(tls_early, "derived", tls_empty_hash, 32, 32, tls_derived)
+    hkdf_extract(tls_derived, 32, tls_shared, 32, tls_handshake_secret)
+    tls_transcript_hash(tls_hash)
+    hkdf_expand_label(tls_handshake_secret, "c hs traffic", tls_hash, 32, 32, tls_client_hs)
+    hkdf_expand_label(tls_handshake_secret, "s hs traffic", tls_hash, 32, 32, tls_server_hs)
+    tls_derive_keys(tls_client_hs, tls_client_key, tls_client_iv)
+    tls_derive_keys(tls_server_hs, tls_server_key, tls_server_iv)
+    tls_client_seq = 0
+    tls_server_seq = 0
+}
+
+// And the keys everything after the handshake uses.
+func tls_application_keys() {
+    hkdf_expand_label(tls_handshake_secret, "derived", tls_empty_hash, 32, 32, tls_derived)
+    hkdf_extract(tls_derived, 32, tls_zeros, 32, tls_master)
+    sha256(tls_transcript, tls_after_server, tls_hash)
+    hkdf_expand_label(tls_master, "c ap traffic", tls_hash, 32, 32, tls_client_ap)
+    hkdf_expand_label(tls_master, "s ap traffic", tls_hash, 32, 32, tls_server_ap)
+    tls_derive_keys(tls_client_ap, tls_client_key, tls_client_iv)
+    tls_derive_keys(tls_server_ap, tls_server_key, tls_server_iv)
+    tls_client_seq = 0
+    tls_server_seq = 0
+}
+
+// The nonce for record number `seq`: the fixed part with the number
+// exclusive-ored into its right-hand end.
+func tls_make_nonce(iv, seq) {
+    var i = 0
+    while i < TLS_IV_BYTES {
+        tls_nonce[i] = @(iv + i * 3)
+        i = i + 1
+    }
+    var number = seq
+    var at = TLS_IV_BYTES - 1
+    while at >= TLS_IV_BYTES - 8 {
+        tls_nonce[at] = xor8(tls_nonce[at], umod(number, 256))
+        number = udiv(number, 256)
+        at = at - 1
+    }
+}
+
+// ── records ──────────────────────────────────────────────────────────────
+
+// Everything the client sends goes out as one record. Handshake records
+// before the keys exist are in the clear; everything after is sealed, with
+// the record header itself as the data the tag covers.
+func tls_send_record(kind, bytes, count) -> word {
+    var header = 0
+    if tls_encrypting == 0 {
+        tls_aad[0] = kind
+        tls_aad[1] = 3
+        tls_aad[2] = 1
+        if kind != REC_HANDSHAKE {
+            tls_aad[2] = 3
+        }
+        tls_aad[3] = udiv(count, 256)
+        tls_aad[4] = umod(count, 256)
+        if modem_send(tls_aad, 5) < 0 {
+            return -1
+        }
+        return modem_send(bytes, count)
+    }
+    // Sealed: the real content type goes on the end of the plaintext, and
+    // the record calls itself application data whatever it holds.
+    var i = 0
+    while i < count {
+        @(tls_out + i * 3) = @(bytes + i * 3)
+        i = i + 1
+    }
+    @(tls_out + count * 3) = kind
+    let inner = count + 1
+    tls_aad[0] = REC_DATA
+    tls_aad[1] = 3
+    tls_aad[2] = 3
+    tls_aad[3] = udiv(inner + TLS_TAG_BYTES, 256)
+    tls_aad[4] = umod(inner + TLS_TAG_BYTES, 256)
+    tls_make_nonce(tls_client_iv, tls_client_seq)
+    aead_additional(tls_aad, 5)
+    aead_seal(tls_client_key, tls_nonce, tls_out, inner, tls_out + inner * 3)
+    tls_client_seq = tls_client_seq + 1
+    if modem_send(tls_aad, 5) < 0 {
+        return -1
+    }
+    return modem_send(tls_out, inner + TLS_TAG_BYTES)
+}
+
+// One record in. Leaves it in `tls_in`, with `tls_body` pointing at what it
+// holds and `tls_body_type` saying what that is -- after decryption, which
+// is where the type actually lives once the keys exist.
+func tls_read_record() -> word {
+    if modem_read_exactly(tls_in, 5) < 0 {
+        tls_fault = TLS_FAULT_NO_ANSWER
+        return -1
+    }
+    let kind = tls_in[0]
+    let length = tls_in[3] * 256 + tls_in[4]
+    if length > TLS_RECORD_ROOM - 8 {
+        tls_fault = TLS_FAULT_ROOM
+        return -1
+    }
+    if modem_read_exactly(tls_in + 5 * 3, length) < 0 {
+        tls_fault = TLS_FAULT_NO_ANSWER
+        return -1
+    }
+    tls_body = tls_in + 5 * 3
+    tls_body_bytes = length
+    tls_body_type = kind
+
+    if kind == REC_CHANGE_CIPHER {
+        return tls_read_record()         // middlebox theatre; ignore it
+    }
+    if kind == REC_ALERT {
+        // Before the keys exist an alert is legible: a level and a reason.
+        if tls_decrypting == 0 {
+            tls_alert_level = @tls_body
+            tls_alert_reason = @(tls_body + 3)
+            tls_fault = TLS_FAULT_ALERT
+        }
+    }
+    if tls_decrypting == 0 {
+        return 0
+    }
+    if kind != REC_DATA {
+        return 0                         // an alert in the clear, most likely
+    }
+    if length < TLS_TAG_BYTES + 1 {
+        return -1
+    }
+    let inner = length - TLS_TAG_BYTES
+    tls_aad[0] = kind
+    tls_aad[1] = tls_in[1]
+    tls_aad[2] = tls_in[2]
+    tls_aad[3] = tls_in[3]
+    tls_aad[4] = tls_in[4]
+    tls_make_nonce(tls_server_iv, tls_server_seq)
+    aead_additional(tls_aad, 5)
+    if aead_open(tls_server_key, tls_nonce, tls_body, inner, tls_body + inner * 3) < 0 {
+        tls_fault = TLS_FAULT_DECRYPT
+        return -1
+    }
+    tls_server_seq = tls_server_seq + 1
+    // The real type is the last byte that is not padding.
+    var end = inner - 1
+    while end >= 0 {
+        if @(tls_body + end * 3) != 0 {
+            break
+        }
+        end = end - 1
+    }
+    if end < 0 {
+        return -1
+    }
+    tls_body_type = @(tls_body + end * 3)
+    tls_body_bytes = end
+    // An alert after the keys exist is legible too, once it has been
+    // decrypted, and it is the only thing a server says when it disagrees.
+    if tls_body_type == REC_ALERT {
+        tls_alert_level = @tls_body
+        tls_alert_reason = @(tls_body + 3)
+        tls_fault = TLS_FAULT_ALERT
+    }
+    return 0
+}
+
+// ── the hello ────────────────────────────────────────────────────────────
+
+func tls_client_hello(host) -> word {
+    tls_out_at = 0
+    out_byte(HS_CLIENT_HELLO)
+    out_byte(0)
+    let body = out_hold()
+    out_short(771)                       // 0x0303, which 1.3 still says here
+    out_copy(tls_random, 32)
+    out_byte(32)
+    out_copy(tls_session, 32)
+    // One cipher: ChaCha20-Poly1305 with SHA-256.
+    out_short(2)
+    out_short(4867)                      // 0x1303
+    out_byte(1)
+    out_byte(0)                          // no compression, and never was
+
+    let extensions = out_hold()
+
+    // server_name: which host this is for, which a server with several
+    // certificates needs before it can choose one.
+    out_short(0)
+    let sni = out_hold()
+    let names = out_hold()
+    out_byte(0)                          // a host name
+    let name = out_hold()
+    out_copy(host, text_bytes(host))
+    out_fill(name)
+    out_fill(names)
+    out_fill(sni)
+
+    // supported_versions: 1.3, and nothing else.
+    out_short(43)
+    let versions = out_hold()
+    let list = out_hold_byte()
+    out_short(772)                       // 0x0304
+    out_fill_byte(list)
+    out_fill(versions)
+
+    // supported_groups: X25519, and nothing else.
+    out_short(10)
+    let groups = out_hold()
+    let group_list = out_hold()
+    out_short(29)                        // 0x001d
+    out_fill(group_list)
+    out_fill(groups)
+
+    // signature_algorithms. Nothing here checks a signature, but a server is
+    // entitled to refuse a client that names none, and saying which ones we
+    // would understand is not a claim to have checked one.
+    out_short(13)
+    let sigs = out_hold()
+    let sig_list = out_hold()
+    out_short(1027)                      // ecdsa_secp256r1_sha256
+    out_short(2052)                      // rsa_pss_rsae_sha256
+    out_short(1025)                      // rsa_pkcs1_sha256
+    out_fill(sig_list)
+    out_fill(sigs)
+
+    // key_share: our public value, which is most of the point of the message.
+    out_short(51)
+    let shares = out_hold()
+    let share_list = out_hold()
+    out_short(29)
+    let share = out_hold()
+    out_copy(tls_public, 32)
+    out_fill(share)
+    out_fill(share_list)
+    out_fill(shares)
+
+    out_fill(extensions)
+    out_fill(body)
+    // The handshake header's length is three bytes, and `out_hold` wrote two
+    // of them; the byte before was left zero, which is right for anything
+    // shorter than sixty-five kilobytes.
+    tls_transcript_add(tls_out, tls_out_at)
+    return tls_send_record(REC_HANDSHAKE, tls_out, tls_out_at)
+}
+
+// The server's half: the version it chose, the cipher, and its key share.
+func tls_read_server_hello() -> word {
+    if tls_read_record() < 0 {
+        return -1
+    }
+    if tls_body_type != REC_HANDSHAKE {
+        if tls_fault == 0 {
+            tls_fault = TLS_FAULT_NOT_HANDSHAKE
+        }
+        return -1
+    }
+    if @tls_body != HS_SERVER_HELLO {
+        tls_fault = TLS_FAULT_NOT_HELLO
+        return -1
+    }
+    let length = @(tls_body + 1 * 3) * 65536
+               + @(tls_body + 2 * 3) * 256
+               + @(tls_body + 3 * 3)
+    tls_transcript_add(tls_body, length + 4)
+
+    var at = 4 + 2 + 32                  // the header, the version, the random
+    let session = @(tls_body + at * 3)
+    at = at + 1 + session
+    let cipher = @(tls_body + at * 3) * 256 + @(tls_body + (at + 1) * 3)
+    if cipher != 4867 {
+        tls_fault = TLS_FAULT_CIPHER     // something we cannot speak
+        return -1
+    }
+    at = at + 3                          // the cipher, and the compression byte
+    let extensions = @(tls_body + at * 3) * 256 + @(tls_body + (at + 1) * 3)
+    at = at + 2
+    let end = at + extensions
+    var found = 0
+    while at + 4 <= end {
+        let kind = @(tls_body + at * 3) * 256 + @(tls_body + (at + 1) * 3)
+        let size = @(tls_body + (at + 2) * 3) * 256 + @(tls_body + (at + 3) * 3)
+        at = at + 4
+        if kind == 51 {
+            // key_share: the group, its length, and then the value.
+            let group = @(tls_body + at * 3) * 256 + @(tls_body + (at + 1) * 3)
+            if group != 29 {
+                tls_fault = TLS_FAULT_KEY_SHARE
+                return -1
+            }
+            var i = 0
+            while i < 32 {
+                tls_peer_public[i] = @(tls_body + (at + 4 + i) * 3)
+                i = i + 1
+            }
+            found = 1
+        }
+        at = at + size
+    }
+    if found == 0 {
+        tls_fault = TLS_FAULT_KEY_SHARE
+        return -1
+    }
+    return 0
+}
+
+// ── what comes after it ──────────────────────────────────────────────────
+
+// The encrypted half of the handshake: extensions, the certificate, a
+// signature nobody checks, and the Finished that proves the server holds the
+// key it agreed. Several messages may share a record, and one message may
+// span records; this walks whatever arrives.
+var tls_pending = 0
+var tls_pending_at = 0
+
+func tls_read_handshake_message() -> word {
+    while 1 == 1 {
+        if tls_pending - tls_pending_at >= 4 {
+            let size = @(tls_in + (tls_pending_at + 1) * 3) * 65536
+                     + @(tls_in + (tls_pending_at + 2) * 3) * 256
+                     + @(tls_in + (tls_pending_at + 3) * 3)
+            if tls_pending - tls_pending_at >= size + 4 {
+                tls_body = tls_in + tls_pending_at * 3
+                tls_body_bytes = size + 4
+                tls_pending_at = tls_pending_at + size + 4
+                return @tls_body
+            }
+        }
+        // Nothing whole left: take another record, keeping what is over.
+        var left = tls_pending - tls_pending_at
+        var i = 0
+        while i < left {
+            @(tls_in + i * 3) = @(tls_in + (tls_pending_at + i) * 3)
+            i = i + 1
+        }
+        tls_pending = left
+        tls_pending_at = 0
+        if tls_read_more() < 0 {
+            return -1
+        }
+    }
+    return -1
+}
+
+var tls_spare = 0
+
+// Read one record and append its contents to what is waiting. The record
+// arrives in the same buffer, so it is read further along and moved back.
+func tls_read_more() -> word {
+    let keep = tls_pending
+    if keep + TLS_RECORD_ROOM > TLS_RECORD_MAX {
+        tls_fault = TLS_FAULT_ROOM
+        return -1
+    }
+    tls_spare = tls_in
+    tls_in = tls_in + keep * 3
+    let outcome = tls_read_record()
+    tls_in = tls_spare
+    if outcome < 0 {
+        return -1
+    }
+    if tls_body_type == REC_ALERT {
+        return -1
+    }
+    if tls_body_type != REC_HANDSHAKE {
+        return -1
+    }
+    var i = 0
+    while i < tls_body_bytes {
+        @(tls_in + (keep + i) * 3) = @(tls_body + i * 3)
+        i = i + 1
+    }
+    tls_pending = keep + tls_body_bytes
+    return 0
+}
+
+// The leaf certificate out of a Certificate message, kept so that whoever is
+// deciding whether to trust this host can look at the same bytes next time.
+func tls_take_certificate() {
+    // type(1) length(3) context(1) list length(3), then for each: length(3),
+    // the certificate, then its extensions.
+    let context = @(tls_body + 4 * 3)
+    var at = 5 + context + 3
+    let size = @(tls_body + at * 3) * 65536
+             + @(tls_body + (at + 1) * 3) * 256
+             + @(tls_body + (at + 2) * 3)
+    at = at + 3
+    if size <= 0 {
+        return
+    }
+    if size > TLS_RECORD_MAX {
+        return
+    }
+    var i = 0
+    while i < size {
+        @(tls_cert + i * 3) = @(tls_body + (at + i) * 3)
+        i = i + 1
+    }
+    tls_cert_bytes = size
+}
+
+// ── the handshake, in order ──────────────────────────────────────────────
+
+func tls_random_bytes(into, count) {
+    var i = 0
+    while i < count {
+        into[i] = umod(random_word(), 256)
+        i = i + 1
+    }
+}
+
+func tls_connect(host, address, port) -> word {
+    if tls_begin() < 0 {
+        return -1
+    }
+    tls_transcript_at = 0
+    tls_encrypting = 0
+    tls_decrypting = 0
+    tls_pending = 0
+    tls_pending_at = 0
+    tls_cert_bytes = 0
+    tls_asked_for_cert = 0
+    tls_cert_context_bytes = 0
+
+    tls_random_bytes(tls_random, 32)
+    tls_random_bytes(tls_session, 32)
+    tls_random_bytes(tls_secret, 32)
+    x25519_public(tls_public, tls_secret)
+
+    tls_fault = 0
+    if modem_dial(address, port) < 0 {
+        tls_fault = TLS_FAULT_DIAL
+        return -1
+    }
+    if tls_client_hello(host) < 0 {
+        tls_fault = TLS_FAULT_HELLO
+        modem_hangup()
+        return -1
+    }
+    if tls_read_server_hello() < 0 {
+        modem_hangup()
+        return -1
+    }
+    x25519(tls_shared, tls_secret, tls_peer_public)
+    tls_handshake_keys()
+    tls_decrypting = 1
+
+    // Everything from here is encrypted. Read until the server's Finished,
+    // hashing each message into the transcript as it goes -- and taking the
+    // transcript hash *before* the Finished, because that is what the
+    // Finished is over.
+    var seen_finished = 0
+    while seen_finished == 0 {
+        let kind = tls_read_handshake_message()
+        if kind < 0 {
+            if tls_fault == 0 {
+                tls_fault = TLS_FAULT_HANDSHAKE
+            }
+            modem_hangup()
+            return -1
+        }
+        if kind == HS_CERTIFICATE {
+            tls_take_certificate()
+        }
+        if kind == HS_CERTIFICATE_REQUEST {
+            tls_asked_for_cert = 1
+            tls_cert_context_bytes = @(tls_body + 4 * 3)
+            var c = 0
+            while c < tls_cert_context_bytes {
+                if c < 64 {
+                    tls_cert_context[c] = @(tls_body + (5 + c) * 3)
+                }
+                c = c + 1
+            }
+        }
+        if kind == HS_FINISHED {
+            tls_transcript_hash(tls_hash)
+            hkdf_expand_label(tls_server_hs, "finished", tls_zeros, 0, 32, tls_finished_key)
+            hmac_sha256(tls_finished_key, 32, tls_hash, 32, tls_verify)
+            if same_bytes(tls_verify, tls_body + 4 * 3, 32) == 0 {
+                tls_fault = TLS_FAULT_FINISHED
+                modem_hangup()
+                return -1                // it does not hold the key it agreed
+            }
+            seen_finished = 1
+        }
+        tls_transcript_add(tls_body, tls_body_bytes)
+    }
+
+    // Everything after the handshake is keyed from the transcript as it
+    // stands now, whatever the client says next.
+    tls_after_server = tls_transcript_at
+
+    // A change_cipher_spec first, for the middleboxes that expect one. Its
+    // own buffer, because sending a record builds the header in `tls_aad`.
+    tls_small[0] = 1
+    tls_encrypting = 0
+    tls_send_record(REC_CHANGE_CIPHER, tls_small, 1)
+    tls_encrypting = 1
+
+    // If it asked for a certificate, it gets an empty one: this client has
+    // none, and saying nothing is not an answer the protocol allows.
+    if tls_asked_for_cert != 0 {
+        tls_out_at = 0
+        out_byte(HS_CERTIFICATE)
+        out_byte(0)
+        let empty = out_hold()
+        out_byte(tls_cert_context_bytes)
+        out_copy(tls_cert_context, tls_cert_context_bytes)
+        out_byte(0)                      // an empty list, three bytes of zero
+        out_byte(0)
+        out_byte(0)
+        out_fill(empty)
+        let said = tls_out_at
+        var copied = 0
+        while copied < said {
+            @(tls_transcript + (TLS_TRANSCRIPT_MAX - 80 + copied) * 3) = @(tls_out + copied * 3)
+            copied = copied + 1
+        }
+        tls_transcript_add(tls_transcript + (TLS_TRANSCRIPT_MAX - 80) * 3, said)
+        tls_encrypting = 1
+        if tls_send_record(REC_HANDSHAKE,
+                           tls_transcript + (TLS_TRANSCRIPT_MAX - 80) * 3, said) < 0 {
+            tls_fault = TLS_FAULT_SEND
+            modem_hangup()
+            return -1
+        }
+    }
+
+    // Ours, over everything including theirs, and then the keys change again.
+    tls_transcript_hash(tls_hash)
+    hkdf_expand_label(tls_client_hs, "finished", tls_zeros, 0, 32, tls_finished_key)
+    hmac_sha256(tls_finished_key, 32, tls_hash, 32, tls_verify)
+    tls_out_at = 0
+    out_byte(HS_FINISHED)
+    out_byte(0)
+    out_short(32)
+    out_copy(tls_verify, 32)
+    // Sealing uses `tls_out` as its workspace, so the message is moved out of
+    // the way first.
+    var i = 0
+    while i < 36 {
+        @(tls_transcript + (TLS_TRANSCRIPT_MAX - 40 + i) * 3) = @(tls_out + i * 3)
+        i = i + 1
+    }
+    if tls_send_record(REC_HANDSHAKE, tls_transcript + (TLS_TRANSCRIPT_MAX - 40) * 3, 36) < 0 {
+        modem_hangup()
+        return -1
+    }
+
+    tls_application_keys()
+    tls_pending = 0
+    tls_pending_at = 0
+    return 0
+}
+
+// ── carrying data ────────────────────────────────────────────────────────
+
+func tls_send(bytes, count) -> word {
+    return tls_send_record(REC_DATA, bytes, count)
+}
+
+// Bytes from the far end: how many, 0 when it has finished, -1 if something
+// was wrong. A record at a time, because that is the unit the tag covers.
+func tls_recv(into, limit) -> word {
+    if tls_pending > tls_pending_at {
+        var count = tls_pending - tls_pending_at
+        if count > limit {
+            count = limit
+        }
+        var i = 0
+        while i < count {
+            @(into + i * 3) = @(tls_in + (tls_pending_at + i) * 3)
+            i = i + 1
+        }
+        tls_pending_at = tls_pending_at + count
+        return count
+    }
+    if tls_read_record() < 0 {
+        return -1
+    }
+    if tls_body_type == REC_ALERT {
+        return 0                         // close_notify, or a complaint
+    }
+    if tls_body_type != REC_DATA {
+        return tls_recv(into, limit)     // a session ticket, or a key update
+    }
+    var k = 0
+    while k < tls_body_bytes {
+        @(tls_in + k * 3) = @(tls_body + k * 3)
+        k = k + 1
+    }
+    tls_pending = tls_body_bytes
+    tls_pending_at = 0
+    return tls_recv(into, limit)
+}
+
+func tls_close() {
+    modem_hangup()
+    tls_encrypting = 0
+    tls_decrypting = 0
+}
+
+// What went wrong, in words, for anything that has to tell a person why a
+// page did not arrive.
+var tls_why[80]
+
+func tls_fault_text() -> word {
+    text_copy(tls_why, "something unexplained")
+    if tls_fault == TLS_FAULT_DIAL {
+        text_copy(tls_why, "nothing answered")
+    }
+    if tls_fault == TLS_FAULT_HELLO {
+        text_copy(tls_why, "it would not take the hello")
+    }
+    if tls_fault == TLS_FAULT_NO_ANSWER {
+        text_copy(tls_why, "it hung up without answering")
+    }
+    if tls_fault == TLS_FAULT_NOT_HANDSHAKE {
+        text_copy(tls_why, "it answered with something that is not TLS")
+    }
+    if tls_fault == TLS_FAULT_NOT_HELLO {
+        text_copy(tls_why, "it did not begin with a server hello")
+    }
+    if tls_fault == TLS_FAULT_CIPHER {
+        text_copy(tls_why, "it chose a cipher this client does not have")
+    }
+    if tls_fault == TLS_FAULT_KEY_SHARE {
+        text_copy(tls_why, "it did not send an X25519 key share")
+    }
+    if tls_fault == TLS_FAULT_HANDSHAKE {
+        text_copy(tls_why, "the handshake stopped part way")
+    }
+    if tls_fault == TLS_FAULT_FINISHED {
+        text_copy(tls_why, "its finished message did not check out")
+    }
+    if tls_fault == TLS_FAULT_SEND {
+        text_copy(tls_why, "it stopped listening")
+    }
+    if tls_fault == TLS_FAULT_DECRYPT {
+        text_copy(tls_why, "a record would not decrypt")
+    }
+    if tls_fault == TLS_FAULT_ROOM {
+        text_copy(tls_why, "it sent a record too big to hold")
+    }
+    if tls_fault == TLS_FAULT_ALERT {
+        text_copy(tls_why, "it sent an alert: ")
+        let end = net_number_text(tls_why, text_bytes(tls_why), tls_alert_reason)
+        @(tls_why + end * 3) = 0
+    }
+    return tls_why
+}

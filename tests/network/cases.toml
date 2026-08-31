@@ -102,3 +102,29 @@ expect  = """
 somewhere.test is 127.0.0.1
 the host says hello
 """
+
+
+# A Gemini page, over TLS the machine performed itself.
+#
+# The server is Python's, with a self-signed certificate that lasts a century
+# (tests/network/tls). What is being checked is the client: the hello it
+# wrote, the X25519 it computed, the ChaCha20-Poly1305 records it sealed and
+# opened, the empty certificate it sent when asked for one, and the
+# fingerprint it now remembers. Nothing here touches the internet.
+[[case]]
+kind    = "gemini"
+name    = "a page fetched over TLS"
+name_to_resolve = "capsule.test"
+seconds = 120
+page    = "20 text/gemini\r\n# a capsule on this computer\n\nIt answered over TLS the machine did itself.\n"
+type    = """
+echo 127.0.0.1:{resolver} > /resolver
+gem gemini://capsule.test:{port}/
+gem gemini://capsule.test:{port}/again
+exit
+"""
+expect  = """
+first visit to capsule.test; its certificate is now remembered
+# a capsule on this computer
+It answered over TLS the machine did itself.
+"""

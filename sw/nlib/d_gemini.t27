@@ -1,0 +1,272 @@
+// d_gemini.t27 — the protocol itself, which is the small part.
+//
+// A URL, a TLS connection to port 1965, one line asking for it, and a reply
+// that begins with two digits and a space. That is the whole of Gemini: no
+// headers, no methods, no cookies, no compression, no keep-alive. The server
+// closes the connection when it has finished, and that is how a client knows
+// the body has ended.
+//
+// The certificate is remembered rather than verified against an authority --
+// see e_tofu.t27 -- which is what the protocol asks for.
+
+const GEMINI_PORT = 1965
+const URL_MAX = 1024
+const GEM_STATUS_MAX = 1200
+
+// What came back: the two-digit status, and whatever followed it on the first
+// line -- a MIME type for a success, a URL for a redirect, a prompt for an
+// input request, a message for a failure.
+var gem_status = 0
+var gem_meta[GEM_STATUS_MAX]
+var gem_host[256]
+var gem_path[URL_MAX]
+var gem_port = GEMINI_PORT
+var gem_request[URL_MAX]
+var gem_line[GEM_STATUS_MAX]
+
+// `gemini://host:port/path` taken apart. A scheme other than gemini is
+// refused here rather than by whatever would have been dialled.
+func gem_parse_url(url) -> word {
+    var at = 0
+    let scheme = "gemini://"
+    var i = 0
+    while i < 9 {
+        if @(url + i * 3) != @(scheme + i * 3) {
+            return -1
+        }
+        i = i + 1
+    }
+    at = 9
+    gem_port = GEMINI_PORT
+    var n = 0
+    // The host, up to a colon, a slash, or the end.
+    while 1 == 1 {
+        let c = @(url + at * 3)
+        if c == 0 {
+            break
+        }
+        if c == 47 {
+            break
+        }
+        if c == 58 {
+            break
+        }
+        if n < 250 {
+            gem_host[n] = c
+            n = n + 1
+        }
+        at = at + 1
+    }
+    gem_host[n] = 0
+    if n == 0 {
+        return -1
+    }
+    if @(url + at * 3) == 58 {
+        at = at + 1
+        var port = 0
+        while 1 == 1 {
+            let digit = @(url + at * 3)
+            if digit < 48 {
+                break
+            }
+            if digit > 57 {
+                break
+            }
+            port = port * 10 + (digit - 48)
+            at = at + 1
+        }
+        if port > 0 {
+            gem_port = port
+        }
+    }
+    // The path is whatever is left, and a request with none asks for "/".
+    n = 0
+    while 1 == 1 {
+        let ch = @(url + at * 3)
+        if ch == 0 {
+            break
+        }
+        if n < URL_MAX - 2 {
+            gem_path[n] = ch
+            n = n + 1
+        }
+        at = at + 1
+    }
+    if n == 0 {
+        gem_path[0] = 47
+        n = 1
+    }
+    gem_path[n] = 0
+    return 0
+}
+
+// A relative reference, resolved against where we are. Enough of RFC 3986 for
+// the links a capsule actually contains: another scheme is taken as it
+// stands, `//host/path` keeps the scheme, `/path` keeps the host, and
+// anything else is relative to the directory this page is in.
+func gem_resolve(base, reference, into) {
+    // An absolute URL of any scheme: a colon before any slash.
+    var i = 0
+    var colon = 0
+    while 1 == 1 {
+        let c = @(reference + i * 3)
+        if c == 0 {
+            break
+        }
+        if c == 47 {
+            break
+        }
+        if c == 58 {
+            colon = 1
+            break
+        }
+        i = i + 1
+    }
+    if colon != 0 {
+        text_copy(into, reference)
+        return
+    }
+    // Otherwise it is relative to the base, which is taken apart again so
+    // that this works whatever was fetched last.
+    if gem_parse_url(base) < 0 {
+        text_copy(into, reference)
+        return
+    }
+    text_copy(into, "gemini://")
+    text_add(into, gem_host)
+    if @reference == 47 {
+        text_add(into, reference)
+        return
+    }
+    // Relative: everything up to and including the last slash of the path.
+    var cut = 0
+    i = 0
+    while gem_path[i] != 0 {
+        if gem_path[i] == 47 {
+            cut = i + 1
+        }
+        i = i + 1
+    }
+    gem_path[cut] = 0
+    text_add(into, gem_path)
+    text_add(into, reference)
+}
+
+// ── fetching ─────────────────────────────────────────────────────────────
+
+// Ask for `url`, and leave the status and the meta line in `gem_status` and
+// `gem_meta`. The body is read afterwards, a chunk at a time, so that a big
+// page does not have to be anywhere in one piece.
+func gem_fetch(url) -> word {
+    if gem_parse_url(url) < 0 {
+        return -1
+    }
+    let address = dns_resolve(gem_host)
+    if address < 0 {
+        return -2
+    }
+    if tls_connect(gem_host, address, gem_port) < 0 {
+        return -3
+    }
+    // The request is the URL as it was given, and a carriage return and a
+    // line feed. Nothing else is allowed on that line.
+    text_copy(gem_request, url)
+    let n = text_bytes(gem_request)
+    gem_request[n] = 13
+    gem_request[n + 1] = 10
+    gem_request[n + 2] = 0
+    if tls_send(gem_request, n + 2) < 0 {
+        tls_close()
+        return -3
+    }
+    if gem_read_status() < 0 {
+        tls_close()
+        return -4
+    }
+    return gem_status
+}
+
+// The first line, which is a status and a meta and nothing else. Read a byte
+// at a time because the body follows it immediately and belongs to whoever
+// asked.
+var gem_holding[GEM_STATUS_MAX]
+var gem_holding_at = 0
+var gem_holding_bytes = 0
+
+func gem_byte() -> word {
+    if gem_holding_at >= gem_holding_bytes {
+        let took = tls_recv(gem_holding, GEM_STATUS_MAX)
+        if took <= 0 {
+            return -1
+        }
+        gem_holding_bytes = took
+        gem_holding_at = 0
+    }
+    let byte = gem_holding[gem_holding_at]
+    gem_holding_at = gem_holding_at + 1
+    return byte
+}
+
+func gem_read_status() -> word {
+    gem_holding_at = 0
+    gem_holding_bytes = 0
+    var n = 0
+    while n < GEM_STATUS_MAX - 1 {
+        let byte = gem_byte()
+        if byte < 0 {
+            return -1
+        }
+        if byte == 10 {
+            break
+        }
+        if byte != 13 {
+            gem_line[n] = byte
+            n = n + 1
+        }
+    }
+    gem_line[n] = 0
+    if n < 2 {
+        return -1
+    }
+    if gem_line[0] < 48 {
+        return -1
+    }
+    if gem_line[0] > 57 {
+        return -1
+    }
+    gem_status = (gem_line[0] - 48) * 10 + (gem_line[1] - 48)
+    var at = 2
+    if gem_line[at] == 32 {
+        at = at + 1
+    }
+    var i = 0
+    while gem_line[at + i] != 0 {
+        gem_meta[i] = gem_line[at + i]
+        i = i + 1
+    }
+    gem_meta[i] = 0
+    return 0
+}
+
+// The body, a chunk at a time: how many bytes, 0 when the server has finished
+// and closed, -1 if something went wrong.
+func gem_body(into, limit) -> word {
+    if gem_holding_at < gem_holding_bytes {
+        var count = gem_holding_bytes - gem_holding_at
+        if count > limit {
+            count = limit
+        }
+        var i = 0
+        while i < count {
+            @(into + i * 3) = gem_holding[gem_holding_at + i]
+            i = i + 1
+        }
+        gem_holding_at = gem_holding_at + count
+        return count
+    }
+    return tls_recv(into, limit)
+}
+
+func gem_done() {
+    tls_close()
+}

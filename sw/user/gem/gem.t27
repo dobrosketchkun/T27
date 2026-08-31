@@ -1,0 +1,132 @@
+// gem.t27 — fetch a Gemini page and print it.
+//
+//     gem gemini://geminiprotocol.net/
+//     gem --raw gemini://host/binary.bin > file
+//
+// This system's `curl`: it resolves the name, opens a TLS connection it
+// encrypted itself, asks for the URL, prints the status line to the error
+// stream and the body to the output. Everything above the modem -- the name,
+// the handshake, the cipher, the protocol -- is guest code.
+//
+// Redirects are followed, up to a limit, because a capsule that answers `/`
+// with `/index.gmi` is the ordinary case and a client that stopped there
+// would be no use.
+
+const BODY_CHUNK = 2048
+const REDIRECT_LIMIT = 5
+
+// The library's own constants are declared in a file the compiler reads after
+// this one, and an array's size has to be known while this one is parsed --
+// so the sizes are named here and the library's are the same numbers.
+const GEM_URL_MAX = 1024
+const GEM_META_MAX = 1200
+
+var url[GEM_URL_MAX]
+var next_url[GEM_URL_MAX]
+var chunk[BODY_CHUNK]
+var note[GEM_META_MAX]
+
+func say(text) {
+    warn(text)
+}
+
+func main() {
+    if arg(1, url, GEM_URL_MAX - 1) < 0 {
+        say("usage: gem <gemini://host/path>\n")
+        exit(2)
+    }
+    var hops = 0
+    while hops < REDIRECT_LIMIT {
+        let status = gem_fetch(url)
+        if status == -1 {
+            say("gem: that is not a gemini URL\n")
+            exit(1)
+        }
+        if status == -2 {
+            say("gem: cannot find ")
+            say(gem_host)
+            say("\n")
+            exit(1)
+        }
+        if status == -3 {
+            say("gem: cannot reach ")
+            say(gem_host)
+            say(": ")
+            say(tls_fault_text())
+            say("\n")
+            exit(1)
+        }
+        if status == -4 {
+            say("gem: it answered with something that is not Gemini: ")
+            say(tls_fault_text())
+            say("\n")
+            exit(1)
+        }
+
+        // 2x is the page, 3x is somewhere else, 1x wants input, 4x and 5x
+        // are refusals, 6x wants a certificate this client does not have.
+        let kind = divide(status, 10)
+        if kind == 3 {
+            gem_done()
+            gem_resolve(url, gem_meta, next_url)
+            text_copy(url, next_url)
+            hops = hops + 1
+            continue
+        }
+        if kind != 2 {
+            text_copy(note, "gem: ")
+            say(note)
+            put_number(status)
+            say(" ")
+            say(gem_meta)
+            say("\n")
+            gem_done()
+            exit(1)
+        }
+
+        // Whose certificate that was. A capsule is trusted on sight and
+        // remembered; one that shows a different certificate next time is
+        // refused, because that is the only protection this protocol has.
+        let trust = tofu_check(gem_host, tls_cert, tls_cert_bytes)
+        if trust == TOFU_CHANGED {
+            say("gem: ")
+            say(gem_host)
+            say(" is showing a different certificate than last time.
+")
+            say("gem: delete its line from /known-hosts if that was expected.
+")
+            gem_done()
+            exit(1)
+        }
+        if trust == TOFU_NEW {
+            say("gem: first visit to ")
+            say(gem_host)
+            say("; its certificate is now remembered
+")
+        }
+
+        // A page. The type goes to the error stream so that the body can be
+        // redirected into a file without it.
+        say(gem_meta)
+        say("\n")
+        while 1 == 1 {
+            let took = gem_body(chunk, BODY_CHUNK)
+            if took <= 0 {
+                break
+            }
+            write(1, chunk, took)
+        }
+        gem_done()
+        exit(0)
+    }
+    say("gem: too many redirects\n")
+    exit(1)
+}
+
+var number_text[16]
+
+func put_number(value) {
+    let end = net_number_text(number_text, 0, value)
+    number_text[end] = 0
+    warn(number_text)
+}

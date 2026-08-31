@@ -201,3 +201,30 @@ func net_number_text(into, at, value) -> word {
     @(into + at * 3) = 48 + modulo(value, 10)
     return at + 1
 }
+
+// ── text ─────────────────────────────────────────────────────────────────
+//
+// The widget library has these and terminal programs do not link it, so the
+// network stack carries its own two.
+
+func text_copy(into, from) {
+    var i = 0
+    while @(from + i * 3) != 0 {
+        @(into + i * 3) = @(from + i * 3)
+        i = i + 1
+    }
+    @(into + i * 3) = 0
+}
+
+func text_add(into, from) {
+    var at = 0
+    while @(into + at * 3) != 0 {
+        at = at + 1
+    }
+    var i = 0
+    while @(from + i * 3) != 0 {
+        @(into + (at + i) * 3) = @(from + i * 3)
+        i = i + 1
+    }
+    @(into + (at + i) * 3) = 0
+}

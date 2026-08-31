@@ -1,0 +1,149 @@
+// e_tofu.t27 — remembering certificates, which is how Gemini decides trust.
+//
+// There are no certificate authorities here. A capsule is trusted the first
+// time it is seen and remembered by the SHA-256 of the certificate it showed;
+// on the next visit the certificate has to be the same one, and if it is not,
+// somebody is either rotating a key or standing in the middle, and the client
+// says so and stops.
+//
+// This is weaker than what a web browser does on a first visit and stronger
+// than what it does on the ones after: nobody can quietly become
+// geminiprotocol.net once this machine has been there. It is what the
+// protocol asks for, and it costs one file.
+//
+// The file is text, one line a host:
+//
+//     geminiprotocol.net 8f2a...c1
+//
+// which anybody can read, and delete a line from when a capsule's key really
+// has changed.
+
+var known_file = "/known-hosts"
+var known_line[400]
+var known_hex[80]
+var known_seen[80]
+var known_scratch[400]
+
+const TOFU_KNOWN = 0                    // seen before, and the same
+const TOFU_NEW = 1                      // never seen; now remembered
+const TOFU_CHANGED = -1                 // seen before, and different
+
+var tofu_hexits = "0123456789abcdef"
+
+func tofu_fingerprint(cert, cert_bytes, into) {
+    sha256(cert, cert_bytes, known_seen)
+    var i = 0
+    while i < 32 {
+        let b = known_seen[i]
+        @(into + (i * 2) * 3) = @(tofu_hexits + udiv(b, 16) * 3)
+        @(into + (i * 2 + 1) * 3) = @(tofu_hexits + umod(b, 16) * 3)
+        i = i + 1
+    }
+    @(into + 64 * 3) = 0
+}
+
+// What the file says about this host, into `known_hex`. +1 if it had
+// something to say.
+func tofu_lookup(host) -> word {
+    let fd = open(known_file, OPEN_READ)
+    if fd < 0 {
+        return 0
+    }
+    var found = 0
+    var at = 0
+    while 1 == 1 {
+        let took = read(fd, known_scratch, 300)
+        if took <= 0 {
+            break
+        }
+        var i = 0
+        while i < took {
+            let c = known_scratch[i]
+            if c == 10 {
+                known_line[at] = 0
+                if tofu_line_is(host) != 0 {
+                    found = 1
+                }
+                at = 0
+            } else {
+                if at < 390 {
+                    known_line[at] = c
+                    at = at + 1
+                }
+            }
+            i = i + 1
+        }
+        if found != 0 {
+            break
+        }
+    }
+    if found == 0 {
+        known_line[at] = 0
+        if tofu_line_is(host) != 0 {
+            found = 1
+        }
+    }
+    close(fd)
+    return found
+}
+
+// Does this line name that host? If so, its fingerprint goes in `known_hex`.
+func tofu_line_is(host) -> word {
+    var i = 0
+    while @(host + i * 3) != 0 {
+        if known_line[i] != @(host + i * 3) {
+            return 0
+        }
+        i = i + 1
+    }
+    if known_line[i] != 32 {
+        return 0
+    }
+    var n = 0
+    while known_line[i + 1 + n] != 0 {
+        if n < 78 {
+            known_hex[n] = known_line[i + 1 + n]
+            n = n + 1
+        }
+    }
+    known_hex[n] = 0
+    return 1
+}
+
+var tofu_new_line[400]
+
+func tofu_remember(host, fingerprint) {
+    text_copy(tofu_new_line, host)
+    text_add(tofu_new_line, " ")
+    text_add(tofu_new_line, fingerprint)
+    text_add(tofu_new_line, "\n")
+    let fd = open(known_file, OPEN_APPEND)
+    if fd < 0 {
+        return
+    }
+    write(fd, tofu_new_line, text_bytes(tofu_new_line))
+    close(fd)
+    sync()
+}
+
+// The whole decision, for whoever just finished a handshake.
+var tofu_now[80]
+
+func tofu_check(host, cert, cert_bytes) -> word {
+    if cert_bytes <= 0 {
+        return TOFU_CHANGED             // no certificate at all is not a yes
+    }
+    tofu_fingerprint(cert, cert_bytes, tofu_now)
+    if tofu_lookup(host) == 0 {
+        tofu_remember(host, tofu_now)
+        return TOFU_NEW
+    }
+    var i = 0
+    while i < 64 {
+        if known_hex[i] != @(tofu_now + i * 3) {
+            return TOFU_CHANGED
+        }
+        i = i + 1
+    }
+    return TOFU_KNOWN
+}

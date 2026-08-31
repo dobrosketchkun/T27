@@ -254,6 +254,38 @@ func poly_update(bytes, length) {
     }
 }
 
+// The authenticator inside an AEAD is fed *padded* blocks: the additional
+// data and the ciphertext are each rounded up to sixteen bytes with zeros,
+// and every block carries its one bit above the sixteenth byte. Feeding a
+// short block instead -- with the one bit where the data ends -- is a
+// different number, and the tag comes out wrong for anything whose length is
+// not a multiple of sixteen. A five-byte record header is such a thing, which
+// is every record TLS ever sends.
+var poly_padded[16]
+
+func poly_update_padded(bytes, length) {
+    var at = 0
+    while at + 16 <= length {
+        poly_take(bytes, at, 16, 1)
+        poly_mix()
+        at = at + 16
+    }
+    if at < length {
+        var i = 0
+        while i < 16 {
+            poly_padded[i] = 0
+            i = i + 1
+        }
+        i = 0
+        while at + i < length {
+            poly_padded[i] = @(bytes + (at + i) * 3)
+            i = i + 1
+        }
+        poly_take(poly_padded, 0, 16, 1)
+        poly_mix()
+    }
+}
+
 var poly_out_bytes[17]
 
 // The tag: h, brought fully into range, plus the second half of the key.
@@ -360,26 +392,11 @@ func aead_poly_key(key, nonce) {
     chacha20(key, nonce, 0, aead_key, 64, aead_key)
 }
 
-func aead_zeros(count) {
-    var i = 0
-    while i < 16 {
-        aead_zero[i] = 0
-        i = i + 1
-    }
-    if count > 0 {
-        poly_update(aead_zero, count)
-    }
-}
-
 func aead_tag(key, nonce, cipher, cipher_bytes, out) {
     aead_poly_key(key, nonce)
     poly_start(aead_key)
-    if aead_extra_bytes > 0 {
-        poly_update(aead_extra_at, aead_extra_bytes)
-    }
-    aead_zeros(umod(16 - umod(aead_extra_bytes, 16), 16))
-    poly_update(cipher, cipher_bytes)
-    aead_zeros(umod(16 - umod(cipher_bytes, 16), 16))
+    poly_update_padded(aead_extra_at, aead_extra_bytes)
+    poly_update_padded(cipher, cipher_bytes)
     var k = 0
     while k < 16 {
         aead_lengths[k] = 0
@@ -387,7 +404,7 @@ func aead_tag(key, nonce, cipher, cipher_bytes, out) {
     }
     put_le32(aead_lengths, 0, umod(aead_extra_bytes, 4294967296))
     put_le32(aead_lengths, 8, umod(cipher_bytes, 4294967296))
-    poly_update(aead_lengths, 16)
+    poly_update_padded(aead_lengths, 16)
     poly_finish(out)
 }
 
