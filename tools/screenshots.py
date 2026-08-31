@@ -128,6 +128,12 @@ def shot_view(s: Shot) -> None:
     s.wait(700)                                     # 950 by 700, decoded here
 
 
+# The one picture here that needs the internet: it is the machine reading a
+# real capsule, and a local stand-in would be a picture of a stand-in.
+def shot_browse(s: Shot) -> None:
+    s.wait(1500)
+
+
 def shot_launcher(s: Shot) -> None:
     s.wait(260)
     s.click((66, 18), after=120)                    # the panel's programs menu
@@ -140,6 +146,7 @@ SHOTS = [
     ("paint", "paint &\n", shot_paint),
     ("view", "view /system/tall.png &\n", shot_view),
     ("launcher", "view /system/testcard.png &\n", shot_launcher),
+    ("browse", "browse gemini://geminiprotocol.net/ &\n", shot_browse),
 ]
 
 # All the same shape, so they tile. Everything worth seeing in these shots is

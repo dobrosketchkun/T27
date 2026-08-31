@@ -99,6 +99,17 @@ func free(p) {
     // Deliberately nothing. See above.
 }
 
+// How much more this program can ask for. The heap here is a fixed slab in
+// rt.tasm, so the answer is exact -- and a library that wants a big table can
+// find out whether there is room instead of asking and being killed for it.
+func heap_room() -> word {
+    var at = heap_next
+    if at == 0 {
+        at = heap_start
+    }
+    return heap_end - at
+}
+
 func heap_used() -> word {
     if heap_next == 0 {
         return 0

@@ -1105,6 +1105,55 @@ def _network_gemini(case: dict, emulator: Path, rom: Path, image: Path) -> int:
     return 0
 
 
+def _network_browsed(case: dict, rom: Path, image: Path) -> int:
+    """The browser, in a window, fetching from a capsule on this computer.
+
+    Read back off the pixels like every other graphical case: what is checked
+    is that the page arrived, was parsed into lines, and was drawn where a
+    person would see it.
+    """
+    sys.path.insert(0, str(ROOT / "tools"))
+    from tfont.reader import read as read_screen  # noqa: PLC0415
+
+    resolver_port, _, servers = _dns_and_greeting(
+        case["name_to_resolve"], "127.0.0.1", b""
+    )
+    capsule_port, more = _gemini_capsule(case["page"])
+    servers += more
+    disk = BUILD / "net-browse.timg"
+    disk.write_bytes(image.read_bytes())
+    shot = BUILD / "net-browse.ppm"
+    if shot.exists():
+        shot.unlink()
+    script = case["type"].format(resolver=resolver_port, port=capsule_port)
+    result = subprocess.run(
+        [str(FAST_GUI), "--rom", str(rom), "--disk", str(disk),
+         "--frames", str(case.get("frames", 1500)), "--screenshot", str(shot)],
+        input=script.encode("utf-8"), capture_output=True,
+        timeout=case.get("seconds", 300))
+    for server in servers:
+        try:
+            server.shutdown()
+        except Exception:
+            server.close()
+    if not shot.exists():
+        print(f"  FAIL {case['name']}")
+        print(f"       nothing was presented: {result.stderr.decode('utf-8', 'replace')[-200:]}")
+        return 1
+    font = ROOT / "sw" / "font" / "screen.tfont"
+    at = tuple(case["at"])
+    size = tuple(case["size"])
+    got = "\n".join(read_screen(shot, font, at=at, size=size))
+    want = case["screen"].strip("\n")
+    if got.strip() != want.strip():
+        print(f"  FAIL {case['name']}")
+        print(f"       screen {got!r}")
+        print(f"       wanted {want!r}")
+        return 1
+    print(f"  ok   {case['name']}")
+    return 0
+
+
 def _network_dialled(case: dict, emulator: Path, rom: Path, image: Path) -> int:
     """The machine dials this computer: a name it has to resolve itself, and a
     host that answers.
@@ -1176,6 +1225,10 @@ def cmd_network(argv: list[str]) -> int:
             continue
         if case.get("kind") == "gemini":
             failures += _network_gemini(case, emulator, rom, image)
+            continue
+        if case.get("kind") == "browse":
+            cargo_build_fast()
+            failures += _network_browsed(case, rom, image)
             continue
         parts = []
         for which, side in (("first", case["first"]), ("second", case["second"])):

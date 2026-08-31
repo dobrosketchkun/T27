@@ -26,12 +26,17 @@
 // hundred kilobytes of somebody's memory, which the kernel-mode runtime does
 // not have and every program that linked this would carry.
 var xor_nibble[256]
+var xor_byte = 0                        // 65,536 words, when there is room
 var two_power[33]
 var bits_are_ready = 0
 
 // Division and remainder that behave the way a binary machine's do. `%` here
 // is centred -- 7 % 2 is -1 -- which is the better remainder for arithmetic
 // and the wrong one for taking a number apart into digits.
+//
+// These are called from anywhere that is not in a hurry. The places that are
+// write the same three lines out, because a call is thirty instructions to do
+// the work of five and the innermost loops here run millions of times.
 func umod(a, b) -> word {
     var r = a % b
     if r < 0 {
@@ -44,8 +49,8 @@ func udiv(a, b) -> word {
     return (a - umod(a, b)) / b
 }
 
-// Four bits taken apart and put back. Slow on purpose: it runs two hundred
-// and fifty-six times and then never again.
+// Four bits taken apart and put back. Slow on purpose: it runs a few hundred
+// times while the tables are built and then never again.
 func xor4_slow(a, b) -> word {
     var x = a
     var y = b
@@ -62,6 +67,11 @@ func xor4_slow(a, b) -> word {
         i = i + 1
     }
     return out
+}
+
+func xor8_nibbles(a, b) -> word {
+    return xor_nibble[udiv(a, 16) * 16 + udiv(b, 16)] * 16
+         + xor_nibble[umod(a, 16) * 16 + umod(b, 16)]
 }
 
 func bits_ready() -> word {
@@ -85,21 +95,68 @@ func bits_ready() -> word {
         a = a + 1
     }
     bits_are_ready = 1
+
+    // And then the bigger table, if this program has a heap that will hold
+    // it: every pair of bytes, so exclusive-or is one lookup rather than two
+    // and four divisions. Three hundred kilobytes, built in a moment, and it
+    // is the difference between a page arriving in seconds and in a minute --
+    // a cipher is exclusive-or all the way down.
+    //
+    // A program whose runtime has no heap for it -- the kernel-mode one has
+    // three thousand trytes -- keeps the small table and the same answers.
+    // Asked for only when there is room: `alloc` here does not refuse, it
+    // stops the program, so a library that wants a big table has to look
+    // first.
+    if heap_room() > 65536 * 3 + 4096 {
+        let room = alloc(65536 * 3)
+        var p = 0
+        while p < 256 {
+            var q = 0
+            while q < 256 {
+                @(room + (p * 256 + q) * 3) = xor8_nibbles(p, q)
+                q = q + 1
+            }
+            p = p + 1
+        }
+        xor_byte = room
+    }
     return 0
 }
 
 func xor8(a, b) -> word {
-    return xor_nibble[udiv(a, 16) * 16 + udiv(b, 16)] * 16
-         + xor_nibble[umod(a, 16) * 16 + umod(b, 16)]
+    if xor_byte != 0 {
+        return @(xor_byte + (a * 256 + b) * 3)
+    }
+    return xor8_nibbles(a, b)
 }
 
 // ── thirty-two bits at a time ────────────────────────────────────────────
 
-func xor32(a, b) -> word {
-    return xor8(umod(a, 256), umod(b, 256))
-         + xor8(umod(udiv(a, 256), 256), umod(udiv(b, 256), 256)) * 256
-         + xor8(umod(udiv(a, 65536), 256), umod(udiv(b, 65536), 256)) * 65536
-         + xor8(udiv(a, 16777216), udiv(b, 16777216)) * 16777216
+// Four bytes each, taken apart without a call: `udiv` and `umod` are a
+// function call apiece, and a cipher does this three hundred times for every
+// sixty-four bytes it touches.
+func xor32(x, y) -> word {
+    var xr = x
+    var yr = y
+    var out = 0
+    var scale = 1
+    var i = 0
+    while i < 4 {
+        var xb = xr % 256
+        if xb < 0 {
+            xb = xb + 256
+        }
+        var yb = yr % 256
+        if yb < 0 {
+            yb = yb + 256
+        }
+        out = out + xor8(xb, yb) * scale
+        xr = (xr - xb) / 256
+        yr = (yr - yb) / 256
+        scale = scale * 256
+        i = i + 1
+    }
+    return out
 }
 
 // From the identity at the top of this file. Two divisions and a table
@@ -121,7 +178,12 @@ func add32(a, b) -> word {
 }
 
 func shr32(x, n) -> word {
-    return udiv(x, two_power[n])
+    let p = two_power[n]
+    var low = x % p
+    if low < 0 {
+        low = low + p
+    }
+    return (x - low) / p
 }
 
 // The bits that would fall off the top are dropped first: `x * 2^n` for a
@@ -131,14 +193,24 @@ func shl32(x, n) -> word {
     if n == 0 {
         return x
     }
-    return umod(x, two_power[32 - n]) * two_power[n]
+    let p = two_power[32 - n]
+    var low = x % p
+    if low < 0 {
+        low = low + p
+    }
+    return low * two_power[n]
 }
 
 func rotr32(x, n) -> word {
     if n == 0 {
         return x
     }
-    return udiv(x, two_power[n]) + umod(x, two_power[n]) * two_power[32 - n]
+    let p = two_power[n]
+    var low = x % p
+    if low < 0 {
+        low = low + p
+    }
+    return (x - low) / p + low * two_power[32 - n]
 }
 
 func rotl32(x, n) -> word {

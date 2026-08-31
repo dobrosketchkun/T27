@@ -463,6 +463,63 @@ pixels are not compressed -- deflate has a "stored" block for exactly this --
 but the two checksums are real, and CRC-32 on a machine with no bitwise
 exclusive-or is a table this program builds for itself.
 
+## The internet
+
+The machine has a modem: it dials an address and a port and carries bytes.
+Everything above that is guest code, including the part that finds out what an
+address is.
+
+```
+/ $ dial --send GET\s/\sHTTP/1.0\r\nHost:\sexample.com\r\n\r\n example.com 80
+example.com is 172.66.147.243
+HTTP/1.1 200 OK
+...
+```
+
+`dial` resolves a name, opens a connection and prints what comes back, with
+`--send` for a line to send first (`\r`, `\n`, `\t` and `\s` are escapes, because the
+shell splits arguments on spaces). Which resolver to ask is a line in
+`/system/resolver` -- an address, and a port after a colon if it is not 53 --
+and a copy at `/resolver` is yours and is read first.
+
+Names are resolved by the machine: it writes the DNS query, sends it over TCP
+to the resolver, and reads the answer apart. The emulator has never heard of a
+name.
+
+## Gemini
+
+```
+/ $ gem gemini://geminiprotocol.net/
+```
+
+fetches a page and prints it; `browse` does the same in a window, with links
+you click, an address bar, history and scrolling.
+
+Gemini is TLS-only, and the TLS is the machine's own: a ClientHello it wrote,
+X25519 it computed, ChaCha20-Poly1305 records it sealed and opened, and a
+Finished it checked. There are no certificate authorities in this system.
+A capsule is trusted the first time it is seen and remembered by the SHA-256
+of its certificate, in `/known-hosts`; if it shows a different one later,
+nothing is loaded and both programs say so. Delete its line when a capsule
+really has changed its key.
+
+| | |
+|---|---|
+| `gem <url>` | fetch and print; the body goes to the output, everything else to the error stream |
+| `browse [url]` | the same in a window |
+| `/known-hosts` | one line a host: its name, and the fingerprint that was there |
+| `/resolver` | where to ask about names |
+
+**It is not fast.** Every exclusive-or on this machine is a table lookup, so
+the cipher costs about seven thousand instructions a byte: a two-kilobyte page
+takes a few seconds, most of it the key exchange, and a hundred-kilobyte one
+takes twenty. That is the price of doing it on the machine instead of asking
+the host, and it is the whole point.
+
+What it does not do: verify the signature in a certificate. Gemini's trust
+model is the certificate itself, and remembering it is what protects the
+second visit onwards.
+
 ## Processes
 
 `ps` shows what is running:

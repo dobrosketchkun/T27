@@ -128,3 +128,30 @@ first visit to capsule.test; its certificate is now remembered
 # a capsule on this computer
 It answered over TLS the machine did itself.
 """
+
+
+# The browser, in a window, reading that same capsule.
+#
+# The page is fetched, parsed into display lines and drawn; this reads four
+# rows of it back off the pixels, the way every graphical case does. What it
+# catches is a renderer that stopped working -- the fetch itself is checked by
+# the case above, on the terminal, where a failure says more.
+[[case]]
+kind    = "browse"
+name    = "a capsule in a window"
+name_to_resolve = "capsule.test"
+frames  = 2000
+seconds = 400
+page    = "20 text/gemini\r\n# a capsule on this computer\n\nIt answered over TLS the machine did itself.\n=> /more.gmi   there is more\n"
+type    = """
+echo 127.0.0.1:{resolver} > /resolver
+browse gemini://capsule.test:{port}/ &
+"""
+at      = [86, 172]
+size    = [30, 4]
+screen  = """
+a capsule on this computer
+
+It answered over TLS the machi
+->there is more
+"""

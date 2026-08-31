@@ -108,7 +108,8 @@ The ROM is loaded at address 0 and started there; it finds the kernel on the dis
 | `--snapshot <file>` / `--restore <file>` | write the whole machine out when it stops; start from one |
 | `--debug` | stop at the first instruction and take commands (§5) |
 | `--history <n>` | instructions to remember, for the debugger's `back` (default 200,000) |
-| `--net <port>`, `--net-peer <where>`, `--net-address <n>` | the network link (§6) |
+| `--net <port>`, `--net-peer <where>`, `--net-address <n>` | the link between machines (§6) |
+| `--seed <n>` | fix what the entropy device gives out, so a run that uses randomness repeats exactly |
 
 **`--max-steps` will stop a long run.** Ten million instructions is a fraction of a second of guest time and plenty for a test; a session somebody sits in front of wants `--max-steps 0`. `do.py boot` passes that already, `do.py run` does not — anything after `--` on a `do.py run` or `do.py gui` line goes to the emulator, so `do.py run sw/hello -- --max-steps 0 --trace` is how those flags are reached without leaving the task runner.
 
@@ -193,6 +194,13 @@ t27 --rom rom.bin --disk b.timg --net 9002 --net-peer 9001
 ```
 
 `--net-address <n>` sets this link's address on the segment; without it, the listening port is used. `do.py network` starts exactly this pair and checks what each machine said; `sw/app/chat` is the program to run on both of them.
+
+**The modem is a different thing.** The link above is a segment between
+machines; slot 11 dials a computer that is not on it, and needs no options at
+all — the guest asks it for an address and a port, and everything above that
+is the guest's own DNS, TLS and protocol code. `gem` and `browse` inside the
+machine are what use it (`docs/USING.md`), and the emulator neither knows nor
+can be told what they are saying.
 
 `t27-copy` is the third party on that segment. Start a machine with `--net 9001 --net-peer 9002`, run `share` on it, and:
 

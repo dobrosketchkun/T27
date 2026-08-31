@@ -14,16 +14,20 @@ Everything in the pictures below was written for this machine — the emulator, 
 
 <table>
 <tr>
-<td width="50%"><img src="docs/screenshots/shell.png" alt="A shell window: the assembler running on the machine, then the program it produced"><br> <sub><b>The assembler, running on the machine.</b> <code>asm</code> is the same assembler as the one on the host, ported to the language the system is written in.</sub></td>
 <td width="50%"><img src="docs/screenshots/files.png" alt="The file manager showing /system"><br> <sub><b>The file manager.</b> A tree, a list, drag and drop, and a rule file that says what opens what.</sub></td>
-</tr>
-<tr>
 <td width="50%"><img src="docs/screenshots/write.png" alt="The text editor with a paragraph typed into it"><br> <sub><b>The editor.</b> Wrapping, a selection, both scrollbars, undo, and a save that never leaves the file empty.</sub></td>
-<td width="50%"><img src="docs/screenshots/paint.png" alt="The paint program with two strokes and a filled selection"><br> <sub><b>The paint program.</b> The picture lives in the program's memory; the fill stopped at the selection because a selection is a region, not a mode.</sub></td>
 </tr>
 <tr>
+<td width="50%"><img src="docs/screenshots/paint.png" alt="The paint program with two strokes and a filled selection"><br> <sub><b>The paint program.</b> The picture lives in the program's memory; the fill stopped at the selection because a selection is a region, not a mode.</sub></td>
 <td width="50%"><img src="docs/screenshots/view.png" alt="A 950 by 700 PNG open in the image viewer"><br> <sub><b>The image viewer.</b> PNG and JPEG, decoded by the guest — deflate, Huffman, IDCT and all — in about four seconds for this one.</sub></td>
+</tr>
+<tr>
 <td width="50%"><img src="docs/screenshots/launcher.png" alt="The panel with the launcher open over a picture"><br> <sub><b>The panel and the launcher.</b> Windows are composited by the kernel; a program only ever draws into its own surface.</sub></td>
+<td width="50%"><img src="docs/screenshots/browse.png" alt="A Gemini capsule open in the browser"><br> <sub><b>The Gemini browser, on the real internet.</b> The machine resolved the name, agreed a key with X25519, and sealed and opened the ChaCha20-Poly1305 records itself.</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/shell.png" alt="A shell window: the assembler running on the machine"><br> <sub><b>And its own assembler.</b> <code>asm</code> is the same assembler as the one on the host, ported to the language the system is written in.</sub></td>
+<td width="50%"></td>
 </tr>
 </table>
 
@@ -33,7 +37,9 @@ Everything in the pictures below was written for this machine — the emulator, 
 
 **The toolchain** — `tools/`, Python. An assembler, a compiler for a small imperative language, and a program that lays out a disk image. Their tables and the emulator's are generated from the same files in `spec/`, and the two sides are not allowed to depend on each other: two independent readings of one written specification are what catch each other's mistakes.
 
-**The system** — `sw/`, about thirty thousand lines in that language. A preemptive kernel with processes, pipes and a filesystem; a window system with a compositor and a widget toolkit; a terminal and a shell; a file manager, a text editor, an image viewer, a paint program, a chat that runs between two machines.
+**The system** — `sw/`, about thirty-five thousand lines in that language. A preemptive kernel with processes, pipes and a filesystem; a window system with a compositor and a widget toolkit; a terminal and a shell; a file manager, a text editor, an image viewer, a paint program, a chat that runs between two machines, and a Gemini browser.
+
+**And it reaches the internet.** The machine has a modem — dial an address, carry bytes — and everything above that is guest code: its own DNS, its own TLS 1.3 (X25519, ChaCha20-Poly1305, HKDF, SHA-256), its own certificate memory, its own Gemini client. On a machine whose logic is min, max and consensus, every exclusive-or in that stack is a table lookup and every rotation is a division. It is slow, and it is the machine's.
 
 **And it builds itself.** The assembler, the compiler and the image writer have all been ported to the machine's own language and run on the machine. `do.py rebuild` compiles and assembles every program and the kernel on the guest — thirty-eight images from eighty-five source files, a few minutes — lays them onto a blank disk, and boots it. The disk that comes out is byte for byte the one the host build produces, and that comparison is part of the test suite.
 

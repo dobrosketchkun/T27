@@ -335,8 +335,8 @@ size   = [20, 4]
 screen = """
 ask
 asm
+browse
 cat
-chat
 """
 
 # The same launcher, after the machine has copied a program onto its own disk.
@@ -438,8 +438,8 @@ size   = [8, 4]
 screen = """
 ask
 asm
+browse
 cat
-chat
 """
 # E10's demo, and the reason the epoch exists. A file is written from a
 # terminal, opened in a window, changed there, saved, and read back in the
@@ -619,12 +619,12 @@ busiest = 30000
 screen  = """
 ask
 
+browse
 cat
 chat
 clear
 comp
 cp
-crash
 """
 
 # What is running, in a window. The same call `ps` makes from a terminal --
@@ -769,7 +769,7 @@ size   = [12, 3]
 screen = """
 ask
 asm
-cat
+browse
 """
 
 # The right button, which every other system spends on a menu and this one did

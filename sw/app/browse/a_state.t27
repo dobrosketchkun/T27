@@ -1,0 +1,89 @@
+// a_state.t27 — a Gemini browser.
+//
+//     browse [gemini://host/path]
+//
+// The window around everything the last three files built: a name resolved by
+// the machine, a TLS connection it encrypted itself, a request of one line,
+// and a page of text/gemini rendered into a surface it owns.
+//
+// Constants and globals first, because an array's size has to be a constant
+// the compiler has already read and it reads one file at a time.
+
+const WIN_W = 800
+const WIN_H = 520
+
+// The bar along the top: back, forward, the address, and go.
+const BAR_HIGH = 34
+const PAGE_Y = BAR_HIGH + 4
+const STATUS_Y = WIN_H - 22
+const PAGE_H = STATUS_Y - PAGE_Y - 2
+const PAD_X = 8
+
+// How much of a capsule this holds. A page of text is a few thousand bytes;
+// this is room for the largest thing anybody serves as a document, and the
+// rest is refused with a message rather than quietly cut.
+const BODY_MAX = 200000
+const LINES_MAX = 6000
+const LINKS_MAX = 800
+const URL_MAX_BYTES = 1024
+const TEXT_MAX = 200000
+
+// What a rendered line is.
+const LINE_TEXT = 0
+const LINE_HEAD1 = 1
+const LINE_HEAD2 = 2
+const LINE_HEAD3 = 3
+const LINE_LINK = 4
+const LINE_ITEM = 5
+const LINE_QUOTE = 6
+const LINE_PRE = 7
+
+var body = 0                            // the page as it arrived
+var body_bytes = 0
+var text = 0                            // the display lines, one after another
+var text_at = 0
+
+var line_at[LINES_MAX]                  // where each display line starts
+var line_kind[LINES_MAX]
+var line_link[LINES_MAX]                // which link, or -1
+var line_count = 0
+
+var link_url = 0                        // the links, as text
+var link_at[LINKS_MAX]
+var link_count = 0
+
+var top_line = 0                        // the first line shown
+var page_rows = 0
+var page_cols = 0
+
+// Where we are, where we have been, and where we were going.
+const HISTORY_MAX = 64
+var been_to = 0
+var history_count = 0
+var here[URL_MAX_BYTES]
+var wanted[URL_MAX_BYTES]
+var status_text[300]
+
+// The widgets.
+var back_button = 0
+var forward_button = 0
+var go_button = 0
+var address = 0
+var page = 0
+
+// An answer that wants typing into: status 1x, which asks a question and
+// takes the reply as a query on the same URL.
+var asking = 0
+var ask_panel = -1
+var ask_label = -1
+var ask_field = -1
+var ask_ok = -1
+var ask_cancel = -1
+var ask_text[300]
+
+// Colours, once the toolkit has said what its own are.
+var ink_link = 0
+var ink_head = 0
+var ink_quote = 0
+var ink_pre = 0
+var ink_warn = 0

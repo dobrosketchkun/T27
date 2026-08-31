@@ -1,0 +1,385 @@
+// c_main.t27 — the window, the fetch, and what a click means.
+
+func say_status(what) {
+    fill(0, STATUS_Y, WIN_W, WIN_H - STATUS_Y, ui_face)
+    draw_text(PAD_X, STATUS_Y + 2, what, ui_ink, -1)
+    present()
+}
+
+func say_two(what, and_then) {
+    text_copy(status_text, what)
+    text_add(status_text, and_then)
+    say_status(status_text)
+}
+
+// ── been_to ──────────────────────────────────────────────────────────────
+
+func history_push(url) {
+    if history_count >= HISTORY_MAX {
+        // The oldest goes: a browser that remembers everything and then
+        // refuses to move is worse than one that forgets where it began.
+        var i = 0
+        while i < HISTORY_MAX - 1 {
+            text_copy(been_to + i * URL_MAX_BYTES * 3,
+                      been_to + (i + 1) * URL_MAX_BYTES * 3)
+            i = i + 1
+        }
+        history_count = HISTORY_MAX - 1
+    }
+    text_copy(been_to + history_count * URL_MAX_BYTES * 3, url)
+    history_count = history_count + 1
+}
+
+func go_back() {
+    if history_count < 2 {
+        return
+    }
+    history_count = history_count - 1
+    text_copy(wanted, been_to + (history_count - 1) * URL_MAX_BYTES * 3)
+    history_count = history_count - 1
+    open_url(wanted)
+}
+
+// ── fetching ─────────────────────────────────────────────────────────────
+
+var incoming[4096]
+
+func open_url(url) {
+    text_copy(here, url)
+    // The address bar says where we are going, before anything about whether
+    // we get there.
+    ui_copy(field_at(address), here)
+    field_length[address] = text_bytes(here)
+    ui_paint(address)
+    say_two("looking up ", here)
+
+    let status = gem_fetch(here)
+    if status == -1 {
+        say_status("that is not a gemini URL")
+        return
+    }
+    if status == -2 {
+        say_two("cannot find ", gem_host)
+        return
+    }
+    if status == -3 {
+        text_copy(status_text, "cannot reach ")
+        text_add(status_text, gem_host)
+        text_add(status_text, ": ")
+        text_add(status_text, tls_fault_text())
+        say_status(status_text)
+        return
+    }
+    if status == -4 {
+        say_status("that is not a Gemini server")
+        return
+    }
+
+    // Whose certificate that was.
+    let trust = tofu_check(gem_host, tls_cert, tls_cert_bytes)
+    if trust == TOFU_CHANGED {
+        gem_done()
+        body_bytes = 0
+        text_copy(status_text, gem_host)
+        text_add(status_text, " is showing a different certificate than last time")
+        render_reset()
+        line_add(LINE_HEAD1, status_text, text_bytes(status_text), -1)
+        text_copy(status_text, "Nothing was loaded. If the capsule really did change its key,")
+        line_add(LINE_TEXT, status_text, text_bytes(status_text), -1)
+        text_copy(status_text, "delete its line from /known-hosts and try again.")
+        line_add(LINE_TEXT, status_text, text_bytes(status_text), -1)
+        draw_page()
+        say_status("refused: the certificate changed")
+        return
+    }
+
+    let kind = divide(gem_status, 10)
+    if kind == 3 {
+        // A redirect, followed once round the loop: the address bar should
+        // end up saying where the page actually came from.
+        gem_done()
+        gem_resolve(here, gem_meta, wanted)
+        say_two("following ", wanted)
+        open_url(wanted)
+        return
+    }
+    if kind == 1 {
+        gem_done()
+        ask_for(gem_meta)
+        return
+    }
+    if kind != 2 {
+        gem_done()
+        text_copy(status_text, "the capsule says: ")
+        text_add(status_text, gem_meta)
+        say_status(status_text)
+        return
+    }
+
+    say_two("reading ", gem_meta)
+    body_bytes = 0
+    while 1 == 1 {
+        let took = gem_body(incoming, 4096)
+        if took <= 0 {
+            break
+        }
+        var i = 0
+        while i < took {
+            if body_bytes + i < BODY_MAX {
+                @(body + (body_bytes + i) * 3) = incoming[i]
+            }
+            i = i + 1
+        }
+        body_bytes = body_bytes + took
+        if body_bytes > BODY_MAX {
+            body_bytes = BODY_MAX
+            break
+        }
+    }
+    gem_done()
+    history_push(here)
+    render_body()
+    draw_page()
+    window_rename(win_id, here)
+    if trust == TOFU_NEW {
+        say_two("first visit; certificate remembered. ", gem_meta)
+    } else {
+        text_copy(status_text, gem_meta)
+        text_add(status_text, "   ")
+        let end = net_number_text(status_text, text_bytes(status_text), body_bytes)
+        @(status_text + end * 3) = 0
+        text_add(status_text, " bytes")
+        say_status(status_text)
+    }
+}
+
+func follow_link(which) {
+    if which < 0 {
+        return
+    }
+    gem_resolve(here, link_url + link_at[which] * 3, wanted)
+    open_url(wanted)
+}
+
+// ── a question the capsule asked ─────────────────────────────────────────
+
+func ask_for(prompt) {
+    asking = 1
+    text_copy(ask_text, prompt)
+    wid_label[ask_label] = ask_text
+    let wide = 420
+    let high = 120
+    let x = divide(win_w - wide, 2)
+    let y = divide(win_h - high, 2)
+    ui_place(ask_panel, x, y)
+    wid_w[ask_panel] = wide
+    wid_h[ask_panel] = high
+    ui_place(ask_label, x + PAD * 2, y + PAD * 2)
+    wid_w[ask_label] = wide - PAD * 4
+    ui_place(ask_field, x + PAD * 2, y + 44)
+    wid_w[ask_field] = wide - PAD * 4
+    ui_place(ask_ok, x + PAD * 2, y + high - 40)
+    ui_place(ask_cancel, x + PAD * 2 + wid_w[ask_ok] + PAD, y + high - 40)
+    @field_at(ask_field) = 0
+    field_length[ask_field] = 0
+    wid_focus = ask_field
+    ui_unhide(ask_panel)
+    ui_unhide(ask_label)
+    ui_unhide(ask_field)
+    ui_unhide(ask_ok)
+    ui_unhide(ask_cancel)
+    ui_paint(ask_panel)
+    ui_paint(ask_label)
+    ui_paint(ask_field)
+    ui_paint(ask_ok)
+    ui_paint(ask_cancel)
+    present()
+}
+
+func stop_asking() {
+    asking = 0
+    let x = wid_x[ask_panel]
+    let y = wid_y[ask_panel]
+    let w = wid_w[ask_panel]
+    let h = wid_h[ask_panel]
+    ui_hide(ask_panel)
+    ui_hide(ask_label)
+    ui_hide(ask_field)
+    ui_hide(ask_ok)
+    ui_hide(ask_cancel)
+    wid_focus = page
+    ui_repair(x, y, w, h)
+    draw_page()
+    present()
+}
+
+// The answer goes back as a query on the same URL, which is the whole of how
+// input works in this protocol.
+func answered() {
+    text_copy(wanted, here)
+    text_add(wanted, "?")
+    text_add(wanted, field_at(ask_field))
+    stop_asking()
+    open_url(wanted)
+}
+
+// ── the window ───────────────────────────────────────────────────────────
+
+func build_window() {
+    back_button = ui_button_fit(PAD, 4, "back")
+    go_button = ui_button_fit(0, 4, "go")
+    address = ui_field(0, 6, 400)
+    wid_x[go_button] = WIN_W - wid_w[go_button] - PAD
+    wid_x[address] = wid_x[back_button] + wid_w[back_button] + PAD
+    wid_w[address] = wid_x[go_button] - wid_x[address] - PAD
+    page = ui_area(0, PAGE_Y, WIN_W, PAGE_H)
+
+    ask_panel = ui_panel(0, 0, 420, 120)
+    ask_label = ui_label(0, 0, "")
+    ask_field = ui_field(0, 0, 380)
+    ask_ok = ui_button_fit(0, 0, "send")
+    ask_cancel = ui_button_fit(0, 0, "cancel")
+    ui_hide(ask_panel)
+    ui_hide(ask_label)
+    ui_hide(ask_field)
+    ui_hide(ask_ok)
+    ui_hide(ask_cancel)
+}
+
+func in_the_box(what) {
+    if what == ask_ok {
+        answered()
+        return
+    }
+    if what == ask_field {
+        answered()
+        return
+    }
+    if what == ask_cancel {
+        stop_asking()
+        return
+    }
+    if ui_key == KEY_ESCAPE {
+        stop_asking()
+    }
+}
+
+func main() {
+    if ui_open("browse", WIN_W, WIN_H) < 0 {
+        warn("browse: no window\n")
+        exit(1)
+    }
+    body = alloc(BODY_MAX * 3)
+    text = alloc(TEXT_MAX * 3)
+    link_url = alloc(LINKS_MAX * URL_MAX_BYTES * 3)
+    been_to = alloc(HISTORY_MAX * URL_MAX_BYTES * 3)
+    if been_to == 0 {
+        warn("browse: no room\n")
+        exit(1)
+    }
+    ink_link = rgb(-200, 40, 300)
+    ink_head = rgb(300, 240, 60)
+    ink_quote = rgb(60, 200, 120)
+    ink_pre = rgb(160, 200, 240)
+    ink_warn = rgb(364, 120, 60)
+
+    build_window()
+    ui_draw()
+    page_rows = PAGE_H / cell_h
+    fill(0, PAGE_Y, WIN_W, PAGE_H, ui_paper)
+    say_status("type an address, or start with gemini://geminiprotocol.net/")
+    present()
+
+    // A URL on the command line is where to begin.
+    if arg(1, wanted, URL_MAX_BYTES - 1) >= 0 {
+        open_url(wanted)
+    }
+
+    while 1 == 1 {
+        let what = ui_event()
+        if what == UI_CLOSED {
+            exit(0)
+        }
+        if asking != 0 {
+            in_the_box(what)
+            continue
+        }
+        if what == back_button {
+            go_back()
+            continue
+        }
+        if what == go_button {
+            text_copy(wanted, field_at(address))
+            open_url(wanted)
+            continue
+        }
+        if what == address {
+            text_copy(wanted, field_at(address))
+            open_url(wanted)
+            continue
+        }
+        if what == page {
+            if ui_what == UI_SCROLLED {
+                scroll_by(0 - ui_wheel * 3)
+            }
+            if ui_what == UI_PRESSED {
+                let which = line_under(ui_pointer_y)
+                if which >= 0 {
+                    follow_link(line_link[which])
+                }
+            }
+            continue
+        }
+        if what == UI_NOTHING {
+            a_key_arrived()
+        }
+    }
+}
+
+func a_key_arrived() {
+    if ui_key == 0 {
+        return
+    }
+    if ui_key == KEY_PAGE_DOWN {
+        scroll_by(page_rows - 2)
+        return
+    }
+    if ui_key == KEY_PAGE_UP {
+        scroll_by(2 - page_rows)
+        return
+    }
+    if ui_key == KEY_DOWN {
+        scroll_by(1)
+        return
+    }
+    if ui_key == KEY_UP {
+        scroll_by(-1)
+        return
+    }
+    if ui_key == KEY_HOME {
+        scroll_by(0 - line_count)
+        return
+    }
+    if ui_key == KEY_END {
+        scroll_by(line_count)
+        return
+    }
+    if ui_control() != 0 {
+        // ctrl+l puts the caret in the address bar, as it does everywhere.
+        if lower_of(ui_key) == 108 {
+            wid_focus = address
+            ui_paint(address)
+            present()
+        }
+    }
+}
+
+func lower_of(c) -> word {
+    if c < 65 {
+        return c
+    }
+    if c > 90 {
+        return c
+    }
+    return c + 32
+}

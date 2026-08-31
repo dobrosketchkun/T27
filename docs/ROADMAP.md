@@ -1695,6 +1695,77 @@ clicking in it -- the next key closed the menu first.
 
 ---
 
+## The internet, and a browser for it
+
+`gem gemini://geminiprotocol.net/` prints the page. Everything above "put
+these bytes on the wire" is the machine's: the DNS query it wrote, the TLS 1.3
+handshake it performed, the ChaCha20-Poly1305 records it sealed and opened,
+the certificate it remembered, and the `text/gemini` it rendered into a window
+with links you can click.
+
+**Where the line went.** The link in slot 10 is a segment between machines and
+carries frames. Reaching a computer that is not on that segment wanted
+something else, so slot 11 is a modem: dial an address and a port, send bytes,
+take bytes, hang up. It knows nothing above that -- not a name, not a
+connection above one at a time, not a protocol, not a certificate. The
+alternative was a device that spoke TLS and handed the guest plaintext, which
+is the host doing the system's job and would have left the guest with the
+boring half.
+
+Slot 12 is an entropy source. A machine that gives the same answers every run
+cannot generate a secret, and `--seed` makes it repeatable for a test.
+
+**The cryptography** is `sw/clib`: SHA-256, HMAC, HKDF, ChaCha20-Poly1305 and
+X25519, checked against the vectors in RFCs 4231, 5869, 7748 and 8439 by a
+conformance case that prints hex rather than a verdict. All of it matched on
+the first run, which is not what anybody expected of bit-twiddling on a
+machine with no bits.
+
+Making it fast enough was the other half of the work, and every win was in the
+guest:
+
+- A key exchange began at 109 million instructions and is 31. The conditional
+  swap in the ladder was calling the bit library four times a limb -- thirty-one
+  thousand instructions to exchange two numbers that arithmetic exchanges in a
+  hundred and thirty -- and the carry loop was two function calls a limb where
+  five instructions do. Squaring counts the products that appear twice once.
+- Exclusive-or is a table. The small one is two hundred and fifty-six entries
+  of nibble pairs and needs no heap; the big one is every pair of *bytes*, and
+  a program whose runtime has room asks for it and gets one lookup instead of
+  two and four divisions. That is two and a half times off every page fetched.
+- Straight-line code lost to a loop. The same exclusive-or written out four
+  times needs a dozen live values, eight registers exist, and the compiler
+  has no spilling heuristic worth the name -- so the loop won by six per cent.
+  Measured, then written down in the file, because the opposite is what
+  everybody would assume.
+
+It costs about seven thousand instructions a byte, so a page is seconds and a
+big one is twenty. That is the price of the machine doing it, and the price is
+the point.
+
+**Four bugs, none in the arithmetic.** The AEAD fed Poly1305 a short block
+where the standard pads to a full one, so every tag was wrong. A guard against
+an oversized handshake rejected any handshake spanning two records, which is
+every real certificate chain. Servers ask for a client certificate, and a
+client without one still has to answer -- an empty Certificate message, or the
+reply is "unexpected message" and nothing else. And the keys for after the
+handshake come from the transcript up to the *server's* Finished; mine
+included the client's own Certificate, so the handshake completed and then
+encrypted the first request with keys nobody else had.
+
+Each of those was found by looking rather than guessing: the server's own key
+log, a proxy that printed record types and lengths, and a Python TLS server on
+this computer that said what it disliked. The failures now carry a reason,
+because "cannot reach it" is not an explanation when the wire was fine and the
+answer was an alert.
+
+**Trust is the certificate.** There are no authorities here: a capsule is
+trusted on sight, remembered by the SHA-256 of what it showed, and refused if
+it shows a different one later. The signature in CertificateVerify is not
+checked, which is written in the file that does not check it.
+
+---
+
 ## Cross-cutting rules
 
 - **The conformance suite only grows.** Tests are never deleted, only added.

@@ -136,6 +136,14 @@ func alloc(trytes) -> word {
     return p
 }
 
+// How much more this program can ask for. The heap here grows by asking the
+// kernel, so this is what it will grow to rather than what it holds now: a
+// user program's address space is measured in megabytes and nothing in this
+// system wants a fraction of one.
+func heap_room() -> word {
+    return 14348907
+}
+
 func free(p) {
 }
 
