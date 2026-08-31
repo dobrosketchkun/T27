@@ -76,3 +76,29 @@ onto       = "/apps/crossed.png"
 listing    = "/apps"
 expect     = "crossed.png"
 
+
+# The machine dials this computer.
+#
+# Everything above the wire is the guest's and this is what says so: it wrote
+# the DNS query, took the reply apart, opened the connection and read what
+# came back. The resolver here answers one name and the host says one line,
+# both on this computer, because a test that needs the internet is a test that
+# fails on a train.
+#
+# `/resolver` is written by the machine, from its own shell, which is also how
+# somebody would point it at a different resolver.
+[[case]]
+kind    = "dial"
+name    = "a name resolved, and a host dialled"
+name_to_resolve = "somewhere.test"
+greeting = "the host says hello\r\n"
+seconds = 60
+type    = """
+echo 127.0.0.1:{resolver} > /resolver
+dial somewhere.test {port}
+exit
+"""
+expect  = """
+somewhere.test is 127.0.0.1
+the host says hello
+"""

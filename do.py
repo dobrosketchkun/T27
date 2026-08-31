@@ -277,6 +277,23 @@ def program_sources(target: str) -> tuple[str, list[Path]]:
         libraries = [WLIB, ULIB]
     elif directory not in (LIB, ULIB, WLIB, BOOT):
         libraries = [LIB]
+    # Where a program lives decides what it gets, and that cannot say "an app
+    # that also wants the network stack". A program that needs a library the
+    # convention does not hand it says so in a file called `uses`, one name a
+    # line -- because nobody wants a thousand lines of cryptography compiled
+    # into `ls`, and every program image is a file on a disk that is not large.
+    manifest = directory / "uses"
+    if manifest.exists():
+        for line in manifest.read_text(encoding="utf-8").splitlines():
+            name = line.split("#")[0].strip()
+            if not name:
+                continue
+            extra = ROOT / "sw" / name
+            if not extra.is_dir():
+                sys.exit(f"{directory.name}/uses: there is no library sw/{name}")
+            if extra not in libraries:
+                libraries.append(extra)
+
     for library in libraries:
         if library.is_dir():
             sources += sorted(library.glob("*.t27")) + sorted(library.glob("*.tasm"))
@@ -936,6 +953,106 @@ def _network_with_host(case: dict, emulator: Path, rom: Path, image: Path) -> in
     return 0
 
 
+def _dns_and_greeting(name: str, answer: str, greeting: bytes) -> tuple[int, int, list]:
+    """Two servers on this computer, for a machine to dial.
+
+    A resolver that answers one name and a host that says one thing. Both are
+    here rather than on the internet because a test that needs the internet is
+    a test that fails on a train.
+    """
+    import socketserver  # noqa: PLC0415
+    import struct  # noqa: PLC0415
+    import threading  # noqa: PLC0415
+
+    octets = bytes(int(part) for part in answer.split("."))
+
+    class Resolver(socketserver.BaseRequestHandler):
+        def handle(self) -> None:
+            # DNS over TCP: two bytes of length, then the message.
+            head = self.request.recv(2)
+            if len(head) < 2:
+                return
+            (length,) = struct.unpack(">H", head)
+            query = b""
+            while len(query) < length:
+                more = self.request.recv(length - len(query))
+                if not more:
+                    return
+                query += more
+            (ident,) = struct.unpack(">H", query[:2])
+            # The question, copied back as the answer's first record requires,
+            # then one A record pointing at the greeting server.
+            at = 12
+            while query[at] != 0:
+                at += 1 + query[at]
+            question = query[12 : at + 5]
+            body = (
+                struct.pack(">HHHHHH", ident, 0x8180, 1, 1, 0, 0)
+                + question
+                + b"\xc0\x0c"                        # the name, again
+                + struct.pack(">HHIH", 1, 1, 60, 4)   # A, IN, a minute, 4 bytes
+                + octets
+            )
+            self.request.sendall(struct.pack(">H", len(body)) + body)
+
+    class Greeter(socketserver.BaseRequestHandler):
+        def handle(self) -> None:
+            self.request.sendall(greeting)
+
+    class Server(socketserver.ThreadingTCPServer):
+        allow_reuse_address = True
+        daemon_threads = True
+
+    resolver = Server(("127.0.0.1", 0), Resolver)
+    greeter = Server(("127.0.0.1", 0), Greeter)
+    for server in (resolver, greeter):
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+    return resolver.server_address[1], greeter.server_address[1], [resolver, greeter]
+
+
+def _network_dialled(case: dict, emulator: Path, rom: Path, image: Path) -> int:
+    """The machine dials this computer: a name it has to resolve itself, and a
+    host that answers.
+
+    What is being checked is everything above the wire that the guest owns —
+    the query it wrote, the reply it took apart, the connection it opened, the
+    bytes it read back. The modem carried bytes and knew none of it.
+    """
+    resolver_port, greeting_port, servers = _dns_and_greeting(
+        case["name_to_resolve"], "127.0.0.1", case["greeting"].encode("utf-8")
+    )
+    disk = BUILD / "net-dial.timg"
+    disk.write_bytes(image.read_bytes())
+    said = open(BUILD / "net-dial.out", "w+b")
+    script = case["type"].format(resolver=resolver_port, port=greeting_port)
+    machine = subprocess.Popen(
+        [str(emulator), "--rom", str(rom), "--disk", str(disk), "--max-steps", "0"],
+        stdin=subprocess.PIPE, stdout=said, stderr=subprocess.DEVNULL)
+    machine.stdin.write(script.encode("utf-8"))
+    machine.stdin.close()
+    try:
+        machine.wait(timeout=case.get("seconds", 60))
+    except subprocess.TimeoutExpired:
+        machine.kill()
+    said.flush()
+    got = (BUILD / "net-dial.out").read_text(encoding="utf-8", errors="replace")
+    said.close()
+    for server in servers:
+        server.shutdown()
+    got = got.replace("\r\n", "\n")
+    missing = [line for line in case["expect"].strip().splitlines() if line not in got]
+    if missing:
+        print(f"  FAIL {case['name']}")
+        for line in missing:
+            print(f"       nothing said {line!r}")
+        print("       what it did say:")
+        for line in got.strip().splitlines()[:12]:
+            print(f"         {line}")
+        return 1
+    print(f"  ok   {case['name']}")
+    return 0
+
+
 def cmd_network(argv: list[str]) -> int:
     """Start two machines on one segment and check what each of them said.
 
@@ -958,6 +1075,9 @@ def cmd_network(argv: list[str]) -> int:
         # Two kinds of case: two machines, or a machine and this computer.
         if case.get("kind") == "host":
             failures += _network_with_host(case, emulator, rom, image)
+            continue
+        if case.get("kind") == "dial":
+            failures += _network_dialled(case, emulator, rom, image)
             continue
         parts = []
         for which, side in (("first", case["first"]), ("second", case["second"])):

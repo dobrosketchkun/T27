@@ -496,7 +496,12 @@ class Generator:
     def assignment(self, node: ast.Assign) -> None:
         target = node.target
         if isinstance(target, ast.Name):
-            if self.globals.get(target.name, 1) > 1:
+            # A local first, and only then the globals: a local of the same
+            # name shadows one, as it does everywhere else in this language.
+            # Without that test, a function with a local called `digits` was
+            # told it could not assign to the runtime's array of that name --
+            # which the compiler on the machine had right and this one did not.
+            if target.name not in self.locals and self.globals.get(target.name, 1) > 1:
                 raise CompileError(
                     self.where(node), f"{target.name} is an array; assign to an element"
                 )

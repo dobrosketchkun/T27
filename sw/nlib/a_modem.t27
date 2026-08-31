@@ -1,0 +1,203 @@
+// a_modem.t27 — the modem, from the guest's side.
+//
+// Dial an address and a port, push bytes, pull bytes, hang up. Everything
+// above that -- names, protocols, encryption -- is in the files after this
+// one, which is the whole point of where the device's job stops.
+//
+// Bytes are words here, as they are in the device and in a file of binary:
+// the word at `buffer + 3n` holds byte n, from 0 to 255.
+
+const DIAL_PATIENCE = 15000             // milliseconds to wait for an answer
+const READ_PATIENCE = 30000             // and for a byte, once connected
+
+const LINE_GONE = -1
+const LINE_IDLE = 0
+const LINE_UP = 1
+
+func modem_state() -> word {
+    return modem_state_raw()
+}
+
+// Waits for the connection to come up, because a program that carries on
+// while the line is still ringing has nothing to send bytes into. The far end
+// may be a continent away; the machine has nothing else to do meanwhile, so
+// it gives its turn away rather than spinning.
+func modem_dial(address, port) -> word {
+    if modem_dial_raw(address, port) < 0 {
+        return -1
+    }
+    let deadline = ticks() + DIAL_PATIENCE
+    while 1 == 1 {
+        let state = modem_state_raw()
+        if state == LINE_UP {
+            return 0
+        }
+        if state == LINE_GONE {
+            return -1
+        }
+        if ticks() > deadline {
+            modem_hangup()
+            return -1
+        }
+        yield()
+    }
+    return -1
+}
+
+func modem_hangup() {
+    modem_hangup_raw()
+}
+
+// All of it, or -1. A short write would leave the far end reading half a
+// request, and no caller here has anything to do about that but give up.
+func modem_send(buffer, bytes) -> word {
+    var sent = 0
+    while sent < bytes {
+        let went = modem_send_raw(buffer + sent * 3, bytes - sent)
+        if went <= 0 {
+            return -1
+        }
+        sent = sent + went
+    }
+    return sent
+}
+
+// What has already arrived, up to `limit`. Zero means nothing yet -- which is
+// not the same as the end, and the caller has to tell them apart by asking
+// the state.
+func modem_take(buffer, limit) -> word {
+    return modem_take_raw(buffer, limit)
+}
+
+// Bytes, waiting for them if they have not arrived yet: 0 when the far end
+// has hung up and there is nothing left, -1 when it timed out.
+func modem_read(buffer, limit) -> word {
+    let deadline = ticks() + READ_PATIENCE
+    while 1 == 1 {
+        let took = modem_take(buffer, limit)
+        if took > 0 {
+            return took
+        }
+        if modem_state_raw() != LINE_UP {
+            return 0                    // gone, and nothing left in the pipe
+        }
+        if ticks() > deadline {
+            return -1
+        }
+        yield()
+    }
+    return 0
+}
+
+// ── whole messages ───────────────────────────────────────────────────────
+
+// Fill `want` bytes or fail. Used for the parts of a protocol whose length is
+// known -- a DNS length prefix, a TLS record header -- where a short read is
+// not a short message but a message still arriving.
+func modem_read_exactly(buffer, want) -> word {
+    var have = 0
+    while have < want {
+        let took = modem_read(buffer + have * 3, want - have)
+        if took <= 0 {
+            return -1
+        }
+        have = have + took
+    }
+    return have
+}
+
+// Everything until the far end hangs up, up to `limit`. Returns how much, or
+// -1 if it stopped answering.
+func modem_read_all(buffer, limit) -> word {
+    var have = 0
+    while have < limit {
+        let took = modem_read(buffer + have * 3, limit - have)
+        if took == 0 {
+            return have
+        }
+        if took < 0 {
+            return -1
+        }
+        have = have + took
+    }
+    return have
+}
+
+// ── addresses ────────────────────────────────────────────────────────────
+
+func address_of(a, b, c, d) -> word {
+    return ((a * 256 + b) * 256 + c) * 256 + d
+}
+
+// `1.2.3.4`, into a number. -1 if it is not one, which is how a name is told
+// from an address without asking a resolver first.
+func address_from_text(text) -> word {
+    var value = 0
+    var octet = 0
+    var digits = 0
+    var parts = 0
+    var i = 0
+    while 1 == 1 {
+        let c = @(text + i * 3)
+        if c == 0 {
+            break
+        }
+        if c == 46 {                    // a dot
+            if digits == 0 {
+                return -1
+            }
+            value = value * 256 + octet
+            parts = parts + 1
+            octet = 0
+            digits = 0
+        } else {
+            if c < 48 {
+                return -1
+            }
+            if c > 57 {
+                return -1
+            }
+            octet = octet * 10 + (c - 48)
+            if octet > 255 {
+                return -1
+            }
+            digits = digits + 1
+        }
+        i = i + 1
+    }
+    if digits == 0 {
+        return -1
+    }
+    if parts != 3 {
+        return -1
+    }
+    return value * 256 + octet
+}
+
+// And back, for anything that has to say where it went.
+func address_to_text(address, into) {
+    var at = 0
+    var shift = 16777216
+    var which = 0
+    while which < 4 {
+        let octet = modulo(divide(address, shift), 256)
+        at = net_number_text(into, at, octet)
+        if which < 3 {
+            @(into + at * 3) = 46
+            at = at + 1
+        }
+        shift = divide(shift, 256)
+        which = which + 1
+    }
+    @(into + at * 3) = 0
+}
+
+// A number into text, without the widget library: this is used by programs
+// that have no window.
+func net_number_text(into, at, value) -> word {
+    if value >= 10 {
+        at = net_number_text(into, at, divide(value, 10))
+    }
+    @(into + at * 3) = 48 + modulo(value, 10)
+    return at + 1
+}

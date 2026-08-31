@@ -1,0 +1,196 @@
+// crypto.t27 — the vectors, run on the machine.
+//
+// Every algorithm in sw/clib against a value somebody else computed: the ones
+// printed in RFC 6234, 4231, 5869, 8439 and 7748, checked here by a program
+// that prints what it got so the case compares hex rather than a verdict. A
+// test that says PASS is a test that can pass while being wrong about which
+// answer it wanted.
+
+const OUT_BYTES = 64
+
+var buffer[1024]
+var digest[OUT_BYTES]
+var key[64]
+var nonce[16]
+var scratch[256]
+var tag[16]
+var shared[32]
+var public[32]
+
+var hexits = "0123456789abcdef"
+
+func put_hex(bytes, count) {
+    var i = 0
+    while i < count {
+        let b = @(bytes + i * 3)
+        putc(@(hexits + udiv(b, 16) * 3))
+        putc(@(hexits + umod(b, 16) * 3))
+        i = i + 1
+    }
+    newline()
+}
+
+func fill(into, value, count) {
+    var i = 0
+    while i < count {
+        @(into + i * 3) = value
+        i = i + 1
+    }
+}
+
+func text_into(into, text) -> word {
+    var n = 0
+    while @(text + n * 3) != 0 {
+        @(into + n * 3) = @(text + n * 3)
+        n = n + 1
+    }
+    return n
+}
+
+func main() {
+    bits_ready()
+
+    // ── SHA-256 ──
+    let abc = text_into(buffer, "abc")
+    sha256(buffer, abc, digest)
+    puts("sha abc      ")
+    put_hex(digest, 32)
+
+    sha256(buffer, 0, digest)
+    puts("sha empty    ")
+    put_hex(digest, 32)
+
+    // Long enough to cross blocks and to make the padding do its work.
+    var i = 0
+    while i < 768 {
+        buffer[i] = umod(i, 256)
+        i = i + 1
+    }
+    sha256(buffer, 768, digest)
+    puts("sha long     ")
+    put_hex(digest, 32)
+
+    // ── HMAC ──
+    fill(key, 11, 20)
+    let hi = text_into(buffer, "Hi There")
+    hmac_sha256(key, 20, buffer, hi, digest)
+    puts("hmac         ")
+    put_hex(digest, 32)
+
+    // ── HKDF ──
+    fill(key, 11, 22)
+    i = 0
+    while i < 13 {
+        scratch[i] = i
+        i = i + 1
+    }
+    hkdf_extract(scratch, 13, key, 22, digest)
+    puts("hkdf prk     ")
+    put_hex(digest, 32)
+
+    i = 0
+    while i < 9 {
+        scratch[i] = 240 + i
+        i = i + 1
+    }
+    hkdf_expand(digest, scratch, 9, 42, buffer)
+    puts("hkdf okm     ")
+    put_hex(buffer, 42)
+
+    fill(key, 1, 32)
+    fill(scratch, 2, 32)
+    hkdf_expand_label(key, "key", scratch, 32, 32, buffer)
+    puts("label        ")
+    put_hex(buffer, 32)
+
+    // ── ChaCha20 ──
+    i = 0
+    while i < 32 {
+        key[i] = i
+        i = i + 1
+    }
+    fill(nonce, 0, 12)
+    nonce[3] = 9
+    nonce[7] = 74
+    fill(buffer, 0, 64)
+    chacha20(key, nonce, 1, buffer, 64, buffer)
+    puts("chacha blk   ")
+    put_hex(buffer, 64)
+
+    let sentence = text_into(buffer, "Ladies and Gentlemen of the class of 99")
+    chacha20(key, nonce, 1, buffer, sentence, buffer)
+    puts("chacha text  ")
+    put_hex(buffer, sentence)
+
+    // ── Poly1305 ──
+    key[0] = 133  key[1] = 214  key[2] = 190  key[3] = 120
+    key[4] = 87   key[5] = 85   key[6] = 109  key[7] = 51
+    key[8] = 127  key[9] = 68   key[10] = 82  key[11] = 254
+    key[12] = 66  key[13] = 213 key[14] = 6   key[15] = 168
+    key[16] = 1   key[17] = 3   key[18] = 128 key[19] = 138
+    key[20] = 251 key[21] = 13  key[22] = 178 key[23] = 253
+    key[24] = 74  key[25] = 191 key[26] = 246 key[27] = 175
+    key[28] = 65  key[29] = 73  key[30] = 245 key[31] = 27
+    let note = text_into(buffer, "Cryptographic Forum Research Group")
+    poly_start(key)
+    poly_update(buffer, note)
+    poly_finish(tag)
+    puts("poly         ")
+    put_hex(tag, 16)
+
+    // ── X25519 ──
+    // Alice's secret from RFC 7748, and what it does to the point nine.
+    key[0] = 119  key[1] = 7    key[2] = 109  key[3] = 10
+    key[4] = 115  key[5] = 24   key[6] = 165  key[7] = 125
+    key[8] = 60   key[9] = 22   key[10] = 193 key[11] = 114
+    key[12] = 81  key[13] = 178 key[14] = 102 key[15] = 69
+    key[16] = 223 key[17] = 76  key[18] = 47  key[19] = 135
+    key[20] = 235 key[21] = 192 key[22] = 153 key[23] = 42
+    key[24] = 177 key[25] = 119 key[26] = 251 key[27] = 165
+    key[28] = 29  key[29] = 185 key[30] = 44  key[31] = 42
+    x25519_public(public, key)
+    puts("x25519 pub   ")
+    put_hex(public, 32)
+
+    // Bob's, and then the secret they agree on from either side.
+    scratch[0] = 93   scratch[1] = 171  scratch[2] = 8    scratch[3] = 126
+    scratch[4] = 98   scratch[5] = 74   scratch[6] = 138  scratch[7] = 75
+    scratch[8] = 121  scratch[9] = 225  scratch[10] = 127 scratch[11] = 139
+    scratch[12] = 131 scratch[13] = 128 scratch[14] = 14  scratch[15] = 230
+    scratch[16] = 111 scratch[17] = 59  scratch[18] = 177 scratch[19] = 41
+    scratch[20] = 38  scratch[21] = 24  scratch[22] = 182 scratch[23] = 253
+    scratch[24] = 28  scratch[25] = 47  scratch[26] = 139 scratch[27] = 39
+    scratch[28] = 255 scratch[29] = 136 scratch[30] = 224 scratch[31] = 235
+    x25519_public(digest, scratch)
+    puts("x25519 bob   ")
+    put_hex(digest, 32)
+
+    x25519(shared, key, digest)
+    puts("x25519 share ")
+    put_hex(shared, 32)
+
+    // ── the two of them together ──
+    // Sealed and opened again: the tag has to check, and what comes back has
+    // to be what went in.
+    fill(key, 7, 32)
+    fill(nonce, 3, 12)
+    let message = text_into(buffer, "gemini://example.test/")
+    fill(scratch, 5, 8)
+    aead_additional(scratch, 8)
+    aead_seal(key, nonce, buffer, message, tag)
+    puts("aead sealed  ")
+    put_hex(buffer, message)
+    if aead_open(key, nonce, buffer, message, tag) < 0 {
+        puts("aead opened  no\n")
+    } else {
+        puts("aead opened  ")
+        put_hex(buffer, message)
+    }
+    // And a tag that has been meddled with must not open.
+    tag[0] = xor8(tag[0], 1)
+    if aead_open(key, nonce, buffer, message, tag) < 0 {
+        puts("aead refused a changed tag\n")
+    } else {
+        puts("aead OPENED A CHANGED TAG\n")
+    }
+}

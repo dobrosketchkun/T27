@@ -1,0 +1,198 @@
+// a_bits.t27 — binary, on a machine that has none.
+//
+// Every cipher and every hash worth having was designed for a machine whose
+// natural operations are exclusive-or, and, or and rotation on a thirty-two
+// bit word. This machine has none of those: three states to a trit, and its
+// tritwise operations are min, max and consensus, which are not the same
+// thing and cannot be made into it by rearranging.
+//
+// So they are built. A thirty-two bit value lives in one word -- a word holds
+// ±3,812,798,742,493 and a binary word needs 4,294,967,295, so there is room
+// and to spare -- and the operations are arithmetic on it, with one table for
+// the one thing arithmetic cannot do.
+//
+// One small table does the one thing arithmetic cannot, and everything else
+// follows from it without a second table:
+//
+//     a + b = (a xor b) + 2 * (a and b)
+//
+// because a bit that is set in both places carries, and one that is set in
+// either alone does not. So `and` is half the difference and `or` is the sum
+// less the `and`, and this file needs one table rather than three.
+
+// The table is exclusive-or on a pair of *nibbles*: two hundred and fifty-six
+// entries, which is a global array and needs no heap. A pair of bytes would
+// be 65,536 entries and one lookup instead of two -- and it would need three
+// hundred kilobytes of somebody's memory, which the kernel-mode runtime does
+// not have and every program that linked this would carry.
+var xor_nibble[256]
+var two_power[33]
+var bits_are_ready = 0
+
+// Division and remainder that behave the way a binary machine's do. `%` here
+// is centred -- 7 % 2 is -1 -- which is the better remainder for arithmetic
+// and the wrong one for taking a number apart into digits.
+func umod(a, b) -> word {
+    var r = a % b
+    if r < 0 {
+        r = r + b
+    }
+    return r
+}
+
+func udiv(a, b) -> word {
+    return (a - umod(a, b)) / b
+}
+
+// Four bits taken apart and put back. Slow on purpose: it runs two hundred
+// and fifty-six times and then never again.
+func xor4_slow(a, b) -> word {
+    var x = a
+    var y = b
+    var out = 0
+    var place = 1
+    var i = 0
+    while i < 4 {
+        if umod(x, 2) + umod(y, 2) == 1 {
+            out = out + place
+        }
+        x = udiv(x, 2)
+        y = udiv(y, 2)
+        place = place * 2
+        i = i + 1
+    }
+    return out
+}
+
+func bits_ready() -> word {
+    if bits_are_ready != 0 {
+        return 0
+    }
+    var power = 1
+    var i = 0
+    while i <= 32 {
+        two_power[i] = power
+        power = power * 2
+        i = i + 1
+    }
+    var a = 0
+    while a < 16 {
+        var b = 0
+        while b < 16 {
+            xor_nibble[a * 16 + b] = xor4_slow(a, b)
+            b = b + 1
+        }
+        a = a + 1
+    }
+    bits_are_ready = 1
+    return 0
+}
+
+func xor8(a, b) -> word {
+    return xor_nibble[udiv(a, 16) * 16 + udiv(b, 16)] * 16
+         + xor_nibble[umod(a, 16) * 16 + umod(b, 16)]
+}
+
+// ── thirty-two bits at a time ────────────────────────────────────────────
+
+func xor32(a, b) -> word {
+    return xor8(umod(a, 256), umod(b, 256))
+         + xor8(umod(udiv(a, 256), 256), umod(udiv(b, 256), 256)) * 256
+         + xor8(umod(udiv(a, 65536), 256), umod(udiv(b, 65536), 256)) * 65536
+         + xor8(udiv(a, 16777216), udiv(b, 16777216)) * 16777216
+}
+
+// From the identity at the top of this file. Two divisions and a table
+// lookup, and no second table.
+func and32(a, b) -> word {
+    return (a + b - xor32(a, b)) / 2
+}
+
+func or32(a, b) -> word {
+    return a + b - and32(a, b)
+}
+
+func not32(a) -> word {
+    return 4294967295 - a
+}
+
+func add32(a, b) -> word {
+    return umod(a + b, 4294967296)
+}
+
+func shr32(x, n) -> word {
+    return udiv(x, two_power[n])
+}
+
+// The bits that would fall off the top are dropped first: `x * 2^n` for a
+// thirty-two bit x and a large n is bigger than a word, and this machine
+// would wrap it somewhere nobody meant.
+func shl32(x, n) -> word {
+    if n == 0 {
+        return x
+    }
+    return umod(x, two_power[32 - n]) * two_power[n]
+}
+
+func rotr32(x, n) -> word {
+    if n == 0 {
+        return x
+    }
+    return udiv(x, two_power[n]) + umod(x, two_power[n]) * two_power[32 - n]
+}
+
+func rotl32(x, n) -> word {
+    return rotr32(x, 32 - n)
+}
+
+// ── bytes, in both orders ────────────────────────────────────────────────
+//
+// A hash counts from the left and a cipher from the right, so both are here
+// and every caller says which it means.
+
+func be32_at(bytes, at) -> word {
+    return @(bytes + at * 3) * 16777216
+         + @(bytes + (at + 1) * 3) * 65536
+         + @(bytes + (at + 2) * 3) * 256
+         + @(bytes + (at + 3) * 3)
+}
+
+func le32_at(bytes, at) -> word {
+    return @(bytes + at * 3)
+         + @(bytes + (at + 1) * 3) * 256
+         + @(bytes + (at + 2) * 3) * 65536
+         + @(bytes + (at + 3) * 3) * 16777216
+}
+
+func put_be32(bytes, at, value) {
+    @(bytes + at * 3) = udiv(value, 16777216)
+    @(bytes + (at + 1) * 3) = umod(udiv(value, 65536), 256)
+    @(bytes + (at + 2) * 3) = umod(udiv(value, 256), 256)
+    @(bytes + (at + 3) * 3) = umod(value, 256)
+}
+
+func put_le32(bytes, at, value) {
+    @(bytes + at * 3) = umod(value, 256)
+    @(bytes + (at + 1) * 3) = umod(udiv(value, 256), 256)
+    @(bytes + (at + 2) * 3) = umod(udiv(value, 65536), 256)
+    @(bytes + (at + 3) * 3) = udiv(value, 16777216)
+}
+
+func copy_bytes(into, from, count) {
+    var i = 0
+    while i < count {
+        @(into + i * 3) = @(from + i * 3)
+        i = i + 1
+    }
+}
+
+func same_bytes(a, b, count) -> word {
+    var i = 0
+    while i < count {
+        if @(a + i * 3) != @(b + i * 3) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}

@@ -1,0 +1,103 @@
+// modem.t27 — the connection to somewhere else, as a program reaches it.
+//
+// A user program cannot touch a device, so these five calls are how it gets
+// at the modem in slot 11. The kernel moves bytes and does nothing else with
+// them: it does not know a name from an address, a request from a response,
+// or a certificate from a byte. Dialling, protocols and encryption are the
+// program's, in the program's own code -- which is the whole reason the
+// device stops where it does.
+//
+// One connection, and whoever asks for it gets it. Two programs dialling at
+// once would each read the other's bytes; the answer to that is a second
+// modem in a second slot, not an ownership rule invented for the first.
+
+// The staging buffer. A user program's buffer is virtual and the device is
+// given a physical address, so everything is copied through here -- the same
+// bounce a disk read makes, for the same reason.
+const MODEM_CHUNK = 4096
+var modem_staging[MODEM_CHUNK]
+
+func sys_modem_dial(address, port) -> word {
+    if port < 1 {
+        return -1
+    }
+    if port > 65535 {
+        return -1
+    }
+    @MODEM_ADDRESS = address
+    @MODEM_PORT = port
+    @MODEM_COMMAND = 1
+    if @MODEM_STATUS < 0 {
+        return -1
+    }
+    return 0
+}
+
+func sys_modem_state() -> word {
+    return @MODEM_STATE
+}
+
+func sys_modem_hangup() -> word {
+    @MODEM_COMMAND = -1
+    return 0
+}
+
+// As much as fits in one staging buffer; the caller loops for the rest, which
+// is what every writer of bytes has to do anyway.
+func sys_modem_send(slot, address, bytes) -> word {
+    if bytes <= 0 {
+        return 0
+    }
+    var count = bytes
+    if count > MODEM_CHUNK {
+        count = MODEM_CHUNK
+    }
+    let root = proc_root[slot]
+    var i = 0
+    while i < count {
+        modem_staging[i] = user_word(root, address + i * 3)
+        i = i + 1
+    }
+    @MODEM_BUFFER = modem_staging
+    @MODEM_LENGTH = count
+    @MODEM_COMMAND = 2
+    if @MODEM_STATUS < 0 {
+        return -1
+    }
+    return count
+}
+
+// What has already arrived, without waiting: a program that wants to wait
+// does it with `yield`, where the scheduler can see it.
+func sys_modem_take(slot, address, limit) -> word {
+    if limit <= 0 {
+        return 0
+    }
+    var room = limit
+    if room > MODEM_CHUNK {
+        room = MODEM_CHUNK
+    }
+    if @MODEM_WAITING == 0 {
+        return 0
+    }
+    @MODEM_BUFFER = modem_staging
+    @MODEM_LENGTH = room
+    @MODEM_COMMAND = 3
+    if @MODEM_STATUS < 0 {
+        return 0
+    }
+    let took = @MODEM_LENGTH
+    let root = proc_root[slot]
+    var i = 0
+    while i < took {
+        user_write(root, address + i * 3, modem_staging[i])
+        i = i + 1
+    }
+    return took
+}
+
+// ── a word nobody can predict ────────────────────────────────────────────
+
+func sys_random() -> word {
+    return @ENTROPY_VALUE
+}

@@ -935,6 +935,39 @@ func net_recv(sock, who, into, words, wait_ms) -> word {
     return syscall(SYS_NET_RECV, sock, who, into, words, wait_ms)
 }
 
+// ── the modem ────────────────────────────────────────────────────────────
+//
+// One connection to a computer that is not on this segment. Bytes are words,
+// one a byte, as they are in a file of binary. Everything above bytes -- a
+// name, a protocol, a certificate -- is in sw/nlib, in guest code, because
+// that is where it belongs and not because it would be hard to put elsewhere.
+
+func modem_dial_raw(address, port) -> word {
+    return syscall(SYS_MODEM_DIAL, address, port)
+}
+
+func modem_state_raw() -> word {
+    return syscall(SYS_MODEM_STATE)
+}
+
+func modem_send_raw(buffer, bytes) -> word {
+    return syscall(SYS_MODEM_SEND, buffer, bytes)
+}
+
+func modem_take_raw(buffer, limit) -> word {
+    return syscall(SYS_MODEM_TAKE, buffer, limit)
+}
+
+func modem_hangup_raw() -> word {
+    return syscall(SYS_MODEM_HANGUP)
+}
+
+// A word nobody can predict, from the hardware that has one. Every key this
+// machine ever generates starts here.
+func random_word() -> word {
+    return syscall(SYS_RANDOM)
+}
+
 func clip_put(from, count) -> word {
     return syscall(SYS_CLIP_PUT, from, count)
 }

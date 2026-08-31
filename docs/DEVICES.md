@@ -79,6 +79,17 @@ owning 729 tryte addresses.
 | net | 10 | `HARDWARE_HI` | `-7301` | r | high word of this link's own address |
 | net | 10 | `DROPPED` | `-7302` | r | frames lost since the machine started, in either direction |
 | machine | 9 | `RAM_TRYTES` | `-6562` | r | how many trytes of RAM there are, starting at address 0 |
+| modem | 11 | `ADDRESS` | `-8020` | rw | where to dial: an IPv4 address as a number, a.b.c.d = ((a*256+b)*256+c)*256+d |
+| modem | 11 | `PORT` | `-8021` | rw | which port to dial, 1 to 65535 |
+| modem | 11 | `COMMAND` | `-8022` | w | +1 dial ADDRESS:PORT, -1 hang up, +2 send LENGTH bytes from BUFFER, +3 receive up to LENGTH bytes into BUFFER, 0 does nothing |
+| modem | 11 | `STATUS` | `-8023` | r | the last command: 0 none yet, +1 accepted, -1 refused |
+| modem | 11 | `STATE` | `-8024` | r | the connection: 0 not connected -- dialling, or never dialled -- +1 connected, -1 gone, whether refused or hung up by the far end |
+| modem | 11 | `BUFFER` | `-8025` | rw | RAM address bytes are transferred to or from, one word a byte |
+| modem | 11 | `LENGTH` | `-8026` | rw | bytes: set before a send or a receive, set by the device to how many a receive actually took |
+| modem | 11 | `WAITING` | `-8027` | r | bytes that have arrived and not been taken |
+| modem | 11 | `IRQ_ENABLE` | `-8028` | rw | +1 to interrupt while bytes are waiting or the connection has gone |
+| modem | 11 | `IRQ_ACK` | `-8029` | w | any value acknowledges; the line stays raised while the reason for it stands |
+| entropy | 12 | `VALUE` | `-8749` | r | a fresh word, uniform across every value a word can hold |
 
 ## Interrupts
 

@@ -51,6 +51,8 @@ usage: t27-gui [options]
     --net-peer <where>    another machine on the segment: host:port, or a bare
                           port on this computer. May be repeated
     --net-address <n>     this link's own address (default: the listening port)
+    --seed <n>            fix what the entropy device gives out, so a run that
+                          uses randomness can be repeated exactly
 ";
 
 #[derive(Default)]
@@ -70,6 +72,7 @@ struct Options {
     net: Option<u16>,
     net_peers: Vec<String>,
     net_address: Option<i64>,
+    seed: Option<u64>,
 }
 
 fn parse_options() -> Result<Options, String> {
@@ -111,6 +114,7 @@ fn parse_options() -> Result<Options, String> {
             }
             "--net" => options.net = Some(parse(value("--net")?, "--net")?),
             "--net-peer" => options.net_peers.push(value("--net-peer")?),
+            "--seed" => options.seed = Some(parse(value("--seed")?, "--seed")?),
             "--net-address" => {
                 options.net_address = Some(parse(value("--net-address")?, "--net-address")?)
             }
@@ -567,6 +571,13 @@ fn main() -> Result<(), String> {
     {
         *rtc = Rtc::new(seconds as i128);
     }
+    // A modem with a socket behind it. The machine has the hardware whatever
+    // happens; this is what makes it able to reach something.
+    machine.attach_line(Box::new(t27_emu::TcpLine::new()));
+    if let Some(seed) = options.seed {
+        machine.seed_entropy(seed);
+    }
+
     if let Some(port) = options.net {
         // The port doubles as the address unless one is given: two machines on
         // one host cannot share a port, so they cannot collide by accident.

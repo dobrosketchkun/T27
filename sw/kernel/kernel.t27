@@ -2040,6 +2040,30 @@ func handle_syscall(slot, number) {
         saved[base + SLOT_A0] = sys_sbrk(slot, a0)
         return
     }
+    if number == SYS_MODEM_DIAL {
+        saved[base + SLOT_A0] = sys_modem_dial(a0, a1)
+        return
+    }
+    if number == SYS_MODEM_STATE {
+        saved[base + SLOT_A0] = sys_modem_state()
+        return
+    }
+    if number == SYS_MODEM_SEND {
+        saved[base + SLOT_A0] = sys_modem_send(slot, a0, a1)
+        return
+    }
+    if number == SYS_MODEM_TAKE {
+        saved[base + SLOT_A0] = sys_modem_take(slot, a0, a1)
+        return
+    }
+    if number == SYS_MODEM_HANGUP {
+        saved[base + SLOT_A0] = sys_modem_hangup()
+        return
+    }
+    if number == SYS_RANDOM {
+        saved[base + SLOT_A0] = sys_random()
+        return
+    }
     if number == SYS_NET_INFO {
         saved[base + SLOT_A0] = sys_net_info(slot, a0)
         return

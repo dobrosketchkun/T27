@@ -354,6 +354,32 @@ pub mod dev {
     pub const MACHINE_SLOT: i64 = 9;
     /// how many trytes of RAM there are, starting at address 0
     pub const MACHINE_RAM_TRYTES: i64 = -6562;
+    /// one connection to somewhere else: dial, send bytes, receive bytes, hang up
+    pub const MODEM_SLOT: i64 = 11;
+    /// where to dial: an IPv4 address as a number, a.b.c.d = ((a*256+b)*256+c)*256+d
+    pub const MODEM_ADDRESS: i64 = -8020;
+    /// which port to dial, 1 to 65535
+    pub const MODEM_PORT: i64 = -8021;
+    /// +1 dial ADDRESS:PORT, -1 hang up, +2 send LENGTH bytes from BUFFER, +3 receive up to LENGTH bytes into BUFFER, 0 does nothing
+    pub const MODEM_COMMAND: i64 = -8022;
+    /// the last command: 0 none yet, +1 accepted, -1 refused
+    pub const MODEM_STATUS: i64 = -8023;
+    /// the connection: 0 not connected -- dialling, or never dialled -- +1 connected, -1 gone, whether refused or hung up by the far end
+    pub const MODEM_STATE: i64 = -8024;
+    /// RAM address bytes are transferred to or from, one word a byte
+    pub const MODEM_BUFFER: i64 = -8025;
+    /// bytes: set before a send or a receive, set by the device to how many a receive actually took
+    pub const MODEM_LENGTH: i64 = -8026;
+    /// bytes that have arrived and not been taken
+    pub const MODEM_WAITING: i64 = -8027;
+    /// +1 to interrupt while bytes are waiting or the connection has gone
+    pub const MODEM_IRQ_ENABLE: i64 = -8028;
+    /// any value acknowledges; the line stays raised while the reason for it stands
+    pub const MODEM_IRQ_ACK: i64 = -8029;
+    /// a word nobody can predict, one per read
+    pub const ENTROPY_SLOT: i64 = 12;
+    /// a fresh word, uniform across every value a word can hold
+    pub const ENTROPY_VALUE: i64 = -8749;
 }
 
 /// System registers, read by RDSYS and written by WRSYS.

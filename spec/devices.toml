@@ -810,3 +810,141 @@ summary = "what this machine is, for an OS that has to fit itself into it"
   width   = "word"
   access  = "r"
   summary = "how many trytes of RAM there are, starting at address 0"
+
+
+# ─── slot 11: modem ────────────────────────────────────────────────────────
+#
+# One connection to somewhere else. Dial an address and a port, and then bytes
+# go out and bytes come in until one end hangs up. The device knows nothing
+# above that: not a name, not a URL, not a certificate, not a packet boundary.
+#
+# The link in slot 10 is a segment between machines and carries frames; this
+# is a stream to a computer that is not on the segment, and the two are
+# different pieces of hardware because they are different things. A modem
+# dials; a network card does not.
+#
+# Where the line is: the host owns the wire and everything below the bytes.
+# Names, connections above one at a time, retries, encryption and every
+# protocol are the guest's -- resolving a name is a query the guest sends to a
+# resolver it dialled, not a question it asks the emulator. A device that
+# answered a name would be the host having an internet while the machine
+# watched.
+#
+# One connection, because that is what the first program to need one needs. A
+# second would be a second slot; the map has twenty-seven and uses twelve.
+#
+# Bytes are transferred one word each, as a file of binary is stored: the word
+# at BUFFER + 3n holds byte n, and holds it as a number from 0 to 255. There
+# is no packing, and no program has to know how wide a byte is.
+
+[[devices]]
+name    = "modem"
+slot    = 11
+summary = "one connection to somewhere else: dial, send bytes, receive bytes, hang up"
+
+  [[devices.registers]]
+  name    = "ADDRESS"
+  index   = 0
+  address = -8020
+  width   = "word"
+  access  = "rw"
+  summary = "where to dial: an IPv4 address as a number, a.b.c.d = ((a*256+b)*256+c)*256+d"
+
+  [[devices.registers]]
+  name    = "PORT"
+  index   = 1
+  address = -8021
+  width   = "word"
+  access  = "rw"
+  summary = "which port to dial, 1 to 65535"
+
+  [[devices.registers]]
+  name    = "COMMAND"
+  index   = 2
+  address = -8022
+  width   = "word"
+  access  = "w"
+  summary = "+1 dial ADDRESS:PORT, -1 hang up, +2 send LENGTH bytes from BUFFER, +3 receive up to LENGTH bytes into BUFFER, 0 does nothing"
+
+  [[devices.registers]]
+  name    = "STATUS"
+  index   = 3
+  address = -8023
+  width   = "word"
+  access  = "r"
+  summary = "the last command: 0 none yet, +1 accepted, -1 refused"
+
+  [[devices.registers]]
+  name    = "STATE"
+  index   = 4
+  address = -8024
+  width   = "word"
+  access  = "r"
+  summary = "the connection: 0 not connected -- dialling, or never dialled -- +1 connected, -1 gone, whether refused or hung up by the far end"
+
+  [[devices.registers]]
+  name    = "BUFFER"
+  index   = 5
+  address = -8025
+  width   = "word"
+  access  = "rw"
+  summary = "RAM address bytes are transferred to or from, one word a byte"
+
+  [[devices.registers]]
+  name    = "LENGTH"
+  index   = 6
+  address = -8026
+  width   = "word"
+  access  = "rw"
+  summary = "bytes: set before a send or a receive, set by the device to how many a receive actually took"
+
+  [[devices.registers]]
+  name    = "WAITING"
+  index   = 7
+  address = -8027
+  width   = "word"
+  access  = "r"
+  summary = "bytes that have arrived and not been taken"
+
+  [[devices.registers]]
+  name    = "IRQ_ENABLE"
+  index   = 8
+  address = -8028
+  width   = "word"
+  access  = "rw"
+  summary = "+1 to interrupt while bytes are waiting or the connection has gone"
+
+  [[devices.registers]]
+  name    = "IRQ_ACK"
+  index   = 9
+  address = -8029
+  width   = "word"
+  access  = "w"
+  summary = "any value acknowledges; the line stays raised while the reason for it stands"
+
+
+# ─── slot 12: entropy ──────────────────────────────────────────────────────
+#
+# A word nobody can predict, which is not something a program can work out for
+# itself. A key made from the clock is a key an attacker can make from the
+# clock, and the machine has no other source of surprise: same ROM, same disk,
+# same instructions, same answers -- which is exactly what makes it testable
+# and exactly why it cannot generate a secret.
+#
+# So the hardware provides one, as every machine that has ever done cryptography
+# has. `--seed` on any front end makes it a fixed sequence instead, which is
+# what a test needs: a handshake with a recorded server is only reproducible if
+# the client's ephemeral key is too.
+
+[[devices]]
+name    = "entropy"
+slot    = 12
+summary = "a word nobody can predict, one per read"
+
+  [[devices.registers]]
+  name    = "VALUE"
+  index   = 0
+  address = -8749
+  width   = "word"
+  access  = "r"
+  summary = "a fresh word, uniform across every value a word can hold"

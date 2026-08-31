@@ -1,0 +1,486 @@
+// e_x25519.t27 — the key agreement, on a machine with no wide arithmetic.
+//
+// RFC 7748. Two machines each pick a secret, send what it does to the point
+// nine, and each arrives at the same number that nobody watching can work
+// out. It is the only key exchange TLS 1.3 needs, and the only one here.
+//
+// The field is the integers modulo 2^255 - 19. A number that size does not fit
+// in a word, so it lives in seventeen limbs of fifteen bits, which is two
+// hundred and fifty-five bits exactly. That is the whole reason for the
+// choice: anything carrying out of the top limb is a multiple of 2^255, and
+// 2^255 is 19 modulo the prime, so reducing is "multiply the carry by
+// nineteen and add it back at the bottom".
+//
+// The sizes work out with room to spare. A limb product is thirty bits;
+// seventeen of them is thirty-five; the fold multiplies by nineteen, which is
+// thirty-nine -- and a word holds forty-one and a half. Nothing here can
+// overflow, and that is arithmetic rather than hope.
+
+const FE_LIMBS = 17
+const FE_BASE = 32768                   // 2^15
+const FE_TOP = 32767
+
+// Twice the prime, limb by limb, so that a subtraction never goes negative:
+// p is 32749 then sixteen limbs of 32767, and this is that doubled.
+var fe_twice_p[FE_LIMBS] = {
+    65498, 65534, 65534, 65534, 65534, 65534, 65534, 65534, 65534,
+    65534, 65534, 65534, 65534, 65534, 65534, 65534, 65534
+}
+
+var fe_temp[33]
+var fe_a[FE_LIMBS]
+var fe_aa[FE_LIMBS]
+var fe_b[FE_LIMBS]
+var fe_bb[FE_LIMBS]
+var fe_c[FE_LIMBS]
+var fe_d[FE_LIMBS]
+var fe_e[FE_LIMBS]
+var fe_da[FE_LIMBS]
+var fe_cb[FE_LIMBS]
+var fe_x1[FE_LIMBS]
+var fe_x2[FE_LIMBS]
+var fe_z2[FE_LIMBS]
+var fe_x3[FE_LIMBS]
+var fe_z3[FE_LIMBS]
+var fe_t0[FE_LIMBS]
+var fe_t1[FE_LIMBS]
+var fe_t2[FE_LIMBS]
+var fe_t3[FE_LIMBS]
+var fe_inv[FE_LIMBS]
+
+func fe_zero(a) {
+    var i = 0
+    while i < FE_LIMBS {
+        @(a + i * 3) = 0
+        i = i + 1
+    }
+}
+
+func fe_one(a) {
+    fe_zero(a)
+    @a = 1
+}
+
+func fe_copy(into, from) {
+    var i = 0
+    while i < FE_LIMBS {
+        @(into + i * 3) = @(from + i * 3)
+        i = i + 1
+    }
+}
+
+// Limbs back into range, with whatever came out of the top folded back in.
+// Twice, because the fold can carry again -- and only twice, because after
+// the second pass the top limb is at most 32767 and there is nothing left to
+// carry.
+// Limbs back into range, with whatever came out of the top folded back in.
+// Twice, because the fold can carry again -- and only twice, because after
+// the second pass the top limb is at most 32767 and there is nothing left to
+// carry.
+//
+// The division is written out rather than called. `umod` and `udiv` are a
+// call each, which is thirty instructions to do the work of five, and this
+// runs seventeen times a limb for every add, subtract and multiply in a key
+// exchange -- about a million calls that are now not made.
+func fe_carry(a) {
+    var round = 0
+    while round < 2 {
+        var carry = 0
+        var cell = a
+        var i = 0
+        while i < FE_LIMBS {
+            let value = @cell + carry
+            var low = value % FE_BASE
+            if low < 0 {
+                low = low + FE_BASE
+            }
+            @cell = low
+            carry = (value - low) / FE_BASE
+            cell = cell + 3
+            i = i + 1
+        }
+        @a = @a + carry * 19
+        round = round + 1
+    }
+}
+
+func fe_add(into, x, y) {
+    var out = into
+    var xp = x
+    var yp = y
+    var i = 0
+    while i < FE_LIMBS {
+        @out = @xp + @yp
+        out = out + 3
+        xp = xp + 3
+        yp = yp + 3
+        i = i + 1
+    }
+    fe_carry(into)
+}
+
+// Twice the prime is added first, so no limb is ever negative: the answer is
+// the same modulo p and the carrying stays simple.
+func fe_sub(into, x, y) {
+    var out = into
+    var xp = x
+    var yp = y
+    var i = 0
+    while i < FE_LIMBS {
+        @out = @xp + fe_twice_p[i] - @yp
+        out = out + 3
+        xp = xp + 3
+        yp = yp + 3
+        i = i + 1
+    }
+    fe_carry(into)
+}
+
+// The products, folded and carried. Everything here walks pointers rather
+// than indexing: `t[i + j] = t[i + j] + ...` is two multiplications and two
+// additions to work out where the cell is, and this is the innermost loop of
+// the whole system -- a key exchange runs it three quarters of a million
+// times, and what it costs is what a page costs to open.
+func fe_zero_temp() {
+    var cell = fe_temp
+    var i = 0
+    while i < 33 {
+        @cell = 0
+        cell = cell + 3
+        i = i + 1
+    }
+}
+
+// Everything at or above limb seventeen weighs 2^255 times its position, and
+// 2^255 is 19. Folded before anything is carried, which is what keeps the
+// arithmetic inside a word: an uncarried limb is at most seventeen times
+// 2^30, and nineteen of those is still a tenth of what a word holds.
+func fe_fold_temp(into) {
+    var low = fe_temp
+    var high = fe_temp + FE_LIMBS * 3
+    var i = 0
+    while i < 16 {
+        @low = @low + @high * 19
+        low = low + 3
+        high = high + 3
+        i = i + 1
+    }
+    var out = into
+    var cell = fe_temp
+    i = 0
+    while i < FE_LIMBS {
+        @out = @cell
+        out = out + 3
+        cell = cell + 3
+        i = i + 1
+    }
+    fe_carry(into)
+}
+
+func fe_mul(into, x, y) {
+    fe_zero_temp()
+    var row = fe_temp
+    var xp = x
+    var i = 0
+    while i < FE_LIMBS {
+        let left = @xp
+        if left != 0 {
+            var cell = row
+            var yp = y
+            var j = 0
+            while j < FE_LIMBS {
+                @cell = @cell + left * @yp
+                cell = cell + 3
+                yp = yp + 3
+                j = j + 1
+            }
+        }
+        xp = xp + 3
+        row = row + 3
+        i = i + 1
+    }
+    fe_fold_temp(into)
+}
+
+// Squaring, with the products that appear twice counted once and doubled:
+// a hundred and fifty-three multiplications instead of two hundred and
+// eighty-nine. Two thirds of the ladder is squarings, so this is a third off
+// the cost of a key exchange for twenty lines.
+func fe_square(into, x) {
+    fe_zero_temp()
+    var i = 0
+    while i < FE_LIMBS {
+        let xi = @(x + i * 3)
+        if xi != 0 {
+            fe_temp[i + i] = fe_temp[i + i] + xi * xi
+            let twice = xi + xi
+            var cell = fe_temp + (i + i + 1) * 3
+            var yp = x + (i + 1) * 3
+            var j = i + 1
+            while j < FE_LIMBS {
+                @cell = @cell + twice * @yp
+                cell = cell + 3
+                yp = yp + 3
+                j = j + 1
+            }
+        }
+        i = i + 1
+    }
+    fe_fold_temp(into)
+}
+
+func fe_square_times(into, x, times) {
+    fe_copy(into, x)
+    var i = 0
+    while i < times {
+        fe_square(into, into)
+        i = i + 1
+    }
+}
+
+// Multiplying by 121665, which is the one constant the curve's own equation
+// contributes and the only place a limb is multiplied by anything but another
+// limb.
+func fe_mul121665(into, x) {
+    var i = 0
+    while i < FE_LIMBS {
+        @(into + i * 3) = @(x + i * 3) * 121665
+        i = i + 1
+    }
+    fe_carry(into)
+}
+
+// Swap two elements if `swap` is 1, and do the same work if it is 0: which
+// way it went is a secret, and a branch here would say it out loud in the
+// timing.
+//
+// Arithmetic rather than the bitwise mask everybody writes on a binary
+// machine, because a bitwise mask here is four table lookups a limb and this
+// runs five hundred times a key exchange. `swap * (a - b)` is zero or the
+// whole difference, and adding or subtracting it exchanges the two.
+func fe_swap(x, y, swap) {
+    var xp = x
+    var yp = y
+    var i = 0
+    while i < FE_LIMBS {
+        let difference = swap * (@xp - @yp)
+        @xp = @xp - difference
+        @yp = @yp + difference
+        xp = xp + 3
+        yp = yp + 3
+        i = i + 1
+    }
+}
+
+// ── bytes ────────────────────────────────────────────────────────────────
+
+func fe_from_bytes(into, bytes) {
+    var limb = 0
+    var have = 0
+    var value = 0
+    var at = 0
+    while limb < FE_LIMBS {
+        while have < 15 {
+            var next = 0
+            if at < 32 {
+                next = @(bytes + at * 3)
+            }
+            // The top bit of the last byte is not part of the number.
+            if at == 31 {
+                next = umod(next, 128)
+            }
+            value = value + next * two_power[have]
+            have = have + 8
+            at = at + 1
+        }
+        @(into + limb * 3) = umod(value, FE_BASE)
+        value = udiv(value, FE_BASE)
+        have = have - 15
+        limb = limb + 1
+    }
+}
+
+var fe_reduced[FE_LIMBS]
+
+func fe_to_bytes(bytes, x) {
+    fe_copy(fe_reduced, x)
+    fe_carry(fe_reduced)
+    // Fully reduced: subtract the prime if the number is at least the prime.
+    // Twice, because the first subtraction can leave it in range but the
+    // carrying above only guarantees "less than 2p".
+    var round = 0
+    while round < 2 {
+        var carry = 19
+        var i = 0
+        while i < FE_LIMBS {
+            let value = fe_reduced[i] + carry
+            fe_temp[i] = umod(value, FE_BASE)
+            carry = udiv(value, FE_BASE)
+            i = i + 1
+        }
+        // If adding 19 carried out of the top, the number was at least
+        // 2^255 - 19 and the sum with that carry dropped is the answer.
+        if carry > 0 {
+            i = 0
+            while i < FE_LIMBS {
+                fe_reduced[i] = fe_temp[i]
+                i = i + 1
+            }
+        }
+        round = round + 1
+    }
+    var holding = 0
+    var have = 0
+    var limb = 0
+    var at = 0
+    while at < 32 {
+        while have < 8 {
+            var next = 0
+            if limb < FE_LIMBS {
+                next = fe_reduced[limb]
+            }
+            holding = holding + next * two_power[have]
+            have = have + 15
+            limb = limb + 1
+        }
+        @(bytes + at * 3) = umod(holding, 256)
+        holding = udiv(holding, 256)
+        have = have - 8
+        at = at + 1
+    }
+}
+
+// ── the inverse ──────────────────────────────────────────────────────────
+//
+// x^(p-2), by the addition chain everybody uses: eleven squarings and
+// multiplications get to x^(2^5 - 1), and doubling that exponent repeatedly
+// gets to x^(2^250 - 1) in ten more steps. Two hundred and sixty-five field
+// multiplications, against the two hundred and fifty-four a naive
+// exponentiation would need for the same result -- the point is not the
+// count, it is that the sequence is fixed and has no secret in it.
+
+func fe_invert(into, x) {
+    fe_square_times(fe_t0, x, 1)               // x^2
+    fe_square_times(fe_t1, fe_t0, 2)           // x^8
+    fe_mul(fe_t1, fe_t1, x)                    // x^9
+    fe_mul(fe_t0, fe_t0, fe_t1)                // x^11
+    fe_square_times(fe_t2, fe_t0, 1)           // x^22
+    fe_mul(fe_t1, fe_t2, fe_t1)                // x^(2^5 - 1)
+    fe_square_times(fe_t2, fe_t1, 5)
+    fe_mul(fe_t1, fe_t2, fe_t1)                // x^(2^10 - 1)
+    fe_square_times(fe_t2, fe_t1, 10)
+    fe_mul(fe_t2, fe_t2, fe_t1)                // x^(2^20 - 1)
+    fe_square_times(fe_t3, fe_t2, 20)
+    fe_mul(fe_t2, fe_t3, fe_t2)                // x^(2^40 - 1)
+    fe_square_times(fe_t2, fe_t2, 10)
+    fe_mul(fe_t1, fe_t2, fe_t1)                // x^(2^50 - 1)
+    fe_square_times(fe_t2, fe_t1, 50)
+    fe_mul(fe_t2, fe_t2, fe_t1)                // x^(2^100 - 1)
+    fe_square_times(fe_t3, fe_t2, 100)
+    fe_mul(fe_t2, fe_t3, fe_t2)                // x^(2^200 - 1)
+    fe_square_times(fe_t2, fe_t2, 50)
+    fe_mul(fe_t1, fe_t2, fe_t1)                // x^(2^250 - 1)
+    fe_square_times(fe_t1, fe_t1, 5)
+    fe_mul(into, fe_t1, fe_t0)                 // x^(2^255 - 21) = x^(p - 2)
+}
+
+// ── the ladder ───────────────────────────────────────────────────────────
+
+var x25519_scalar[32]
+
+// Which byte bit `n` lives in, and whether it is set. Both without a call
+// into the bit library: this is the outer loop of the ladder.
+func bit_byte(n) -> word {
+    return (n - umod(n, 8)) / 8
+}
+
+func bit_of(byte, place) -> word {
+    let above = two_power[place]
+    var rest = byte % above
+    if rest < 0 {
+        rest = rest + above
+    }
+    return umod((byte - rest) / above, 2)
+}
+
+// The bits the standard says to force: the bottom three off, the top one off,
+// and the one below it on. It makes every secret a multiple of the cofactor
+// and of a fixed size, which is what keeps the ladder from leaking through
+// either.
+func x25519_clamp(secret) {
+    var i = 0
+    while i < 32 {
+        x25519_scalar[i] = @(secret + i * 3)
+        i = i + 1
+    }
+    x25519_scalar[0] = and32(x25519_scalar[0], 248)
+    x25519_scalar[31] = and32(x25519_scalar[31], 127)
+    x25519_scalar[31] = or32(x25519_scalar[31], 64)
+}
+
+// `secret` and `point` are thirty-two bytes each, and so is `out`. The
+// Montgomery ladder: two hundred and fifty-five steps, each doing the same
+// work whichever way the bit went.
+func x25519(out, secret, point) {
+    bits_ready()
+    x25519_clamp(secret)
+    fe_from_bytes(fe_x1, point)
+    fe_one(fe_x2)
+    fe_zero(fe_z2)
+    fe_copy(fe_x3, fe_x1)
+    fe_one(fe_z3)
+
+    var swap = 0
+    var bit = 254
+    while bit >= 0 {
+        // Bit `bit` of the scalar, without a division: the byte it is in, and
+        // then the power of two it sits at.
+        let byte = x25519_scalar[bit_byte(bit)]
+        let which = bit_of(byte, bit - bit_byte(bit) * 8)
+        // Exclusive-or on two values that are each 0 or 1.
+        swap = swap + which - 2 * swap * which
+        fe_swap(fe_x2, fe_x3, swap)
+        fe_swap(fe_z2, fe_z3, swap)
+        swap = which
+
+        fe_add(fe_a, fe_x2, fe_z2)
+        fe_square(fe_aa, fe_a)
+        fe_sub(fe_b, fe_x2, fe_z2)
+        fe_square(fe_bb, fe_b)
+        fe_sub(fe_e, fe_aa, fe_bb)
+        fe_add(fe_c, fe_x3, fe_z3)
+        fe_sub(fe_d, fe_x3, fe_z3)
+        fe_mul(fe_da, fe_d, fe_a)
+        fe_mul(fe_cb, fe_c, fe_b)
+        fe_add(fe_x3, fe_da, fe_cb)
+        fe_square(fe_x3, fe_x3)
+        fe_sub(fe_z3, fe_da, fe_cb)
+        fe_square(fe_z3, fe_z3)
+        fe_mul(fe_z3, fe_z3, fe_x1)
+        fe_mul(fe_x2, fe_aa, fe_bb)
+        fe_mul121665(fe_z2, fe_e)
+        fe_add(fe_z2, fe_z2, fe_aa)
+        fe_mul(fe_z2, fe_z2, fe_e)
+
+        bit = bit - 1
+    }
+    fe_swap(fe_x2, fe_x3, swap)
+    fe_swap(fe_z2, fe_z3, swap)
+
+    fe_invert(fe_inv, fe_z2)
+    fe_mul(fe_x2, fe_x2, fe_inv)
+    fe_to_bytes(out, fe_x2)
+}
+
+var x25519_nine[32] = { 9 }
+
+// The public half of a secret: what the secret does to the point nine.
+func x25519_public(out, secret) {
+    var i = 1
+    while i < 32 {
+        x25519_nine[i] = 0
+        i = i + 1
+    }
+    x25519_nine[0] = 9
+    x25519(out, secret, x25519_nine)
+}

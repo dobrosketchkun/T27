@@ -47,6 +47,8 @@ usage: t27 [options]
     --net-peer <where>    another machine on the segment: host:port, or a bare
                           port on this computer. May be repeated
     --net-address <n>     this link's own address (default: the listening port)
+    --seed <n>            fix what the entropy device gives out, so a run that
+                          uses randomness can be repeated exactly
 ";
 
 fn main() -> ExitCode {
@@ -83,6 +85,7 @@ struct Options {
     net: Option<u16>,
     net_peers: Vec<String>,
     net_address: Option<i64>,
+    seed: Option<u64>,
 }
 
 /// Seconds since the epoch, or `now`.
@@ -154,6 +157,9 @@ fn parse_options() -> Result<Options, String> {
                     Some(value("--net")?.parse().map_err(|_| "--net needs a port number")?)
             }
             "--net-peer" => options.net_peers.push(value("--net-peer")?),
+            "--seed" => {
+                options.seed = Some(value("--seed")?.parse().map_err(|_| "--seed needs a number")?)
+            }
             "--net-address" => {
                 options.net_address = Some(
                     value("--net-address")?
@@ -214,6 +220,13 @@ fn run() -> Result<ExitCode, String> {
         && let Some(rtc) = machine.device_as::<Rtc>(3)
     {
         *rtc = Rtc::new(seconds as i128);
+    }
+
+    // A modem with a socket behind it. The machine has the hardware whatever
+    // happens; this is what makes it able to reach something.
+    machine.attach_line(Box::new(t27_emu::TcpLine::new()));
+    if let Some(seed) = options.seed {
+        machine.seed_entropy(seed);
     }
 
     if let Some(port) = options.net {

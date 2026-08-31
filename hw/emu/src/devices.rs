@@ -548,6 +548,91 @@ pub struct MachineInfo {
     ram_trytes: i64,
 }
 
+// ─── entropy ───────────────────────────────────────────────────────────────
+
+/// A word nobody can predict.
+///
+/// Not something a program can work out for itself: same ROM, same disk, same
+/// instructions, same answers, which is what makes this machine testable and
+/// exactly why it cannot generate a secret. So the hardware provides one, as
+/// every machine that has ever done cryptography has.
+///
+/// Seeded from the host's clock unless a front end was told otherwise, because
+/// a handshake with a recorded server is only reproducible if the client's
+/// ephemeral key is too.
+pub struct Entropy {
+    state: u64,
+}
+
+impl Entropy {
+    /// 3^27, the number of values a word can hold.
+    const VALUES: i64 = 7_625_597_484_987;
+
+    pub fn new(seed: u64) -> Self {
+        // Zero is a fixed point of the mixer below, and a front end that was
+        // given `--seed 0` means "the first seed", not "no randomness".
+        Self { state: seed ^ 0x9E37_79B9_7F4A_7C15 }
+    }
+
+    /// splitmix64: a counter and a strong mixer. Small, well studied, and it
+    /// needs no state beyond the counter -- which matters because this device
+    /// is part of a snapshot.
+    fn next(&mut self) -> u64 {
+        self.state = self.state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+
+    /// A word, uniform across every value one can hold. Rejection rather than
+    /// a remainder: the remainder would favour the low end of the range by a
+    /// part in ten million, which is not much and is not uniform either.
+    fn word(&mut self) -> i64 {
+        let limit = u64::MAX - (u64::MAX % Self::VALUES as u64);
+        loop {
+            let drawn = self.next();
+            if drawn < limit {
+                return (drawn % Self::VALUES as u64) as i64 - (Self::VALUES - 1) / 2;
+            }
+        }
+    }
+}
+
+impl Device for Entropy {
+    fn slot(&self) -> i64 {
+        dev::ENTROPY_SLOT
+    }
+
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+        self
+    }
+
+    fn read(&mut self, index: i64) -> Option<i64> {
+        match index {
+            0 => Some(self.word()),
+            _ => None,
+        }
+    }
+
+    fn write(&mut self, _index: i64, _value: i64) -> Option<()> {
+        None
+    }
+
+    fn save(&self) -> Vec<i64> {
+        // Two halves, because a word does not hold sixty-four bits. A snapshot
+        // that forgot this would hand the restored machine the same keys it
+        // had already used.
+        vec![(self.state >> 32) as i64, (self.state & 0xFFFF_FFFF) as i64]
+    }
+
+    fn load(&mut self, state: &[i64]) {
+        if let [high, low] = state {
+            self.state = ((*high as u64) << 32) | (*low as u64 & 0xFFFF_FFFF);
+        }
+    }
+}
+
 impl MachineInfo {
     pub fn new(ram_trytes: i64) -> Self {
         Self { ram_trytes }

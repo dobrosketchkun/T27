@@ -521,4 +521,57 @@ number  = 151
 args    = "a0 = which sector, a1 = a sector's worth of words"
 summary = "write one sector to the second drive. Returns 0, or -1"
 
-# Numbers 11..99 and 152.. are unassigned.
+# ─── the modem ─────────────────────────────────────────────────────────────
+#
+# One connection to a computer that is not on the segment. The device is in
+# slot 11 and a user program cannot touch a device, so these are how it is
+# reached -- and, as with everything else here, the kernel does the moving and
+# nothing else. It does not know a name from an address, a request from a
+# response, or a certificate from a byte: dialling, protocols and encryption
+# are the program's, in the program's own code.
+#
+# One connection, and whoever asks for it gets it. Two programs dialling at
+# once would each see the other's bytes, which is a reason to give the machine
+# a second modem rather than a reason to invent ownership for the first.
+
+[[calls]]
+name    = "MODEM_DIAL"
+number  = 152
+args    = "a0 = an IPv4 address as a number, a1 = a port"
+summary = "start dialling. Returns 0 if the attempt was accepted, -1 if it was refused; MODEM_STATE says when it is up"
+
+[[calls]]
+name    = "MODEM_STATE"
+number  = 153
+args    = "none"
+summary = "+1 connected, 0 dialling or never dialled, -1 gone -- refused, or hung up by the far end"
+
+[[calls]]
+name    = "MODEM_SEND"
+number  = 154
+args    = "a0 = a buffer, one word a byte, a1 = how many bytes"
+summary = "send bytes. Returns how many, or -1"
+
+[[calls]]
+name    = "MODEM_TAKE"
+number  = 155
+args    = "a0 = a buffer, one word a byte, a1 = how many bytes it holds"
+summary = "take what has already arrived, without waiting. Returns how many bytes, 0 if none are waiting"
+
+[[calls]]
+name    = "MODEM_HANGUP"
+number  = 156
+args    = "none"
+summary = "hang up. Returns 0"
+
+# A word nobody can predict, from the entropy device in slot 12. A program
+# that made its own from the clock would be making one an attacker can make
+# from the clock too.
+
+[[calls]]
+name    = "RANDOM"
+number  = 157
+args    = "none"
+summary = "a word, uniform across every value a word can hold"
+
+# Numbers 11..99 and 158.. are unassigned.

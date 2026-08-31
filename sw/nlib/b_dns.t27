@@ -1,0 +1,277 @@
+// b_dns.t27 — turning a name into an address, on the machine.
+//
+// The modem dials numbers. Somebody has to know that `geminiprotocol.net` is
+// 46.23.94.637 or wherever it is this week, and that somebody is this file:
+// the guest writes the query, sends it to a resolver it dialled like any other
+// host, and reads the answer apart. A device that answered a name would be the
+// host having an internet while the machine watched.
+//
+// Over TCP rather than UDP, which every resolver supports and which needs no
+// second kind of hardware: two bytes of length and then the message that every
+// DNS book describes.
+
+const DNS_PORT = 53
+const DNS_QUERY_MAX = 300               // a name is at most 255 bytes
+const DNS_REPLY_MAX = 1500
+
+var dns_query[DNS_QUERY_MAX]
+var dns_reply[DNS_REPLY_MAX]
+var dns_resolver = 0                    // 0 until somebody has looked it up
+
+// Where to ask. A file, because which resolver to use is a fact about the
+// network this machine is on and not about any program: an address, and a
+// port after a colon if it is not the usual one. `/resolver` is yours and is
+// read first; `/system/resolver` came with the system -- the same rule
+// `openwith` follows, and for the same reason.
+var resolver_here = "/resolver"
+var resolver_file = "/system/resolver"
+var resolver_text[64]
+var dns_port = DNS_PORT
+
+func dns_resolver_address() -> word {
+    if dns_resolver != 0 {
+        return dns_resolver
+    }
+    dns_resolver = address_of(1, 1, 1, 1)
+    if dns_read_resolver(resolver_here) == 0 {
+        dns_read_resolver(resolver_file)
+    }
+    return dns_resolver
+}
+
+// `1.2.3.4` or `1.2.3.4:5354`. Returns +1 if the file said something usable.
+func dns_read_resolver(path) -> word {
+    let fd = open(path, OPEN_READ)
+    if fd < 0 {
+        return 0
+    }
+    let n = read(fd, resolver_text, 40)
+    close(fd)
+    if n <= 0 {
+        return 0
+    }
+    // The first line, and nothing after it.
+    var end = 0
+    while end < n {
+        let c = resolver_text[end]
+        if c == 10 {
+            break
+        }
+        if c == 13 {
+            break
+        }
+        if c == 32 {
+            break
+        }
+        end = end + 1
+    }
+    resolver_text[end] = 0
+    var port = DNS_PORT
+    var colon = 0
+    while colon < end {
+        if resolver_text[colon] == 58 {
+            resolver_text[colon] = 0
+            port = number_of(resolver_text + (colon + 1) * 3)
+            break
+        }
+        colon = colon + 1
+    }
+    let named = address_from_text(resolver_text)
+    if named <= 0 {
+        return 0
+    }
+    if port < 1 {
+        return 0
+    }
+    dns_resolver = named
+    dns_port = port
+    return 1
+}
+
+// ── writing the question ─────────────────────────────────────────────────
+
+// A name becomes a run of labels: one byte of length, then that many
+// characters, and a zero at the end. `www.example.com` is 3www7example3com0.
+func dns_write_name(into, at, name) -> word {
+    var out = at
+    var start = 0
+    var i = 0
+    while 1 == 1 {
+        let c = @(name + i * 3)
+        if c == 46 {
+            out = dns_write_label(into, out, name, start, i)
+            if out < 0 {
+                return -1
+            }
+            start = i + 1
+        }
+        if c == 0 {
+            out = dns_write_label(into, out, name, start, i)
+            if out < 0 {
+                return -1
+            }
+            @(into + out * 3) = 0
+            return out + 1
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+func dns_write_label(into, at, name, from, until) -> word {
+    let length = until - from
+    if length <= 0 {
+        return -1                       // an empty label: `a..b`, or a name
+    }                                   // that starts or ends with a dot
+    if length > 63 {
+        return -1
+    }
+    @(into + at * 3) = length
+    var i = 0
+    while i < length {
+        @(into + (at + 1 + i) * 3) = @(name + (from + i) * 3)
+        i = i + 1
+    }
+    return at + 1 + length
+}
+
+func dns_put_short(into, at, value) -> word {
+    @(into + at * 3) = divide(value, 256)
+    @(into + (at + 1) * 3) = modulo(value, 256)
+    return at + 2
+}
+
+func dns_short_at(from, at) -> word {
+    return @(from + at * 3) * 256 + @(from + (at + 1) * 3)
+}
+
+// ── asking ───────────────────────────────────────────────────────────────
+
+// The address of `name`, or -1. One question, type A, class IN, recursion
+// wanted -- which is the whole of what a client needs and a tenth of what the
+// protocol allows.
+func dns_resolve(name) -> word {
+    let plain = address_from_text(name)
+    if plain > 0 {
+        return plain                    // already an address; nothing to ask
+    }
+
+    // Two bytes of length go in front, so the message is built from offset 2
+    // and the length filled in once it is known.
+    let id = modulo(random_word(), 65536)
+    var at = 2
+    at = dns_put_short(dns_query, at, id)
+    at = dns_put_short(dns_query, at, 256)      // recursion desired
+    at = dns_put_short(dns_query, at, 1)        // one question
+    at = dns_put_short(dns_query, at, 0)
+    at = dns_put_short(dns_query, at, 0)
+    at = dns_put_short(dns_query, at, 0)
+    at = dns_write_name(dns_query, at, name)
+    if at < 0 {
+        return -1
+    }
+    at = dns_put_short(dns_query, at, 1)        // type A
+    at = dns_put_short(dns_query, at, 1)        // class IN
+    dns_put_short(dns_query, 0, at - 2)
+
+    let resolver = dns_resolver_address()
+    if modem_dial(resolver, dns_port) < 0 {
+        return -1
+    }
+    if modem_send(dns_query, at) < 0 {
+        modem_hangup()
+        return -1
+    }
+    let answer = dns_read_reply(id)
+    modem_hangup()
+    return answer
+}
+
+func dns_read_reply(id) -> word {
+    if modem_read_exactly(dns_reply, 2) < 0 {
+        return -1
+    }
+    let length = dns_short_at(dns_reply, 0)
+    if length < 12 {
+        return -1
+    }
+    if length > DNS_REPLY_MAX {
+        return -1
+    }
+    if modem_read_exactly(dns_reply, length) < 0 {
+        return -1
+    }
+    if dns_short_at(dns_reply, 0) != id {
+        return -1                       // an answer to a question nobody asked
+    }
+    // The low four bits of the second flags byte are the result code, and
+    // anything but zero means the resolver is telling us no.
+    if modulo(@(dns_reply + 3 * 3), 16) != 0 {
+        return -1
+    }
+    let questions = dns_short_at(dns_reply, 4)
+    let answers = dns_short_at(dns_reply, 6)
+    if answers < 1 {
+        return -1
+    }
+    var at = 12
+    var q = 0
+    while q < questions {
+        at = dns_skip_name(dns_reply, at, length)
+        if at < 0 {
+            return -1
+        }
+        at = at + 4                     // type and class
+        q = q + 1
+    }
+    var a = 0
+    while a < answers {
+        at = dns_skip_name(dns_reply, at, length)
+        if at < 0 {
+            return -1
+        }
+        if at + 10 > length {
+            return -1
+        }
+        let kind = dns_short_at(dns_reply, at)
+        let size = dns_short_at(dns_reply, at + 8)
+        at = at + 10
+        if at + size > length {
+            return -1
+        }
+        // Type A, four bytes, and we are done. Anything else -- a CNAME, a
+        // signature, a name server -- is skipped: the resolver was asked to
+        // chase the chain and its answer holds the address somewhere in it.
+        if kind == 1 {
+            if size == 4 {
+                return address_of(@(dns_reply + at * 3), @(dns_reply + (at + 1) * 3),
+                                  @(dns_reply + (at + 2) * 3), @(dns_reply + (at + 3) * 3))
+            }
+        }
+        at = at + size
+        a = a + 1
+    }
+    return -1
+}
+
+// Past a name, which may end in a pointer to one earlier in the message --
+// two bytes with the top two bits set, and the rest of the name is over
+// there. Nothing here follows the pointer: it only has to know the name has
+// ended so the record after it can be read.
+func dns_skip_name(from, at, length) -> word {
+    var i = at
+    while i < length {
+        let byte = @(from + i * 3)
+        if byte == 0 {
+            return i + 1
+        }
+        if byte >= 192 {
+            return i + 2
+        }
+        if byte > 63 {
+            return -1
+        }
+        i = i + 1 + byte
+    }
+    return -1
+}

@@ -339,3 +339,42 @@ greet: no such program
 / $ exit
 bye
 """
+
+
+# The cryptography, against numbers somebody else worked out.
+#
+# Every one of these is a value printed in an RFC -- 6234 for the hash, 4231
+# for HMAC, 5869 for the derivation, 8439 for the cipher and the
+# authenticator, 7748 for the curve -- and the program prints what it got
+# rather than a verdict, so the case compares hex and not somebody's opinion
+# of it. A test that says PASS can pass while being wrong about what it wanted.
+#
+# None of it is a network: this is arithmetic, and it fails on its own terms
+# long before anything is dialled.
+[[case]]
+name    = "crypto"
+program = "sw/crypto"
+# A hundred and fifty million instructions, nearly all of it three key
+# exchanges: the ladder is two hundred and fifty-five steps of arithmetic on
+# seventeen limbs, and this machine multiplies a limb at a time. The default
+# ten million would stop it in the middle of the first hash.
+steps   = 400000000
+stdout  = """
+sha abc      ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+sha empty    e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+sha long     f3a25aa93aa2fbba28d79260535bbd6a5eb0fc1c24a8b0f04e12b484c1dfe363
+hmac         b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7
+hkdf prk     077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5
+hkdf okm     edd06227a31e920d49f6752dbe1c4c6f16697617ad7db8df64803b35ce0e7a24e2611cb34bc5c05b2448
+label        2f8e7eb4454f8b6db373a7cf37e6ae33cbd07a04a9e9fbfcbba8ba535b3083f0
+chacha blk   10f1e7e4d13b5915500fdd1fa32071c4c7d1f4c733c068030422aa9ac3d46c4ed2826446079faa0914c2d705d98b02a2b5129cd1de164eb9cbd083e8a2503c4e
+chacha text  5c90838db44879743e6bfd58c64e05a8a2bc91a913af0e23704acfbaa0b80d3da1a20b2027a693
+poly         a8061dc1305136c6c22b8baf0c0127a9
+x25519 pub   8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a
+x25519 bob   de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f
+x25519 share 4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742
+aead sealed  8cc3200ef8fd62d6765ee9bca6990454d2e07ec0c8a4
+aead opened  67656d696e693a2f2f6578616d706c652e746573742f
+aead refused a changed tag
+"""
+exit    = 0

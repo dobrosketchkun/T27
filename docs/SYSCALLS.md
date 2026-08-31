@@ -65,3 +65,9 @@ Arguments in `a0..a5`, result in `a0`.
 | `WINDOW_RENAME` | 149 | a0 = a window this process owns, a1 = the new title | change what a window is called. Returns 0, or -1 if it is not yours |
 | `DRIVE_SECTORS` | 150 | none | how many sectors the second drive holds, or 0 if it is empty |
 | `DRIVE_WRITE` | 151 | a0 = which sector, a1 = a sector's worth of words | write one sector to the second drive. Returns 0, or -1 |
+| `MODEM_DIAL` | 152 | a0 = an IPv4 address as a number, a1 = a port | start dialling. Returns 0 if the attempt was accepted, -1 if it was refused; MODEM_STATE says when it is up |
+| `MODEM_STATE` | 153 | none | +1 connected, 0 dialling or never dialled, -1 gone -- refused, or hung up by the far end |
+| `MODEM_SEND` | 154 | a0 = a buffer, one word a byte, a1 = how many bytes | send bytes. Returns how many, or -1 |
+| `MODEM_TAKE` | 155 | a0 = a buffer, one word a byte, a1 = how many bytes it holds | take what has already arrived, without waiting. Returns how many bytes, 0 if none are waiting |
+| `MODEM_HANGUP` | 156 | none | hang up. Returns 0 |
+| `RANDOM` | 157 | none | a word, uniform across every value a word can hold |

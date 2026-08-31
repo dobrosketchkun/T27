@@ -1,0 +1,412 @@
+// d_chacha.t27 — ChaCha20-Poly1305, the cipher this machine can afford.
+//
+// RFC 8439. TLS 1.3 offers three ciphers and two of them are AES-GCM, which
+// wants a substitution table, a field of characteristic two, and a
+// carry-less multiply -- three things that are cheap in silicon designed for
+// them and expensive everywhere else, this machine included.
+//
+// ChaCha20 is adds, exclusive-ors and rotations, which are what a_bits.t27
+// already built; Poly1305 is arithmetic modulo 2^130 - 5, which is what this
+// machine is naturally good at. Every Gemini server worth reaching offers it.
+//
+// Poly1305 here keeps its numbers in ten limbs of thirteen bits, which is a
+// hundred and thirty bits exactly. That is the whole reason for the choice:
+// anything that carries out of the top limb is a multiple of 2^130, and
+// 2^130 is 5 modulo the prime, so the reduction is "multiply the carry by
+// five and add it back" and nothing else. A limb product is twenty-six bits
+// and ten of them together is thirty bits, both comfortably inside a word.
+
+const CHACHA_ROUNDS = 20
+const POLY_LIMBS = 10
+const POLY_BASE = 8192                  // 2^13
+
+var chacha_state[16]
+var chacha_work[16]
+var chacha_stream[64]
+
+func chacha_quarter(a, b, c, d) {
+    chacha_work[a] = add32(chacha_work[a], chacha_work[b])
+    chacha_work[d] = rotl32(xor32(chacha_work[d], chacha_work[a]), 16)
+    chacha_work[c] = add32(chacha_work[c], chacha_work[d])
+    chacha_work[b] = rotl32(xor32(chacha_work[b], chacha_work[c]), 12)
+    chacha_work[a] = add32(chacha_work[a], chacha_work[b])
+    chacha_work[d] = rotl32(xor32(chacha_work[d], chacha_work[a]), 8)
+    chacha_work[c] = add32(chacha_work[c], chacha_work[d])
+    chacha_work[b] = rotl32(xor32(chacha_work[b], chacha_work[c]), 7)
+}
+
+// "expand 32-byte k", as four little-endian words. Written as numbers because
+// the string would have to be taken apart to get here anyway.
+func chacha_setup(key, nonce, counter) {
+    chacha_state[0] = 1634760805
+    chacha_state[1] = 857760878
+    chacha_state[2] = 2036477234
+    chacha_state[3] = 1797285236
+    var i = 0
+    while i < 8 {
+        chacha_state[4 + i] = le32_at(key, i * 4)
+        i = i + 1
+    }
+    chacha_state[12] = counter
+    i = 0
+    while i < 3 {
+        chacha_state[13 + i] = le32_at(nonce, i * 4)
+        i = i + 1
+    }
+}
+
+// One block of key stream, into `chacha_stream`.
+func chacha_block(counter) {
+    chacha_state[12] = counter
+    var i = 0
+    while i < 16 {
+        chacha_work[i] = chacha_state[i]
+        i = i + 1
+    }
+    var round = 0
+    while round < CHACHA_ROUNDS {
+        // Columns, then diagonals: the whole of the design, twenty times.
+        chacha_quarter(0, 4, 8, 12)
+        chacha_quarter(1, 5, 9, 13)
+        chacha_quarter(2, 6, 10, 14)
+        chacha_quarter(3, 7, 11, 15)
+        chacha_quarter(0, 5, 10, 15)
+        chacha_quarter(1, 6, 11, 12)
+        chacha_quarter(2, 7, 8, 13)
+        chacha_quarter(3, 4, 9, 14)
+        round = round + 2
+    }
+    i = 0
+    while i < 16 {
+        put_le32(chacha_stream, i * 4, add32(chacha_work[i], chacha_state[i]))
+        i = i + 1
+    }
+}
+
+// In place or not: `into` and `from` may be the same buffer, which is what
+// decrypting a record in the buffer it arrived in wants.
+func chacha20(key, nonce, counter, from, bytes, into) {
+    bits_ready()
+    chacha_setup(key, nonce, counter)
+    var at = 0
+    var block = counter
+    while at < bytes {
+        chacha_block(block)
+        var i = 0
+        while i < 64 {
+            if at + i < bytes {
+                @(into + (at + i) * 3) = xor8(@(from + (at + i) * 3), chacha_stream[i])
+            }
+            i = i + 1
+        }
+        at = at + 64
+        block = block + 1
+    }
+}
+
+// ── Poly1305 ─────────────────────────────────────────────────────────────
+
+var poly_r[POLY_LIMBS]
+var poly_h[POLY_LIMBS]
+var poly_s[4]                           // the second half of the key, as words
+var poly_block[POLY_LIMBS]
+var poly_product[POLY_LIMBS]
+var poly_bytes[17]
+
+// Sixteen bytes into ten thirteen-bit limbs, with `high` added above them --
+// the 2^128 bit that every message block carries and the last, short one
+// carries differently.
+func poly_take(bytes, at, count, high) {
+    var i = 0
+    while i < 17 {
+        poly_bytes[i] = 0
+        i = i + 1
+    }
+    i = 0
+    while i < count {
+        poly_bytes[i] = @(bytes + (at + i) * 3)
+        i = i + 1
+    }
+    poly_bytes[count] = high
+    // Bytes are little-endian and limbs are thirteen bits, so this walks the
+    // bytes and shifts them into place rather than slicing on a boundary that
+    // does not exist.
+    var limb = 0
+    var have = 0
+    var value = 0
+    var byte = 0
+    while limb < POLY_LIMBS {
+        while have < 13 {
+            var next = 0
+            if byte < 17 {
+                next = poly_bytes[byte]
+            }
+            value = value + next * two_power[have]
+            have = have + 8
+            byte = byte + 1
+        }
+        poly_block[limb] = umod(value, POLY_BASE)
+        value = udiv(value, POLY_BASE)
+        have = have - 13
+        limb = limb + 1
+    }
+}
+
+// The key's first sixteen bytes, with the bits the design says to clear: the
+// top four of every fourth byte, and the bottom two of three of them. Without
+// this the multiplication can carry further than the reduction expects.
+var poly_clamped[17]
+
+func poly_clamp(key) {
+    var i = 0
+    while i < 16 {
+        poly_clamped[i] = @(key + i * 3)
+        i = i + 1
+    }
+    poly_clamped[3] = and32(poly_clamped[3], 15)
+    poly_clamped[7] = and32(poly_clamped[7], 15)
+    poly_clamped[11] = and32(poly_clamped[11], 15)
+    poly_clamped[15] = and32(poly_clamped[15], 15)
+    poly_clamped[4] = and32(poly_clamped[4], 252)
+    poly_clamped[8] = and32(poly_clamped[8], 252)
+    poly_clamped[12] = and32(poly_clamped[12], 252)
+    poly_take(poly_clamped, 0, 16, 0)
+    var j = 0
+    while j < POLY_LIMBS {
+        poly_r[j] = poly_block[j]
+        j = j + 1
+    }
+}
+
+// h = (h + block) * r, modulo 2^130 - 5.
+func poly_mix() {
+    var i = 0
+    while i < POLY_LIMBS {
+        poly_h[i] = poly_h[i] + poly_block[i]
+        i = i + 1
+    }
+    // Schoolbook, with everything above limb nine folded back multiplied by
+    // five -- which is what 2^130 = 5 (mod 2^130 - 5) means in limbs.
+    i = 0
+    while i < POLY_LIMBS {
+        var sum = 0
+        var j = 0
+        while j < POLY_LIMBS {
+            let k = i - j
+            if k >= 0 {
+                sum = sum + poly_h[j] * poly_r[k]
+            } else {
+                sum = sum + poly_h[j] * poly_r[k + POLY_LIMBS] * 5
+            }
+            j = j + 1
+        }
+        poly_product[i] = sum
+        i = i + 1
+    }
+    // Carry, twice round: the first pass can leave the top limb over again.
+    var carry = 0
+    i = 0
+    while i < POLY_LIMBS {
+        let value = poly_product[i] + carry
+        poly_h[i] = umod(value, POLY_BASE)
+        carry = udiv(value, POLY_BASE)
+        i = i + 1
+    }
+    carry = carry * 5
+    i = 0
+    while i < POLY_LIMBS {
+        let folded = poly_h[i] + carry
+        poly_h[i] = umod(folded, POLY_BASE)
+        carry = udiv(folded, POLY_BASE)
+        i = i + 1
+    }
+}
+
+func poly_start(key) {
+    bits_ready()
+    var i = 0
+    while i < POLY_LIMBS {
+        poly_h[i] = 0
+        i = i + 1
+    }
+    poly_clamp(key)
+    i = 0
+    while i < 4 {
+        poly_s[i] = le32_at(key, 16 + i * 4)
+        i = i + 1
+    }
+}
+
+// Sixteen bytes at a time, with a one bit above the last byte of each block --
+// above the sixteenth for a full one, and above wherever a short one ends,
+// which is what makes a message and the same message with a zero on the end
+// authenticate differently.
+func poly_update(bytes, length) {
+    var at = 0
+    while at < length {
+        var count = 16
+        if at + count > length {
+            count = length - at
+        }
+        poly_take(bytes, at, count, 1)
+        poly_mix()
+        at = at + count
+    }
+}
+
+var poly_out_bytes[17]
+
+// The tag: h, brought fully into range, plus the second half of the key.
+func poly_finish(out) {
+    // One more reduction, and then the comparison with the prime that decides
+    // whether to subtract it. Written as an addition of 5 into a copy, which
+    // is the same test and needs no comparison of ten limbs.
+    var carry = 0
+    var i = 0
+    while i < POLY_LIMBS {
+        let value = poly_h[i] + carry
+        poly_h[i] = umod(value, POLY_BASE)
+        carry = udiv(value, POLY_BASE)
+        i = i + 1
+    }
+    carry = carry * 5
+    i = 0
+    while i < POLY_LIMBS {
+        let folded = poly_h[i] + carry
+        poly_h[i] = umod(folded, POLY_BASE)
+        carry = udiv(folded, POLY_BASE)
+        i = i + 1
+    }
+    // h + 5: if it carries out of the top, h was at least the prime and the
+    // answer is that sum with the carry dropped.
+    carry = 5
+    i = 0
+    while i < POLY_LIMBS {
+        let raised = poly_h[i] + carry
+        poly_product[i] = umod(raised, POLY_BASE)
+        carry = udiv(raised, POLY_BASE)
+        i = i + 1
+    }
+    if carry > 0 {
+        i = 0
+        while i < POLY_LIMBS {
+            poly_h[i] = poly_product[i]
+            i = i + 1
+        }
+    }
+
+    // Limbs back to bytes, sixteen of them, little-endian.
+    var holding = 0
+    var have = 0
+    var limb = 0
+    var at = 0
+    while at < 16 {
+        while have < 8 {
+            var next = 0
+            if limb < POLY_LIMBS {
+                next = poly_h[limb]
+            }
+            holding = holding + next * two_power[have]
+            have = have + 13
+            limb = limb + 1
+        }
+        poly_out_bytes[at] = umod(holding, 256)
+        holding = udiv(holding, 256)
+        have = have - 8
+        at = at + 1
+    }
+    // Plus s, as four little-endian words with the carries between them.
+    var word_at = 0
+    var carry_in = 0
+    while word_at < 4 {
+        let sum = le32_at(poly_out_bytes, word_at * 4) + poly_s[word_at] + carry_in
+        put_le32(out, word_at * 4, umod(sum, 4294967296))
+        carry_in = udiv(sum, 4294967296)
+        word_at = word_at + 1
+    }
+}
+
+// ── the two of them together ─────────────────────────────────────────────
+//
+// The AEAD TLS 1.3 uses: the cipher's first block makes the one-time key for
+// the authenticator, the message is encrypted from block one, and the tag
+// covers the additional data, the ciphertext, and both their lengths.
+
+var aead_key[64]
+var aead_zero[16]
+var aead_lengths[16]
+
+// Where the additional data is, and how much of it. In globals rather than
+// arguments because a function here takes six and sealing needs seven: the
+// key, the nonce, the data, its length, the message, its length and somewhere
+// to put the tag.
+var aead_extra_at = 0
+var aead_extra_bytes = 0
+
+// What the tag covers besides the message. In TLS 1.3 this is the record
+// header, which is why a record whose header was tampered with fails to open
+// even though the header itself is in the clear.
+func aead_additional(bytes, count) {
+    aead_extra_at = bytes
+    aead_extra_bytes = count
+}
+
+func aead_poly_key(key, nonce) {
+    var i = 0
+    while i < 64 {
+        aead_key[i] = 0
+        i = i + 1
+    }
+    chacha20(key, nonce, 0, aead_key, 64, aead_key)
+}
+
+func aead_zeros(count) {
+    var i = 0
+    while i < 16 {
+        aead_zero[i] = 0
+        i = i + 1
+    }
+    if count > 0 {
+        poly_update(aead_zero, count)
+    }
+}
+
+func aead_tag(key, nonce, cipher, cipher_bytes, out) {
+    aead_poly_key(key, nonce)
+    poly_start(aead_key)
+    if aead_extra_bytes > 0 {
+        poly_update(aead_extra_at, aead_extra_bytes)
+    }
+    aead_zeros(umod(16 - umod(aead_extra_bytes, 16), 16))
+    poly_update(cipher, cipher_bytes)
+    aead_zeros(umod(16 - umod(cipher_bytes, 16), 16))
+    var k = 0
+    while k < 16 {
+        aead_lengths[k] = 0
+        k = k + 1
+    }
+    put_le32(aead_lengths, 0, umod(aead_extra_bytes, 4294967296))
+    put_le32(aead_lengths, 8, umod(cipher_bytes, 4294967296))
+    poly_update(aead_lengths, 16)
+    poly_finish(out)
+}
+
+// Encrypt in place, and leave the tag in `tag`.
+func aead_seal(key, nonce, message, message_bytes, tag) {
+    chacha20(key, nonce, 1, message, message_bytes, message)
+    aead_tag(key, nonce, message, message_bytes, tag)
+}
+
+var aead_check[16]
+
+// Check the tag first, then decrypt in place. Returns 0, or -1 if the tag is
+// wrong -- and then nothing was decrypted, because a plaintext nobody can
+// vouch for is not a plaintext.
+func aead_open(key, nonce, cipher, cipher_bytes, tag) -> word {
+    aead_tag(key, nonce, cipher, cipher_bytes, aead_check)
+    if same_bytes(aead_check, tag, 16) == 0 {
+        return -1
+    }
+    chacha20(key, nonce, 1, cipher, cipher_bytes, cipher)
+    return 0
+}

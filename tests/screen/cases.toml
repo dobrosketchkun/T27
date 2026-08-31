@@ -413,10 +413,10 @@ window = 2
 offset = [246, 42]
 size   = [8, 4]
 screen = """
-net
 openwith
 paint
 panel
+ps
 """
 # `files <dir>` starts there, which the argument reader promised in a comment
 # long before anything read it.

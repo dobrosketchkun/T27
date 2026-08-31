@@ -9,6 +9,7 @@
 pub mod alu;
 pub mod devices;
 pub mod history;
+pub mod modem;
 pub mod net;
 pub mod paging;
 pub mod screen;
@@ -19,9 +20,13 @@ use t27_core::isa::{self, cause, op, sysreg};
 use t27_core::{Operands, decode, format_trits, register_index, sign, wrap_tryte};
 
 pub use devices::{
-    Block, BufferConsole, Console, HostBridge, MachineInfo, NullConsole, Rtc, Serial, Timer,
+    Block, BufferConsole, Console, Entropy, HostBridge, MachineInfo, NullConsole, Rtc, Serial,
+    Timer,
 };
 pub use history::{Change, History};
+pub use modem::{Line, Modem};
+#[cfg(not(target_arch = "wasm32"))]
+pub use modem::TcpLine;
 pub use net::{Net, Wire};
 #[cfg(not(target_arch = "wasm32"))]
 pub use net::UdpWire;
@@ -255,7 +260,33 @@ impl Machine {
         // guest can tell an unplugged machine from one whose kernel was built
         // before there was a network at all.
         machine.attach(Box::new(net::Net::unattached(isa::net::MTU_TRYTES)));
+        // The modem is hardware too, and what it is plugged into is a front
+        // end's business: a machine with nothing on the other end refuses to
+        // dial, which is a state the guest has to handle anyway.
+        machine.attach(Box::new(modem::Modem::new()));
+        machine.attach(Box::new(Entropy::new(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|since| since.as_nanos() as u64)
+                .unwrap_or(1),
+        )));
         machine
+    }
+
+    /// The seed the entropy device draws from. A test that replays a recorded
+    /// conversation needs the client's ephemeral key to come out the same way
+    /// twice; everything else wants the clock.
+    pub fn seed_entropy(&mut self, seed: u64) {
+        if let Some(source) = self.device_as::<Entropy>(isa::dev::ENTROPY_SLOT as usize) {
+            *source = Entropy::new(seed);
+        }
+    }
+
+    /// Plug a line into the modem. Native front ends give it a real socket.
+    pub fn attach_line(&mut self, line: Box<dyn modem::Line>) {
+        if let Some(device) = self.device_as::<modem::Modem>(isa::dev::MODEM_SLOT as usize) {
+            device.attach(line);
+        }
     }
 
     /// Put this machine on a segment: it listens on `port` and every frame it

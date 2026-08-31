@@ -1,0 +1,150 @@
+// b_sha256.t27 — SHA-256, the hash everything else here is built on.
+//
+// FIPS 180-4, written out the way the standard describes it. It is the one
+// piece of this stack with no choices in it: a message is padded, split into
+// sixty-four byte blocks, and each block stirs eight words of state through
+// sixty-four rounds of adds, rotations and exclusive-ors.
+//
+// On this machine every one of those exclusive-ors is a table lookup and every
+// rotation is a division, which makes a block about twenty thousand
+// instructions. A handshake hashes perhaps twenty blocks; a page, a few
+// hundred.
+
+const SHA256_BYTES = 32
+const SHA256_BLOCK = 64
+
+// The first thirty-two bits of the fractional parts of the cube roots of the
+// first sixty-four primes, which is where these come from and not something
+// anybody should recompute.
+var sha_k[64] = {
+    1116352408, 1899447441, 3049323471, 3921009573, 961987163, 1508970993,
+    2453635748, 2870763221, 3624381080, 310598401, 607225278, 1426881987,
+    1925078388, 2162078206, 2614888103, 3248222580, 3835390401, 4022224774,
+    264347078, 604807628, 770255983, 1249150122, 1555081692, 1996064986,
+    2554220882, 2821834349, 2952996808, 3210313671, 3336571891, 3584528711,
+    113926993, 338241895, 666307205, 773529912, 1294757372, 1396182291,
+    1695183700, 1986661051, 2177026350, 2456956037, 2730485921, 2820302411,
+    3259730800, 3345764771, 3516065817, 3600352804, 4094571909, 275423344,
+    430227734, 506948616, 659060556, 883997877, 958139571, 1322822218,
+    1537002063, 1747873779, 1955562222, 2024104815, 2227730452, 2361852424,
+    2428436474, 2756734187, 3204031479, 3329325298
+}
+
+// And of the square roots of the first eight.
+var sha_start[8] = {
+    1779033703, 3144134277, 1013904242, 2773480762,
+    1359893119, 2600822924, 528734635, 1541459225
+}
+
+var sha_h[8]
+var sha_w[64]
+var sha_tail[SHA256_BLOCK]
+
+func sha256_block(bytes, at) {
+    var i = 0
+    while i < 16 {
+        sha_w[i] = be32_at(bytes, at + i * 4)
+        i = i + 1
+    }
+    i = 16
+    while i < 64 {
+        let x = sha_w[i - 15]
+        let y = sha_w[i - 2]
+        let s0 = xor32(xor32(rotr32(x, 7), rotr32(x, 18)), shr32(x, 3))
+        let s1 = xor32(xor32(rotr32(y, 17), rotr32(y, 19)), shr32(y, 10))
+        sha_w[i] = add32(add32(sha_w[i - 16], s0), add32(sha_w[i - 7], s1))
+        i = i + 1
+    }
+
+    var a = sha_h[0]
+    var b = sha_h[1]
+    var c = sha_h[2]
+    var d = sha_h[3]
+    var e = sha_h[4]
+    var f = sha_h[5]
+    var g = sha_h[6]
+    var h = sha_h[7]
+
+    i = 0
+    while i < 64 {
+        let big1 = xor32(xor32(rotr32(e, 6), rotr32(e, 11)), rotr32(e, 25))
+        let choice = xor32(and32(e, f), and32(not32(e), g))
+        let one = add32(add32(add32(h, big1), add32(choice, sha_k[i])), sha_w[i])
+        let big0 = xor32(xor32(rotr32(a, 2), rotr32(a, 13)), rotr32(a, 22))
+        let most = xor32(xor32(and32(a, b), and32(a, c)), and32(b, c))
+        let two = add32(big0, most)
+        h = g
+        g = f
+        f = e
+        e = add32(d, one)
+        d = c
+        c = b
+        b = a
+        a = add32(one, two)
+        i = i + 1
+    }
+
+    sha_h[0] = add32(sha_h[0], a)
+    sha_h[1] = add32(sha_h[1], b)
+    sha_h[2] = add32(sha_h[2], c)
+    sha_h[3] = add32(sha_h[3], d)
+    sha_h[4] = add32(sha_h[4], e)
+    sha_h[5] = add32(sha_h[5], f)
+    sha_h[6] = add32(sha_h[6], g)
+    sha_h[7] = add32(sha_h[7], h)
+}
+
+// The whole message at once. There is no streaming version because nothing
+// here needs one: the longest thing this system hashes is a handshake
+// transcript, which it keeps anyway so that it can hash it again at the next
+// step, and a certificate, which arrived in a buffer.
+func sha256(bytes, length, out) {
+    bits_ready()
+    var i = 0
+    while i < 8 {
+        sha_h[i] = sha_start[i]
+        i = i + 1
+    }
+    var at = 0
+    while at + SHA256_BLOCK <= length {
+        sha256_block(bytes, at)
+        at = at + SHA256_BLOCK
+    }
+
+    // What is left, a one bit after it, zeros, and the length in bits as a
+    // sixty-four bit number. One more block if the tail leaves no room.
+    let left = length - at
+    i = 0
+    while i < SHA256_BLOCK {
+        sha_tail[i] = 0
+        i = i + 1
+    }
+    i = 0
+    while i < left {
+        sha_tail[i] = @(bytes + (at + i) * 3)
+        i = i + 1
+    }
+    sha_tail[left] = 128
+    if left >= 56 {
+        sha256_block(sha_tail, 0)
+        i = 0
+        while i < SHA256_BLOCK {
+            sha_tail[i] = 0
+            i = i + 1
+        }
+    }
+    // The length in bits. A word here holds far more than a message ever
+    // will, so the top four bytes are the high part of a number this machine
+    // could not address anyway -- and they are still written, because a
+    // hash that omitted them would not be SHA-256.
+    let bits = length * 8
+    put_be32(sha_tail, 56, udiv(bits, 4294967296))
+    put_be32(sha_tail, 60, umod(bits, 4294967296))
+    sha256_block(sha_tail, 0)
+
+    i = 0
+    while i < 8 {
+        put_be32(out, i * 4, sha_h[i])
+        i = i + 1
+    }
+}
