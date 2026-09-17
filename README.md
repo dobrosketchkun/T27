@@ -43,6 +43,12 @@ Everything in the pictures below was written for this machine — the emulator, 
 
 **And it builds itself.** The assembler, the compiler and the image writer have all been ported to the machine's own language and run on the machine. `do.py rebuild` compiles and assembles every program and the kernel on the guest — all system images from the current source tree — lays them onto a blank disk, and boots it. The disk that comes out is byte for byte the one the host build produces, and that comparison is part of the test suite.
 
+## Developing inside it
+
+The guest includes `project new`, `project build`, source diagnostics and maps,
+and local package export, installation and rollback. In the guest shell, run `project new /hello`, `cd /hello`, then `project run`. The workflow,
+contracts and current limits are in [docs/APPLICATIONS.md](docs/APPLICATIONS.md).
+
 ## Running it
 
 Needs a Rust toolchain supporting edition 2024 and Python 3.10 or newer.
@@ -72,6 +78,7 @@ t27     --rom rom.bin --disk disk.timg                        # on a terminal
 | | |
 |---|---|
 | [docs/PROJECT.md](docs/PROJECT.md) | what is being built, and the decisions that are not up for revisiting |
+| [docs/WORKSTATION.md](docs/WORKSTATION.md) | the guest development milestone and its validation |
 | [docs/RELIABILITY.md](docs/RELIABILITY.md) | the active improvement plan, checks, and measured limitations |
 | [docs/LAYOUT.md](docs/LAYOUT.md) | the four zones of the repository and the rule that keeps them apart |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | the plan, epoch by epoch, and what each one turned out to teach |

@@ -1,0 +1,197 @@
+# Building and shipping guest applications
+
+These are the implemented workstation contracts for ISA 2.2. The machine is a
+development system with local, trusted software. Package files are unsigned;
+the package manager is not a security boundary or a general dependency solver.
+
+## A project, entirely in the guest
+
+In the guest terminal:
+
+```
+project new /hello
+cd /hello
+project run
+project edit main.t27
+project edit helper.t27 1
+project build
+project errors
+project fix
+resources
+```
+
+`new` refuses an existing destination and creates `main.t27`, `helper.t27`,
+`Build`, and `Package`. The initial program calls a function in the second source
+file. `edit` opens the existing graphical editor; use `ed main.t27` at a headless
+terminal. Multiple graphical editor processes can hold different files.
+`fix` opens the first compiler diagnostic location from `build.log`.
+
+`Build` is a guest shell script. The supplied script compiles both sources with
+`/system/urt.t27`, then assembles with `/system/urt.tasm`. The SDK also ships
+`/system/files.t27`, the checked replacement/copy routines used by guest tools.
+Add it to the compiler inputs when needed; it depends on `urt.t27`.
+
+`project build` captures both output streams in `build.log`. It removes a stale
+`.next`, invokes `sh -e Build`, and commits `.next` as `app` only when every step
+has succeeded. Compiler or assembler errors leave the old `app` intact. A failed
+build does not run the old executable automatically; `./app` runs it explicitly.
+`project run` first builds, then returns the application's exit status.
+
+The default build also produces `.next.map`, committed as `app.map`. Executable
+and map are separate files, not one atomic transaction: after an interruption
+between their commits, rebuild before using the map. If retaining the map fails
+during an ordinary build, the tool removes the old map and reports failure.
+
+## Scripts and diagnostics
+
+`sh -e filename` reads commands from a separate descriptor. Child programs
+inherit the caller's standard input, not the remaining script. Blank lines and
+lines beginning with `#` are ignored. Pipelines fail if any stage fails; missing
+programs, failed redirections, and a failed `cd` stop the script. Background
+commands are rejected. A failed script reports its path and line number.
+
+The shell currently uses space-separated arguments, without quoting, expansion,
+conditionals, or substitutions. Keep build paths free of spaces. Command lines
+hold at most 728 characters, with at most nine pipeline stages. An overlong or
+unreadable script line fails rather than executing a truncated command.
+
+Compiler diagnostics use `comp: path:line: message`. `write --line N path` opens
+a one-based source line, clamped to the document. The graphical editor supports
+729 lines of up to 242 characters each and rejects files that exceed its limits.
+The headless editor holds 4,000 words and 400 lines; larger files are refused.
+
+On a process fault the kernel reports the program name, fault, and instruction
+address. Resolve the address using the map from the same successful build:
+
+```
+locate app.map 19716
+project edit main.t27 3
+```
+
+The address above is an example; use the actual address from the fault report.
+`resources` reports free physical pages, page size, process/descriptor limits,
+and each process's program/heap pages, descriptor count, parent and state.
+States 1 through 6 mean ready, input, child wait, finished, event wait, and network wait.
+Program/heap pages exclude kernel page tables and display buffers. `ps` scans
+the full process table. Process names in kernel diagnostics remain abbreviated.
+
+## Executables and process I/O
+
+- `.texe` headers must match the current ISA major/minor version, load at
+  `PROGRAM_BASE`, contain a positive word-aligned payload fitting the file, and
+  name an aligned entry point within that payload. The kernel rejects violations
+  before allocation. The package manager independently checks its `app` payload.
+- Arguments occupy the ABI's 729-word area below the program entry. `arg()` and
+  `arg_tail()` read it. The present shell splits on spaces and does not quote.
+- Descriptors 0, 1 and 2 are input, output and diagnostics. `spawn()` inherits them
+  unless explicitly redirected. `wait()` returns child status; zero is success.
+- `read()` returns a word count, zero at EOF or a negative error. `write()` can
+  return a short count. Check both. Files hold words, including character words,
+  rather than host bytes. A process has 27 descriptors and the system 27 slots;
+  query `RESOURCES` instead of baking these limits into applications.
+- `OPEN_WRITE` truncates. For important files use the checked sibling replacement
+  helpers, or perform complete writes, checked close, rename and sync yourself.
+  The execute permission is enforced; other mode trits are not access isolation.
+
+Specifications and generated [SYSCALLS.md](SYSCALLS.md), [FORMATS.md](FORMATS.md)
+and [ABI.md](ABI.md) remain authoritative for numeric contracts.
+
+## Saving, interruption and recovery
+
+`cp` and `ed` share `files.t27`: stage a sibling, check every read/write/close,
+preserve permissions, rename, then sync. Copying a file onto itself is safe.
+The graphical editor follows the same replacement strategy with its line-based
+document representation. A failed sync means persistence is unconfirmed even
+if the new contents are visible in the current session. Abrupt termination can
+leave unused temporary siblings; later saves choose an unused name.
+
+With a native `--disk-out` backing file, successful guest sync flushes the image
+through a new host file and atomic replacement. Without backing, sync is only
+an in-memory operation. Unsynced changes may disappear on abrupt termination.
+Interrupted replacement leaves either the old image or the new image; Windows
+does not provide this implementation's POSIX directory-flush guarantee. This
+does not claim protection against faulty storage hardware or all physical
+power-loss behavior.
+
+After an unexpected stop, boot the backed image and run `fsck`. `fsck repair`
+requests the existing repair operation; make a host copy of the backing image
+before repairing damage. Export projects regularly, and copy the archive off the
+guest disk with the existing `share`/host `do.py copy` workflow. An archive on the
+same disk is not an independent backup.
+
+## Local packages and project backups
+
+Edit `Package` before exporting. The first non-comment line is a package name
+and version; subsequent lines declare files or exact dependency versions:
+
+```
+hello 1
+file app
+file app.map
+file main.t27
+file helper.t27
+file Build
+file Package
+requires support 1
+```
+
+Omit `requires` when none are needed. Up to 27 files and nine dependencies are
+supported. Names, versions and file leaves contain 1–23 ASCII letters, digits,
+underscores, hyphens or dots, and cannot begin with a dot. File paths cannot
+contain directory separators. Versions `current` and `previous` are reserved.
+Every package must include an executable `app`.
+
+```
+project export /hello.pkg
+pkg install /hello.pkg
+pkg info hello
+pkg run hello
+pkg rollback hello
+pkg remove hello
+pkg unpack /hello.pkg /recovered
+cd /recovered
+project run
+```
+
+`project export` first builds. `pkg pack /backup.pkg` archives the manifest's
+files without rebuilding, useful when preserving work alongside the last good
+executable. `unpack` restores into a new directory without activating a package;
+the destination must not exist. It does not require dependencies to be active.
+
+Installation validates and extracts into a staging directory, checks the app,
+and publishes `/packages/name/version`. Existing versions are never overwritten.
+Only then does it replace `/packages/name/current`. An upgrade records the old
+version in `previous`; rollback reactivates that version after checking its
+dependencies. Interrupted installs can leave an unactivated version or staging
+directory; the old active version remains usable. Such remnants consume space
+and require manual cleanup before retrying the same version.
+
+`run` preserves the caller's working directory for user data and gives the
+application its installed absolute path as argument zero, followed by any
+arguments after the package name. Bundled resources live beside that executable.
+Installed version directories are immutable by convention, not access control.
+
+Removal deactivates the package and retains its versions for recovery; rollback
+can undo removal. It does not delete project or user data. There is no automatic
+garbage collector. Dependencies are exact direct-version checks at install,
+rollback and run time. Changing/removing a dependency can make a dependent
+unrunnable until the required version is restored; there is no global solver.
+
+## Guest file formats
+
+These application formats use guest file words. Version 1 rejects unknown
+versions; neither format is a host ABI or a signed security format.
+
+**Source maps:** version word `1`, followed by records of four words:
+`start`, `exclusive_end`, `line`, `path_length`, then that many character words.
+Adjacent instructions with the same source location share a record. `locate`
+requires complete, bounded records and refuses overlapping matches. Maps contain
+source locations, not variable information or stack-unwinding metadata.
+
+**Package archives:** four header words `1`, `file_count`, `name_length`,
+`version_length`; then name and version characters; then a dependency count.
+Each dependency has two length words followed by its name and version. Each file
+has `name_length`, `content_word_count`, `mode`, then name and contents. No padding
+or trailing data is permitted. Structural validation and executable-header
+checks do not authenticate contents or detect every possible payload corruption.
+The installed `.deps` file uses the same dependency-count/record encoding.

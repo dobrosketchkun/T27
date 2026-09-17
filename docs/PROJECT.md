@@ -4,9 +4,9 @@ A balanced-ternary computer, emulated on a modern PC, built up to a graphical
 operating system.
 
 **Status:** The machine, graphical OS, applications, networking, and guest
-toolchain are implemented. The current work is reliability: preserving files,
-authenticating peers, and enforcing reproducible builds. The tracked checklist
-and validation record are in [RELIABILITY.md](RELIABILITY.md).
+toolchain are implemented. Reliability fixes are recorded in [RELIABILITY.md](RELIABILITY.md).
+The current milestone is a usable guest development workstation; its plan and
+validation are in [WORKSTATION.md](WORKSTATION.md).
 **Started:** 2026-08-27
 **See also:** `LAYOUT.md` — repository structure and the hw/tools independence
 rule. `ROADMAP.md` — the epoch plan and what each one freezes.
