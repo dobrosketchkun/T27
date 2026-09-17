@@ -276,7 +276,7 @@ python do.py gen              regenerate everything from spec/
 python do.py asm sw/hello     assemble a program into a bootable image
 python do.py run sw/hello     boot it from that image
 python do.py conformance      run the conformance suite
-python do.py test             spec checks, unit tests, conformance
+python do.py test             full verification, including guest rebuild
 python do.py network          two machines on one segment, both transcripts
 python do.py install <file>   put a program or a file on the disk `boot` keeps
 python do.py copy <from> <to> move a file to or from a machine running `share`
@@ -320,13 +320,11 @@ Fast checks that the separation is holding:
 
 ---
 
-## 9. Open decisions
+## 9. Current decisions
 
-- [ ] Architecture name — everything above uses a bare `t` prefix (`tas`, `tld`,
-      `.tasm`). A real name would read better and is cheap to change now,
-      expensive later.
-- [ ] `.tobj` / `.texe` header layout → `spec/formats.toml`, `docs/FORMATS.md`
-- [ ] Whether `tools/` eventually migrates from Python to Rust for speed. If it
-      ever does, it must stay a *separate crate tree* with no dependency on
-      `hw/` — the §2 rule survives the language, or the cross-check dies.
-- [ ] `git init` (this is not yet a repository)
+The architecture is T27. Executable and disk headers are specified in
+`spec/formats.toml` and documented in `docs/FORMATS.md`; this is a Git repository.
+The host toolchain remains Python. If it migrates to Rust, it must remain a
+separate crate tree without dependencies on `hw/` so independent verification
+survives the language change. Active improvements are tracked in
+[RELIABILITY.md](RELIABILITY.md).

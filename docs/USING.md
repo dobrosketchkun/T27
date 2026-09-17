@@ -497,7 +497,7 @@ you click, an address bar, history and scrolling.
 
 Gemini is TLS-only, and the TLS is the machine's own: a ClientHello it wrote,
 X25519 it computed, ChaCha20-Poly1305 records it sealed and opened, and a
-Finished it checked. There are no certificate authorities in this system.
+CertificateVerify signature and Finished it checked. There are no certificate authorities in this system.
 A capsule is trusted the first time it is seen and remembered by the SHA-256
 of its certificate, in `/known-hosts`; if it shows a different one later,
 nothing is loaded and both programs say so. Delete its line when a capsule
@@ -516,9 +516,11 @@ takes a few seconds, most of it the key exchange, and a hundred-kilobyte one
 takes twenty. That is the price of doing it on the machine instead of asking
 the host, and it is the whole point.
 
-What it does not do: verify the signature in a certificate. Gemini's trust
-model is the certificate itself, and remembering it is what protects the
-second visit onwards.
+The peer must prove ownership of its private key with RSA-PSS/SHA-256.
+Supported certificates use 2048-, 3072-, or 4096-bit rsaEncryption keys with
+exponent 65537; other keys are refused. This does not validate a CA chain,
+certificate dates, or a hostname. First contact still relies on trust on first
+use. A malformed or unwritable known-hosts file causes an explicit failure.
 
 ## Processes
 

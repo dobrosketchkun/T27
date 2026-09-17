@@ -1761,8 +1761,10 @@ answer was an alert.
 
 **Trust is the certificate.** There are no authorities here: a capsule is
 trusted on sight, remembered by the SHA-256 of what it showed, and refused if
-it shows a different one later. The signature in CertificateVerify is not
-checked, which is written in the file that does not check it.
+it shows a different one later. CertificateVerify is now checked in guest code
+using RSA-PSS/SHA-256, with 2048-, 3072-, or 4096-bit rsaEncryption keys and
+exponent 65537. Unsupported keys fail explicitly. Pinning is applied after
+proof of private-key ownership; pinning alone never provided that proof.
 
 ---
 
@@ -1868,7 +1870,7 @@ happen -- and that now exists.
 
 ## What happens next
 
-E10. There is a window system with terminals in it, and the machine has been
-finished since E5, so what is left is entirely software. E10 is the epoch where
-a demonstration is easiest to mistake for a system; its launcher criterion is
-there to make that failure impossible to pass.
+The desktop, network stack, and self-hosting toolchain are implemented. The
+active plan is [RELIABILITY.md](RELIABILITY.md): data-preserving operations,
+durable disk saves, authenticated TLS, malformed-input checks, and mandatory
+full-system reproduction. The epoch notes above remain the development history.

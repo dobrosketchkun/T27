@@ -17,7 +17,11 @@ Built binaries land in `build/rust/release/` (and `build/rust/debug/`, which `do
 
 ## 1. What you need
 
-A Rust toolchain, and Python 3.10 or newer to run `do.py`. Nothing else: no build system, no package manager, no virtual environment. The first command that needs the emulator will build it with cargo, which takes a minute once.
+A Rust toolchain supporting edition 2024, and Python 3.10 or newer to run
+`do.py`. Install `pytest` for tests and `Pillow` for images/screenshots; Python
+3.10 also needs `tomli`. Full verification additionally needs Node.js and
+`rustup target add wasm32-unknown-unknown`. Graphical tests need a desktop or
+an Xvfb display on Linux. The first emulator build downloads Cargo dependencies.
 
 Inside this checkout `do.py` insists on one of two named conda environments, because every interpreter on that machine belongs to a conda install and picking the wrong one is a real mistake. On a computer with no conda, any Python 3.10 or newer will do and nothing complains.
 
@@ -46,7 +50,9 @@ Inside this checkout `do.py` insists on one of two named conda environments, bec
 
 | | |
 |---|---|
-| `do.py test` | the spec check, the Rust and Python unit tests, then conformance, screen, network, and every self-check in the next table |
+| `do.py test fast` | generated specifications and Rust/Python unit tests |
+| `do.py test integration` | fast checks plus conformance, screen, network, guest reliability, RSA vectors, independent compiler semantics, assembler/compiler comparison, and image tests |
+| `do.py test full` / `do.py test` | integration plus WASM execution, compiler self-hosting, and strict full-system reproduction |
 | `do.py conformance` | guest programs, compared against their expected output exactly |
 | `do.py screen` | graphical cases, read back off the pixels by matching each cell against a glyph |
 | `do.py network` | two machines on one segment, and what each of them said |
@@ -64,7 +70,12 @@ Inside this checkout `do.py` insists on one of two named conda environments, bec
 | `do.py image` | the machine lays out a disk, compared byte for byte with `mkimage`'s, and then booted |
 | `do.py rebuild` | every program and the kernel, rebuilt on the guest onto a blank disk, which is then booted and used |
 
-`rebuild` is minutes rather than seconds — nine hundred thousand words of source through a compiler running on a ternary machine — so it is a command rather than a stage of `do.py test`. What it needs from the host is the sources and nothing else.
+`rebuild` takes minutes. It constructs a fresh host reference, builds the system
+on the guest from source, requires byte-for-byte disk equality, and boots the
+result. It is mandatory in `test full`; smaller groups print what was not
+requested. A missing Node executable fails the WASM check rather than silently
+omitting execution. CI runs Windows/Linux unit checks, Linux integration checks,
+and weekly or manually requested full verification.
 
 ### Files, pictures and packages
 
@@ -94,9 +105,9 @@ The ROM is loaded at address 0 and started there; it finds the kernel on the dis
 |---|---|
 | `--rom <file>` | boot ROM, loaded at address 0 and started there |
 | `--disk <file>` | the `.timg` in the block device |
-| `--disk-out <file>` | write the disk back out when the machine stops |
+| `--disk-out <file>` | persist the disk on guest sync and shutdown using atomic replacement |
 | `--blank <sectors>` | put a blank disk in the second drive |
-| `--blank-out <file>` | write that one out when the machine stops |
+| `--blank-out <file>` | persist the second drive using atomic replacement |
 | `--load <file>` | a flat image at 0, started there, with no ROM |
 | `--time <seconds\|now>` | what the clock starts at (default: the epoch) |
 | `--ram <trytes>` | RAM size (default 3^16 = 43,046,721) |
@@ -109,7 +120,12 @@ The ROM is loaded at address 0 and started there; it finds the kernel on the dis
 | `--debug` | stop at the first instruction and take commands (§5) |
 | `--history <n>` | instructions to remember, for the debugger's `back` (default 200,000) |
 | `--net <port>`, `--net-peer <where>`, `--net-address <n>` | the link between machines (§6) |
-| `--seed <n>` | fix what the entropy device gives out, so a run that uses randomness repeats exactly |
+| `--seed <n>` | use deterministic test randomness; unsuitable for real TLS connections |
+
+Native runs use operating-system randomness by default. The raw WASM interface
+has no system entropy source and refuses entropy reads unless explicitly seeded.
+Snapshot format 2 records this mode; older snapshots are rejected. ISA 2.1 also
+moves argument storage below the program entry so large programs cannot overlap it.
 
 **`--max-steps` will stop a long run.** Ten million instructions is a fraction of a second of guest time and plenty for a test; a session somebody sits in front of wants `--max-steps 0`. `do.py boot` passes that already, `do.py run` does not — anything after `--` on a `do.py run` or `do.py gui` line goes to the emulator, so `do.py run sw/hello -- --max-steps 0 --trace` is how those flags are reached without leaving the task runner.
 

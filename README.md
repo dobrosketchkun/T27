@@ -39,18 +39,22 @@ Everything in the pictures below was written for this machine — the emulator, 
 
 **The system** — `sw/`, about thirty-five thousand lines in that language. A preemptive kernel with processes, pipes and a filesystem; a window system with a compositor and a widget toolkit; a terminal and a shell; a file manager, a text editor, an image viewer, a paint program, a chat that runs between two machines, and a Gemini browser.
 
-**And it reaches the internet.** The machine has a modem — dial an address, carry bytes — and everything above that is guest code: its own DNS, its own TLS 1.3 (X25519, ChaCha20-Poly1305, HKDF, SHA-256), its own certificate memory, its own Gemini client. On a machine whose logic is min, max and consensus, every exclusive-or in that stack is a table lookup and every rotation is a division. It is slow, and it is the machine's.
+**And it reaches the internet.** The machine has a modem — dial an address, carry bytes — and everything above that is guest code: its own DNS, its own TLS 1.3 (X25519, ChaCha20-Poly1305, HKDF, SHA-256, RSA-PSS signatures), its own certificate memory, its own Gemini client. On a machine whose logic is min, max and consensus, every exclusive-or in that stack is a table lookup and every rotation is a division. It is slow, and it is the machine's.
 
-**And it builds itself.** The assembler, the compiler and the image writer have all been ported to the machine's own language and run on the machine. `do.py rebuild` compiles and assembles every program and the kernel on the guest — thirty-eight images from eighty-five source files, a few minutes — lays them onto a blank disk, and boots it. The disk that comes out is byte for byte the one the host build produces, and that comparison is part of the test suite.
+**And it builds itself.** The assembler, the compiler and the image writer have all been ported to the machine's own language and run on the machine. `do.py rebuild` compiles and assembles every program and the kernel on the guest — all system images from the current source tree — lays them onto a blank disk, and boots it. The disk that comes out is byte for byte the one the host build produces, and that comparison is part of the test suite.
 
 ## Running it
 
-Needs a Rust toolchain, and Python 3.10 or newer to drive the build. Developed on Windows; nothing in it is Windows-specific, but nothing else has been tried.
+Needs a Rust toolchain supporting edition 2024 and Python 3.10 or newer.
+Install `pytest` and `Pillow` for verification (also `tomli` on Python 3.10).
+Full verification needs Node.js and the `wasm32-unknown-unknown` Rust target.
+Developed and tested locally on Windows; the CI configuration also checks Linux.
 
 ```
 python do.py boot --screen    # the system, in a window
 python do.py boot             # the same system, on this terminal
-python do.py test             # the machine, the tools, the screen, the lot
+python do.py test fast        # specifications and unit tests
+python do.py test             # full verification, including WASM and guest rebuild
 python do.py shots            # take the pictures above again
 ```
 
@@ -68,6 +72,7 @@ t27     --rom rom.bin --disk disk.timg                        # on a terminal
 | | |
 |---|---|
 | [docs/PROJECT.md](docs/PROJECT.md) | what is being built, and the decisions that are not up for revisiting |
+| [docs/RELIABILITY.md](docs/RELIABILITY.md) | the active improvement plan, checks, and measured limitations |
 | [docs/LAYOUT.md](docs/LAYOUT.md) | the four zones of the repository and the rule that keeps them apart |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | the plan, epoch by epoch, and what each one turned out to teach |
 | [docs/USING.md](docs/USING.md) | the system itself: the shell, the programs, the keys |

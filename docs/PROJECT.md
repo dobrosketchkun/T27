@@ -3,8 +3,10 @@
 A balanced-ternary computer, emulated on a modern PC, built up to a graphical
 operating system.
 
-**Status:** E0–E4 done — a machine, a language, and a kernel running isolated
-processes. Nothing interactive yet; that is E6.
+**Status:** The machine, graphical OS, applications, networking, and guest
+toolchain are implemented. The current work is reliability: preserving files,
+authenticating peers, and enforcing reproducible builds. The tracked checklist
+and validation record are in [RELIABILITY.md](RELIABILITY.md).
 **Started:** 2026-08-27
 **See also:** `LAYOUT.md` — repository structure and the hw/tools independence
 rule. `ROADMAP.md` — the epoch plan and what each one freezes.
@@ -48,7 +50,8 @@ These are explicitly *not* what we are doing:
 
 - **Historical fidelity to Setun.** Interesting, but a museum project.
 - **Hardware realizability.** Nothing here needs to be buildable in silicon.
-- **Self-hosting.** Romantic, not required. See §6.
+- **Requiring self-hosting for development.** Both host and guest builds exist;
+  host tools remain the quickest development path. See §6.
 - **Competing with binary on performance.** Pointless; the interest is elsewhere.
 - **Gate-level simulation.** See above.
 
@@ -258,13 +261,17 @@ Note the contrast with scarcity-minded design: 3 trits per channel (27 levels,
 
 ## 6. Toolchain
 
-**Cross-compile from the desktop. Permanently.**
+**Develop on the desktop, verify both toolchains.** The host assembler and
+compiler are Python. Their guest counterparts and the image writer run on T27;
+the full verification suite requires the guest to reproduce a freshly built
+host system byte for byte. Self-hosting is implemented, but is not a prerequisite
+for editing the OS.
 
-Nobody develops for a Switch on a Switch. Self-hosting is a romantic goal, not
-an engineering requirement, and insisting on it adds a year to the schedule for
-no capability we lack.
+The original options below explain the starting point. The implemented choice
+is the small imperative language in [LANGUAGE.md](LANGUAGE.md), with assembly
+output and a compiler in each environment.
 
-Chain:
+Original alternatives:
 
 1. **Assembler in Python** — fast to write, trivial to iterate on while the ISA
    is still moving.
