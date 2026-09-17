@@ -54,6 +54,8 @@ def run():
         if "SAVE-ACK" in output: assert document == "new\n", nth
         print(f"ok: journal persistence cut {nth}, {document.strip()}", flush=True)
     assert pending is not None, "matrix must interrupt a committed transaction"
+    pending_count = mkimage._word_at(pending[log_start * sector_bytes:], 2)
+    assert pending_count + 1 <= 8, "extend the recovery cut matrix for this transaction"
     for nth in range(1, 9):
         interrupted, _, _ = execute(pending, "exit\n", f"recovery-cut-{nth}", f"persist:{nth}")
         repaired, output, _ = execute(interrupted, "fsck\nexit\n", f"recovery-repeat-{nth}")
@@ -85,6 +87,7 @@ def run():
     assert "SAVE-ACK" in output
     written = lambda text: int(re.search(r"persisted_bytes = (\d+)", text)[1])
     extra = written(saved) - written(idle)
+    assert (written(saved) - len(baseline)) // sector_bytes < 29, "extend the save cut matrix for this workload"
     assert 0 < extra < sector_bytes * 40, extra
     print(f"ok: interrupted recovery, damaged-log rejection; small save adds {extra} physical bytes versus {len(baseline)}-byte disk", flush=True)
     return 0

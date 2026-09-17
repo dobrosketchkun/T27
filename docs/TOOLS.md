@@ -53,6 +53,7 @@ Inside this checkout `do.py` insists on one of two named conda environments, bec
 | `do.py test fast` | generated specifications and Rust/Python unit tests |
 | `do.py test integration` | fast checks plus conformance, screen, network, guest reliability, RSA vectors, independent compiler semantics, guest workstation/recovery, power interruption, assembler/compiler comparison, and image tests |
 | `do.py test full` / `do.py test` | integration plus WASM execution, compiler self-hosting, and strict full-system reproduction |
+| `do.py soak` | one host-wall-hour of mixed workloads, guest development, editor latency and reboot checks; fixed source hash and JSON report |
 | `do.py conformance` | guest programs, compared against their expected output exactly |
 | `do.py screen` | graphical cases, read back off the pixels by matching each cell against a glyph |
 | `do.py network` | two machines on one segment, and what each of them said |
@@ -296,7 +297,22 @@ boot selectors because repacking would invalidate their sector references.
 
 The CLI's `--block-fault read:N`, `write:N` or `flush:N` injects a single failure
 on the Nth matching primary-drive command after the first successful flush.
-This deterministic test facility does not alter the atomic whole-image flush
-contract. The integration suite checks all three failures, ABI compatibility,
-update/recovery and a 27-cycle mixed workload. Set `T27_MIXED_CYCLES` to 1–729
-for a different soak length. Fixture output is retained in `build/*-output.log`.
+`persist:N` interrupts incremental persistence before the Nth dirty sector;
+`--power-cut` skips the final in-memory image export. Journal-enabled guests
+use ordered sector persistence; legacy guests retain atomic whole-image flushes.
+See [the journal contract](../spec/journal.md) for the failure unit and recovery.
+`--stats` reports physical persisted bytes. The GUI's `--input-trace` reports
+scripted key injection times in emulated nanoseconds for latency measurements.
+
+The integration suite also exercises confined desktop applications, actual
+multi-file debugging and repair, historical upgrades and a complete guest work
+session through a confirmed update and host termination. Set `T27_MIXED_CYCLES`
+to 1–729 for a different mixed-workload batch size. `do.py soak` runs 27-cycle
+batches for at least one wall hour and writes `build/soak-result.json`, with
+separate host-wall and emulated-time measurements. Each batch restores its
+memory baseline, reboots persisted work, and checks editor redraw latency.
+
+Concurrent test jobs should set distinct `T27_BUILD_TAG` values (single directory
+names). Generated assembly and guest disks then live under `build/<tag>/`;
+Cargo output remains shared and locked by Cargo. The soak isolates its generated
+artifacts automatically. Fixture output is retained alongside those artifacts.

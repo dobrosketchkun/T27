@@ -5,7 +5,7 @@ legacy whole-image durability. A new kernel reserves the final 729 physical
 sectors only if every sector there is free, reduces the logical volume length
 and writes the extension using an atomic checkpoint. A full legacy disk keeps
 atomic persistence until space is made available. Existing files never move.
-Old kernels preserve the extension and logical size while using default atomic
+Pre-journal kernels preserve the extension and logical size while using default atomic
 device flushes. New kernels explicitly enable incremental device mode.
 
 The journal contains one header sector, 4 descriptor sectors and up to 486

@@ -29,6 +29,14 @@ COPY_EXE = "t27-copy.exe" if os.name == "nt" else "t27-copy"
 FAST_COPY = BUILD / "rust" / "release" / COPY_EXE
 FAST_GUI = BUILD / "rust" / "release" / GUI_EXE
 GUI = BUILD / "rust" / "debug" / ("t27-gui.exe" if os.name == "nt" else "t27-gui")
+RUST_BUILD = BUILD / "rust"
+# Independent test jobs may share Cargo's locked output while keeping generated
+# assembly, ROMs and mutable guest disks separate. Child Python jobs inherit it.
+build_tag = os.environ.get("T27_BUILD_TAG", "")
+if build_tag:
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", build_tag):
+        sys.exit("T27_BUILD_TAG must be a single alphanumeric, underscore or hyphen name")
+    BUILD = BUILD / build_tag
 LIB = ROOT / "sw" / "lib"
 ULIB = ROOT / "sw" / "ulib"
 BOOT = ROOT / "sw" / "boot"
@@ -319,7 +327,10 @@ def build_rom() -> Path:
         sys.exit(f"tas: {error}")
     BUILD.mkdir(parents=True, exist_ok=True)
     rom = BUILD / "rom.bin"
-    rom.write_bytes(tas.to_image(memory))
+    image = tas.to_image(memory)
+    if len(image) > isa.BOOT_INFO * 2:
+        sys.exit("boot ROM overlaps the boot-information handoff area")
+    rom.write_bytes(image)
     return rom
 
 
@@ -634,7 +645,7 @@ def cmd_wasm(argv: list[str]) -> int:
     if cargo("build", "-p", "t27-wasm", "--target", "wasm32-unknown-unknown", "--release"):
         sys.exit("the wasm build failed — is the target installed?")
 
-    module = BUILD / "rust" / "wasm32-unknown-unknown" / "release" / "t27_wasm.wasm"
+    module = RUST_BUILD / "wasm32-unknown-unknown" / "release" / "t27_wasm.wasm"
     rom = build_rom()
     image, _ = assemble(target)
 
@@ -1140,7 +1151,8 @@ def _network_browsed(case: dict, rom: Path, image: Path) -> int:
     script = case["type"].format(resolver=resolver_port, port=capsule_port)
     result = subprocess.run(
         [str(FAST_GUI), "--rom", str(rom), "--disk", str(disk),
-         "--frames", str(case.get("frames", 1500)), "--screenshot", str(shot)],
+         "--frames", str(case.get("frames", 1500)), "--screenshot", str(shot)]
+        + (["--disk-out", str(disk)] if case.get("persist") else []),
         input=script.encode("utf-8"), capture_output=True,
         timeout=case.get("seconds", 300))
     for server in servers:
@@ -1162,6 +1174,12 @@ def _network_browsed(case: dict, rom: Path, image: Path) -> int:
         print(f"       screen {got!r}")
         print(f"       wanted {want!r}")
         return 1
+    if case.get("private_pins"):
+        import mkimage
+        tree = mkimage.read_tree(disk.read_bytes())
+        pins = tree["data"][1]["system"][1]["browse"][1]
+        assert case["name_to_resolve"] in _guest_text(pins, "known-hosts")
+        assert "known-hosts" not in tree
     print(f"  ok   {case['name']}")
     return 0
 
@@ -1224,7 +1242,7 @@ def cmd_network(argv: list[str]) -> int:
     cargo_build_fast()
     rom = build_rom()
     image, _ = assemble("sw/kernel")
-    emulator = BUILD / "rust" / "release" / ("t27.exe" if os.name == "nt" else "t27")
+    emulator = FAST_CLI
 
     failures = 0
     for case in load_toml(manifest)["case"]:
@@ -1404,7 +1422,7 @@ def cmd_assembler(argv: list[str]) -> int:
         build_texe(str(USER / helper))
     kernel = (BUILD / "kernel.texe").read_bytes()
     tools = [(helper, (BUILD / f"{helper}.texe").read_bytes()) for helper in ("sh", "asm")]
-    emulator = BUILD / "rust" / "release" / ("t27.exe" if os.name == "nt" else "t27")
+    emulator = FAST_CLI
 
     failures = 0
     for target in targets:
@@ -1490,7 +1508,7 @@ def _guest_run(image: bytes, script: str, name: str) -> tuple[str, dict]:
     rom = build_rom()
     disk, after = BUILD / f"{name}.timg", BUILD / f"{name}-after.timg"
     disk.write_bytes(image)
-    emulator = BUILD / "rust" / "release" / ("t27.exe" if os.name == "nt" else "t27")
+    emulator = FAST_CLI
     said = subprocess.run(
         [str(emulator), "--rom", str(rom), "--disk", str(disk),
          "--disk-out", str(after), "--max-steps", "0", "--stats"],
@@ -1681,7 +1699,7 @@ def cmd_image(argv: list[str]) -> int:
 
     cargo_build_fast()
     rom = build_rom()
-    emulator = BUILD / "rust" / "release" / ("t27.exe" if os.name == "nt" else "t27")
+    emulator = FAST_CLI
     said = subprocess.run(
         [str(emulator), "--rom", str(rom), "--disk", str(BUILD / "made.timg"),
          "--max-steps", "0"],
@@ -1705,7 +1723,7 @@ def _guest_run_blank(image: bytes, script: str, name: str) -> bytes:
     rom = build_rom()
     disk, out = BUILD / f"{name}.timg", BUILD / f"{name}-made.timg"
     disk.write_bytes(image)
-    emulator = BUILD / "rust" / "release" / ("t27.exe" if os.name == "nt" else "t27")
+    emulator = FAST_CLI
     said = subprocess.run(
         [str(emulator), "--rom", str(rom), "--disk", str(disk),
          "--blank", str(isa.SECTORS), "--blank-out", str(out), "--max-steps", "0"],
@@ -1786,7 +1804,7 @@ def cmd_rebuild(argv: list[str]) -> int:
     disk.write_bytes(image)
     cargo_build_fast()
     rom = build_rom()
-    emulator = BUILD / "rust" / "release" / ("t27.exe" if os.name == "nt" else "t27")
+    emulator = FAST_CLI
     out = BUILD / "rebuilt.timg"
     out.unlink(missing_ok=True)
     print(f"  {len(made)} images to build, from {len(seen)} files of source")
@@ -1836,6 +1854,14 @@ def cmd_rebuild(argv: list[str]) -> int:
     return 1
 
 
+def cmd_soak(argv: list[str]) -> int:
+    """soak: one wall hour of guest workloads, editor latency and reboot checks."""
+    if argv:
+        print("usage: do.py soak")
+        return 2
+    return subprocess.call([sys.executable, "-u", str(ROOT / "tests/reliability/soak.py")], cwd=ROOT)
+
+
 def cmd_test(argv: list[str]) -> int:
     """test [fast|integration|full]: cumulative verification; default full."""
     group = argv[0] if argv else "full"
@@ -1861,6 +1887,12 @@ def cmd_test(argv: list[str]) -> int:
             [sys.executable, str(ROOT / "tests/reliability/semantics.py")], cwd=ROOT)),
         ("guest workstation", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/workstation.py")], cwd=ROOT)),
+        ("guest development", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/development.py")], cwd=ROOT)),
+        ("restricted desktop", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/desktop.py")], cwd=ROOT)),
+        ("editor latency", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/responsiveness.py")], cwd=ROOT)),
         ("guest shell", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/shell.py")], cwd=ROOT)),
         ("guest crash reports", lambda: subprocess.call(
@@ -1877,6 +1909,10 @@ def cmd_test(argv: list[str]) -> int:
             [sys.executable, str(ROOT / "tests/reliability/compatibility.py")], cwd=ROOT)),
         ("system updates", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/updates.py")], cwd=ROOT)),
+        ("historical upgrade", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/historical.py")], cwd=ROOT)),
+        ("complete guest session", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/session.py")], cwd=ROOT)),
         ("mixed workload", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/mixed.py")], cwd=ROOT)),
         ("power interruption", lambda: subprocess.call(
@@ -2038,6 +2074,7 @@ COMMANDS = {
     "image": cmd_image,
     "rebuild": cmd_rebuild,
     "test": cmd_test,
+    "soak": cmd_soak,
     "fuzz": cmd_fuzz,
     "package": cmd_package,
     "clean": cmd_clean,
