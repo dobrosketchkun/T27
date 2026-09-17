@@ -1,0 +1,118 @@
+// Three independent documents share the window. State moves only on switching;
+// character storage and undo journals keep their addresses and ownership.
+var buffer_text[3]
+var buffer_undo[3]
+var buffer_rows[3 * LINES]
+var buffer_paths[3 * PATH_MAX_WORDS]
+var buffer_state[3 * 15]
+var active_buffer = 0
+var recovery_paths[3 * PATH_MAX_WORDS]
+var recovery_dirty[3]
+var recovery_info[DIR_ENTRY_WORDS]
+
+func recovery_path() -> word { return recovery_paths + active_buffer * PATH_MAX_WORDS * 3 }
+
+func buffer_checkpoint() -> word {
+    if changed == 0 || recovery_dirty[active_buffer] == 0 { return 0 }
+    if stat("/recovery", recovery_info) == 0 {
+        if mkdir("/recovery") < 0 { return -1 }
+    }
+    let name = recovery_path()
+    if @name == 0 {
+        var trial = 0
+        while trial < 729 {
+            ui_copy(name, "/recovery/write-")
+            ui_number(name, length_of(name), getpid())
+            ui_append(name, "-")
+            ui_number(name, length_of(name), trial)
+            if stat(name, recovery_info) == 0 { break }
+            trial = trial + 1
+        }
+        if trial == 729 { @name = 0 return -1 }
+    }
+    let result = save(name)
+    changed = 1
+    if result == 0 { recovery_dirty[active_buffer] = 0 }
+    return result
+}
+
+func buffer_saved() {
+    let name = recovery_path()
+    if @name != 0 {
+        if delete(name) == 0 { sync() }
+        @name = 0
+    }
+    recovery_dirty[active_buffer] = 0
+}
+
+func buffer_store() {
+    let b = active_buffer
+    buffer_text[b] = text buffer_undo[b] = undo_at
+    var i = 0
+    while i < LINES { buffer_rows[b * LINES + i] = row_len[i] i = i + 1 }
+    i = 0
+    while i < PATH_MAX_WORDS { buffer_paths[b * PATH_MAX_WORDS + i] = path[i] i = i + 1 }
+    let at = buffer_state + b * 15 * 3
+    @at = line_count @(at + 3) = caret_line @(at + 6) = caret_col
+    @(at + 9) = mark_line @(at + 12) = mark_col @(at + 15) = wanted_col
+    @(at + 18) = top_shown @(at + 21) = left_col @(at + 24) = changed
+    @(at + 27) = undo_count @(at + 30) = undo_group @(at + 33) = undo_block_group
+    @(at + 36) = typing_run @(at + 39) = document_error @(at + 42) = wrapping
+}
+
+func buffer_restore(b) {
+    active_buffer = b
+    text = buffer_text[b] undo_at = buffer_undo[b]
+    var i = 0
+    while i < LINES { row_len[i] = buffer_rows[b * LINES + i] i = i + 1 }
+    i = 0
+    while i < PATH_MAX_WORDS { path[i] = buffer_paths[b * PATH_MAX_WORDS + i] i = i + 1 }
+    let at = buffer_state + b * 15 * 3
+    line_count = @at caret_line = @(at + 3) caret_col = @(at + 6)
+    mark_line = @(at + 9) mark_col = @(at + 12) wanted_col = @(at + 15)
+    top_shown = @(at + 18) left_col = @(at + 21) changed = @(at + 24)
+    undo_count = @(at + 27) undo_group = @(at + 30) undo_block_group = @(at + 33)
+    typing_run = @(at + 36) document_error = @(at + 39) wrapping = @(at + 42)
+}
+
+func buffer_new() -> word {
+    if buffer_checkpoint() < 0 { return -1 }
+    buffer_store()
+    var b = 0
+    while b < 3 && buffer_text[b] != 0 { b = b + 1 }
+    if b == 3 { return -1 }
+    let fresh = try_alloc(LINES * COLUMNS * 3)
+    if fresh == 0 { return -1 }
+    let journal = try_alloc(JOURNAL * ENTRY * 3)
+    if journal == 0 { free(fresh) return -1 }
+    active_buffer = b text = fresh undo_at = journal
+    recovery_dirty[b] = 0
+    @recovery_path() = 0
+    clear_document() path[0] = 0 top_shown = 0 left_col = 0
+    buffer_store()
+    return 0
+}
+
+func buffer_next() {
+    buffer_checkpoint()
+    buffer_store()
+    var b = active_buffer + 1
+    var tries = 0
+    while tries < 3 {
+        if b == 3 { b = 0 }
+        if buffer_text[b] != 0 { buffer_restore(b) return }
+        b = b + 1 tries = tries + 1
+    }
+}
+
+func buffer_close() -> word {
+    if changed != 0 { return -1 }
+    buffer_saved()
+    buffer_store()
+    let old = active_buffer
+    buffer_next()
+    if active_buffer == old { clear_document() path[0] = 0 return 0 }
+    free(buffer_text[old]) free(buffer_undo[old])
+    buffer_text[old] = 0 buffer_undo[old] = 0
+    return 0
+}

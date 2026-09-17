@@ -12,9 +12,9 @@
 // already read, and the files of a program are compiled in the order their
 // names sort. Everything sized lives here.
 
-const LINES = 729                      // in a document
+const LINES = 2187                     // in a document
 const COLUMNS = 243                    // in a line
-const SHOWN_MAX = 2187                 // display lines, which wrapping makes more
+const SHOWN_MAX = 6561                 // display lines, which wrapping makes more
 const CHUNK = 243
 
 // ── the document ─────────────────────────────────────────────────────────
@@ -113,6 +113,8 @@ const MENU_VIEW = 3
 const ASK_NOTHING = 0
 const ASK_FIND = 1
 const ASK_LINE = 2
+const ASK_REPLACE_FIND = 3
+const ASK_REPLACE_WITH = 4
 
 var asking_for = ASK_NOTHING
 var ask_panel = -1

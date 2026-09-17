@@ -228,6 +228,55 @@ func select_all() {
 // ── finding ──────────────────────────────────────────────────────────────
 
 var find_text[81]
+var replacement_text[81]
+
+func text_matches(l, c, needle, n) -> word {
+    if c + n > row_len[l] { return 0 }
+    var i = 0
+    while i < n {
+        if @(line_at(l) + (c + i) * 3) != @(needle + i * 3) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+func replace_all_text(needle, replacement) -> word {
+    let n = length_of(needle)
+    let size = length_of(replacement)
+    if n == 0 { return -1 }
+    var l = 0
+    var total = 0
+    while l < line_count {
+        var at = 0
+        var count = 0
+        while at + n <= row_len[l] {
+            if text_matches(l, at, needle, n) != 0 { count = count + 1 at = at + n }
+            else { at = at + 1 }
+        }
+        if row_len[l] + count * (size - n) >= COLUMNS { return -1 }
+        total = total + count
+        l = l + 1
+    }
+    if total == 0 { return 0 }
+    edit_begins()
+    typing_run = 0
+    l = 0
+    while l < line_count {
+        var c = 0
+        while c + n <= row_len[l] {
+            if text_matches(l, c, needle, n) != 0 {
+                mark_line = l mark_col = c caret_line = l caret_col = c + n
+                delete_selection()
+                var i = 0
+                while i < size { insert_char(@(replacement + i * 3)) i = i + 1 }
+                c = c + size
+            } else { c = c + 1 }
+        }
+        l = l + 1
+    }
+    drop_mark()
+    return total
+}
 
 // From just after the caret, wrapping round to the start. Returns +1 if it
 // found something, and leaves it selected.

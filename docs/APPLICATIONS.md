@@ -23,7 +23,18 @@ resources
 `new` refuses an existing destination and creates `main.t27`, `helper.t27`,
 `Build`, and `Package`. The initial program calls a function in the second source
 file. `edit` opens the existing graphical editor; use `ed main.t27` at a headless
-terminal. Multiple graphical editor processes can hold different files.
+terminal. Each editor window holds up to three independent buffers: Ctrl+N
+creates one, Open uses a new one, Ctrl+Tab switches, and Ctrl+W closes a saved
+buffer. Each preserves its caret, selection and undo history. Documents hold
+up to 2,187 lines of 242 characters. Ctrl+H replaces all literal matches after
+checking every resulting line fits. Undo evicts complete oldest edit groups;
+an individual action larger than the journal cannot be undone.
+
+Unsaved buffers checkpoint to unused `/recovery/write-<pid>-<number>` files
+after an idle second and before buffer changes. Open those files after a crash
+and use Save As to restore them to their intended paths. Checkpoints preserve
+text, not undo history or the original pathname. Changes since the last
+successful checkpoint may be lost. A normal save removes its checkpoint.
 `fix` opens the first compiler diagnostic location from `build.log`.
 
 `Build` is a guest shell script. The supplied script compiles both sources with
@@ -196,14 +207,23 @@ unrunnable until the required version is restored; there is no global solver.
 
 ## Guest file formats
 
-These application formats use guest file words. Version 1 rejects unknown
-versions; neither format is a host ABI or a signed security format.
+These application formats use guest file words and reject unknown versions;
+neither format is a host ABI or a signed security format.
 
-**Source maps:** version word `1`, followed by records of four words:
-`start`, `exclusive_end`, `line`, `path_length`, then that many character words.
-Adjacent instructions with the same source location share a record. `locate`
+**Source maps:** version word `2`, followed by records of five words:
+`start`, `exclusive_end`, `line`, `path_length`, `symbol_length`, followed by
+path and symbol characters. The symbol is the containing nonlocal label, a
+function name for compiled code. Adjacent instructions at the same location
+and symbol share a record. `locate`
 requires complete, bounded records and refuses overlapping matches. Maps contain
 source locations, not variable information or stack-unwinding metadata.
+
+`crashes` shows the newest of nine kernel-retained fault reports, including
+registers and up to sixteen frame-chain return addresses. `crashes save <file>`
+saves it; `crashes read <file>` reads it after reboot. The kernel ring itself is
+volatile. Frame inspection is bounded and stops on invalid links; hand-written
+assembly and damaged stacks may yield incomplete traces. Return addresses point
+after a call; subtract one instruction (three trytes) for call-site lookup.
 
 **Package archives:** four header words `1`, `file_count`, `name_length`,
 `version_length`; then name and version characters; then a dependency count.

@@ -1,0 +1,51 @@
+var saved_recovery[PATH_MAX_WORDS]
+func check(ok) {
+    if ok == 0 { puts("FAIL editor buffers\n") exit(1) }
+}
+func main() {
+    text = alloc(LINES * COLUMNS * 3)
+    undo_at = alloc(JOURNAL * ENTRY * 3)
+    clear_document()
+    edit_begins() insert_char(65)
+    check(buffer_new() == 0)
+    let second = active_buffer
+    edit_begins() insert_char(66)
+    check(buffer_close() == -1)
+    buffer_next()
+    check(active_buffer == 0 && row_len[0] == 1 && @text == 65)
+    check(undo() == 1 && row_len[0] == 0)
+    clear_document()
+    insert_char(65) insert_char(66) insert_char(65)
+    forget_edits()
+    check(replace_all_text("A", "CC") == 2)
+    check(row_len[0] == 5 && @(text + 6) == 66)
+    check(undo() == 1 && row_len[0] == 3 && @text == 65)
+    check(replace_all_text("", "x") == -1 && row_len[0] == 3)
+    clear_document()
+    buffer_next()
+    check(active_buffer == second && row_len[0] == 1 && @text == 66)
+    check(buffer_checkpoint() == 0)
+    ui_copy(saved_recovery, recovery_path())
+    check(@saved_recovery != 0)
+    // Loading the actual recovery file must restore the unsaved document.
+    clear_document()
+    check(load(saved_recovery) == 0 && @text == 66)
+    check(buffer_close() == 0)
+    check(active_buffer == 0 && row_len[0] == 0)
+    // Three buffer cap refuses a fourth without disturbing the active one.
+    check(buffer_new() == 0)
+    check(buffer_new() == 0)
+    edit_begins() insert_char(67)
+    check(buffer_new() == -1 && @text == 67)
+    // Many independent groups evict complete oldest actions, keeping recent undo.
+    clear_document()
+    var i = 0
+    while i < JOURNAL + 3 {
+        edit_begins() insert_char(88) delete_back()
+        i = i + 1
+    }
+    check(undo_count > JOURNAL - 4)
+    check(undo() == 1 && row_len[0] == 0)
+    puts("buffer checks passed\n")
+    exit(0)
+}

@@ -81,3 +81,12 @@ code); locate reads version 2. Guest lifecycle/report/reboot and workstation
 tests pass; all 92 Rust tests pass, with the existing soak ignored. Breakpoints
 and stepping remain outstanding. A dedicated TRAP_TEMP system register removes
 the trap stub's short-address limit as the kernel grows.
+
+Editor increment: three independent buffers, Ctrl+N/Ctrl+Tab/Ctrl+W, 2,187-line
+documents, literal replace-all with capacity preflight, whole-group undo
+eviction, and idle/switch text recovery checkpoints. Guest tests verify buffer
+isolation, recovery-file loading, capacity refusal, replacement/undo and
+retention of recent complete undo groups. Existing document reliability passes.
+Full graphical and integration validation is in progress. Recovery does not
+retain original pathnames or undo history, and only checkpoints completed before
+an interruption are durable.

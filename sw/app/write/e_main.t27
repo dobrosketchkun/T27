@@ -142,7 +142,12 @@ func do_open() {
     if choose_file("open", "") < 0 {
         return
     }
+    let previous_buffer = active_buffer
+    if buffer_new() < 0 { say("three buffers open or out of memory; close one first") present() return }
     if load(scratch) < 0 {
+        buffer_close()
+        buffer_store()
+        buffer_restore(previous_buffer)
         say("cannot read file or file exceeds editor limits")
         present()
         return
@@ -172,6 +177,7 @@ func do_save() {
         present()
         return
     }
+    buffer_saved()
     set_title()
     say("saved")
     present()
@@ -188,10 +194,15 @@ func do_undo() {
 }
 
 func do_new() {
-    clear_document()
-    @path = 0
+    if buffer_new() < 0 { say("three buffers open or out of memory; close one first") present() return }
     set_title()
     redraw_all()
+}
+
+func do_buffer_next() { buffer_next() set_title() redraw_all() }
+func do_buffer_close() {
+    if buffer_close() < 0 { say("save this buffer before closing it") present() return }
+    set_title() redraw_all()
 }
 
 // ── the menus ────────────────────────────────────────────────────────────
@@ -213,8 +224,9 @@ func set_menu(which) {
         ui_copy(menu_item_of(1), "open   F4")
         ui_copy(menu_item_of(2), "save   ^S")
         ui_copy(menu_item_of(3), "save as")
-        ui_copy(menu_item_of(4), "close")
-        menu_count = 5
+        ui_copy(menu_item_of(4), "close buffer ^W")
+        ui_copy(menu_item_of(5), "next buffer ^Tab")
+        menu_count = 6
     }
     if which == MENU_EDIT {
         ui_copy(menu_item_of(0), "undo    ^Z")
@@ -224,7 +236,8 @@ func set_menu(which) {
         ui_copy(menu_item_of(4), "select all")
         ui_copy(menu_item_of(5), "find   F3")
         ui_copy(menu_item_of(6), "go to line")
-        menu_count = 7
+        ui_copy(menu_item_of(7), "replace all ^H")
+        menu_count = 8
     }
     if which == MENU_VIEW {
         if wrapping != 0 {
@@ -279,8 +292,9 @@ func chose_from_menu(item) {
             do_save_as()
         }
         if item == 4 {
-            exit(0)
+            do_buffer_close()
         }
+        if item == 5 { do_buffer_next() }
         return
     }
     if which == MENU_EDIT {
@@ -311,6 +325,7 @@ func chose_from_menu(item) {
         if item == 6 {
             ask_for(ASK_LINE, "go to which line")
         }
+        if item == 7 { ask_for(ASK_REPLACE_FIND, "replace all: find") }
         return
     }
     if which == MENU_VIEW {
@@ -381,6 +396,21 @@ func answered() {
     let what = asking_for
     ui_copy(scratch, field_at(ask_field))
     stop_asking()
+    if what == ASK_REPLACE_FIND {
+        ui_copy(find_text, scratch)
+        ask_for(ASK_REPLACE_WITH, "replace all: with")
+        return
+    }
+    if what == ASK_REPLACE_WITH {
+        ui_copy(replacement_text, scratch)
+        let result = replace_all_text(find_text, replacement_text)
+        set_title()
+        after_change()
+        if result < 0 { say("replacement exceeds a line limit or find text is empty") }
+        else { if result == 0 { say("not found") } else { say("replaced all") } }
+        present()
+        return
+    }
     if what == ASK_FIND {
         ui_copy(find_text, scratch)
         if find_next() == 0 {

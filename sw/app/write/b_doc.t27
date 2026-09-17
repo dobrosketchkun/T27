@@ -259,6 +259,7 @@ func edit_begins() {
 }
 
 func remember(kind, l, c, ch) {
+    recovery_dirty[active_buffer] = 1
     if recording == 0 {
         return
     }
@@ -267,12 +268,23 @@ func remember(kind, l, c, ch) {
     }
     if undo_block_group == undo_group { return }
     if undo_count >= JOURNAL {
-        // Full. Everything is forgotten rather than the oldest quarter of it,
-        // because a half-remembered document undoes into a state that never
-        // existed, and that is worse than not undoing at all.
-        undo_count = 0
-        undo_block_group = undo_group
-        return
+        // Evict one complete oldest group, never half of a user action.
+        let oldest = @(undo_slot(0) + 12)
+        var discard = 0
+        while discard < undo_count && @(undo_slot(discard) + 12) == oldest { discard = discard + 1 }
+        if oldest == undo_group {
+            undo_count = 0 undo_block_group = undo_group return
+        }
+        var i = discard
+        while i < undo_count {
+            var field = 0
+            while field < ENTRY {
+                @(undo_slot(i - discard) + field * 3) = @(undo_slot(i) + field * 3)
+                field = field + 1
+            }
+            i = i + 1
+        }
+        undo_count = undo_count - discard
     }
     let at = undo_slot(undo_count)
     @at = kind
