@@ -145,7 +145,7 @@ seconds = 400
 page    = "20 text/gemini\r\n# a capsule on this computer\n\nIt answered over TLS the machine did itself.\n=> /more.gmi   there is more\n"
 type    = """
 echo 127.0.0.1:{resolver} > /resolver
-browse gemini://capsule.test:{port}/ &
+runapp /system/browse gemini://capsule.test:{port}/ &
 """
 at      = [86, 172]
 size    = [30, 4]

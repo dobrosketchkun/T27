@@ -36,6 +36,7 @@ usage: t27-gui [options]
     --ram <trytes>        RAM size (default 3^16 = 43046721)
     --steps <n>           instructions to run between frames (default 500000)
     --stats               instructions and frames, to stderr, when it stops
+    --input-trace         report scripted key injection times in emulated ns
     --frames <n>          quit after this many turns of the loop
     --screenshot <file>   write the last presented frame as a PPM and quit
     --disk-out <file>     persist the disk on guest sync and on exit
@@ -67,6 +68,7 @@ struct Options {
     ram: Option<usize>,
     steps: Option<u64>,
     stats: bool,
+    input_trace: bool,
     frames: Option<u64>,
     screenshot: Option<String>,
     restore: Option<String>,
@@ -93,6 +95,7 @@ fn parse_options() -> Result<Options, String> {
             "--disk" => options.disk = Some(value("--disk")?),
             "--disk-out" => options.disk_out = Some(value("--disk-out")?),
             "--rescue" => options.rescue = true,
+            "--input-trace" => options.input_trace = true,
             "--mouse" => options.mouse = Some(value("--mouse")?),
             "--load" => options.load = Some(value("--load")?),
             "--screenshot" => options.screenshot = Some(value("--screenshot")?),
@@ -181,6 +184,7 @@ struct App {
     height: u32,
     steps_per_frame: u64,
     stats: bool,
+    input_trace: bool,
     frames: u64,
     frame_limit: Option<u64>,
     screenshot: Option<String>,
@@ -306,6 +310,9 @@ impl App {
             // was no way to stop for a moment, so a script could not open a
             // menu and then click in it: the next key closed it first.
             return;
+        }
+        if self.input_trace {
+            eprintln!("input key={key} frame={} ns={}", self.frames, self.machine.now_ns());
         }
         if let Some(keyboard) = self.machine.device_as::<Keyboard>(7) {
             // Held while this key is in flight and let go when the next one
@@ -730,6 +737,7 @@ fn main() -> Result<(), String> {
         height,
         steps_per_frame: options.steps.unwrap_or(500_000),
         stats: options.stats,
+        input_trace: options.input_trace,
         frames: 0,
         frame_limit: options.frames,
         screenshot: options.screenshot,

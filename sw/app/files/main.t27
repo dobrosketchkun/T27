@@ -309,6 +309,7 @@ func main() {
             }
         }
 
+        if choosing != CHOOSE_NOTHING && ui_key == KEY_ESCAPE { exit(1) }
         if what == choose_ok {
             choose_done()
         }

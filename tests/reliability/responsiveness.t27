@@ -1,0 +1,30 @@
+var latency_times[26]
+var latency_checker = -1
+var latency_filler = -1
+var latency_count = 0
+
+func a_key_arrived() {
+    let key = ui_key
+    production_key_arrived()
+    if key < 65 || key > 90 { return }
+    latency_times[key - 65] = syscall(SYS_TICKS)
+    latency_count = latency_count + 1
+    if key == 65 {
+        latency_checker = spawn("/apps/latwork", "latwork check", -1, -1, -1)
+        latency_filler = spawn("/apps/latwork", "latwork fill", -1, -1, -1)
+        if latency_checker < 0 || latency_filler < 0 { exit(1) }
+    }
+    if key == 90 {
+        kill(latency_checker) wait(latency_checker)
+        kill(latency_filler) wait(latency_filler)
+        let fd = open("/latency-times", OPEN_WRITE)
+        if latency_count != 26 || fd < 0 || write(fd, latency_times, 26) != 26 { exit(1) }
+        close(fd)
+        if save("/latency-document") < 0 || sync() < 0 { exit(1) }
+    }
+}
+
+func main() {
+    mkdir("/fill")
+    original_main()
+}

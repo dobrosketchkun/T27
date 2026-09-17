@@ -53,7 +53,7 @@ summary = "stop this process; it never returns"
 name    = "WRITE"
 number  = 1
 args    = "a0 = descriptor, a1 = buffer, a2 = words"
-summary = "write words; returns how many. Blocks only on a full pipe"
+summary = "write words; returns how many. Files and restricted callers transfer at most 243 words per call; callers must handle short writes. Blocks only on a full pipe"
 
 [[calls]]
 name    = "YIELD"
@@ -77,7 +77,7 @@ summary = "grow data up to address 14348907; nonpositive size queries the break.
 name    = "READ"
 number  = 5
 args    = "a0 = descriptor, a1 = buffer, a2 = words"
-summary = "read up to that many words; returns how many, and 0 at the end"
+summary = "read up to that many words; returns how many, and 0 at the end. Files and restricted callers transfer at most 243 words per call; a short read is not EOF"
 
 [[calls]]
 name    = "SPAWN"

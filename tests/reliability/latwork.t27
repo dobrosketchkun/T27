@@ -1,0 +1,19 @@
+var role[24]
+var payload[243]
+var report[6]
+func main() {
+    arg(1, role, 24)
+    if same_line(role, "check") {
+        while 1 {
+            var result = syscall(SYS_CHECK_WORK, 0, report)
+            while result > 0 { result = syscall(SYS_CHECK_WORK, 1, report) }
+            yield()
+        }
+    }
+    if syscall(SYS_AUTHORITY, 1, AUTH_SANDBOX, "/fill") < 0 { exit(1) }
+    let fd = open("payload", OPEN_WRITE)
+    if fd < 0 { exit(1) }
+    while write(fd, payload, 243) == 243 { }
+    close(fd)
+    while 1 { yield() }
+}
