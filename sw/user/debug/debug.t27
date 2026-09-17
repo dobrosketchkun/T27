@@ -58,7 +58,7 @@ func main() {
     }
     let pid = syscall(SYS_DEBUG, 0, debug_path, arg_tail(1))
     if pid < 0 { warn("debug: cannot launch program\n") exit(1) }
-    puts("debug: s instruction, n source step, m map, c continue, r registers, b address, d address, l breakpoints, x address, q quit\n")
+    puts("debug: s instruction, n source step, m map, a assembly, v variable, c continue, r registers, b address, d address, l breakpoints, x address, q quit\n")
     while debug_wait(pid) != 0 {
         if syscall(SYS_DEBUG, 1, pid, debug_regs) < 0 { break }
         let hit = debug_break_find(debug_regs[0])
@@ -75,6 +75,15 @@ func main() {
         if command == 110 { debug_source_step(pid) continue }
         if command == 109 {
             if word_of(debug_command, 1, debug_map, 243) < 1 { debug_map[0] = 0 warn("debug: name a source map\n") }
+            continue
+        }
+        if command == 97 {
+            if word_of(debug_command, 1, debug_assembly, 243) < 1 { debug_assembly[0] = 0 warn("debug: name the matching compiler assembly\n") }
+            continue
+        }
+        if command == 118 {
+            if word_of(debug_command, 1, debug_variable_name, 243) < 1 || debug_variable(pid, debug_variable_name) < 0 { warn("debug: variable location unavailable\n") }
+            else { puts(debug_variable_name) puts(" = ") putnum(debug_value[0]) newline() }
             continue
         }
         if command == 99 { syscall(SYS_DEBUG, 2, pid) continue }

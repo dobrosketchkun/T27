@@ -1,0 +1,66 @@
+// Compiler location comments stay in the generated assembly, so metadata does
+// not change executable layout or depend on host-only symbol processing.
+var debug_assembly[243]
+var debug_variable_line[729]
+var debug_variable_name[243]
+var debug_variable_token[243]
+var debug_variable_kind[24]
+var debug_variable_location[24]
+var debug_variable_char[2]
+
+func debug_variable_number() -> word {
+    var i = 0
+    if debug_variable_location[0] == 45 { i = 1 }
+    if debug_variable_location[i] == 0 { return -1 }
+    while debug_variable_location[i] != 0 {
+        if debug_variable_location[i] < 48 || debug_variable_location[i] > 57 { return -1 }
+        i = i + 1
+    }
+    return 0
+}
+
+func debug_variable(pid, name) -> word {
+    if debug_source(debug_regs[0]) != 1 { return -1 }
+    let fd = open(debug_assembly, OPEN_READ)
+    if fd < 0 { return -1 }
+    var used = 0 var found = 0 var value = 0 var overflow = 0
+    while 1 {
+        let got = read(fd, debug_variable_char, 1)
+        if got < 0 { close(fd) return -1 }
+        if got == 0 && used == 0 { break }
+        if got == 0 || debug_variable_char[0] == 10 {
+            debug_variable_line[used] = 0
+            if word_of(debug_variable_line, 0, debug_variable_token, 243) > 0 && same_line(debug_variable_token, ";@var") {
+                if overflow != 0 { close(fd) return -1 }
+                if word_of(debug_variable_line, 1, debug_variable_token, 243) != 1 || debug_variable_token[0] != 49 { close(fd) return -1 }
+                if word_of(debug_variable_line, 2, debug_variable_token, 243) < 1 { close(fd) return -1 }
+                if same_line(debug_variable_token, debug_source_symbol) {
+                    if word_of(debug_variable_line, 3, debug_variable_token, 243) < 1 { close(fd) return -1 }
+                    if same_line(debug_variable_token, name) {
+                        if found != 0 || word_of(debug_variable_line, 4, debug_variable_kind, 24) < 1 || word_of(debug_variable_line, 5, debug_variable_location, 24) < 1 || word_of(debug_variable_line, 6, debug_variable_token, 243) != -1 { close(fd) return -1 }
+                        if debug_variable_number() < 0 { close(fd) return -1 }
+                        let location = number_of(debug_variable_location)
+                        if same_line(debug_variable_kind, "reg") {
+                            if location < 19 || location > 26 { close(fd) return -1 }
+                            value = debug_regs[location]
+                        } else {
+                            if same_line(debug_variable_kind, "fp") == 0 || location >= 0 || location % 3 != 0 { close(fd) return -1 }
+                            if syscall(SYS_DEBUG, 4, pid, debug_regs[3] + location, debug_value) < 0 { close(fd) return -1 }
+                            value = debug_value[0]
+                        }
+                        found = 1
+                    }
+                }
+            }
+            used = 0 overflow = 0
+        } else {
+            if used >= 728 { overflow = 1 }
+            else { debug_variable_line[used] = debug_variable_char[0] used = used + 1 }
+        }
+        if got == 0 { break }
+    }
+    close(fd)
+    if found == 0 { return -1 }
+    debug_value[0] = value
+    return 0
+}

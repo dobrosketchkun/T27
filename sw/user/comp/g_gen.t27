@@ -389,6 +389,16 @@ func gen_function(n) {
     emit_offset("ldw", R_RA, R_SP, 3)
     emit_offset("addi", R_SP, R_SP, 6)
     emit_plain("ret")
+    i = 0
+    while i < local_count {
+        begin_line() put_text(";@var 1 ")
+        put_span(slot(n, 0), slot(n, 1)) put_text(" ")
+        put_span(local_at[i], local_len[i]) put_text(" ")
+        if local_reg[i] >= 0 {
+            put_text("reg ") put_number(19 + local_reg[i] - R_S0)
+        } else { put_text("fp ") put_number(local_offset[i]) }
+        end_line() i = i + 1
+    }
     emit_blank()
     this_func = 0
     reg_count = 0

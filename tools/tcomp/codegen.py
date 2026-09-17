@@ -397,6 +397,10 @@ class Generator:
         self.emit("ldw   ra, sp, 3")
         self.emit("addi  sp, sp, 6")
         self.emit("ret")
+        for name, offset in self.locals.items():
+            register = self.in_register.get(name)
+            location = f"reg {19 + int(register[1:])}" if register else f"fp {offset}"
+            self.lines.append(f";@var 1 {node.name} {name} {location}")
         self.lines.append("")
         self.current = None
         self.in_register = {}
