@@ -1,0 +1,11 @@
+var journal_role[24]
+func main() {
+    arg(1, journal_role, 24)
+    var value = "old\n"
+    if same_line(journal_role, "change") { value = "new\n" }
+    if file_save_pair("/document", value, 4, "/map", value, 4) < 0 {
+        if syscall(SYS_ERROR) != ERROR_IO || open("/unsafe", OPEN_WRITE) >= 0 || sync() >= 0 { puts("FAIL I/O containment\n") exit(1) }
+        puts("SAVE-FAILED\n") exit(1)
+    }
+    puts("SAVE-ACK\n") exit(0)
+}

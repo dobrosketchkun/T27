@@ -224,7 +224,7 @@ func read_into_kernel(s, into, count) -> word {
 }
 
 func stream_read(slot, s, address, count) -> word {
-    if domain[slot] > 0 && count > SECTOR_WORDS { count = SECTOR_WORDS }
+    if (domain[slot] > 0 || stream_kind[s] == STREAM_FILE) && count > SECTOR_WORDS { count = SECTOR_WORDS }
     if count <= 0 {
         return 0
     }
@@ -313,7 +313,7 @@ func write_file(root, s, address, count) -> word {
 }
 
 func stream_write(slot, s, address, count) -> word {
-    if domain[slot] > 0 && count > SECTOR_WORDS { count = SECTOR_WORDS }
+    if (domain[slot] > 0 || stream_kind[s] == STREAM_FILE) && count > SECTOR_WORDS { count = SECTOR_WORDS }
     if count <= 0 {
         return 0
     }

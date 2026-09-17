@@ -370,6 +370,10 @@ impl Device for Timer {
 /// is real, so guest code written against it will still work if a later device
 /// takes time.
 pub struct Block {
+    incremental: [bool; 2],
+    needs_full: [bool; 2],
+    dirty: [std::collections::BTreeSet<i64>; 2],
+    persisted_bytes: u64,
     fault_command: i64,
     fault_remaining: i64,
     fault_armed: bool,
@@ -393,6 +397,10 @@ pub struct Block {
 impl Block {
     pub fn new(image: Vec<i16>, sector_trytes: i64) -> Self {
         Self {
+            incremental: [false; 2],
+            needs_full: [true; 2],
+            dirty: Default::default(),
+            persisted_bytes: 0,
             drives: vec![image, Vec::new()],
             fault_command: 0,
             fault_remaining: 0,
@@ -428,14 +436,48 @@ impl Block {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn set_backing(&mut self, drive: usize, path: impl Into<std::path::PathBuf>) {
         self.backing[drive] = Some(path.into());
+        self.needs_full[drive] = true;
     }
 
-    fn flush(&self) -> std::io::Result<()> {
+    pub fn persisted_bytes(&self) -> u64 { self.persisted_bytes }
+    pub fn incremental_backed(&self, drive: usize) -> bool {
+        self.incremental[drive] && !self.needs_full[drive]
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        let drive = self.drive as usize;
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(path) = self.backing.get(self.drive as usize).and_then(|p| p.as_ref()) {
-            let bytes: Vec<u8> = self.current().iter().flat_map(|v| v.to_le_bytes()).collect();
-            return crate::storage::atomic_write(path, &bytes);
+        if let Some(path) = self.backing.get(drive).and_then(|p| p.clone()) {
+            if !self.incremental[drive] || self.needs_full[drive] {
+                let bytes: Vec<u8> = self.current().iter().flat_map(|v| v.to_le_bytes()).collect();
+                crate::storage::atomic_write(path, &bytes)?;
+                self.persisted_bytes += bytes.len() as u64;
+            } else {
+                use std::io::{Seek, SeekFrom, Write};
+                let mut file = std::fs::OpenOptions::new().write(true).open(path)?;
+                if file.metadata()?.len() != self.current().len() as u64 * 2 {
+                    return Err(std::io::Error::other("backing image size changed"));
+                }
+                for sector in self.dirty[drive].iter().copied() {
+                    if drive == 0 && self.fault_armed && self.fault_command == 3 && self.fault_remaining > 0 {
+                        self.fault_remaining -= 1;
+                        if self.fault_remaining == 0 {
+                            file.sync_data()?;
+                            return Err(std::io::Error::other("injected sector persistence failure"));
+                        }
+                    }
+                    let start = (sector * self.sector_trytes) as usize;
+                    let end = start + self.sector_trytes as usize;
+                    let bytes: Vec<u8> = self.drives[drive][start..end].iter().flat_map(|v| v.to_le_bytes()).collect();
+                    file.seek(SeekFrom::Start(start as u64 * 2))?;
+                    file.write_all(&bytes)?;
+                    self.persisted_bytes += bytes.len() as u64;
+                }
+                file.sync_data()?;
+            }
         }
+        self.needs_full[drive] = false;
+        self.dirty[drive].clear();
         // No backing file means an explicitly volatile drive (including WASM).
         Ok(())
     }
@@ -456,6 +498,8 @@ impl Block {
     /// The second drive: a blank disk to write, and what was written to it.
     pub fn load_second(&mut self, image: Vec<i16>) {
         self.drives[1] = image;
+        self.needs_full[1] = true;
+        self.dirty[1].clear();
     }
 
     pub fn second(&self) -> &[i16] {
@@ -491,7 +535,7 @@ impl Device for Block {
             3 => self.address = value,
             4 => {
                 self.transfer = None;
-                if self.drive == 0 && self.fault_armed && value == self.fault_command && self.fault_remaining > 0 {
+                if self.drive == 0 && self.fault_armed && self.fault_command != 3 && value == self.fault_command && self.fault_remaining > 0 {
                     self.fault_remaining -= 1;
                     if self.fault_remaining == 0 {
                         self.status = -1;
@@ -507,9 +551,28 @@ impl Device for Block {
                     self.pending = true;
                     return Some(());
                 }
+                if value == 3 {
+                    let drive = self.drive as usize;
+                    self.status = 0;
+                    if self.needs_full[drive] || (!self.incremental[drive] && !self.dirty[drive].is_empty()) {
+                        self.status = if self.flush().is_ok() { 0 } else { -1 };
+                    }
+                    if self.status == 0 {
+                        self.incremental[drive] = true;
+                        if drive == 0 { self.fault_armed = true; }
+                    } else { self.io_failed = true; }
+                    self.pending = true;
+                    return Some(());
+                }
                 // The sign of the command picks its direction, the way SHF's
                 // amount picks its own: +1 reads in, -1 writes out, 0 idles.
                 if value == 0 {
+                    return Some(());
+                }
+                if value != 1 && value != -1 {
+                    self.status = -1;
+                    self.io_failed = true;
+                    self.pending = true;
                     return Some(());
                 }
                 if self.sector < 0 || self.sector >= self.sector_count() {
@@ -554,6 +617,7 @@ impl Device for Block {
         let drive = self.drive as usize;
         if start + data.len() <= self.drives[drive].len() {
             self.drives[drive][start..start + data.len()].copy_from_slice(data);
+            self.dirty[drive].insert(sector);
         } else {
             self.status = -1;
             self.io_failed = true;
@@ -576,6 +640,9 @@ impl Device for Block {
             self.fault_remaining,
             self.fault_armed as i64,
             self.io_failed as i64,
+            self.incremental[0] as i64,
+            self.incremental[1] as i64,
+            self.persisted_bytes as i64,
         ];
         state.extend(self.drives[0].iter().map(|&t| t as i64));
         state.extend(self.drives[1].iter().map(|&t| t as i64));
@@ -583,7 +650,7 @@ impl Device for Block {
     }
 
     fn load(&mut self, state: &[i64]) {
-        if state.len() < 12 {
+        if state.len() < 15 {
             return;
         }
         self.sector_trytes = state[0];
@@ -597,9 +664,16 @@ impl Device for Block {
         self.fault_remaining = state[9];
         self.fault_armed = state[10] != 0;
         self.io_failed = state[11] != 0;
-        let first = (state[7] as usize).min(state.len() - 12);
-        self.drives[0] = state[12..12 + first].iter().map(|&v| v as i16).collect();
-        self.drives[1] = state[12 + first..].iter().map(|&v| v as i16).collect();
+        self.incremental = [state[12] != 0, state[13] != 0];
+        self.persisted_bytes = state[14] as u64;
+        let first = (state[7] as usize).min(state.len() - 15);
+        self.drives[0] = state[15..15 + first].iter().map(|&v| v as i16).collect();
+        self.drives[1] = state[15 + first..].iter().map(|&v| v as i16).collect();
+        // A resumed snapshot starts with an atomic checkpoint of its complete
+        // working image before incremental writes resume. Never lose dirty log
+        // sectors by restoring against an unrelated or older backing file.
+        self.needs_full = [true; 2];
+        self.dirty = Default::default();
     }
 }
 

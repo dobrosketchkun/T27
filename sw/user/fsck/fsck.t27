@@ -7,8 +7,8 @@ var report[4]
 var flag[243]
 var work_report[6]
 
-func resumable_check() -> word {
-    var result = syscall(SYS_CHECK_WORK, 0, work_report)
+func resumable_check(repair) -> word {
+    var result = syscall(SYS_CHECK_WORK, repair * 2, work_report)
     while result > 0 { result = syscall(SYS_CHECK_WORK, 1, work_report) }
     if result == -2 { warn("fsck: disk changed during check; retry when writes finish\n") return -1 }
     if result < 0 { warn("fsck: check could not complete\n") return -1 }
@@ -24,8 +24,7 @@ func main() {
         repair = 1
     }
     var problems = 0
-    if repair != 0 { problems = check_disk(report, repair) }
-    else { problems = resumable_check() }
+    problems = resumable_check(repair)
     if problems < 0 { exit(1) }
     // How much room is left is `df`'s question. This one answers whether the
     // disk is telling the truth, and says the same thing on the same disk

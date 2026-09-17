@@ -43,7 +43,8 @@ end-of-chain value carved out of the range of real sector numbers.
 | `DATA` | 5 | 1 | first sector that may be allocated |
 | `ROOT` | 6 | 1 | first sector of the root directory, which is an ordinary chain |
 | `STATE` | 7 | 1 | +1 unmounted cleanly, -1 mounted or interrupted, 0 never mounted |
-| `RESERVED` | 8 | 235 | reserved -- zero. A sector holds 243 words and eight are spoken for |
+| `JOURNAL` | 8 | 1 | zero for legacy atomic-image storage, otherwise the first sector of the optional redo journal outside the logical volume |
+| `RESERVED` | 9 | 234 | reserved -- zero |
 
 `STATE` is a trit: `1` put down cleanly, `-1` mounted or interrupted, `0` never mounted. A disk that is not clean when it is mounted gets checked.
 

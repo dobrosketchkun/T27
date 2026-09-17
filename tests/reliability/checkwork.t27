@@ -23,6 +23,10 @@ func main() {
     check(check_disk(old_report, 0) == 0)
     check(check_report[3] == old_report[0] && check_report[4] == old_report[1])
     check(check_report[5] == old_report[3])
+    check(syscall(SYS_CHECK_WORK, 2, check_report) == 1)
+    result = 1
+    while result > 0 { result = syscall(SYS_CHECK_WORK, 1, check_report) }
+    check(result == 0 && check_report[3] == 0 && check_report[4] == 0)
     check(syscall(SYS_AUTHORITY, 1, AUTH_SANDBOX, "/changed") == 0)
     check(syscall(SYS_CHECK_WORK, 0, check_report) < 0)
     puts("resumable check checks passed\n") exit(0)

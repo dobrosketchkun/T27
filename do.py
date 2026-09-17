@@ -1871,6 +1871,8 @@ def cmd_test(argv: list[str]) -> int:
             [sys.executable, str(ROOT / "tests/reliability/recovery.py")], cwd=ROOT)),
         ("storage faults", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/storagefault.py")], cwd=ROOT)),
+        ("journal recovery", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/journal.py")], cwd=ROOT)),
         ("ABI compatibility", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/compatibility.py")], cwd=ROOT)),
         ("system updates", lambda: subprocess.call(

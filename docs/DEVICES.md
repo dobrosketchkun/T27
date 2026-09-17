@@ -25,7 +25,7 @@ owning 729 tryte addresses.
 | block | 2 | `SECTOR_TRYTES` | `-1460` | r | trytes per sector — 729, but read it rather than assuming |
 | block | 2 | `SECTOR` | `-1461` | rw | which sector the next command acts on |
 | block | 2 | `ADDRESS` | `-1462` | rw | RAM address to transfer to or from |
-| block | 2 | `COMMAND` | `-1463` | w | +1 reads into RAM, -1 writes out of it, +2 atomically commits the entire selected drive image to its backing store, 0 does nothing. Reads/writes modify volatile working state; only successful flush acknowledges durability. Failed flush may leave old or new committed state; no partial committed image. Drives without backing remain volatile. Failed transfers report negative STATUS and must not be consumed as valid data |
+| block | 2 | `COMMAND` | `-1463` | w | +1 reads, -1 writes, +2 flushes, +3 enables incremental persistence after an initial atomic checkpoint, 0 idles. Default flush atomically commits the entire image for legacy guests. Incremental flush writes dirty sectors and acknowledges only after an ordering barrier; interruption may persist any prefix and requires a guest journal. Repeating +3 is harmless. Volatile drives remain volatile. Negative STATUS means failed transfer/flush; no valid data may be assumed. The persistence model treats a completed sector write as indivisible; flushes are not transactions |
 | block | 2 | `STATUS` | `-1464` | r | 0 idle, +1 busy, -1 the last command failed |
 | block | 2 | `IRQ_ENABLE` | `-1465` | rw | +1 to assert slot 2 when a command completes |
 | block | 2 | `IRQ_ACK` | `-1466` | w | write anything to lower slot 2 |

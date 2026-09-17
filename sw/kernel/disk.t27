@@ -8,7 +8,7 @@
 
 var fs_io_error = 0
 var fs_revision = 0
-func read_sector(sector, into) {
+func raw_read_sector(sector, into) {
     if fs_io_error != 0 { clear_words(into, SECTOR_WORDS) return }
     @BLOCK_SECTOR = sector
     @BLOCK_ADDRESS = into
@@ -16,13 +16,28 @@ func read_sector(sector, into) {
     if @BLOCK_STATUS < 0 { fs_io_error = 1 clear_words(into, SECTOR_WORDS) }
 }
 
-func write_sector(sector, from) {
-    if @BLOCK_DRIVE == DRIVE_SYSTEM { fs_revision = fs_revision + 1 }
+func raw_write_sector(sector, from) {
     if fs_io_error != 0 { return }
     @BLOCK_SECTOR = sector
     @BLOCK_ADDRESS = from
     @BLOCK_COMMAND = -1
     if @BLOCK_STATUS < 0 { fs_io_error = 1 }
+}
+
+func read_sector(sector, into) {
+    if journal_on != 0 && @BLOCK_DRIVE == DRIVE_SYSTEM && sector >= 0 && sector < journal_start {
+        let slot = @(journal_map + sector * 3)
+        if slot > 0 { raw_read_sector(journal_start + JOURNAL_DESCRIPTORS + slot, into) return }
+    }
+    raw_read_sector(sector, into)
+}
+
+func write_sector(sector, from) {
+    if @BLOCK_DRIVE == DRIVE_SYSTEM {
+        fs_revision = fs_revision + 1
+        if journal_on != 0 && sector >= 0 && sector < journal_start { journal_write(sector, from) return }
+    }
+    raw_write_sector(sector, from)
 }
 
 // ── the second drive ─────────────────────────────────────────────────────
@@ -244,6 +259,7 @@ func mount() -> word {
     // STATE_DIRTY is -1 and so was "this is not our disk", so a disk that
     // needed checking looked exactly like a disk that could not be read.
     fs_was = super_buffer[SUPER_OFF_STATE / 3]
+    if journal_mount() < 0 { return -1 }
     // Say the disk is in use before touching it, so an interruption from here
     // on is visible next time rather than silent.
     super_write(STATE_DIRTY)
@@ -262,12 +278,7 @@ func fs_sync() -> word {
     table_flush()
     super_write(STATE_CLEAN)
     if fs_io_error != 0 { return -1 }
-    @BLOCK_COMMAND = 2
-    if @BLOCK_STATUS < 0 {
-        fs_io_error = 1
-        return -1
-    }
-    return 0
+    return journal_commit()
 }
 
 func storage_call(slot, number, a0) -> word {

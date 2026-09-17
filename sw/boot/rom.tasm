@@ -1,6 +1,7 @@
 ; Boot selection and recovery run on the guest, before trusting a candidate.
         .org ROM_BASE
-_start: li s0, control
+_start: call journal_recover
+        li s0, control
         li t0, HEADER_SECTOR
         stw t0, zero, BLOCK_SECTOR
         stw s0, zero, BLOCK_ADDRESS
@@ -170,6 +171,172 @@ emit:   stw t0, zero, SERIAL_DATA
 stop:   li t0, 1
         stw t0, zero, HOST_EXIT
         halt
+; Recover the redo transaction before reading boot selectors. Validation is a
+; separate pass: corrupt log data must never be applied to any home sector.
+journal_recover:
+        mov s7, ra
+        ldw t0, zero, BLOCK_SECTOR_COUNT
+        li t1, SUPERBLOCK_SECTOR
+        cmp t2, t0, t1
+        br3 t2, journal_return, journal_return, journal_super
+journal_super:
+        li t0, SUPERBLOCK_SECTOR
+        li t1, journal_super_buffer
+        call journal_read
+        li t0, journal_super_buffer
+        ldw t1, t0, SUPER_OFF_MAGIC
+        li t2, SUPER_MAGIC
+        cmp t1, t1, t2
+        br3 t1, journal_return, journal_find, journal_return
+journal_find:
+        ldw s0, t0, SUPER_OFF_JOURNAL
+        br3 s0, journal_bad, journal_return, journal_bounds
+journal_bounds:
+        ldw t1, t0, SUPER_OFF_SECTORS
+        cmp t1, s0, t1
+        br3 t1, journal_bad, journal_upper, journal_bad
+journal_upper:
+        li t1, JOURNAL_RESERVE
+        add t1, s0, t1
+        ldw t2, zero, BLOCK_SECTOR_COUNT
+        cmp t1, t1, t2
+        br3 t1, journal_lower, journal_lower, journal_bad
+journal_lower:
+        li t1, FIRST_DATA_SECTOR
+        cmp t1, s0, t1
+        br3 t1, journal_bad, journal_bad, journal_header_read
+journal_header_read:
+        mov t0, s0
+        li t1, journal_header_buffer
+        call journal_read
+        li t0, journal_header_buffer
+        ldw t1, t0, 0
+        li t2, JOURNAL_MAGIC
+        cmp t1, t1, t2
+        br3 t1, journal_bad, journal_version, journal_bad
+journal_version:
+        ldw t1, t0, 3
+        li t2, JOURNAL_VERSION
+        cmp t1, t1, t2
+        br3 t1, journal_bad, journal_count, journal_bad
+journal_count:
+        ldw s1, t0, 6
+        br3 s1, journal_bad, journal_return, journal_limit
+journal_limit:
+        li t1, JOURNAL_CAPACITY
+        cmp t1, s1, t1
+        br3 t1, journal_describe, journal_describe, journal_bad
+journal_describe:
+        li s2, 0
+journal_descriptor_loop:
+        li t0, JOURNAL_DESCRIPTORS
+        cmp t0, s2, t0
+        br3 t0, journal_descriptor_read, journal_validate, journal_bad
+journal_descriptor_read:
+        add t0, s0, s2
+        addi t0, t0, 1
+        li t1, SECTOR_TRYTES
+        mul t1, s2, t1
+        li t2, journal_descriptor_buffer
+        add t1, t1, t2
+        call journal_read
+        addi s2, s2, 1
+        j journal_descriptor_loop
+journal_validate:
+        li s3, 0
+journal_pass:
+        li s2, 0
+journal_record:
+        cmp t0, s2, s1
+        br3 t0, journal_record_read, journal_pass_done, journal_bad
+journal_record_read:
+        li t0, 6
+        mul t0, s2, t0
+        li t1, journal_descriptor_buffer
+        add t0, t0, t1
+        ldw s4, t0, 0
+        ldw s6, t0, 3
+        br3 s4, journal_bad, journal_home_upper, journal_home_upper
+journal_home_upper:
+        cmp t0, s4, s0
+        br3 t0, journal_data_read, journal_bad, journal_bad
+journal_data_read:
+        add t0, s0, s2
+        addi t0, t0, JOURNAL_DATA_OFFSET
+        li t1, journal_data_buffer
+        call journal_read
+        mov s5, s4
+        li t0, journal_data_buffer
+        li t1, SECTOR_WORDS
+        li t2, 31
+journal_checksum_loop:
+        ldw t3, t0, 0
+        mul s5, s5, t2
+        add s5, s5, t3
+        addi t0, t0, 3
+        addi t1, t1, -1
+        br3 t1, journal_bad, journal_checksum_done, journal_checksum_loop
+journal_checksum_done:
+        cmp t0, s5, s6
+        br3 t0, journal_bad, journal_record_valid, journal_bad
+journal_record_valid:
+        br3 s3, journal_bad, journal_record_next, journal_apply
+journal_apply:
+        mov t0, s4
+        li t1, journal_data_buffer
+        call journal_write_home
+journal_record_next:
+        addi s2, s2, 1
+        j journal_record
+journal_pass_done:
+        br3 s3, journal_bad, journal_enable, journal_applied
+journal_enable:
+        li t0, 3
+        stw t0, zero, BLOCK_COMMAND
+        ldw t0, zero, BLOCK_STATUS
+        br3 t0, journal_bad, journal_second_pass, journal_bad
+journal_second_pass:
+        li s3, 1
+        j journal_pass
+journal_applied:
+        call journal_barrier
+        li t1, journal_header_buffer
+        stw zero, t1, 6
+        mov t0, s0
+        call journal_write_home
+        call journal_barrier
+journal_return:
+        jr s7, 0
+journal_read:
+        stw t0, zero, BLOCK_SECTOR
+        stw t1, zero, BLOCK_ADDRESS
+        li t2, 1
+        stw t2, zero, BLOCK_COMMAND
+        ldw t2, zero, BLOCK_STATUS
+        br3 t2, journal_bad, journal_io_done, journal_bad
+journal_write_home:
+        stw t0, zero, BLOCK_SECTOR
+        stw t1, zero, BLOCK_ADDRESS
+        li t2, -1
+        stw t2, zero, BLOCK_COMMAND
+        ldw t2, zero, BLOCK_STATUS
+        br3 t2, journal_bad, journal_io_done, journal_bad
+journal_barrier:
+        li t2, 2
+        stw t2, zero, BLOCK_COMMAND
+        ldw t2, zero, BLOCK_STATUS
+        br3 t2, journal_bad, journal_io_done, journal_bad
+journal_io_done:
+        jr ra, 0
+journal_bad:
+        li a0, journal_message
+        j complain
+journal_message: .string "invalid committed journal or recovery I/O failure\n"
+journal_super_buffer: .space SECTOR_WORDS
+journal_header_buffer: .space SECTOR_WORDS
+journal_descriptor_buffer: .space JOURNAL_DESCRIPTOR_WORDS
+journal_data_buffer: .space SECTOR_WORDS
+
 message: .string "no bootable compatible system; use a matching rescue image\n"
 magic: .word TEXE_MAGIC
 control: .space 243

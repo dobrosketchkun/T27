@@ -16,6 +16,13 @@ def run():
     assembly = do.tcomp_module().compile_sources([(p.as_posix(), p.read_text(encoding="utf-8")) for p in paths])
     asm, memory = tas.assemble_sources([("storagefault.tasm", assembly), ("urt.tasm", (ROOT / "sw/ulib/urt.tasm").read_text())], origin=tas.generated.isa.PROGRAM_BASE)
     image = mkimage.install(image, "storagefault", tas.to_texe(memory, asm.entry()), True)
+    # Retain explicit coverage of the legacy atomic-image mode. A slightly
+    # smaller logical volume does not opt into automatic journal reservation;
+    # journal.py separately exercises every incremental persistence phase.
+    legacy = bytearray(image)
+    at = tas.generated.isa.SUPERBLOCK_SECTOR * mkimage._sector_bytes() + tas.generated.isa.SUPER_OFF_SECTORS * 2
+    legacy[at:at + 6] = mkimage._words([tas.generated.isa.SECTORS - 1])
+    image = bytes(legacy)
     for operation in ("read", "write", "flush"):
         disk = do.BUILD / f"storagefault-{operation}.timg"
         disk.write_bytes(image)

@@ -1,0 +1,106 @@
+// Redo data is written before home sectors. A mapping makes uncommitted writes
+// visible to the running filesystem without making them durable at home.
+var journal_on = 0
+var journal_start = 0
+var journal_count = 0
+var journal_map = 0
+var journal_descriptors = 0
+var journal_header[SECTOR_WORDS]
+var journal_buffer[SECTOR_WORDS]
+
+func journal_checksum(sector, from) -> word {
+    var result = sector var i = 0
+    while i < SECTOR_WORDS { result = result * 31 + @(from + i * 3) i = i + 1 }
+    return result
+}
+
+func journal_flush_device() -> word {
+    if fs_io_error != 0 { return -1 }
+    @BLOCK_COMMAND = 2
+    if @BLOCK_STATUS < 0 { fs_io_error = 1 return -1 }
+    return 0
+}
+
+func journal_write(sector, from) {
+    var slot = @(journal_map + sector * 3) - 1
+    if slot < 0 {
+        if journal_count >= JOURNAL_CAPACITY { fs_io_error = 1 return }
+        slot = journal_count journal_count = journal_count + 1
+        @(journal_map + sector * 3) = slot + 1
+    }
+    @(journal_descriptors + slot * 6) = sector
+    @(journal_descriptors + slot * 6 + 3) = journal_checksum(sector, from)
+    raw_write_sector(journal_start + 1 + JOURNAL_DESCRIPTORS + slot, from)
+}
+
+func journal_commit() -> word {
+    if journal_on == 0 { return journal_flush_device() }
+    if fs_io_error != 0 { return -1 }
+    if journal_count == 0 { return journal_flush_device() }
+    let pages = floor_div(journal_count * 2 + SECTOR_WORDS - 1, SECTOR_WORDS)
+    var page = 0
+    while page < pages {
+        raw_write_sector(journal_start + 1 + page, journal_descriptors + page * SECTOR_TRYTES)
+        page = page + 1
+    }
+    if journal_flush_device() < 0 { return -1 }
+    journal_header[0] = JOURNAL_MAGIC journal_header[1] = JOURNAL_VERSION journal_header[2] = journal_count
+    raw_write_sector(journal_start, journal_header)
+    if journal_flush_device() < 0 { return -1 }
+    var slot = 0
+    while slot < journal_count {
+        raw_read_sector(journal_start + 1 + JOURNAL_DESCRIPTORS + slot, journal_buffer)
+        if fs_io_error != 0 || journal_checksum(@(journal_descriptors + slot * 6), journal_buffer) != @(journal_descriptors + slot * 6 + 3) { fs_io_error = 1 return -1 }
+        raw_write_sector(@(journal_descriptors + slot * 6), journal_buffer)
+        slot = slot + 1
+    }
+    if journal_flush_device() < 0 { return -1 }
+    journal_header[2] = 0
+    raw_write_sector(journal_start, journal_header)
+    if journal_flush_device() < 0 { return -1 }
+    slot = 0
+    while slot < journal_count {
+        @(journal_map + @(journal_descriptors + slot * 6) * 3) = 0
+        slot = slot + 1
+    }
+    journal_count = 0
+    return 0
+}
+
+func journal_mount() -> word {
+    journal_start = super_buffer[SUPER_OFF_JOURNAL / 3]
+    if journal_start == 0 {
+        if fs_total != SECTORS || fs_total != @BLOCK_SECTOR_COUNT { return 0 }
+        let proposed = fs_total - JOURNAL_RESERVE
+        var sector = proposed
+        while sector < fs_total {
+            if table_get(sector) != TABLE_FREE { return 0 }
+            sector = sector + 1
+        }
+        journal_start = proposed
+        journal_header[0] = JOURNAL_MAGIC journal_header[1] = JOURNAL_VERSION journal_header[2] = 0
+        raw_write_sector(journal_start, journal_header)
+        sector = proposed
+        while sector < fs_total { table_set(sector, TABLE_RESERVED) sector = sector + 1 }
+        table_flush()
+        fs_total = proposed
+        super_buffer[SUPER_OFF_SECTORS / 3] = fs_total
+        super_buffer[SUPER_OFF_JOURNAL / 3] = journal_start
+        raw_write_sector(SUPERBLOCK_SECTOR, super_buffer)
+        if journal_flush_device() < 0 { return -1 }
+    }
+    if journal_start != fs_total || journal_start + JOURNAL_RESERVE > @BLOCK_SECTOR_COUNT { return -1 }
+    raw_read_sector(journal_start, journal_header)
+    // The matching ROM must finish recovery before choosing the kernel/base.
+    if fs_io_error != 0 || journal_header[0] != JOURNAL_MAGIC || journal_header[1] != JOURNAL_VERSION || journal_header[2] != 0 { return -1 }
+    journal_map = reserve_trytes(SECTORS * 3)
+    journal_descriptors = reserve_trytes(JOURNAL_DESCRIPTORS * SECTOR_TRYTES)
+    // Low-memory machines can still safely use atomic image persistence.
+    if journal_map < 0 || journal_descriptors < 0 { journal_map = 0 journal_descriptors = 0 return 0 }
+    clear_words(journal_map, SECTORS)
+    clear_words(journal_descriptors, JOURNAL_DESCRIPTORS * SECTOR_WORDS)
+    @BLOCK_COMMAND = 3
+    if @BLOCK_STATUS < 0 { fs_io_error = 1 return -1 }
+    journal_on = 1
+    return 0
+}

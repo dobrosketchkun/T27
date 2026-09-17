@@ -680,8 +680,8 @@ summary = "administrator only. Stage requires /systems/name/kernel and /systems/
 [[calls]]
 name = "CHECK_WORK"
 number = 171
-args = "a0 = 0 begin, 1 advance, -1 cancel; a1 = six-word report"
-summary = "administrator-only read-only filesystem check. One owner; exit cancels. Report [phase (1 clear, 2 tree, 3 allocation, 0 done), reached sectors, total sectors, lost, shared, free]. Advance processes at most one directory entry, chain link or allocation-table page. Returns 1 pending, 0 complete/cancelled, -1 error, -2 filesystem changed (restart required). Legacy CHECK repair remains synchronous. No mutation lock is held between calls"
+args = "a0 = 0 begin check, 2 begin repair, 1 advance, -1 cancel; a1 = six-word report"
+summary = "administrator-only resumable filesystem check/repair. One owner; exit cancels. Report [phase (1 clear, 2 tree, 3 allocation, 0 done), reached sectors, total sectors, lost, shared, free]. Advance processes at most one directory entry, chain link or allocation-table page. Repair reclaims unreachable sectors only after traversal finds no structural conflicts; cancellation can leave a safely repaired prefix. Returns 1 pending, 0 complete/cancelled, -1 error, -2 filesystem changed (restart required). No mutation lock is held between calls; caller syncs repaired metadata for durability"
 
 [[calls]]
 name = "PROCESS_STATS"

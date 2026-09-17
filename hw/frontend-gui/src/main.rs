@@ -374,6 +374,7 @@ impl App {
                 event_loop.exit();
                 return;
             }
+            if !block.incremental_backed(0) {
             let mut bytes = Vec::with_capacity(block.image().len() * 2);
             for tryte in block.image() {
                 bytes.extend_from_slice(&tryte.to_le_bytes());
@@ -381,6 +382,7 @@ impl App {
             if let Err(error) = t27_emu::storage::atomic_write(&path, &bytes) {
                 eprintln!("t27-gui: cannot write {path}: {error}");
                 self.output_error = Some(format!("cannot write {path}: {error}"));
+            }
             }
         }
         event_loop.exit();

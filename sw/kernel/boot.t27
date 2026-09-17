@@ -26,9 +26,7 @@ func boot_commit() -> word {
     if fs_sync() < 0 { return -1 }
     write_sector(HEADER_SECTOR, boot_header)
     if fs_io_error != 0 { return -1 }
-    @BLOCK_COMMAND = 2
-    if @BLOCK_STATUS < 0 { fs_io_error = 1 return -1 }
-    return 0
+    return journal_commit()
 }
 
 func boot_file_valid(ref, kernel) -> word {

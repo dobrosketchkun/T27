@@ -17,7 +17,14 @@ var one[2]
 // a file, or a pipe into another program. Nothing here knows which, and that
 // is the point: a program is redirected by whoever started it.
 func write(fd, from, count) -> word {
-    return syscall(SYS_WRITE, fd, from, count)
+    if count <= 0 { return syscall(SYS_WRITE, fd, from, count) }
+    var done = 0
+    while done < count {
+        let moved = syscall(SYS_WRITE, fd, from + done * 3, count - done)
+        if moved <= 0 { if done == 0 { return moved } return done }
+        done = done + moved
+    }
+    return done
 }
 
 func read(fd, into, count) -> word {

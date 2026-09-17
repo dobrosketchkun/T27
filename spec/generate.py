@@ -1044,6 +1044,10 @@ def gen_python(
         emit_fs(f"SUPER_{key.upper()}", filesystem["superblock"][key])
     for f in filesystem["superblock"]["fields"]:
         emit_fs(f"SUPER_OFF_{f['name']}", f["word"] * isa["sizes"]["trytes_per_word"])
+    for key in ("reserve", "descriptors", "capacity", "threshold", "magic", "version"):
+        emit_fs(f"JOURNAL_{key.upper()}", filesystem["journal"][key])
+    emit_fs("JOURNAL_DESCRIPTOR_WORDS", filesystem["journal"]["descriptors"] * layout["sector_words"])
+    emit_fs("JOURNAL_DATA_OFFSET", filesystem["journal"]["descriptors"] + 1)
     for key in ("clean", "dirty", "fresh"):
         emit_fs(f"STATE_{key.upper()}", filesystem["state"][key])
     for key in ("entry_trytes", "entry_words", "name_words", "entries_per_sector"):

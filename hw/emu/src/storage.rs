@@ -38,6 +38,59 @@ pub fn atomic_write(path: impl AsRef<Path>, bytes: &[u8]) -> io::Result<()> {
 mod tests {
     use super::*;
     #[test]
+    fn incremental_flush_writes_only_dirty_sectors_and_preserves_failed_prefix() {
+        use crate::devices::{Block, Device};
+        use t27_core::isa::format::SECTOR_TRYTES;
+        let path = std::env::temp_dir().join(format!("t27-incremental-{}.timg", std::process::id()));
+        let size = SECTOR_TRYTES as usize;
+        let mut block = Block::new(vec![0; size * 3], SECTOR_TRYTES);
+        block.set_backing(0, &path);
+        block.write(4, 3).unwrap();
+        assert_eq!(block.read(5), Some(0));
+        let baseline = block.persisted_bytes();
+        block.deliver(1, &vec![7; size]);
+        block.write(4, 2).unwrap();
+        assert_eq!(block.persisted_bytes() - baseline, size as u64 * 2);
+        let durable = fs::read(&path).unwrap();
+        assert_eq!(&durable[size * 2..size * 4], [7, 0].repeat(size));
+        block.inject_fault(3, 2);
+        block.write(4, 2).unwrap(); // arm injection
+        block.deliver(0, &vec![8; size]);
+        block.deliver(2, &vec![9; size]);
+        block.write(4, 2).unwrap();
+        assert_eq!(block.read(5), Some(-1));
+        assert!(block.io_failed());
+        let cut = fs::read(&path).unwrap();
+        assert_eq!(&cut[..size * 2], [8, 0].repeat(size));
+        assert_eq!(&cut[size * 4..], vec![0; size * 2]);
+        fs::remove_file(path).unwrap();
+    }
+    #[test]
+    fn restored_incremental_disk_checkpoints_snapshot_before_sector_updates() {
+        use crate::devices::{Block, Device};
+        use t27_core::isa::format::SECTOR_TRYTES;
+        let path = std::env::temp_dir().join(format!("t27-restored-{}.timg", std::process::id()));
+        let size = SECTOR_TRYTES as usize;
+        let mut block = Block::new(vec![0; size * 3], SECTOR_TRYTES);
+        block.set_backing(0, &path);
+        block.write(4, 3).unwrap();
+        block.deliver(1, &vec![7; size]);
+        let saved = block.save(); // includes unflushed working data
+        block.deliver(2, &vec![9; size]);
+        block.write(4, 2).unwrap();
+        block.load(&saved);
+        block.write(4, 2).unwrap();
+        assert_eq!(block.read(5), Some(0));
+        let durable = fs::read(&path).unwrap();
+        assert_eq!(&durable[size * 2..size * 4], [7, 0].repeat(size));
+        assert_eq!(&durable[size * 4..], vec![0; size * 2]);
+        let baseline = block.persisted_bytes();
+        block.deliver(0, &vec![8; size]);
+        block.write(4, 2).unwrap();
+        assert_eq!(block.persisted_bytes() - baseline, size as u64 * 2);
+        fs::remove_file(path).unwrap();
+    }
+    #[test]
     fn injected_transfer_failure_replays_and_never_supplies_stale_data() {
         use crate::devices::{Block, Device};
         use t27_core::isa::format::SECTOR_TRYTES;

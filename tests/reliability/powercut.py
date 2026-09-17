@@ -53,7 +53,7 @@ def run():
             proc.stdout.close()
             proc.stderr.close()
         # A fresh emulator reads only what actually reached the backing file.
-        result = subprocess.run([str(do.FAST_CLI), "--rom", str(rom), "--disk", str(disk), "--max-steps", "20000000"], input=b"cat /document\nfsck\nexit\n", capture_output=True, timeout=30)
+        result = subprocess.run([str(do.FAST_CLI), "--rom", str(rom), "--disk", str(disk), "--disk-out", str(disk), "--max-steps", "20000000"], input=b"cat /document\nfsck\nexit\n", capture_output=True, timeout=30)
         output = result.stdout.decode(errors="replace")
         (do.BUILD / f"powercut-{label}.out").write_text(output, encoding="utf-8")
         assert "the disk is sound" in output, output
