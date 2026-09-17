@@ -1897,7 +1897,7 @@ def cmd_test(argv: list[str]) -> int:
         ("delegated documents", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/documents.py")], cwd=ROOT)),
         ("guest session", lambda: subprocess.call(
-            [sys.executable, str(ROOT / "tests/reliability/session.py")], cwd=ROOT)),
+            [sys.executable, str(ROOT / "tests/reliability/session_manager.py")], cwd=ROOT)),
         ("session restart and reboot", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/session_graphical.py")], cwd=ROOT)),
         ("native pixel handoff", lambda: subprocess.call(
