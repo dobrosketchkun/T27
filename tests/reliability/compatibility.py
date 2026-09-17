@@ -1,4 +1,4 @@
-"""Freeze the previous user ABI probe; exercise independent header requirements."""
+"""Current executable headers run; obsolete and unsupported headers are refused."""
 from pathlib import Path
 import sys
 ROOT = Path(__file__).resolve().parents[2]
@@ -11,17 +11,15 @@ def run():
     tas = do.tas_module()
     isa = tas.generated.isa
     import mkimage
-    # This probe uses only the previous ABI's write and exit calls. No current
-    # runtime is linked, so the previous-contract test cannot acquire new calls.
     source = """_start: li a0, 1
         li a1, message
-        li a2, 15
+        li a2, 17
         trap SYS_WRITE
         li a0, 0
         trap SYS_EXIT
-message: .string "prior ABI works"
+message: .string "current ABI works"
 """
-    asm, memory = tas.assemble_sources([("prior-abi.tasm", source)], origin=isa.PROGRAM_BASE)
+    asm, memory = tas.assemble_sources([("current-abi.tasm", source)], origin=isa.PROGRAM_BASE)
     program = tas.to_texe(memory, asm.entry())
     def header(changes):
         value = bytearray(program)
@@ -30,7 +28,9 @@ message: .string "prior ABI works"
             value[offset:offset + 6] = mkimage._words([word])
         return bytes(value)
     variants = {
-        "legacy": dict(VERSION_MINOR=isa.ISA_MIN_MINOR, ABI_MAJOR=0, ABI_MINOR=0, FEATURES=0),
+        "current": {},
+        "old-cpu": dict(VERSION_MINOR=isa.VERSION_MINOR - 1),
+        "legacy": dict(ABI_MAJOR=0, ABI_MINOR=0, FEATURES=0),
         "prior": dict(ABI_MAJOR=isa.API_MAJOR, ABI_MINOR=0),
         "future": dict(ABI_MINOR=isa.API_MINOR + 1),
         "wrong-major": dict(ABI_MAJOR=isa.API_MAJOR + 1),
@@ -41,10 +41,10 @@ message: .string "prior ABI works"
     for name, changes in variants.items():
         image = mkimage.install(image, name, header(changes), True)
     output, _ = do._guest_run(image, "\n".join(variants) + "\necho compatible-prompt\nexit\n", "compatibility")
-    assert output.count("prior ABI works") == 2, output
-    assert output.count("unsupported ISA, ABI or required feature") == 5, output
+    assert output.count("current ABI works") == 1, output
+    assert output.count("unsupported ISA, ABI or required feature") == len(variants) - 1, output
     assert "compatible-prompt" in output, output
-    print("ok: legacy and prior ABI run; future ABI, ISA and feature requirements rejected")
+    print("ok: current executable runs; obsolete and unsupported requirements rejected")
     return 0
 
 if __name__ == "__main__":

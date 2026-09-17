@@ -39,6 +39,17 @@ def run():
     superblock = tas.generated.isa.SUPERBLOCK_SECTOR * sector_bytes
     log_start = mkimage._word_at(baseline[superblock:], tas.generated.isa.SUPER_OFF_JOURNAL // 3)
     assert log_start > 0
+    header = log_start * sector_bytes
+    for label, at, value in [
+        ("obsolete-format", superblock + tas.generated.isa.SUPER_OFF_VERSION * 2, 3),
+        ("missing-journal", superblock + tas.generated.isa.SUPER_OFF_JOURNAL * 2, 0),
+        ("obsolete-header", header + 6, 1),
+    ]:
+        damaged = bytearray(baseline)
+        damaged[at:at + 6] = mkimage._words([value])
+        after, output, _ = execute(bytes(damaged), "exit\n", label)
+        assert "invalid committed journal" in output, (label, output)
+        assert after == bytes(damaged), "unsupported storage must fail before writing"
     pending = None
     for nth in range(1, 29):
         cut, output, _ = execute(baseline, "journal change\nexit\n", f"cut-{nth}", f"persist:{nth}")
@@ -75,13 +86,6 @@ def run():
         after, output, _ = execute(bytes(damaged), "exit\n", "damaged-" + label)
         assert "invalid committed journal" in output, (label, output)
         assert after == bytes(damaged), "validation must precede all home writes"
-    legacy = bytearray(baseline)
-    header = log_start * sector_bytes
-    legacy[header + 6:header + 12] = mkimage._words([1])
-    legacy[header + 18:header + 24] = mkimage._words([0])
-    migrated, output, _ = execute(bytes(legacy), "fsck\nexit\n", "v1-migration")
-    assert "the disk is sound" in output, output
-    assert mkimage._word_at(migrated[header:], 1) == tas.generated.isa.JOURNAL_VERSION
     _, _, idle = execute(baseline, "exit\n", "idle-volume")
     _, output, saved = execute(baseline, "journal change\nexit\n", "save-volume")
     assert "SAVE-ACK" in output

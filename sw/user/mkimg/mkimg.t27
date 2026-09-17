@@ -73,7 +73,7 @@ func put_sector(which) {
 // one is marked as the end, so nothing else has to carry an end marker.
 func reserve(count) -> word {
     let first = next_free
-    if first + count > SECTORS {
+    if first + count > SECTORS - JOURNAL_RESERVE {
         fail("that will not fit on a disk")
     }
     var i = 0
@@ -252,7 +252,8 @@ func write_superblock(root) {
     clear_sector()
     sector[SUPER_OFF_MAGIC / 3] = SUPER_MAGIC
     sector[SUPER_OFF_VERSION / 3] = SUPER_VERSION
-    sector[SUPER_OFF_SECTORS / 3] = SECTORS
+    sector[SUPER_OFF_SECTORS / 3] = SECTORS - JOURNAL_RESERVE
+    sector[SUPER_OFF_JOURNAL / 3] = SECTORS - JOURNAL_RESERVE
     sector[SUPER_OFF_TABLE / 3] = TABLE_SECTOR
     sector[SUPER_OFF_TABLE_SECTORS / 3] = TABLE_SECTORS
     sector[SUPER_OFF_DATA / 3] = FIRST_DATA_SECTOR
@@ -261,6 +262,10 @@ func write_superblock(root) {
     // when it lets go, so a disk that still says DIRTY was interrupted.
     sector[SUPER_OFF_STATE / 3] = STATE_FRESH
     put_sector(SUPERBLOCK_SECTOR)
+    clear_sector()
+    sector[0] = JOURNAL_MAGIC sector[1] = JOURNAL_VERSION
+    sector[3] = JOURNAL_MAGIC + JOURNAL_VERSION
+    put_sector(SECTORS - JOURNAL_RESERVE)
 }
 
 func write_table() {
@@ -332,7 +337,7 @@ func main() {
 
     var s = 0
     while s < SECTORS {
-        if s < FIRST_DATA_SECTOR {
+        if s < FIRST_DATA_SECTOR || s >= SECTORS - JOURNAL_RESERVE {
             table[s] = TABLE_RESERVED
         } else {
             table[s] = TABLE_FREE

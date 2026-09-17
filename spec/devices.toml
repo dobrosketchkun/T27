@@ -164,7 +164,7 @@ summary = "disk images, addressed in fixed-size sectors"
   address = -1463
   width   = "word"
   access  = "w"
-  summary = "+1 reads, -1 writes, +2 flushes, +3 enables incremental persistence after an initial atomic checkpoint, 0 idles. Default flush atomically commits the entire image for legacy guests. Incremental flush writes dirty sectors and acknowledges only after an ordering barrier; interruption may persist any prefix and requires a guest journal. Repeating +3 is harmless. Volatile drives remain volatile. Negative STATUS means failed transfer/flush; no valid data may be assumed. The persistence model treats a completed sector write as indivisible; flushes are not transactions"
+  summary = "+1 reads, -1 writes, +2 flushes, 0 idles. Flush writes dirty sectors and acknowledges only after an ordering barrier; interruption may persist any prefix and requires a guest journal. The first flush initializes the backing image; restoring a snapshot requires a fresh whole-image checkpoint. Volatile drives remain volatile. Negative STATUS means failed transfer/flush; no valid data may be assumed. The persistence model treats a completed sector write as indivisible; flushes are not transactions"
 
   [[devices.registers]]
   name    = "STATUS"

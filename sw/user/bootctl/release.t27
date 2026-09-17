@@ -133,7 +133,7 @@ func release_verify() {
     join(release_manifest, directory, "release.manifest")
     let fd = open(release_manifest, OPEN_READ)
     if fd < 0 || release_exact(fd, release_header, 9) < 0 { app_release_fail() }
-    if release_header[0] != RELEASE_MAGIC || release_header[1] != RELEASE_VERSION || release_header[2] != VERSION_MAJOR || release_header[3] != VERSION_MINOR || release_header[4] != API_MAJOR || release_header[5] < 0 || release_header[5] > API_MINOR || release_header[6] < 0 || release_header[6] > API_FEATURES { app_release_fail() }
+    if release_header[0] != RELEASE_MAGIC || release_header[1] != RELEASE_VERSION || release_header[2] != VERSION_MAJOR || release_header[3] != VERSION_MINOR || release_header[4] != API_MAJOR || release_header[5] != API_MINOR || release_header[6] < 0 || release_header[6] > API_FEATURES { app_release_fail() }
     release_count = release_header[7]
     release_algorithm = release_header[8]
     if release_algorithm < 0 || release_algorithm > 1 { app_release_fail() }

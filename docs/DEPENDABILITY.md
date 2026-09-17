@@ -1,5 +1,8 @@
 # Dependable application platform
 
+This is a historical milestone record. The current-format-only policy in
+[APPLICATIONS.md](APPLICATIONS.md) supersedes its backward-compatibility promises.
+
 This milestone implements the five follow-on maturity areas. All five are
 complete, with tested increments committed and final integrated verification
 recorded below.

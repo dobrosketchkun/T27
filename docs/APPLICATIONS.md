@@ -252,9 +252,8 @@ after a call; subtract one instruction (three trytes) for call-site lookup.
 
 **Package archives:** six header words `3`, `file_count`, `name_length`,
 `version_length`, `abi_major`, `abi_minor`; then name and version characters;
-then a dependency count. ABI major 1, minors 0 and 1 are supported; executable
-headers are independently checked. Legacy format 2 archives with ISA major 2,
-minors 3 through the current minor remain accepted.
+then a dependency count. The current ABI version is required; executable
+headers are independently checked. Rebuild obsolete archives with current tools.
 Each dependency has two length words followed by its name and version. Each file
 has `name_length`, `content_word_count`, `mode`, then name and contents. No padding
 or trailing data is permitted. Structural validation and executable-header
@@ -340,7 +339,8 @@ is running and does not persist a fault if power is lost before collection.
 In `debug`, `m app.map` selects the source map, `a .next.tasm` selects matching
 compiler assembly, and `v name` inspects a local or parameter's recorded storage.
 Stop after its initialization; see [variable-location limits](../spec/debugging.md).
-`n` steps a source range and `b`, `d`, `l` manage nine one-shot breakpoints.
+`f helper.t27 4` sets a source-line breakpoint. `n` steps a source range and
+`b`, `d`, `l` manage nine one-shot breakpoints.
 
 The ROM records an attempt before entering the candidate. If it is not
 confirmed, the following boot falls back to the known-good selection in rescue
@@ -357,4 +357,11 @@ Host image repacking refuses images with live boot selectors because repacking
 relocates their sector references. Use guest tools for maintenance, or build a
 separate image. Storage errors poison the current filesystem session: further
 filesystem operations fail and shutdown refuses to export its uncommitted
-working image. Restart from the last successful whole-image commit.
+working image. Every filesystem disk recovers the last committed transaction
+before selecting a kernel. Both image builders initialize the required journal;
+obsolete disk formats must be rebuilt with current tools.
+See [the journal contract](../spec/journal.md) for ordering and the
+sector-failure model. A small save writes only changed sectors after the initial
+backing checkpoint. Ordinary `fsck` and `fsck repair` advance incrementally;
+another writer invalidates their scan and requires a retry. Repair refuses
+structural conflicts and can safely leave a reclaimed prefix if cancelled.

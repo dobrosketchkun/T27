@@ -189,8 +189,13 @@ journal_super:
         cmp t1, t1, t2
         br3 t1, journal_return, journal_find, journal_return
 journal_find:
+        ldw t1, t0, SUPER_OFF_VERSION
+        li t2, SUPER_VERSION
+        cmp t1, t1, t2
+        br3 t1, journal_bad, journal_location, journal_bad
+journal_location:
         ldw s0, t0, SUPER_OFF_JOURNAL
-        br3 s0, journal_bad, journal_return, journal_bounds
+        br3 s0, journal_bad, journal_bad, journal_bounds
 journal_bounds:
         ldw t1, t0, SUPER_OFF_SECTORS
         cmp t1, s0, t1
@@ -200,7 +205,7 @@ journal_upper:
         add t1, s0, t1
         ldw t2, zero, BLOCK_SECTOR_COUNT
         cmp t1, t1, t2
-        br3 t1, journal_lower, journal_lower, journal_bad
+        br3 t1, journal_bad, journal_lower, journal_bad
 journal_lower:
         li t1, FIRST_DATA_SECTOR
         cmp t1, s0, t1
@@ -218,11 +223,7 @@ journal_version:
         ldw t1, t0, 3
         li t2, JOURNAL_VERSION
         cmp t1, t1, t2
-        br3 t1, journal_legacy, journal_checked_count, journal_bad
-journal_legacy:
-        ldw t1, t0, 3
-        addi t1, t1, -1
-        br3 t1, journal_bad, journal_count, journal_bad
+        br3 t1, journal_bad, journal_checked_count, journal_bad
 journal_checked_count:
         ldw s1, t0, 6
         li t1, 31
@@ -305,10 +306,7 @@ journal_record_next:
 journal_pass_done:
         br3 s3, journal_bad, journal_enable, journal_applied
 journal_enable:
-        li t0, 3
-        stw t0, zero, BLOCK_COMMAND
-        ldw t0, zero, BLOCK_STATUS
-        br3 t0, journal_bad, journal_second_pass, journal_bad
+        call journal_barrier
 journal_second_pass:
         li s3, 1
         j journal_pass

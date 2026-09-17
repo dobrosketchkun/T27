@@ -55,6 +55,11 @@ Application confinement and quotas, explicit storage-failure handling,
 versioned system updates with rescue boot, and ABI compatibility are covered in
 [docs/DEPENDABILITY.md](docs/DEPENDABILITY.md). Use `sandbox` or `pkg run` for
 restricted launches and `bootctl` for guest system updates.
+Desktop launch manifests, private application state, cancellable copies,
+resumable filesystem checks, source-level debugging, journal recovery and
+verified release bundles are tracked in [docs/DAILY_USE.md](docs/DAILY_USE.md).
+`do.py soak` checks repeated guest work and editor responsiveness for one host
+wall hour, including reboot verification after every batch.
 
 ## Running it
 

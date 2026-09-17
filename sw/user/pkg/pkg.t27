@@ -297,12 +297,8 @@ func validate_app(where, size, mode) {
 func install() {
     input_fd = open(argument, OPEN_READ) need(input_fd)
     take(input_fd, header, 6)
-    if (header[0] != 2 && header[0] != 3) || header[1] < 1 || header[1] > PACKAGE_FILES || header[2] < 1 || header[2] >= 24 || header[3] < 1 || header[3] >= 24 { fail("invalid package header") }
-    if header[0] == 2 {
-        if header[4] != VERSION_MAJOR || header[5] < ISA_MIN_MINOR || header[5] > VERSION_MINOR { fail("unsupported legacy package ISA") }
-    } else {
-        if header[4] != API_MAJOR || header[5] < 0 || header[5] > API_MINOR { fail("unsupported package ABI requirement") }
-    }
+    if header[0] != 3 || header[1] < 1 || header[1] > PACKAGE_FILES || header[2] < 1 || header[2] >= 24 || header[3] < 1 || header[3] >= 24 { fail("invalid package header") }
+    if header[4] != API_MAJOR || header[5] != API_MINOR { fail("unsupported package ABI requirement") }
     let count = header[1]
     take(input_fd, package, header[2]) package[header[2]] = 0
     take(input_fd, version, header[3]) version[header[3]] = 0

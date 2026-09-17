@@ -381,7 +381,7 @@ impl App {
                 event_loop.exit();
                 return;
             }
-            if !block.incremental_backed(0) {
+            if !block.backing_initialized(0) {
             let mut bytes = Vec::with_capacity(block.image().len() * 2);
             for tryte in block.image() {
                 bytes.extend_from_slice(&tryte.to_le_bytes());

@@ -898,7 +898,6 @@ def gen_python(
         "# File formats and the memory map, from spec/formats.toml.",
         f"VERSION_MAJOR = {major}",
         f"VERSION_MINOR = {minor}",
-        f"ISA_MIN_MINOR = {formats['versioning']['minimum_minor']}",
         f"TEXE_MAGIC = {texe['magic']}",
         f"TEXE_HEADER_WORDS = {texe['header_words']}",
         f"TEXE_HEADER_TRYTES = {texe['header_trytes']}",
@@ -973,7 +972,6 @@ def gen_python(
     format_names = [
         "VERSION_MAJOR",
         "VERSION_MINOR",
-        "ISA_MIN_MINOR",
         "TEXE_MAGIC",
         "TEXE_HEADER_TRYTES",
         "SECTOR_TRYTES",

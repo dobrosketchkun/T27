@@ -4,7 +4,7 @@
 
 ## Versioning
 
-Boot kernels and snapshots require the current isa version; user executables support isa major 2, minors 3 through the current minor, independently of the application abi. abi major 1 supports required minors 0 through 2. legacy zero abi fields mean abi 1.0 with no required features. future abi minors, other majors and unknown required features are rejected before allocation.
+Boot kernels and snapshots require the current isa version; user executables require the current isa and application abi versions. obsolete or future versions, zero abi headers and unknown required features are rejected before allocation.
 
 Everything built now records **2.4.0**.
 
@@ -20,7 +20,7 @@ Header then payload, both in trytes, little-endian i16 on disk. The header is 9 
 | 3 | `LOAD` | address the payload is copied to |
 | 4 | `ENTRY` | address to jump to once loaded |
 | 5 | `LENGTH` | payload length in trytes |
-| 6 | `ABI_MAJOR` | required application ABI major; zero with zero remaining ABI fields denotes legacy ABI 1.0 |
+| 6 | `ABI_MAJOR` | required application ABI major; must match the current ABI |
 | 7 | `ABI_MINOR` | minimum application ABI minor within the required major |
 | 8 | `FEATURES` | required application feature mask; zero requests no optional features |
 

@@ -230,7 +230,7 @@ pub mod dev {
     pub const BLOCK_SECTOR: i64 = -1461;
     /// RAM address to transfer to or from
     pub const BLOCK_ADDRESS: i64 = -1462;
-    /// +1 reads, -1 writes, +2 flushes, +3 enables incremental persistence after an initial atomic checkpoint, 0 idles. Default flush atomically commits the entire image for legacy guests. Incremental flush writes dirty sectors and acknowledges only after an ordering barrier; interruption may persist any prefix and requires a guest journal. Repeating +3 is harmless. Volatile drives remain volatile. Negative STATUS means failed transfer/flush; no valid data may be assumed. The persistence model treats a completed sector write as indivisible; flushes are not transactions
+    /// +1 reads, -1 writes, +2 flushes, 0 idles. Flush writes dirty sectors and acknowledges only after an ordering barrier; interruption may persist any prefix and requires a guest journal. The first flush initializes the backing image; restoring a snapshot requires a fresh whole-image checkpoint. Volatile drives remain volatile. Negative STATUS means failed transfer/flush; no valid data may be assumed. The persistence model treats a completed sector write as indivisible; flushes are not transactions
     pub const BLOCK_COMMAND: i64 = -1463;
     /// 0 idle, +1 busy, -1 the last command failed
     pub const BLOCK_STATUS: i64 = -1464;
@@ -575,7 +575,7 @@ pub mod format {
         pub const ENTRY: usize = 4;
         /// payload length in trytes
         pub const LENGTH: usize = 5;
-        /// required application ABI major; zero with zero remaining ABI fields denotes legacy ABI 1.0
+        /// required application ABI major; must match the current ABI
         pub const ABI_MAJOR: usize = 6;
         /// minimum application ABI minor within the required major
         pub const ABI_MINOR: usize = 7;

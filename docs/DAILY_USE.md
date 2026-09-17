@@ -16,7 +16,7 @@ verification only. The prior milestone is recorded in DEPENDABILITY.md.
    Cancellation must preserve existing destination data. Measure editor input
    latency while checking and filling a disk, not just eventual completion.
 3. [x] Incremental durable storage. Specify sector persistence and ordering,
-   implement a guest journal and recovery before enabling incremental backing
+   implement a mandatory guest journal and recovery with sector backing
    writes. Preserve acknowledged saves under systematic power cuts, including
    interrupted recovery. Measure physical bytes written for small saves and
    compare them with disk size. Document transaction capacity and exhaustion.
@@ -27,7 +27,7 @@ verification only. The prior milestone is recorded in DEPENDABILITY.md.
 5. [x] Release discipline. Produce versioned guest release bundles with kernel,
    base applications, compatibility requirements and integrity verification.
    Require explicit health validation before confirming a candidate. Preserve
-   older release fixtures and user data across upgrade, damaged-bundle rejection
+   user data across current-format release upgrades, damaged-bundle rejection
    and rollback; never repack a working installation to perform the upgrade.
 
 ## Integration acceptance
@@ -77,11 +77,22 @@ Completed increments (the larger acceptance criteria above remain open):
 - Release manifests (fast Adler-32 or optional SHA-256), damaged-member rejection
   and mandatory candidate health attestation. Independent digest vectors,
   network regression and upgrade/confirmation/rollback/rescue/interruption
-  tests passed. A pinned pre-journal revision, cf86d19, also upgraded, migrated its
-  disk and rolled back while preserving user data, without host repacking after
-  the initial installation-media setup.
+  tests passed. Obsolete-format migration and pinned historical installation
+  fixtures have been removed: only current-format releases are supported.
 - Journal version 2 checks record data, home addresses and the committed count.
-  All 28 save cuts, eight repeated-recovery cuts, six corruptions and version-1
-  header migration passed. Small paired save: 24,786 additional physical bytes
+  The prior run passed 28 save cuts, eight repeated-recovery cuts and six corruptions.
+  Current-format-only storage is being rechecked. Small paired save: 24,786 additional physical bytes
   on an 86,093,442-byte disk. Sector persistence is the tested failure unit.
 - Fast suite passed: generated contracts, Rust tests and 89 Python tests.
+- Full-kernel compilation exposed retained compiler-pool buffers and the image
+  builder's 64-file ceiling. The compiler now reclaims superseded arrays and
+  parsed tokens, grows output more gradually, and matches host output for all
+  8,644 kernel source lines within the existing memory ceiling. The image
+  builder accepts up to 243 files. Full-system reproduction is being rechecked.
+
+## Current-format-only policy
+
+- [x] Build format-4 images with the journal already reserved and initialized.
+- [x] Remove atomic-image fallback, device mode switching and journal migration.
+- [x] Remove historical installation fixtures and obsolete package/ABI acceptance.
+- [ ] Recheck storage failures, current-format upgrades, full suite and reproduction.

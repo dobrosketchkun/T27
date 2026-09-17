@@ -363,7 +363,7 @@ fn run() -> Result<ExitCode, String> {
         match machine.device_as::<Block>(2) {
             Some(block) => {
                 if block.io_failed() { return Err("disk I/O failed; preserving last committed backing image".into()); }
-                if !block.incremental_backed(0) {
+                if !block.backing_initialized(0) {
                 let mut bytes = Vec::with_capacity(block.image().len() * 2);
                 for tryte in block.image() {
                     bytes.extend_from_slice(&tryte.to_le_bytes());

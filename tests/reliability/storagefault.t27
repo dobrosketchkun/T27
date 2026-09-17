@@ -10,7 +10,7 @@ func main() {
     let first = open("/durable", OPEN_WRITE)
     checked(first) checked(write(first, "old", 3)) checked(close(first))
     checked(sync())
-    // The deterministic device fault is now armed, after a durable baseline.
+    puts("FAULT-READY\n")
     let reader = open("/durable", OPEN_READ)
     checked(reader) checked(read(reader, data, 3)) checked(close(reader))
     let writer = open("/durable", OPEN_WRITE)

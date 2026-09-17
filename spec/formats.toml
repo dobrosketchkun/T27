@@ -4,10 +4,8 @@
 
 [versioning]
 # Boot kernels and snapshots remain tied to the current machine contract.
-# User applications have a separately versioned ABI and an explicit supported
-# ISA interval. Compatibility is promised only within those declared bounds.
-rule = "boot kernels and snapshots require the current ISA version; user executables support ISA major 2, minors 3 through the current minor, independently of the application ABI. ABI major 1 supports required minors 0 through 2. Legacy zero ABI fields mean ABI 1.0 with no required features. Future ABI minors, other majors and unknown required features are rejected before allocation"
-minimum_minor = 3
+# Rebuild applications and packages with the current toolchain after changes.
+rule = "boot kernels and snapshots require the current ISA version; user executables require the current ISA and application ABI versions. Obsolete or future versions, zero ABI headers and unknown required features are rejected before allocation"
 
 
 # ─── .texe — a linked executable ───────────────────────────────────────────
@@ -54,7 +52,7 @@ summary = "payload length in trytes"
 [[texe.fields]]
 name    = "ABI_MAJOR"
 word    = 6
-summary = "required application ABI major; zero with zero remaining ABI fields denotes legacy ABI 1.0"
+summary = "required application ABI major; must match the current ABI"
 
 [[texe.fields]]
 name    = "ABI_MINOR"

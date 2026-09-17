@@ -16,7 +16,7 @@ use t27_core::{isa, TRYTE_MIN, TRYTE_MAX, WORD_MIN, WORD_MAX};
 /// `'S'`, `'N'`, `'P'` as three trytes, the same trick the executable header
 /// uses, so a hex dump of the first six bytes says what the file is.
 pub const MAGIC: i64 = 83 + 78 * 19_683 + 80 * 387_420_489;
-pub const VERSION: i64 = 3;
+pub const VERSION: i64 = 4;
 
 pub struct Writer {
     out: Vec<u8>,
@@ -272,18 +272,18 @@ fn valid_device(slot: i64, state: &[i64], shape: &[i64]) -> bool {
     use isa::dev;
     let boolean = |v: i64| (0..=1).contains(&v);
     if slot == dev::BLOCK_SLOT {
-        if state.len() < 15 || state[0] <= 0 || state[0] > isa::format::SECTOR_TRYTES
+        if state.len() < 13 || state[0] <= 0 || state[0] > isa::format::SECTOR_TRYTES
             || !boolean(state[4]) || !boolean(state[5]) || !boolean(state[6])
-            || state[7] < 0 || state[7] as u64 > (state.len() - 15) as u64
+            || state[7] < 0 || state[7] as u64 > (state.len() - 13) as u64
             || !(-1..=3).contains(&state[8]) || state[9] < 0
             || !boolean(state[10]) || !boolean(state[11]) {
             return false;
         }
         let first = state[7] as usize;
         return first.is_multiple_of(state[0] as usize)
-            && (state.len() - 15 - first).is_multiple_of(state[0] as usize)
-            && (0..=1).contains(&state[12]) && (0..=1).contains(&state[13]) && state[14] >= 0
-            && state[15..].iter().all(|v| (TRYTE_MIN..=TRYTE_MAX).contains(v))
+            && (state.len() - 13 - first).is_multiple_of(state[0] as usize)
+            && state[12] >= 0
+            && state[13..].iter().all(|v| (TRYTE_MIN..=TRYTE_MAX).contains(v))
             && state[1..4].iter().all(|v| (WORD_MIN..=WORD_MAX).contains(v));
     }
     if state.len() != shape.len() { return false; }

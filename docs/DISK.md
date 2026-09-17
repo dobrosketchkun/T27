@@ -36,14 +36,14 @@ end-of-chain value carved out of the range of real sector numbers.
 | field | word | words | |
 |---|---|---|---|
 | `MAGIC` | 0 | 1 | 8103, or this is not a T27 disk |
-| `VERSION` | 1 | 1 | 3 |
-| `SECTORS` | 2 | 1 | how many sectors the disk has |
+| `VERSION` | 1 | 1 | 4 |
+| `SECTORS` | 2 | 1 | logical volume length, excluding the reserved journal tail |
 | `TABLE` | 3 | 1 | first sector of the sector table |
 | `TABLE_SECTORS` | 4 | 1 | how long the table is |
 | `DATA` | 5 | 1 | first sector that may be allocated |
 | `ROOT` | 6 | 1 | first sector of the root directory, which is an ordinary chain |
 | `STATE` | 7 | 1 | +1 unmounted cleanly, -1 mounted or interrupted, 0 never mounted |
-| `JOURNAL` | 8 | 1 | zero for legacy atomic-image storage, otherwise the first sector of the optional redo journal outside the logical volume |
+| `JOURNAL` | 8 | 1 | first sector of the mandatory redo journal, immediately after the logical volume |
 | `RESERVED` | 9 | 234 | reserved -- zero |
 
 `STATE` is a trit: `1` put down cleanly, `-1` mounted or interrupted, `0` never mounted. A disk that is not clean when it is mounted gets checked.

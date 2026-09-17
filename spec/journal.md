@@ -1,12 +1,14 @@
 # Incremental persistence and redo recovery
 
-The optional format-3 journal extension uses superblock word 8. Zero retains
-legacy whole-image durability. A new kernel reserves the final 729 physical
-sectors only if every sector there is free, reduces the logical volume length
-and writes the extension using an atomic checkpoint. A full legacy disk keeps
-atomic persistence until space is made available. Existing files never move.
-Pre-journal kernels preserve the extension and logical size while using default atomic
-device flushes. New kernels explicitly enable incremental device mode.
+Format 4 requires a journal. Both image builders reserve the final 729 physical
+sectors at creation and put its start in superblock word 8. The logical volume
+ends there. Missing journals and obsolete formats are rejected; rebuild images
+with the current tools. There is no migration or alternate persistence mode.
+
+Device flushes persist dirty sectors. The first flush initializes the backing
+file, and restoring a snapshot requires a whole-image checkpoint before further
+sector writes. These checkpoints establish the backing image for the current
+machine state; they are not an alternative filesystem durability contract.
 
 The journal contains one header sector, 4 descriptor sectors and up to 486
 sector images. Each descriptor is [home sector, checksum]. The checksum starts
@@ -16,8 +18,7 @@ Header words are magic 8104, version 2, committed record count and
 `magic + version + 31 * count`. The fourth word detects count corruption,
 including an incorrect transition to an empty log. Remaining
 header words are zero. A zero count means there is no committed transaction.
-The ROM can recover earlier version-1 logs; the kernel upgrades an empty
-version-1 header using an atomic checkpoint before enabling sector persistence.
+Only the current header version is accepted.
 
 Writes go to log images; reads consult the pending mapping. Synchronization:
 

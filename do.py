@@ -1912,8 +1912,6 @@ def cmd_test(argv: list[str]) -> int:
             [sys.executable, str(ROOT / "tests/reliability/compatibility.py")], cwd=ROOT)),
         ("system updates", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/updates.py")], cwd=ROOT)),
-        ("historical upgrade", lambda: subprocess.call(
-            [sys.executable, str(ROOT / "tests/reliability/historical.py")], cwd=ROOT)),
         ("complete guest session", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/session.py")], cwd=ROOT)),
         ("mixed workload", lambda: subprocess.call(

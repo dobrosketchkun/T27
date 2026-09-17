@@ -1,10 +1,7 @@
 # T27 disk layout — the contract between mkimage, fsck and the kernel.
 #
-# Version 3, at E7. Version 2 could allocate and grow, which made it a real
-# allocator and not a real filesystem: one directory, no paths, no append, no
-# rename, no dates, and a directory entry with every one of its 27 words spent.
-# Its KIND was a trit with all three values used, so a subdirectory had no value
-# left to be. This version leaves room on purpose, which is what spec/ is for.
+# Version 4 requires the current redo journal on every filesystem disk.
+# Rebuild obsolete images; no migration or compatibility mode is provided.
 #
 # The whole design still rests on one table with one word per sector, and on
 # that word's *sign*:
@@ -57,7 +54,7 @@ summary  = "one word per sector; positive is the next sector, negative is the en
 
 [superblock]
 magic   = 8103            # in the first word, so a foreign disk is refused
-version = 3
+version = 4
 summary = "where everything else is, so the kernel hard-codes only this sector"
 
   [[superblock.fields]]
@@ -70,13 +67,13 @@ summary = "where everything else is, so the kernel hard-codes only this sector"
   name    = "VERSION"
   word    = 1
   words   = 1
-  summary = "3"
+  summary = "4"
 
   [[superblock.fields]]
   name    = "SECTORS"
   word    = 2
   words   = 1
-  summary = "how many sectors the disk has"
+  summary = "logical volume length, excluding the reserved journal tail"
 
   [[superblock.fields]]
   name    = "TABLE"
@@ -112,7 +109,7 @@ summary = "where everything else is, so the kernel hard-codes only this sector"
   name    = "JOURNAL"
   word    = 8
   words   = 1
-  summary = "zero for legacy atomic-image storage, otherwise the first sector of the optional redo journal outside the logical volume"
+  summary = "first sector of the mandatory redo journal, immediately after the logical volume"
 
   [[superblock.fields]]
   name    = "RESERVED"
@@ -127,7 +124,7 @@ capacity = 486
 threshold = 81
 magic = 8104
 version = 2
-summary = "optional tail region: header, 4 descriptor sectors (home sector and rolling checksum pairs), 486 data sectors. Header words are magic, version, committed count, magic+version+31*count; zero count means no committed transaction. Descriptors/checksums cover the committed prefix. Persist log data/descriptors, then committed header, then home sectors, then zero-count header, with a flush barrier after each phase. Recovery validates all records before replay and may repeat after interruption. Version 1 headers are readable and upgraded after recovery. Old kernels retain default atomic device mode"
+summary = "mandatory tail region: header, 4 descriptor sectors (home sector and rolling checksum pairs), 486 data sectors. Header words are magic, version, committed count, magic+version+31*count; zero count means no committed transaction. Descriptors/checksums cover the committed prefix. Persist log data/descriptors, then committed header, then home sectors, then zero-count header, with a flush barrier after each phase. Recovery validates all records before replay and may repeat after interruption. Only the current journal version is accepted"
 
 [state]
 clean   = 1

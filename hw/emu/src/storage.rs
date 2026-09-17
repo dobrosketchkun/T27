@@ -45,7 +45,7 @@ mod tests {
         let size = SECTOR_TRYTES as usize;
         let mut block = Block::new(vec![0; size * 3], SECTOR_TRYTES);
         block.set_backing(0, &path);
-        block.write(4, 3).unwrap();
+        block.write(4, 2).unwrap();
         assert_eq!(block.read(5), Some(0));
         let baseline = block.persisted_bytes();
         block.deliver(1, &vec![7; size]);
@@ -73,7 +73,7 @@ mod tests {
         let size = SECTOR_TRYTES as usize;
         let mut block = Block::new(vec![0; size * 3], SECTOR_TRYTES);
         block.set_backing(0, &path);
-        block.write(4, 3).unwrap();
+        block.write(4, 2).unwrap();
         block.deliver(1, &vec![7; size]);
         let saved = block.save(); // includes unflushed working data
         block.deliver(2, &vec![9; size]);

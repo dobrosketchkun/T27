@@ -1,6 +1,6 @@
 """mkimage — build a bootable disk, and read one back.
 
-The layout is spec/filesystem.toml version 3: the kernel where the ROM expects
+The layout is spec/filesystem.toml version 4: the kernel where the ROM expects
 a .texe payload, a superblock, a sector table, and then a tree of directories.
 Nothing after the superblock is at a fixed place — the kernel reads where
 everything is from it, so this file and the kernel agree on one sector number
@@ -137,6 +137,9 @@ class _Disk:
         # superblock and the table itself, and may never be handed out.
         for s in range(isa.FIRST_DATA_SECTOR):
             self.table[s] = isa.TABLE_RESERVED
+        self.logical_end = isa.SECTORS - isa.JOURNAL_RESERVE
+        for s in range(self.logical_end, isa.SECTORS):
+            self.table[s] = isa.TABLE_RESERVED
         self.next_free = isa.FIRST_DATA_SECTOR
 
     def put(self, sector: int, data: bytes) -> None:
@@ -147,7 +150,7 @@ class _Disk:
     def reserve(self, count: int) -> int:
         """A chain of `count` sectors, whose contents are written later."""
         first = self.next_free
-        if first + count > isa.SECTORS:
+        if first + count > self.logical_end:
             raise ImageError("the disk is full")
         for i in range(count):
             sector = first + i
@@ -180,7 +183,9 @@ class _Disk:
         superblock = [0] * isa.SECTOR_WORDS
         superblock[isa.SUPER_OFF_MAGIC // 3] = isa.SUPER_MAGIC
         superblock[isa.SUPER_OFF_VERSION // 3] = isa.SUPER_VERSION
-        superblock[isa.SUPER_OFF_SECTORS // 3] = isa.SECTORS
+        superblock[isa.SUPER_OFF_SECTORS // 3] = self.logical_end
+        superblock[isa.SUPER_OFF_JOURNAL // 3] = self.logical_end
+        self.put(self.logical_end, _pad_to_sector(_words([isa.JOURNAL_MAGIC, isa.JOURNAL_VERSION, 0, isa.JOURNAL_MAGIC + isa.JOURNAL_VERSION])))
         superblock[isa.SUPER_OFF_TABLE // 3] = isa.TABLE_SECTOR
         superblock[isa.SUPER_OFF_TABLE_SECTORS // 3] = isa.TABLE_SECTORS
         superblock[isa.SUPER_OFF_DATA // 3] = isa.FIRST_DATA_SECTOR
@@ -320,6 +325,15 @@ class _Reader:
         if version != isa.SUPER_VERSION:
             raise ImageError(f"version {version}, and this tool speaks {isa.SUPER_VERSION}")
         self.total = _word_at(sb, isa.SUPER_OFF_SECTORS // 3)
+        journal = _word_at(sb, isa.SUPER_OFF_JOURNAL // 3)
+        if journal != self.total or journal <= isa.FIRST_DATA_SECTOR or (journal + isa.JOURNAL_RESERVE) * _sector_bytes() != len(image):
+            raise ImageError("invalid required journal bounds")
+        header = self.sector(journal)
+        count = _word_at(header, 2)
+        if (_word_at(header, 0) != isa.JOURNAL_MAGIC or _word_at(header, 1) != isa.JOURNAL_VERSION
+                or not 0 <= count <= isa.JOURNAL_CAPACITY
+                or _word_at(header, 3) != isa.JOURNAL_MAGIC + isa.JOURNAL_VERSION + 31 * count):
+            raise ImageError("invalid required journal header")
         self.table = _word_at(sb, isa.SUPER_OFF_TABLE // 3)
         self.root = _word_at(sb, isa.SUPER_OFF_ROOT // 3)
 
