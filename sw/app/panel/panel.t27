@@ -157,7 +157,7 @@ func apply_desktop() {
 // ── starting things ──────────────────────────────────────────────────────
 
 func start(name) {
-    if spawn(name, name, -1, -1, -1) < 0 {
+    if ui_launch(name, 0, 0) < 0 {
         warn("panel: cannot start ")
         warn(name)
         warn("\n")

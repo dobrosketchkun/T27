@@ -92,10 +92,7 @@ func open_row(row) {
         say("nothing is set to open that")
         return
     }
-    ui_copy(command, program)
-    ui_append(command, " ")
-    ui_append(command, path)
-    if spawn(program, command, -1, -1, -1) < 0 {
+    if ui_launch(program, here, path) < 0 {
         ui_copy(status_text, "cannot start ")
         ui_append(status_text, program)
         wid_label[status] = status_text

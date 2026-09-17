@@ -49,3 +49,12 @@ selectors also need ordering compatible with the new persistence model.
 
 Development proceeds with focused tests first, then a full run against fixed
 sources. Record actual results and material limits here before marking complete.
+
+Completed increments (the larger acceptance criteria above remain open):
+
+- Nine independently managed one-shot breakpoints and bounded stepping through
+  version-2 source-map ranges; focused guest debugger regression passed.
+- Confined editor recovery and certificate-pin persistence, including short
+  writes; guest buffer and network regressions passed.
+- Desktop manifest policy, launcher routing and private application state
+  namespaces; focused guest policy regression passed before dialog integration.

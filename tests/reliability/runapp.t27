@@ -1,0 +1,52 @@
+var policy_checks = 0
+var policy_role[24]
+func check(ok) {
+    policy_checks = policy_checks + 1
+    if ok == 0 { puts("FAIL application policy ") putnum(policy_checks) newline() exit(1) }
+}
+func manifest(path, contents) {
+    let fd = open(path, OPEN_WRITE)
+    check(fd >= 0)
+    check(write(fd, contents, length_of(contents)) == length_of(contents))
+    check(close(fd) == 0)
+}
+func main() {
+    arg(1, policy_role, 24)
+    if same_line(policy_role, "child") {
+        check(syscall(SYS_AUTHORITY, 0) == AUTH_SANDBOX)
+        check(syscall(SYS_LIMITS, 0, app_limits) == 0)
+        check(app_limits[0] == 81 && app_limits[1] == 6 && app_limits[2] == 3)
+        check(open("/system/denied", OPEN_WRITE) < 0)
+        check(clip_get(app_text, 243) == 0)
+        check(clip_put("private", 7) == 7)
+        check(clip_get(app_text, 243) == 7 && app_text[0] == 112)
+        let fd = open("state", OPEN_WRITE)
+        check(fd >= 0) check(close(fd) == 0)
+        exit(0)
+    }
+    check(app_leaf("/system/term") == 8)
+    check(app_leaf("/apps/term") == 6)
+    check(app_leaf("/system/../apps/term") < 0)
+    check(app_leaf("/system/term/other") < 0)
+    check(app_leaf("/system/.hidden") < 0)
+    copy_line(app_path, "/system/guest-check", PATH_MAX_WORDS)
+    check(app_policy() == 0 && app_rights == AUTH_SANDBOX && app_trusted == 0)
+    manifest("/system/guest-check.app", "app 1 offline 81 6 3 workspace restricted\n")
+    check(app_policy() == 0 && app_workspace == 1 && app_limits[0] == 81)
+    check(mkdir("/workspace") == 0)
+    check(clip_put("desktop", 7) == 7)
+    let child = spawn("/system/runapp", "runapp --scope /workspace /system/guest-check child", -1, -1, -1)
+    check(child >= 0) check(wait(child) == 0)
+    check(stat("/workspace/state", app_info) == 1)
+    check(clip_get(app_text, 243) == 7 && app_text[0] == 100)
+    manifest("/system/guest-check.app", "app 1 network 81 6 3 private trusted")
+    check(app_policy() == 0 && app_trusted == 1 && app_rights == AUTH_SANDBOX + (1 << AUTH_NETWORK))
+    manifest("/system/guest-check.app", "app 1 offline 81oops 6 3 private restricted")
+    check(app_policy() < 0)
+    manifest("/system/guest-check.app", "app 1 offline 81 6 3 private restricted extra")
+    check(app_policy() < 0)
+    copy_line(app_path, "/apps/term", PATH_MAX_WORDS)
+    manifest("/apps/term.app", "app 1 offline 81 6 3 private trusted")
+    check(app_policy() < 0)
+    puts("application policy checks passed\n") exit(0)
+}

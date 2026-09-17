@@ -288,7 +288,9 @@ another process's windows. Network access requires an explicit grant; modem
 connections have a single process owner. Restricted groups leave reserved
 physical pages, process/stream/window/socket slots and 2,214 disk sectors for
 the trusted session. This is reserved recovery capacity, not a disk quota per
-application. A restricted group can open one window. Restricted read/write
+application. A restricted group can open two windows, allowing a document and
+its file picker. Each group has a private clipboard shared with descendants;
+it cannot read or replace the administrative desktop clipboard. Restricted read/write
 syscalls transfer at most 243 words per call; callers must check the returned
 count. The runtime's `puts()` and `warn()` finish partial writes.
 `heap_trim()` returns complete trailing free heap pages; it does

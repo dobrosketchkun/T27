@@ -29,6 +29,7 @@ var close_button = -1
 var status = -1
 var status_text[81]
 var heading[48]
+var launch_path[PATH_MAX_WORDS]
 
 func name_of(index) -> word {
     return names + index * DIR_NAME_WORDS * 3
@@ -88,7 +89,10 @@ func run_chosen() {
         return
     }
     let what = name_at[row]
-    let pid = spawn(what, what, -1, -1, -1)
+    ui_copy(launch_path, "/system/")
+    if icons[row] == ICON_ADDED { ui_copy(launch_path, "/apps/") }
+    ui_append(launch_path, what)
+    let pid = ui_launch(launch_path, 0, 0)
     ui_copy(status_text, "started ")
     if pid < 0 {
         ui_copy(status_text, "cannot start ")

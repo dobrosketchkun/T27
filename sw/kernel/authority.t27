@@ -145,7 +145,8 @@ func authority_check(slot, number, a0, a1) -> word {
         if a0 < 0 || a0 >= WIN_WINDOWS { return 0 }
         return win_owner[a0] == slot || permitted(slot, AUTH_ADMIN)
     }
-    if number == SYS_CHECK || number == SYS_CRASH_REPORT || number == SYS_DESKTOP || number == SYS_DOCK || number == SYS_WINDOW_RAISE || number == SYS_CLIP_GET || number == SYS_CLIP_PUT {
+    if number == SYS_CLIP_GET || number == SYS_CLIP_PUT { return permitted(slot, AUTH_DESKTOP) }
+    if number == SYS_CHECK || number == SYS_CRASH_REPORT || number == SYS_DESKTOP || number == SYS_DOCK || number == SYS_WINDOW_RAISE {
         return permitted(slot, AUTH_ADMIN)
     }
     if number == SYS_DRIVE_WRITE || number == SYS_DRIVE_SECTORS { return permitted(slot, AUTH_RAW) }

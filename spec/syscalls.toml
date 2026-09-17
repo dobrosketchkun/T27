@@ -429,13 +429,13 @@ summary = "the next thing that happened to this window, waiting for it. Returns 
 name    = "CLIP_PUT"
 number  = 140
 args    = "a0 = a buffer, a1 = how many words of it"
-summary = "put text on the clipboard, replacing what was there. Returns how many words were kept"
+summary = "put text on the clipboard, replacing what was there. Restricted domains have a private clipboard shared with descendants, never the administrative desktop clipboard. Requires desktop authority. Returns how many words were kept"
 
 [[calls]]
 name    = "CLIP_GET"
 number  = 141
 args    = "a0 = a buffer, a1 = how many words it holds"
-summary = "take what is on the clipboard. Returns how many words there were, which may be more than fitted"
+summary = "take text from the caller's desktop or private domain clipboard. Requires desktop authority. Returns how many words there were, which may be more than fitted"
 
 # ─── the network ───────────────────────────────────────────────────────────
 #

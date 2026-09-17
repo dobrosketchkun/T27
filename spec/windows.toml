@@ -154,4 +154,4 @@ summary = "what an event is"
 # the same time can still pass something between them. Generous on purpose: a
 # clipboard that cannot hold a page of text is one people work around.
 words   = 2187
-summary = "2,187 words of text, held by the kernel"
+summary = "2,187 words of text, held by the kernel; restricted domains share a private clipboard only with their descendants. Two windows per restricted domain allow a document and its dialog while preserving three desktop window slots"

@@ -1863,6 +1863,33 @@ func sys_window_close(slot, id) -> word {
 
 var clipboard[CLIP_WORDS]
 var clip_length = 0
+var private_clipboard = -1
+var private_clip_domain[NPROC]
+var private_clip_length[NPROC]
+
+func clip_domain_live(id) -> word {
+    var i = 0
+    while i < NPROC {
+        if proc_state[i] != FREE && proc_state[i] != FINISHED && domain[i] == id { return 1 }
+        i = i + 1
+    }
+    return 0
+}
+
+func clip_private(slot) -> word {
+    if private_clipboard < 0 { return -1 }
+    var i = 0
+    var spare = -1
+    while i < NPROC {
+        if private_clip_domain[i] == domain[slot] { return i }
+        if spare < 0 && (private_clip_domain[i] == 0 || clip_domain_live(private_clip_domain[i]) == 0) { spare = i }
+        i = i + 1
+    }
+    if spare < 0 { return -1 }
+    private_clip_domain[spare] = domain[slot]
+    private_clip_length[spare] = 0
+    return spare
+}
 
 func sys_clip_put(slot, from, count) -> word {
     var n = count
@@ -1872,11 +1899,26 @@ func sys_clip_put(slot, from, count) -> word {
     if n > CLIP_WORDS {
         n = CLIP_WORDS
     }
+    if domain[slot] > 0 {
+        let index = clip_private(slot)
+        if index < 0 { return policy_fail(slot, ERROR_QUOTA) }
+        private_clip_length[index] = copy_from_user(proc_root[slot], private_clipboard + index * CLIP_WORDS * 3, from, n)
+        return private_clip_length[index]
+    }
     clip_length = copy_from_user(proc_root[slot], clipboard, from, n)
     return clip_length
 }
 
 func sys_clip_get(slot, into, limit) -> word {
+    if limit < 0 { return -1 }
+    if domain[slot] > 0 {
+        let index = clip_private(slot)
+        if index < 0 { return policy_fail(slot, ERROR_QUOTA) }
+        var count = private_clip_length[index]
+        if count > limit { count = limit }
+        if count > 0 { copy_to_user(proc_root[slot], into, private_clipboard + index * CLIP_WORDS * 3, count) }
+        return private_clip_length[index]
+    }
     var n = clip_length
     if n > limit {
         n = limit
@@ -2564,6 +2606,7 @@ func kernel_main() {
     // A screen if one is plugged in, the serial line otherwise. This is the
     // whole of the choice: everything above console_put is the same either way,
     // which is what "graphical mode is a peer of terminal mode" has to mean.
+    private_clipboard = reserve_trytes(NPROC * CLIP_WORDS * 3)
     if screen_start() == 0 {
         graphical = 1
     }

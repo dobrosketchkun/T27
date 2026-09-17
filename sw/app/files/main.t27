@@ -245,6 +245,7 @@ func main() {
     apply_view()
     lay_out()
     ui_copy(here, "/")
+    if syscall(SYS_AUTHORITY, 0) % 3 != 1 { getcwd(here, PATH_MAX_WORDS) }
     if @start_in != 0 {
         ui_copy(here, start_in)
     }

@@ -1,0 +1,127 @@
+// Desktop policy is applied before the application is spawned. Only protected
+// system manifests may preserve administrative authority.
+var app_path[PATH_MAX_WORDS]
+var app_scope[PATH_MAX_WORDS]
+var app_manifest[PATH_MAX_WORDS]
+var app_text[243]
+var app_word[32]
+var app_info[DIR_ENTRY_WORDS]
+var app_limits[3]
+var app_inherited[3]
+var app_rights = AUTH_SANDBOX
+var app_trusted = 0
+var app_workspace = 0
+
+func app_fail(message) { warn("runapp: ") warn(message) warn("\n") exit(1) }
+
+// Accept exactly one leaf in a public executable directory, never traversal,
+// ambiguous spelling or a path whose basename happens to be a trusted tool.
+func app_leaf(path) -> word {
+    var prefix = 0
+    var i = 0
+    while i < 8 && @(path + i * 3) == @("/system/" + i * 3) { i = i + 1 }
+    if i == 8 { prefix = 8 }
+    i = 0
+    while i < 6 && @(path + i * 3) == @("/apps/" + i * 3) { i = i + 1 }
+    if i == 6 { prefix = 6 }
+    if prefix == 0 { return -1 }
+    i = prefix
+    if @(path + i * 3) == 0 || @(path + i * 3) == 46 { return -1 }
+    while @(path + i * 3) != 0 {
+        let c = @(path + i * 3)
+        if (c < 97 || c > 122) && (c < 48 || c > 57) && c != 45 && c != 95 { return -1 }
+        i = i + 1
+    }
+    return prefix
+}
+
+func app_policy() -> word {
+    app_rights = AUTH_SANDBOX app_trusted = 0 app_workspace = 0
+    app_limits[0] = 486 app_limits[1] = 9 app_limits[2] = 6
+    let leaf = app_leaf(app_path)
+    if leaf < 0 { return -1 }
+    copy_line(app_manifest, app_path, PATH_MAX_WORDS)
+    if file_append(app_manifest, ".app") < 0 { return -1 }
+    let fd = open(app_manifest, OPEN_READ)
+    if fd < 0 {
+        if stat(app_manifest, app_info) != 0 { return -1 }
+        return 0
+    }
+    var count = 0
+    while count < 242 {
+        let n = read(fd, app_text + count * 3, 242 - count)
+        if n < 0 { close(fd) return -1 }
+        if n == 0 { break }
+        count = count + n
+    }
+    if count == 242 { close(fd) return -1 }
+    close(fd) app_text[count] = 0
+    var i = 0
+    while i < count {
+        if app_text[i] == 10 || app_text[i] == 13 { app_text[i] = 32 }
+        if app_text[i] == 0 { return -1 }
+        i = i + 1
+    }
+    if word_of(app_text, 0, app_word, 32) < 0 || same_line(app_word, "app") == 0 { return -1 }
+    if word_of(app_text, 1, app_word, 32) < 0 || same_line(app_word, "1") == 0 { return -1 }
+    if word_of(app_text, 2, app_word, 32) < 0 { return -1 }
+    if same_line(app_word, "network") { app_rights = app_rights + (1 << AUTH_NETWORK) }
+    else { if same_line(app_word, "offline") == 0 { return -1 } }
+    i = 0
+    while i < 3 {
+        if word_of(app_text, i + 3, app_word, 32) < 0 { return -1 }
+        var j = 0
+        var value = 0
+        while app_word[j] != 0 {
+            if app_word[j] < 48 || app_word[j] > 57 || value > 10000 { return -1 }
+            value = value * 10 + app_word[j] - 48 j = j + 1
+        }
+        if value <= 0 || value > 100000 { return -1 }
+        app_limits[i] = value i = i + 1
+    }
+    if word_of(app_text, 6, app_word, 32) < 0 { return -1 }
+    if same_line(app_word, "workspace") { app_workspace = 1 }
+    else { if same_line(app_word, "private") == 0 { return -1 } }
+    if word_of(app_text, 7, app_word, 32) < 0 { return -1 }
+    if same_line(app_word, "trusted") {
+        if leaf != 8 { return -1 }
+        app_trusted = 1
+    } else { if same_line(app_word, "restricted") == 0 { return -1 } }
+    if word_of(app_text, 8, app_word, 32) != -1 { return -1 }
+    return 0
+}
+
+func main() {
+    var index = 1
+    if arg(index, app_path, PATH_MAX_WORDS) < 0 { app_fail("expected application path") }
+    if same_line(app_path, "--scope") {
+        if arg(2, app_scope, PATH_MAX_WORDS) < 0 { app_fail("expected workspace") }
+        if app_scope[0] != PATH_SEPARATOR { app_fail("workspace must be absolute") }
+        index = 3
+        if arg(index, app_path, PATH_MAX_WORDS) < 0 { app_fail("expected application path") }
+    }
+    if app_policy() < 0 { app_fail("invalid application path or manifest") }
+    if app_trusted == 0 {
+        if app_workspace == 0 || app_scope[0] == 0 || same_line(app_scope, "/") {
+            if stat("/data", app_info) == 0 { if mkdir("/data") < 0 { app_fail("cannot create data directory") } }
+            copy_line(app_scope, "/data/apps", PATH_MAX_WORDS)
+            if app_leaf(app_path) == 8 { copy_line(app_scope, "/data/system", PATH_MAX_WORDS) }
+            if stat(app_scope, app_info) == 0 { if mkdir(app_scope) < 0 { app_fail("cannot create application namespace") } }
+            file_append(app_scope, "/")
+            if file_append(app_scope, app_path + app_leaf(app_path) * 3) < 0 { app_fail("data path too long") }
+            if stat(app_scope, app_info) == 0 { if mkdir(app_scope) < 0 { app_fail("cannot create application directory") } }
+        }
+        if chdir(app_scope) < 0 { app_fail("cannot enter workspace") }
+        if syscall(SYS_AUTHORITY, 1, app_rights, app_scope) < 0 { app_fail("authority refused") }
+        if syscall(SYS_LIMITS, 0, app_inherited) < 0 { app_fail("cannot read limits") }
+        var i = 0
+        while i < 3 {
+            if app_inherited[i] < app_limits[i] { app_limits[i] = app_inherited[i] }
+            i = i + 1
+        }
+        if syscall(SYS_LIMITS, 1, app_limits) < 0 { app_fail("limits refused") }
+    }
+    let child = spawn(app_path, arg_tail(index), -1, -1, -1)
+    if child < 0 { app_fail("launch refused") }
+    exit(wait(child))
+}

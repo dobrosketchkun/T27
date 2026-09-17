@@ -254,7 +254,7 @@ func win_open(owner, title, w, h) -> word {
             else { if domain[win_owner[windex]] == domain[owner] { owned = owned + 1 } }
             windex = windex + 1
         }
-        if owned >= 1 || free <= 3 { policy_error[owner] = ERROR_QUOTA return -1 }
+        if owned >= 2 || free <= 3 { policy_error[owner] = ERROR_QUOTA return -1 }
     }
     if screen_base == 0 {
         return -1                      // no screen, so no windows
