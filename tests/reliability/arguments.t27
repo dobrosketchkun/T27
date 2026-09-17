@@ -1,0 +1,20 @@
+var decoded[64]
+func require(ok) {
+    if ok == 0 { puts("FAIL argument parsing\n") exit(1) }
+}
+func main() {
+    require(word_of("one 'two three' four", 1, decoded, 64) == 9)
+    require(decoded[3] == 32)
+    require(word_of("one \"\" three", 1, decoded, 64) == 0)
+    require(word_of("a\\ b", 0, decoded, 64) == 3)
+    require(decoded[1] == 32)
+    require(word_of("'a\\b'", 0, decoded, 64) == 3)
+    require(decoded[1] == 92)
+    require(word_of("'broken", 0, decoded, 64) == -2)
+    require(word_of("broken\\", 0, decoded, 64) == -2)
+    require(word_of("long", 0, decoded, 3) == -2)
+    require(word_of("a\tb", 1, decoded, 64) == 1)
+    require(@tail_of("'a b' c", 1) == 99)
+    puts("argument checks passed\n")
+    exit(0)
+}

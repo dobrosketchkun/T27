@@ -22,6 +22,7 @@ var stage[LINE_WORDS]
 var in_name[64]
 var out_name[64]
 var out_append = 0
+var redirect_error = 0
 var ends[2]
 var pids[9]
 var npids = 0
@@ -61,109 +62,82 @@ func help() {
     puts("page up and page down look back at what has scrolled off\n")
 }
 
-// Cut a trailing `&`, spaced away or not, and say whether there was one.
-func take_background(command) -> word {
-    var p = command
-    var last = 0
+// Locate an unquoted operator, retaining original spelling for child argv.
+func operator_at(text, first, second) -> word {
+    var p = text
+    var quote = 0
     while @p != 0 {
-        if @p != 32 {
-            last = p
+        let c = @p
+        if c == 92 && quote != 39 {
+            p = p + 3
+            if @p == 0 { return p }
+        } else {
+            if c == quote { quote = 0 }
+            else {
+                if quote == 0 {
+                    if c == first || c == second { return p }
+                    if c == 34 || c == 39 { quote = c }
+                }
+            }
         }
         p = p + 3
     }
-    if last == 0 {
-        return 0
-    }
-    if @last != 38 {
-        return 0
-    }
-    @last = 0
-    var back = last - 3
-    while back >= command {
-        if @back != 32 {
-            break
-        }
-        @back = 0
-        back = back - 3
-    }
+    return p
+}
+
+func take_background(command) -> word {
+    let at = operator_at(command, 38, 38)
+    if @at == 0 { return 0 }
+    var end = at + 3
+    while @end == 32 || @end == 9 { end = end + 3 }
+    if @end != 0 { return -1 }
+    @at = 0
     return 1
 }
 
-// Copy the next space-separated word starting at p, and return where to go on.
 func scan_name(p, into) -> word {
-    var q = p
-    while @q == 32 {
-        q = q + 3
-    }
-    var n = 0
-    while @q != 0 {
-        if @q == 32 {
-            break
-        }
-        if n < 63 {
-            @(into + n * 3) = @q
-            n = n + 1
-        }
-        q = q + 3
-    }
-    @(into + n * 3) = 0
-    return q
+    if parse_word(p, into, 64) < 0 { return 0 }
+    return word_next
 }
 
-// Pull `< file`, `> file` and `>> file` off the end of a stage, leaving the
-// command as though they had never been typed. Everything from the first of
-// them onwards is redirection, which is where people put it anyway.
+// Remove redirections while preserving all other argument spelling.
+var redirect_text[LINE_WORDS]
 func take_redirects(text) {
     in_name[0] = 0
     out_name[0] = 0
     out_append = 0
     var p = text
-    var cut = 0
+    var used = 0
     while @p != 0 {
-        if cut == 0 {
-            if @p == 60 {
-                cut = p
-            }
-            if @p == 62 {
-                cut = p
-            }
+        let op = operator_at(p, 60, 62)
+        while p < op {
+            redirect_text[used] = @p
+            used = used + 1
+            p = p + 3
         }
+        if @p == 0 { break }
+        let kind = @p
         p = p + 3
-    }
-    if cut == 0 {
-        return
-    }
-    var q = cut
-    while @q != 0 {
-        if @q == 60 {
-            q = scan_name(q + 3, in_name)
+        if kind == 62 {
+            out_append = 0
+            if @p == 62 { out_append = 1 p = p + 3 }
+            p = scan_name(p, out_name)
+            if out_name[0] == 0 { redirect_error = 1 return }
         } else {
-            if @q == 62 {
-                q = q + 3
-                if @q == 62 {
-                    out_append = 1
-                    q = q + 3
-                }
-                q = scan_name(q, out_name)
-            } else {
-                q = q + 3
-            }
+            p = scan_name(p, in_name)
+            if in_name[0] == 0 { redirect_error = 1 return }
         }
+        if p == 0 { redirect_error = 1 return }
     }
-    @cut = 0
-    var back = cut - 3
-    while back >= text {
-        if @back != 32 {
-            break
-        }
-        @back = 0
-        back = back - 3
-    }
+    redirect_text[used] = 0
+    var i = 0
+    while i <= used { @(text + i * 3) = redirect_text[i] i = i + 1 }
 }
 
 // ── built in ─────────────────────────────────────────────────────────────
 
 func do_cd(command) {
+    last_status = 0
     if word_of(command, 1, token, 64) < 0 {
         chdir("/")
         return
@@ -177,6 +151,7 @@ func do_cd(command) {
 }
 
 func do_kill(command) {
+    last_status = 0
     if word_of(command, 1, token, 64) < 0 {
         warn("kill: which one?\n")
         last_status = 1
@@ -205,6 +180,7 @@ func builtin(command) -> word {
         exit(last_status)
     }
     if streq(token, "help") != 0 {
+        last_status = 0
         help()
         return 1
     }
@@ -233,7 +209,12 @@ func start_stage(text, feed, last) -> word {
         warn("sh: too many pipeline stages\n")
         return -1
     }
+    redirect_error = 0
     take_redirects(text)
+    if redirect_error != 0 {
+        if feed >= 0 { close(feed) }
+        warn("sh: invalid redirection\n") return -1
+    }
     if word_of(text, 0, token, 64) < 0 {
         if feed >= 0 { close(feed) }
         return -1
@@ -323,12 +304,10 @@ func run(command, background) {
     var p = command
     var feed = -1
     while 1 == 1 {
+        let stop = operator_at(p, 124, 124)
         var q = p
         var n = 0
-        while @q != 0 {
-            if @q == 124 {
-                break
-            }
+        while q < stop {
             if n < LINE_WORDS - 1 {
                 @(stage + n * 3) = @q
                 n = n + 1
@@ -411,13 +390,20 @@ func execute_line() {
     var p = input
     while @p == 32 || @p == 9 { p = p + 3 }
     if @p == 0 || @p == 35 { last_status = 0 return }
+    var scan = input
+    while 1 {
+        let parsed = parse_word(scan, 0, 0)
+        if parsed == -1 { break }
+        if parsed == -2 { warn("sh: unfinished quote or escape\n") last_status = 1 return }
+        scan = word_next
+    }
     let background = take_background(input)
+    if background < 0 { warn("sh: & must end the command\n") last_status = 1 return }
     if script_mode != 0 && background != 0 {
         warn("sh: background commands are not allowed in fail-fast scripts\n")
         last_status = 1
         return
     }
-    last_status = 0
     if builtin(input) == 0 { run(input, background) }
 }
 
@@ -463,12 +449,12 @@ func script_main() {
 // whoever started it has to come back for it -- and the shell is the only one
 // who knows it exists.
 
-var jobs[9]
+var jobs[27]
 var entry[16]
 
 func remember(pid) {
     var i = 0
-    while i < 9 {
+    while i < 27 {
         if jobs[i] == 0 {
             jobs[i] = pid
             return
@@ -481,7 +467,7 @@ func remember(pid) {
 // it has already seen is done.
 func reap() {
     var i = 0
-    while i < 9 {
+    while i < 27 {
         if jobs[i] != 0 {
             if proc(jobs[i], entry) == 0 {
                 jobs[i] = 0
@@ -535,10 +521,7 @@ func main() {
             exit(0)
         }
         if n > 0 {
-            let background = take_background(input)
-            if builtin(input) == 0 {
-                run(input, background)
-            }
+            execute_line()
         }
     }
 }

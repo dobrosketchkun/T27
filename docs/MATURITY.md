@@ -65,3 +65,10 @@ passes (cold build 153,830,408 instructions). Fourteen power-cut trials pass,
 including cuts before/after the pair commit and timed cuts during it; both files
 always agree, and guest fsck reports sound disks. Timed pair cuts observed the
 old pair; the post-commit checkpoint observed the new pair.
+
+Shell increment: shared quoted/escaped argument parsing, quote-aware operators,
+redirection preserving subsequent arguments, decoded echo arguments, and quoted
+editor/project paths. Both interactive and script commands validate syntax.
+Background tracking now covers all process slots. Guest parser and complete
+shell/file tests pass; editor/network/files/memory/lifecycle regressions pass.
+Environment inheritance and foreground cancellation remain outstanding.

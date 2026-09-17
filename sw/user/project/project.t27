@@ -28,6 +28,18 @@ func append(s) {
     command[n] = 0
 }
 
+func append_argument(s) {
+    append("\"")
+    var at = 0
+    while @(s + at * 3) != 0 {
+        let c = @(s + at * 3)
+        if c == 34 || c == 92 { append("\\") }
+        chunk[0] = c chunk[1] = 0 append(chunk)
+        at = at + 1
+    }
+    append("\"")
+}
+
 func require(result) {
     if result < 0 { warn("project: file operation failed\n") exit(1) }
 }
@@ -95,7 +107,7 @@ func edit(path, line) -> word {
     append("write --line ")
     append(line)
     append(" ")
-    append(path)
+    append_argument(path)
     return start("write", command, -1, -1)
 }
 
@@ -160,7 +172,7 @@ func main() {
     if same(action, "export") != 0 {
         if arg(2, argument, 243) < 0 { warn("project: name an archive\n") exit(1) }
         if build() != 0 { exit(1) }
-        command[0] = 0 append("pkg pack ") append(argument)
+        command[0] = 0 append("pkg pack ") append_argument(argument)
         exit(start("pkg", command, -1, -1))
     }
     if same(action, "fix") != 0 { exit(fix()) }

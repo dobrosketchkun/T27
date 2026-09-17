@@ -243,14 +243,16 @@ func in_the_page() {
     }
 }
 
+var startup_path[PATH_MAX_WORDS]
 func main() {
-    var wanted = arg_tail(1)
+    var wanted = startup_path
+    startup_path[0] = 0
     var requested_line = 1
     if arg(1, scratch, PATH_MAX_WORDS) >= 0 {
         if ui_same(scratch, "--line") != 0 {
             if arg(2, scratch, PATH_MAX_WORDS) >= 0 { requested_line = number_of(scratch) }
-            wanted = arg_tail(3)
-        }
+            if arg(3, startup_path, PATH_MAX_WORDS) < 0 { startup_path[0] = 0 }
+        } else { arg(1, startup_path, PATH_MAX_WORDS) }
     }
     if ui_open("write", 820, 560) < 0 {
         warn("write: no window")

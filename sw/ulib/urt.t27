@@ -548,65 +548,72 @@ func puts_padded(s, width) {
     }
 }
 
-func word_of(source, index, buffer, limit) -> word {
+// Decode one shell word. Single/double quotes preserve whitespace; backslash
+// escapes one character except inside single quotes. Empty quotes are a word.
+// word_next points just beyond it. -2 means malformed or too long, -1 absent.
+var word_next = 0
+func parse_word(source, buffer, limit) -> word {
     var p = source
-    var which = 0
-    while 1 == 1 {
-        while @p == 32 {
+    while @p == 32 || @p == 9 { p = p + 3 }
+    word_next = p
+    if @p == 0 { return -1 }
+    var quote = 0
+    var n = 0
+    var overflow = 0
+    while @p != 0 {
+        var c = @p
+        if quote == 0 && (c == 32 || c == 9) { break }
+        if c == 92 && quote != 39 {
             p = p + 3
-        }
-        if @p == 0 {
-            return -1
-        }
-        if which == index {
-            var n = 0
-            while @p != 0 {
-                if @p == 32 {
-                    break
-                }
-                if n < limit - 1 {
-                    @(buffer + n * 3) = @p
-                    n = n + 1
-                }
+            if @p == 0 { word_next = p return -2 }
+            c = @p
+        } else {
+            if c == quote || (quote == 0 && (c == 34 || c == 39)) {
+                if quote == 0 { quote = c } else { quote = 0 }
                 p = p + 3
+                continue
             }
-            @(buffer + n * 3) = 0
-            return n
         }
-        while @p != 0 {
-            if @p == 32 {
-                break
-            }
-            p = p + 3
+        if buffer != 0 {
+            if n < limit - 1 { @(buffer + n * 3) = c }
+            else { overflow = 1 }
         }
-        which = which + 1
+        n = n + 1
+        p = p + 3
     }
-    return -1
+    word_next = p
+    if buffer != 0 && limit > 0 {
+        var end = n
+        if end >= limit { end = limit - 1 }
+        @(buffer + end * 3) = 0
+    }
+    if quote != 0 || overflow != 0 { return -2 }
+    return n
 }
 
-// Everything in source from the index-th word onward, as it was typed. Points
-// into source rather than copying, so it costs nothing and cannot truncate.
+func word_of(source, index, buffer, limit) -> word {
+    if index < 0 { return -1 }
+    var p = source
+    var which = 0
+    while which < index {
+        let skipped = parse_word(p, 0, 0)
+        if skipped < 0 { return skipped }
+        p = word_next
+        which = which + 1
+    }
+    return parse_word(p, buffer, limit)
+}
+
+// Preserve spelling when forwarding the remaining arguments to another tool.
 func tail_of(source, index) -> word {
     var p = source
     var which = 0
     while which < index {
-        while @p == 32 {
-            p = p + 3
-        }
-        if @p == 0 {
-            return p
-        }
-        while @p != 0 {
-            if @p == 32 {
-                break
-            }
-            p = p + 3
-        }
+        if parse_word(p, 0, 0) < 0 { return word_next }
+        p = word_next
         which = which + 1
     }
-    while @p == 32 {
-        p = p + 3
-    }
+    while @p == 32 || @p == 9 { p = p + 3 }
     return p
 }
 

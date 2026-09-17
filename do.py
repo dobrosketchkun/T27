@@ -1861,6 +1861,8 @@ def cmd_test(argv: list[str]) -> int:
             [sys.executable, str(ROOT / "tests/reliability/semantics.py")], cwd=ROOT)),
         ("guest workstation", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/workstation.py")], cwd=ROOT)),
+        ("guest shell", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/shell.py")], cwd=ROOT)),
         ("power interruption", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/powercut.py")], cwd=ROOT)),
         ("assembler", lambda: cmd_assembler([])),

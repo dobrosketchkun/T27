@@ -62,7 +62,12 @@ lines beginning with `#` are ignored. Pipelines fail if any stage fails; missing
 programs, failed redirections, and a failed `cd` stop the script. Background
 commands are rejected. A failed script reports its path and line number.
 
-The shell currently uses space-separated arguments, without quoting, expansion,
+The shell supports single/double-quoted words, empty quoted arguments, tabs,
+and backslash escaping (literal inside single quotes). Operators inside quotes
+or escaped with backslash are ordinary argument characters. Redirection paths
+may be quoted, and arguments may follow redirections. Malformed quotes/escapes
+fail before starting commands. Runtime arg()/word_of() decode the same syntax;
+arg_tail() preserves spelling for forwarding. It does not yet support expansion,
 conditionals, or substitutions. Keep build paths free of spaces. Command lines
 hold at most 728 characters, with at most nine pipeline stages. An overlong or
 unreadable script line fails rather than executing a truncated command.
