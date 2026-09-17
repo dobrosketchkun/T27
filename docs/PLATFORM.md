@@ -76,3 +76,11 @@ Implementation is in progress. Unchecked items remain outstanding.
   exact assembly comparison and 16 guest rejection cases. All existing guest
   programs compile with the stricter checks. Self-hosting reproduces the
   396,576-byte compiler exactly (`build/platform-selfhost.log`).
+- Resource storage now supports 81 process slots and 729 streams. Descriptor
+  tables and environments are allocated per live process; stream buffers use
+  reclaimable groups of 27 per physical page. Shell jobs and the task monitor
+  query process capacity instead of assuming 27.
+- The resource regression holds 36 children and 720 independent file streams
+  concurrently, exercises pipe-allocation rollback at the descriptor quota,
+  and returns to the exact free-page baseline after each of three exit/reap
+  cycles (`build/platform-resources.log`). This runs in integration verification.

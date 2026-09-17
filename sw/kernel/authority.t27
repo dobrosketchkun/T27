@@ -115,7 +115,7 @@ func sys_limits(slot, op, into) -> word {
     let root = proc_root[slot]
     if op == 2 {
         var descriptors = 0 var index = 0
-        while index < FD_COUNT { if proc_fd[fd_at(slot, index)] >= 0 { descriptors = descriptors + 1 } index = index + 1 }
+        while index < FD_COUNT { if @fd_at(slot, index) >= 0 { descriptors = descriptors + 1 } index = index + 1 }
         user_write(root, into, domain_usage(slot, 1)) user_write(root, into + 3, descriptors)
         user_write(root, into + 6, domain_usage(slot, 0)) return 0
     }
@@ -127,7 +127,7 @@ func sys_limits(slot, op, into) -> word {
     let pages = user_word(root, into) let fds = user_word(root, into + 3) let count = user_word(root, into + 6)
     if pages < domain_usage(slot, 1) || pages > limit_pages[slot] || fds < 3 || fds > limit_fds[slot] || count < domain_usage(slot, 0) || count > limit_processes[slot] { return policy_fail(slot, ERROR_QUOTA) }
     var used = 0 var f = 0
-    while f < FD_COUNT { if proc_fd[fd_at(slot, f)] >= 0 { used = used + 1 } f = f + 1 }
+    while f < FD_COUNT { if @fd_at(slot, f) >= 0 { used = used + 1 } f = f + 1 }
     if used > fds { return policy_fail(slot, ERROR_QUOTA) }
     if domain[slot] == 0 { domain_sequence = domain_sequence + 1 domain[slot] = domain_sequence }
     // Reducing a shared domain cannot leave a sibling with its former ceiling.

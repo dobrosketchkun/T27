@@ -263,7 +263,7 @@ func sys_net_open(slot, port) -> word {
     }
     let sk = sock_alloc(want)
     if sk < 0 {
-        stream_kind[s] = STREAM_FREE
+        stream_free(s)
         return -1
     }
     stream_kind[s] = STREAM_SOCKET

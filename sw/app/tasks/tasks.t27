@@ -9,14 +9,14 @@
 // opinion about confirmation dialogs, and the question looks like every other
 // question the system asks.
 
-const MOST = 27
+var task_capacity = 0
 
 const LINE = 48
 
-var names[MOST * LINE]
-var name_at[MOST]
-var icons[MOST]
-var pids[MOST]
+var names = 0
+var name_at = 0
+var icons = 0
+var pids = 0
 var found = 0
 
 var entry[16]
@@ -57,7 +57,7 @@ func state_name(state) -> word {
 func gather() -> word {
     found = 0
     var pid = 0
-    while pid < MOST {
+    while pid < task_capacity {
         if proc(pid, entry) != 0 {
             let into = name_of(found)
             ui_copy(into, "")
@@ -94,7 +94,7 @@ func moved_on() -> word {
     var count = 0
     var first = -1
     var pid = 0
-    while pid < MOST {
+    while pid < task_capacity {
         if proc(pid, entry) != 0 {
             if first < 0 {
                 first = entry[0] + pid * 9
@@ -144,6 +144,13 @@ func stop_chosen() {
 }
 
 func main() {
+    var capacity[4]
+    syscall(SYS_RESOURCES, -1, capacity)
+    task_capacity = capacity[2]
+    names = alloc(task_capacity * LINE * 3)
+    name_at = alloc(task_capacity * 3)
+    icons = alloc(task_capacity * 3)
+    pids = alloc(task_capacity * 3)
     if ui_open("tasks", 460, 380) < 0 {
         warn("tasks: no window\n")
         exit(1)

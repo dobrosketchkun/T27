@@ -468,12 +468,13 @@ func script_main() {
 // whoever started it has to come back for it -- and the shell is the only one
 // who knows it exists.
 
-var jobs[27]
+var jobs = 0
+var job_capacity = 0
 var entry[16]
 
 func remember(pid) {
     var i = 0
-    while i < 27 {
+    while i < job_capacity {
         if jobs[i] == 0 {
             jobs[i] = pid
             return
@@ -486,7 +487,7 @@ func remember(pid) {
 // it has already seen is done.
 func reap() {
     var i = 0
-    while i < 27 {
+    while i < job_capacity {
         if jobs[i] != 0 {
             if proc(jobs[i], entry) == 0 {
                 jobs[i] = 0
@@ -519,6 +520,12 @@ func prompt() {
 }
 
 func main() {
+    var capacity[4]
+    syscall(SYS_RESOURCES, -1, capacity)
+    job_capacity = capacity[2]
+    jobs = alloc(job_capacity * 3)
+    var job = 0
+    while job < job_capacity { jobs[job] = 0 job = job + 1 }
     if arg(1, token, 64) >= 0 {
         if streq(token, "-e") != 0 {
             if arg(2, script_path, 243) < 0 { warn("usage: sh -e <script>\n") exit(1) }

@@ -780,6 +780,10 @@ func load_program(ref, name, parent) -> word {
     // Growing room starts above everything the image was given, at the bottom
     // of the first page nobody has mapped. Nothing is mapped there yet: the
     // first `sbrk` maps it, and a program that never asks never pays.
+    let data_page = alloc_page()
+    if data_page < 0 { free_tree(page_address(root)) return -1 }
+    clear_page(data_page)
+    proc_data[slot] = page_bottom(data_page)
     proc_break_page[slot] = last + 1
     proc_break[slot] = page_bottom(last + 1)
     authority_init(slot)
@@ -793,7 +797,6 @@ func load_program(ref, name, parent) -> word {
     fd_clear(slot)
     debug_owner[slot] = -1 debug_step[slot] = 0
     proc_group[slot] = 0 spawn_group[slot] = 0
-    clear_words(environments + slot * ENV_WORDS * 3, ENV_WORDS)
 
     var r = 0
     while r < REGS {
@@ -884,6 +887,8 @@ func finish(slot, status) {
         win_composite()
     }
     fd_close_all(slot)
+    free_page(page_of(proc_data[slot]))
+    proc_data[slot] = 0
     if proc_root[slot] != 0 {
         free_tree(proc_root[slot])
         proc_root[slot] = 0
@@ -1159,15 +1164,15 @@ func sys_pipe(slot, into) -> word {
     }
     let r = fd_claim(slot)
     if r < 0 {
-        stream_kind[pipe_ends[0]] = STREAM_FREE
-        stream_kind[pipe_ends[1]] = STREAM_FREE
+        stream_free(pipe_ends[0])
+        stream_free(pipe_ends[1])
         return -1
     }
     fd_put(slot, r, pipe_ends[0])
     let w = fd_claim(slot)
     if w < 0 {
         fd_close(slot, r)
-        stream_kind[pipe_ends[1]] = STREAM_FREE
+        stream_free(pipe_ends[1])
         return -1
     }
     fd_put(slot, w, pipe_ends[1])
@@ -1584,7 +1589,7 @@ func sys_spawn(slot, path, command, in, out, err) -> word {
     authority_inherit(child, slot)
     proc_group[child] = proc_group[slot]
     if spawn_group[slot] > 0 { proc_group[child] = spawn_group[slot] }
-    copy_words(environments + child * ENV_WORDS * 3, environments + slot * ENV_WORDS * 3, ENV_WORDS)
+    copy_words(proc_data[child], proc_data[slot], ENV_WORDS)
     fd_hand_over(child, slot, in, out, err)
     // The command line lands on the child's second page, which no program of a
     // sane size reaches into.
@@ -1980,8 +1985,8 @@ func sys_resources(slot, pid, into) -> word {
     if proc_state[pid] == FREE { return 0 }
     var descriptors = 0
     var fd = 0
-    while fd < FD_COUNT {
-        if proc_fd[fd_at(pid, fd)] >= 0 { descriptors = descriptors + 1 }
+    while fd < FD_COUNT && proc_data[pid] != 0 {
+        if @fd_at(pid, fd) >= 0 { descriptors = descriptors + 1 }
         fd = fd + 1
     }
     var pages = proc_break_page[pid] - page_of(PROGRAM_BASE)

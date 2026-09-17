@@ -10,11 +10,10 @@
 
 const WOULD_BLOCK = -2
 
-var proc_fd[729]                       // NPROC * FD_COUNT, 27 * 27
 var io_buffer[243]
 
 func fd_at(slot, fd) -> word {
-    return slot * FD_COUNT + fd
+    return proc_data[slot] + (ENV_WORDS + fd) * 3
 }
 
 func fd_valid(fd) -> word {
@@ -28,10 +27,11 @@ func fd_valid(fd) -> word {
 }
 
 func fd_stream(slot, fd) -> word {
+    if proc_data[slot] == 0 { return -1 }
     if fd_valid(fd) == 0 {
         return -1
     }
-    let s = proc_fd[fd_at(slot, fd)]
+    let s = @fd_at(slot, fd)
     if s < 0 {
         return -1
     }
@@ -42,9 +42,10 @@ func fd_stream(slot, fd) -> word {
 }
 
 func fd_clear(slot) {
+    if proc_data[slot] == 0 { return }
     var fd = 0
     while fd < FD_COUNT {
-        proc_fd[fd_at(slot, fd)] = -1
+        @fd_at(slot, fd) = -1
         fd = fd + 1
     }
 }
@@ -52,13 +53,13 @@ func fd_clear(slot) {
 func fd_claim(slot) -> word {
     var used = 0 var index = 0
     while index < FD_COUNT {
-        if proc_fd[fd_at(slot, index)] >= 0 { used = used + 1 }
+        if @fd_at(slot, index) >= 0 { used = used + 1 }
         index = index + 1
     }
     if used >= limit_fds[slot] { return policy_fail(slot, ERROR_QUOTA) }
     var fd = 0
     while fd < FD_COUNT {
-        if proc_fd[fd_at(slot, fd)] < 0 {
+        if @fd_at(slot, fd) < 0 {
             return fd
         }
         fd = fd + 1
@@ -67,7 +68,7 @@ func fd_claim(slot) -> word {
 }
 
 func fd_put(slot, fd, s) {
-    proc_fd[fd_at(slot, fd)] = s
+    @fd_at(slot, fd) = s
     stream_refs[s] = stream_refs[s] + 1
 }
 
@@ -76,7 +77,7 @@ func fd_close(slot, fd) -> word {
     if s < 0 {
         return -1
     }
-    proc_fd[fd_at(slot, fd)] = -1
+    @fd_at(slot, fd) = -1
     stream_release(s)
     return 0
 }
@@ -84,9 +85,9 @@ func fd_close(slot, fd) -> word {
 func fd_close_all(slot) {
     var fd = 0
     while fd < FD_COUNT {
-        let s = proc_fd[fd_at(slot, fd)]
+        let s = @fd_at(slot, fd)
         if s >= 0 {
-            proc_fd[fd_at(slot, fd)] = -1
+            @fd_at(slot, fd) = -1
             stream_release(s)
         }
         fd = fd + 1

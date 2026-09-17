@@ -1888,6 +1888,8 @@ def cmd_test(argv: list[str]) -> int:
             [sys.executable, str(ROOT / "tests/reliability/rsa.py")], cwd=ROOT)),
         ("compiler semantics", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/semantics.py")], cwd=ROOT)),
+        ("resource lifecycle", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/resources.py")], cwd=ROOT)),
         ("guest workstation", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/workstation.py")], cwd=ROOT)),
         ("guest development", lambda: subprocess.call(

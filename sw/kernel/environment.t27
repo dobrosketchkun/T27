@@ -1,5 +1,7 @@
 const ENV_WORDS = 729
-var environments[NPROC * ENV_WORDS]
+// Per-process environment and descriptor storage is allocated at load and
+// reclaimed on exit, independently of the retained exit-status slot.
+var proc_data[NPROC]
 var env_name[24]
 var env_value[57]
 
@@ -20,7 +22,7 @@ func sys_environment(slot, operation, name, value, limit) -> word {
         if c != 95 && (c < 65 || c > 90) && (c < 97 || c > 122) && (n == 0 || c < 48 || c > 57) { return -2 }
         n = n + 1
     }
-    let base = environments + slot * ENV_WORDS * 3
+    let base = proc_data[slot]
     var found = -1
     var empty = -1
     var i = 0

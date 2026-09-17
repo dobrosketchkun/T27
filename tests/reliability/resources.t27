@@ -1,0 +1,74 @@
+// Simultaneously exceed both former global limits, then prove reclamation.
+func resource_need(ok) {
+    if ok == 0 { warn("FAIL resource lifecycle\n") exit(1) }
+}
+
+func main() {
+    var option[16]
+    var token[1]
+    if arg(1, option, 16) >= 0 {
+        var opened[20]
+        var i = 0
+        while i < 20 {
+            opened[i] = open("/resource-data", OPEN_READ)
+            resource_need(opened[i] >= 0)
+            resource_need(read(opened[i], token, 1) == 1 && token[0] == 73)
+            i = i + 1
+        }
+        resource_need(dup(opened[0]) >= 0)
+        resource_need(dup(opened[0]) >= 0)
+        resource_need(dup(opened[0]) >= 0)
+        var failed_pipe[2]
+        resource_need(pipe(failed_pipe) < 0)
+        token[0] = 1
+        resource_need(write(FD_STDOUT, token, 1) == 1)
+        resource_need(read(FD_STDIN, token, 1) == 1)
+        // Exit must release the files and all inherited/duplicated handles.
+        exit(0)
+    }
+    let file = open("/resource-data", OPEN_WRITE)
+    resource_need(file >= 0)
+    token[0] = 73
+    resource_need(write(file, token, 1) == 1)
+    resource_need(close(file) == 0)
+    resource_need(sync() == 0)
+    var resources[4]
+    resource_need(syscall(SYS_RESOURCES, -1, resources) == 1)
+    resource_need(resources[2] >= 39)
+    let baseline = resources[0]
+    var cycle = 0
+    while cycle < 3 {
+        var gate[2]
+        var events[2]
+        var children[36]
+        resource_need(pipe(gate) == 0 && pipe(events) == 0)
+        var child = 0
+        while child < 36 {
+            children[child] = spawn("/system/guest-check", "guest-check child", gate[0], events[1], -1)
+            resource_need(children[child] >= 0)
+            child = child + 1
+        }
+        child = 0
+        while child < 36 {
+            resource_need(read(events[0], token, 1) == 1 && token[0] == 1)
+            child = child + 1
+        }
+        child = 0
+        while child < 36 {
+            resource_need(write(gate[1], token, 1) == 1)
+            child = child + 1
+        }
+        child = 0
+        while child < 36 {
+            resource_need(wait(children[child]) == 0)
+            child = child + 1
+        }
+        close(gate[0]) close(gate[1]) close(events[0]) close(events[1])
+        resource_need(syscall(SYS_RESOURCES, -1, resources) == 1)
+        resource_need(resources[0] == baseline)
+        cycle = cycle + 1
+    }
+    delete("/resource-data")
+    puts("resource lifecycle checks passed\n")
+    exit(0)
+}

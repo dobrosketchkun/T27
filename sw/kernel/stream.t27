@@ -9,7 +9,9 @@
 // descriptors can name the same stream -- inheriting across spawn is exactly
 // that -- so a stream goes away when the last of them does.
 
-const NSTREAM = 27
+const STREAM_GROUPS = 27
+const STREAM_GROUP_SIZE = 27
+const NSTREAM = STREAM_GROUPS * STREAM_GROUP_SIZE
 
 const STREAM_FREE    = 0
 const STREAM_TAKEN   = -1
@@ -37,12 +39,27 @@ var stream_console[NSTREAM]
 // Which socket a socket stream is. Sockets are counted separately from streams
 // because a socket costs a queue of datagrams and a stream costs a sector.
 var stream_socket[NSTREAM]
-var stream_data[NSTREAM * 243]
+// One physical page holds 27 sector buffers. Allocate groups on demand and
+// return their page when the last stream closes, including failed opens.
+var stream_pages[STREAM_GROUPS]
+var stream_used[STREAM_GROUPS]
 
 var console_stream = 0
 
 func stream_buffer(s) -> word {
-    return stream_data + s * SECTOR_WORDS * 3
+    let group = floor_div(s, STREAM_GROUP_SIZE)
+    return page_bottom(stream_pages[group]) + floor_rem(s, STREAM_GROUP_SIZE) * SECTOR_WORDS * 3
+}
+
+func stream_free(s) {
+    if s < 0 || s >= NSTREAM || stream_kind[s] == STREAM_FREE { return }
+    stream_kind[s] = STREAM_FREE
+    let group = floor_div(s, STREAM_GROUP_SIZE)
+    stream_used[group] = stream_used[group] - 1
+    if stream_used[group] == 0 {
+        free_page(stream_pages[group])
+        stream_pages[group] = 0
+    }
 }
 
 func stream_alloc() -> word {
@@ -54,6 +71,14 @@ func stream_alloc() -> word {
     var s = 0
     while s < NSTREAM {
         if stream_kind[s] == STREAM_FREE {
+            let group = floor_div(s, STREAM_GROUP_SIZE)
+            if stream_used[group] == 0 {
+                let page = alloc_page()
+                if page < 0 { return -1 }
+                stream_pages[group] = page
+            }
+            stream_used[group] = stream_used[group] + 1
+            clear_words(stream_buffer(s), SECTOR_WORDS)
             stream_kind[s] = STREAM_TAKEN
             stream_refs[s] = 0
             stream_mode[s] = 0
@@ -130,7 +155,7 @@ func stream_open_file(ref, mode) -> word {
     let kind = @(entry + DIR_OFF_KIND)
     if kind == KIND_DIRECTORY {
         if mode != OPEN_READ {
-            stream_kind[s] = STREAM_FREE
+            stream_free(s)
             return -1                  // a directory is read, never written
         }
     }
@@ -148,7 +173,7 @@ func stream_open_file(ref, mode) -> word {
         stream_length[s] = dir_capacity(stream_start[s]) * DIR_ENTRY_WORDS
     }
     if stream_at(s, 0, 0) < 0 {
-        stream_kind[s] = STREAM_FREE
+        stream_free(s)
         return -1
     }
     if mode == OPEN_APPEND {
@@ -258,7 +283,7 @@ func stream_pipe(ends) -> word {
     }
     let w = stream_alloc()
     if w < 0 {
-        stream_kind[r] = STREAM_FREE
+        stream_free(r)
         return -1
     }
     stream_kind[r] = STREAM_PIPE
@@ -309,5 +334,5 @@ func stream_release(s) {
         // program that is restarted can bind the port it had before.
         net_release(s)
     }
-    stream_kind[s] = STREAM_FREE
+    stream_free(s)
 }

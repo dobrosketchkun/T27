@@ -1,2 +1,2 @@
 // Shared kernel capacities must precede sized global arrays.
-const NPROC = 27
+const NPROC = 81
