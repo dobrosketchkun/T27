@@ -20,7 +20,7 @@ var manifest_line[243]
 var first[64]
 var second[64]
 var third[64]
-var header[5]
+var header[6]
 var executable[9]
 var about[DIR_ENTRY_WORDS]
 var buffer[243]
@@ -32,6 +32,74 @@ var unpack_mode = 0
 var restore_path[243]
 var archive_temp[243]
 var previous_path[243]
+var scan_entry[DIR_ENTRY_WORDS]
+var scan_version[24]
+var scan_name[24]
+var scan_required[24]
+var scan_path[243]
+var prune_version[24]
+
+// Refuse a transition that would break another active package's direct
+// dependency. This checks installed metadata without changing this archive's
+// dependency arrays or the activation pointers.
+func check_dependents(replacement) {
+    let listing = open("/packages", OPEN_READ)
+    if listing < 0 { return }
+    while read_entry(listing, scan_entry) != 0 {
+        if scan_entry[DIR_OFF_KIND / 3] == KIND_DIRECTORY && valid(scan_entry) != 0 && equal(scan_entry, package) == 0 {
+            join(scan_path, "/packages", scan_entry) file_append(scan_path, "/current")
+            if pointer(scan_path, scan_version) != 0 {
+                join(scan_path, "/packages", scan_entry) file_append(scan_path, "/")
+                file_append(scan_path, scan_version) file_append(scan_path, "/.deps")
+                let fd = open(scan_path, OPEN_READ) need(fd)
+                take(fd, header, 1)
+                let count = header[0]
+                if count < 0 || count > PACKAGE_DEPS { fail("invalid installed dependencies") }
+                var i = 0
+                while i < count {
+                    take(fd, header, 2)
+                    if header[0] < 1 || header[0] >= 24 || header[1] < 1 || header[1] >= 24 { fail("invalid installed dependency") }
+                    take(fd, scan_name, header[0]) scan_name[header[0]] = 0
+                    take(fd, scan_required, header[1]) scan_required[header[1]] = 0
+                    if equal(scan_name, package) != 0 && equal(scan_required, replacement) == 0 {
+                        warn("pkg: dependency conflict: ") warn(scan_entry) warn(" requires ")
+                        warn(package) warn(" ") warn(scan_required) warn("\n")
+                        close(fd) close(listing) fail("activation unchanged")
+                    }
+                    i = i + 1
+                }
+                if read(fd, header, 1) != 0 { fail("invalid installed dependency metadata") }
+                close(fd)
+            }
+        }
+    }
+    close(listing)
+}
+
+func prune() {
+    if arg(3, prune_version, 24) < 0 || valid(prune_version) == 0 { fail("name an obsolete version") }
+    if equal(prune_version, "current") != 0 || equal(prune_version, "previous") != 0 { fail("reserved version") }
+    join(path, base, "current") pointer(path, current)
+    join(path, base, "previous") pointer(path, previous)
+    if equal(prune_version, current) != 0 || equal(prune_version, previous) != 0 { fail("cannot prune active or rollback version") }
+    join(target, base, prune_version)
+    if stat(target, about) == 0 || about[DIR_OFF_KIND / 3] != KIND_DIRECTORY { fail("no such version directory") }
+    let fd = open(target, OPEN_READ) need(fd)
+    // Refuse unexpected subdirectories before deleting anything.
+    while read_entry(fd, scan_entry) != 0 {
+        if is_self_or_parent(scan_entry) == 0 && scan_entry[DIR_OFF_KIND / 3] != KIND_FILE { close(fd) fail("version contains a subdirectory") }
+    }
+    close(fd)
+    let again = open(target, OPEN_READ) need(again)
+    while read_entry(again, scan_entry) != 0 {
+        if is_self_or_parent(scan_entry) == 0 {
+            join(path, target, scan_entry) need(delete(path))
+        }
+    }
+    close(again)
+    need(rmdir(target)) need(sync())
+    puts("pkg: pruned ") puts(package) space() puts(prune_version) newline()
+}
 
 func slot(at, index) -> word { return at + index * 24 * 3 }
 func equal(a, b) -> word {
@@ -181,8 +249,9 @@ func pack() {
     if file_sibling(argument) < 0 { fail("cannot stage archive") }
     copy(archive_temp, file_temp)
     output_fd = open(file_temp, OPEN_WRITE) need(output_fd)
-    header[0] = 1 header[1] = files header[2] = length_of(package) header[3] = length_of(version)
-    put(output_fd, header, 4) put(output_fd, package, header[2]) put(output_fd, version, header[3])
+    header[0] = 2 header[1] = files header[2] = length_of(package) header[3] = length_of(version)
+    header[4] = VERSION_MAJOR header[5] = VERSION_MINOR
+    put(output_fd, header, 6) put(output_fd, package, header[2]) put(output_fd, version, header[3])
     write_deps(output_fd)
     var i = 0
     var has_app = 0
@@ -224,15 +293,16 @@ func validate_app(where, size, mode) {
 }
 func install() {
     input_fd = open(argument, OPEN_READ) need(input_fd)
-    take(input_fd, header, 4)
-    if header[0] != 1 || header[1] < 1 || header[1] > PACKAGE_FILES || header[2] < 1 || header[2] >= 24 || header[3] < 1 || header[3] >= 24 { fail("invalid package header") }
+    take(input_fd, header, 6)
+    if header[0] != 2 || header[1] < 1 || header[1] > PACKAGE_FILES || header[2] < 1 || header[2] >= 24 || header[3] < 1 || header[3] >= 24 { fail("invalid package header") }
+    if header[4] != VERSION_MAJOR || header[5] != VERSION_MINOR { fail("package SDK/API version does not match this system") }
     let count = header[1]
     take(input_fd, package, header[2]) package[header[2]] = 0
     take(input_fd, version, header[3]) version[header[3]] = 0
     if valid(package) == 0 || valid(version) == 0 { fail("invalid package identity") }
     if equal(version, "current") != 0 || equal(version, "previous") != 0 { fail("reserved version") }
     read_deps(input_fd)
-    if unpack_mode == 0 { check_deps() }
+    if unpack_mode == 0 { check_deps() check_dependents(version) }
     directory("/packages")
     if unpack_mode != 0 {
         copy(target, restore_path)
@@ -306,10 +376,12 @@ func main() {
     }
     if valid(argument) == 0 { fail("invalid package name") }
     copy(package, argument) join(base, "/packages", package)
+    if equal(action, "prune") != 0 { prune() exit(0) }
     if equal(action, "rollback") != 0 {
         join(path, base, "previous")
         if pointer(path, version) == 0 { fail("no previous version") }
         join(target, base, version) installed_deps()
+        check_dependents(version)
         join(path, base, "current")
         pointer(path, previous)
         join(previous_path, base, "previous")
@@ -319,11 +391,20 @@ func main() {
     join(path, base, "current")
     if pointer(path, version) == 0 { fail("package is not installed") }
     if equal(action, "remove") != 0 {
+        check_dependents("")
+        join(path, base, "current")
         join(previous_path, base, "previous")
         need(file_save_pair(path, "", 0, previous_path, version, length_of(version)))
         puts("pkg: removed; versions retained for recovery\n") exit(0)
     }
     if equal(action, "info") != 0 { puts(package) space() puts(version) newline() exit(0) }
+    if equal(action, "check") != 0 {
+        join(target, base, version) installed_deps()
+        join(path, target, "app")
+        if stat(path, about) == 0 { fail("missing installed executable") }
+        validate_app(path, about[DIR_OFF_LENGTH / 3], about[DIR_OFF_MODE / 3])
+        puts("pkg: active package and dependencies are valid\n") exit(0)
+    }
     if equal(action, "run") != 0 {
         join(target, base, version) installed_deps()
         // Keep the caller's working directory for user data. argv[0] names

@@ -102,7 +102,9 @@ exit
     payload = tree["work"][1]["app"][1]
     payload_words = [mkimage._word_at(payload, i) for i in range(len(payload)//6)]
     def archive(entries, deps=(), name="example", version="3"):
-        words = [1, len(entries), len(name), len(version), *map(ord, name), *map(ord, version), len(deps)]
+        isa = do.tas_module().generated.isa
+        words = [2, len(entries), len(name), len(version), isa.VERSION_MAJOR, isa.VERSION_MINOR,
+                 *map(ord, name), *map(ord, version), len(deps)]
         for name, version in deps:
             words += [len(name), len(version), *map(ord, name), *map(ord, version)]
         for name, data in entries:
@@ -145,9 +147,17 @@ exit
     output, tree = do._guest_run(disk, "pkg install /apps/support.pkg\npkg install /apps/dependent.pkg\npkg run example\npkg remove support\npkg run example\npkg rollback example\npkg run example\nfsck\nexit\n", "workstation-dependencies")
     (do.BUILD / "workstation-dependencies.out").write_text(output, encoding="utf-8")
     assert "pkg: activated example 3" in output, output
-    assert "required dependency version is not active" in output, output
+    assert "dependency conflict: example requires support 1" in output, output
     assert "Hello from T27" in output and "the disk is sound" in output, output
+    assert do._guest_text(tree["packages"][1]["support"][1], "current") == "1"
     disk = (do.BUILD / "workstation-dependencies-after.timg").read_bytes()
+    # Version 2 is obsolete; active 1 and rollback 3 are protected.
+    output, tree = do._guest_run(disk, "pkg check example\npkg prune example 1\npkg prune example 3\npkg prune example 2\npkg remove support\nfsck\nexit\n", "workstation-prune")
+    assert output.count("cannot prune active or rollback version") == 2, output
+    assert "pkg: pruned example 2" in output and "dependencies are valid" in output, output
+    assert "the disk is sound" in output, output
+    assert "2" not in tree["packages"][1]["example"][1]
+    disk = (do.BUILD / "workstation-prune-after.timg").read_bytes()
     output, _ = do._guest_run(disk, "cd /work\nproject build\nexit\n", "workstation-build")
     assert "project: built app" in output, output
     report = (do.BUILD / "workstation-build.stats").read_text(encoding="utf-8")
