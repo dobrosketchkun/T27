@@ -46,6 +46,11 @@ func stream_buffer(s) -> word {
 }
 
 func stream_alloc() -> word {
+    if current >= 0 && current < NPROC && domain[current] > 0 {
+        var room = 0 var at = 0
+        while at < NSTREAM { if stream_kind[at] == STREAM_FREE { room = room + 1 } at = at + 1 }
+        if room <= 3 { policy_error[current] = ERROR_QUOTA return -1 }
+    }
     var s = 0
     while s < NSTREAM {
         if stream_kind[s] == STREAM_FREE {
@@ -167,6 +172,7 @@ func stream_finish_file(s) {
 }
 
 func stream_truncate(s, length) -> word {
+    if stream_kind[s] != STREAM_FILE || stream_mode[s] == OPEN_READ || length < 0 { return -1 }
     if length > stream_length[s] {
         return -1
     }

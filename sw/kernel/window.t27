@@ -247,6 +247,15 @@ func win_place_dock(id) {
 }
 
 func win_open(owner, title, w, h) -> word {
+    if domain[owner] > 0 {
+        var owned = 0 var free = 0 var windex = 0
+        while windex < WIN_WINDOWS {
+            if win_state[windex] == WINDOW_FREE { free = free + 1 }
+            else { if domain[win_owner[windex]] == domain[owner] { owned = owned + 1 } }
+            windex = windex + 1
+        }
+        if owned >= 1 || free <= 3 { policy_error[owner] = ERROR_QUOTA return -1 }
+    }
     if screen_base == 0 {
         return -1                      // no screen, so no windows
     }

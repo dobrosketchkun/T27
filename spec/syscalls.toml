@@ -616,4 +616,59 @@ number  = 164
 args    = "none"
 summary = "software breakpoint; a traced process stops in state 7 at this instruction. Untraced callers receive -1"
 
-# Numbers 11..99 and 165.. are unassigned.
+[authority]
+# Nonnegative balanced trits: a right is either 0 or +1. Never -1.
+admin = 0
+write = 1
+network = 2
+raw = 3
+spawn = 4
+desktop = 5
+read_all = 6
+all = 1093
+sandbox = 327
+
+[api]
+major = 1
+minor = 1
+features = 31
+
+[error]
+none = 0
+denied = 1
+quota = 2
+invalid = 3
+io = 4
+unsupported = 5
+
+[[calls]]
+name = "AUTHORITY"
+number = 165
+args = "a0 = 0 query or 1 reduce; a1 = rights word; a2 = existing directory path for reduce"
+summary = "query returns rights; reduce irrevocably intersects rights and confines new filesystem access to a directory subtree plus public read-only /apps, /system, /packages. No negative right trits. Scope may only narrow. Existing descriptors are explicitly delegated authority; raw, networking and global desktop operations require rights. Children inherit restrictions. Returns 0/-1"
+
+[[calls]]
+name = "LIMITS"
+number = 166
+args = "a0 = 0 query or 1 reduce; a1 = three-word buffer [domain mapped-page ceiling, descriptors/process, domain process ceiling]"
+summary = "query returns ceilings; reduce can only lower positive ceilings, not below current use. Confined descendants share domain page/process ceilings. Returns 0/-1"
+
+[[calls]]
+name = "HEAP_TRIM"
+number = 167
+args = "a0 = new break, between initial heap break and present break"
+summary = "unmap complete trailing heap pages and return their frames; returns new break or -1. Caller must own all memory being discarded"
+
+[[calls]]
+name = "API"
+number = 168
+args = "a0 = three-word output [ABI major, minor, feature mask]"
+summary = "discover supported application contract; features 1 authority, 2 limits, 4 heap trim, 8 error detail, 16 boot control. Returns 0"
+
+[[calls]]
+name = "ERROR"
+number = 169
+args = "none"
+summary = "last policy/storage/contract error: 0 none, 1 denied, 2 quota, 3 invalid, 4 I/O, 5 unsupported. Query does not clear; next other syscall clears. Legacy operation-specific return codes remain authoritative"
+
+# Numbers 11..99 and 170.. are unassigned.

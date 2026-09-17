@@ -50,6 +50,12 @@ func fd_clear(slot) {
 }
 
 func fd_claim(slot) -> word {
+    var used = 0 var index = 0
+    while index < FD_COUNT {
+        if proc_fd[fd_at(slot, index)] >= 0 { used = used + 1 }
+        index = index + 1
+    }
+    if used >= limit_fds[slot] { return policy_fail(slot, ERROR_QUOTA) }
     var fd = 0
     while fd < FD_COUNT {
         if proc_fd[fd_at(slot, fd)] < 0 {
@@ -218,6 +224,7 @@ func read_into_kernel(s, into, count) -> word {
 }
 
 func stream_read(slot, s, address, count) -> word {
+    if domain[slot] > 0 && count > SECTOR_WORDS { count = SECTOR_WORDS }
     if count <= 0 {
         return 0
     }
@@ -306,6 +313,7 @@ func write_file(root, s, address, count) -> word {
 }
 
 func stream_write(slot, s, address, count) -> word {
+    if domain[slot] > 0 && count > SECTOR_WORDS { count = SECTOR_WORDS }
     if count <= 0 {
         return 0
     }

@@ -1,0 +1,18 @@
+var scope[PATH_MAX_WORDS]
+var program[PATH_MAX_WORDS]
+var ceilings[3]
+func main() {
+    if arg(1, scope, PATH_MAX_WORDS) < 0 || arg(2, program, PATH_MAX_WORDS) < 0 {
+        warn("usage: sandbox <directory> <program> [arguments]\n") exit(1)
+    }
+    // The command spelling is retained, including quoting and empty arguments.
+    let command = arg_tail(2)
+    if syscall(SYS_AUTHORITY, 1, AUTH_SANDBOX, scope) < 0 {
+        warn("sandbox: cannot confine to that directory\n") exit(1)
+    }
+    ceilings[0] = 486 ceilings[1] = 9 ceilings[2] = 6
+    if syscall(SYS_LIMITS, 1, ceilings) < 0 { warn("sandbox: cannot set limits\n") exit(1) }
+    let child = spawn(program, command, -1, -1, -1)
+    if child < 0 { warn("sandbox: launch refused\n") exit(1) }
+    exit(wait(child))
+}

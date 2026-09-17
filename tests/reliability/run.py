@@ -68,6 +68,7 @@ if __name__ == "__main__":
         or guest_test("sw/app/write", "f_loop.t27", "buffers", "buffer checks passed")
         or guest_test("sw/user/cp", "cp.t27", "files", "file checks passed")
         or guest_test("sw/user/cp", "cp.t27", "replace", "replacement checks passed")
+        or guest_test("sw/user/cp", "cp.t27", "authority", "authority and quota checks passed")
         or guest_test("sw/user/grow", "grow.t27", "memory", "memory checks passed")
         or guest_test("sw/user/grow", "grow.t27", "arguments", "argument checks passed")
         or guest_test("sw/user/debug", "debug.t27", "debug", "debugger checks passed")

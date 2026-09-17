@@ -179,6 +179,20 @@ func alloc(trytes) -> word {
     return p
 }
 
+// Return complete trailing free pages without moving any live allocation.
+// Explicit trimming avoids syscall work on every small free().
+func heap_trim() -> word {
+    if heap_ready == 0 || heap_free == 0 { return 0 }
+    var block = heap_free
+    while @(block + 3) != 0 { block = @(block + 3) }
+    let old = syscall(SYS_SBRK, 0)
+    if block + @block != old || @block < PAGE_TRYTES + 9 { return 0 }
+    let want = block + 9
+    if syscall(SYS_HEAP_TRIM, want) < 0 { return 0 }
+    @block = 9
+    return old - want
+}
+
 // How much more this program can ask for. The heap here grows by asking the
 // kernel, so this is what it will grow to rather than what it holds now: a
 // user program's address space is measured in megabytes and nothing in this

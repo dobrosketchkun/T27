@@ -1,0 +1,74 @@
+var role[24]
+var parent_arg[24]
+var usage[4]
+var baseline[4]
+var ceiling[3]
+var info[DIR_ENTRY_WORDS]
+var checks = 0
+func check(ok) {
+    checks = checks + 1
+    if ok == 0 { puts("FAIL authority/resource isolation ") putnum(checks) newline() exit(1) }
+}
+func main() {
+    arg(1, role, 24)
+    if @role == 103 {
+        check(syscall(SYS_AUTHORITY, 0) == AUTH_SANDBOX)
+        check(syscall(SYS_AUTHORITY, 1, AUTH_ALL, "/scope") < 0)
+        check(spawn("guest-check", "guest-check grand", -1, -1, -1) < 0)
+        check(syscall(SYS_ERROR) == ERROR_QUOTA)
+        exit(0)
+    }
+    if @role == 99 {
+        arg(2, parent_arg, 24)
+        check(syscall(SYS_AUTHORITY, 1, AUTH_SANDBOX, "/scope") == 0)
+        check(syscall(SYS_AUTHORITY, 1, AUTH_ALL, "/scope") < 0)
+        check(syscall(SYS_ERROR) == ERROR_DENIED)
+        check(syscall(SYS_AUTHORITY, 1, AUTH_SANDBOX, "/") < 0)
+        check(kill(number_of(parent_arg)) < 0)
+        check(open("/scope/../system/no", OPEN_WRITE) < 0)
+        check(open("/outside", OPEN_READ) < 0)
+        let executable = open("/system/guest-check", OPEN_READ)
+        check(executable >= 0 && syscall(SYS_TRUNCATE, executable, 0) < 0)
+        close(executable)
+        check(rename("/scope", "/moved") < 0)
+        check(syscall(SYS_DRIVE_WRITE, 0, info) < 0)
+        check(syscall(SYS_MODEM_DIAL, 0, 80) < 0)
+        check(syscall(SYS_CHECK, usage, 1) < 0)
+        let good = open("/scope/good", OPEN_WRITE)
+        check(good >= 0 && write(good, "safe", 4) == 4 && close(good) == 0)
+        syscall(SYS_RESOURCES, getpid(), usage)
+        ceiling[0] = usage[0] + 20 ceiling[1] = 5 ceiling[2] = 2
+        check(syscall(SYS_LIMITS, 1, ceiling) == 0)
+        let first = open("good", OPEN_READ)
+        let second = open("good", OPEN_READ)
+        check(first >= 0 && second >= 0 && open("good", OPEN_READ) < 0)
+        check(syscall(SYS_ERROR) == ERROR_QUOTA)
+        close(first) close(second)
+        let memory = try_alloc(PAGE_TRYTES * 4)
+        check(memory != 0)
+        @memory = 123
+        check(try_alloc(PAGE_TRYTES * 30) == 0 && @memory == 123)
+        syscall(SYS_RESOURCES, getpid(), baseline)
+        free(memory)
+        check(heap_trim() > PAGE_TRYTES)
+        syscall(SYS_RESOURCES, getpid(), usage)
+        check(usage[0] < baseline[0])
+        let again = try_alloc(PAGE_TRYTES * 2)
+        check(again != 0) @again = 456 free(again)
+        let child = spawn("guest-check", "guest-check grand", -1, -1, -1)
+        check(child >= 0 && wait(child) == 0)
+        check(sync() == 0)
+        exit(0)
+    }
+    check(mkdir("/scope") == 0)
+    let fd = open("/outside", OPEN_WRITE)
+    check(fd >= 0) close(fd)
+    let confined = spawn("guest-check", "guest-check child 1", -1, -1, -1)
+    check(confined >= 0 && wait(confined) == 0)
+    check(stat("/scope/good", info) == 1)
+    puts("authority and quota checks passed\n")
+    exit(0)
+}
+
+
+

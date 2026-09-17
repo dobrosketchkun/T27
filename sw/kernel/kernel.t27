@@ -656,7 +656,7 @@ func copy_out(root, address, from, limit) {
 
 // ── loading a program ────────────────────────────────────────────────────
 
-func load_program(ref, name) -> word {
+func load_program(ref, name, parent) -> word {
     var slot = 0
     while slot < NPROC {
         if proc_state[slot] == FREE {
@@ -720,6 +720,12 @@ func load_program(ref, name) -> word {
     }
     let base = page_of(load)
     let count = last - base + 1
+    if parent >= 0 {
+        if domain_usage(parent, 1) + count > limit_pages[parent] || free_page_count() < count + 30 {
+            free_tree(page_address(root))
+            return policy_fail(parent, ERROR_QUOTA)
+        }
+    }
 
     var i = 0
     while i < count {
@@ -772,6 +778,7 @@ func load_program(ref, name) -> word {
     // first `sbrk` maps it, and a program that never asks never pays.
     proc_break_page[slot] = last + 1
     proc_break[slot] = page_bottom(last + 1)
+    authority_init(slot)
 
     proc_state[slot] = READY
     proc_root[slot] = page_address(root)
@@ -1511,6 +1518,10 @@ func sys_sbrk(slot, trytes) -> word {
     let root = proc_root[slot]
     var page = proc_break_page[slot]
     let needed = page_of(want - 1)
+    let extra = needed + 1 - page
+    if extra > 0 && (domain_usage(slot, 1) + extra > limit_pages[slot] || free_page_count() < extra + 30) {
+        return policy_fail(slot, ERROR_QUOTA)
+    }
     while page <= needed {
         let fresh = alloc_page()
         if fresh < 0 {
@@ -1538,9 +1549,11 @@ func sys_sbrk(slot, trytes) -> word {
 }
 
 func sys_spawn(slot, path, command, in, out, err) -> word {
+    if domain_usage(slot, 0) >= limit_processes[slot] { return policy_fail(slot, ERROR_QUOTA) }
     let root = proc_root[slot]
     copy_in(root, path, spawn_name, PATH_MAX_WORDS)
     var ref = path_lookup(proc_dir[slot], spawn_name)
+    if ref >= 0 && path_allowed(slot, path, 0) == 0 { return policy_fail(slot, ERROR_DENIED) }
     if ref < 0 {
         // Not here, so down the search path.
         ref = spawn_search(spawn_name)
@@ -1550,12 +1563,13 @@ func sys_spawn(slot, path, command, in, out, err) -> word {
     }
     copy_in(root, command, spawn_args, ARGS_WORDS)
 
-    let child = load_program(ref, spawn_name)
+    let child = load_program(ref, spawn_name, slot)
     if child < 0 {
         return -1
     }
     proc_dir[child] = proc_dir[slot]
     proc_parent[child] = slot
+    authority_inherit(child, slot)
     proc_group[child] = proc_group[slot]
     if spawn_group[slot] > 0 { proc_group[child] = spawn_group[slot] }
     copy_words(environments + child * ENV_WORDS * 3, environments + slot * ENV_WORDS * 3, ENV_WORDS)
@@ -1936,6 +1950,19 @@ func handle_syscall(slot, number) {
     // block scoping, so a `let` inside an arm is a local of the whole function.
     var stream = -1
     var moved = 0
+
+    if number == SYS_ERROR { saved[base + SLOT_A0] = policy_error[slot] return }
+    policy_error[slot] = 0
+    if authority_check(slot, number, a0, a1) == 0 {
+        saved[base + SLOT_A0] = policy_fail(slot, ERROR_DENIED) return
+    }
+    if number == SYS_AUTHORITY { saved[base + SLOT_A0] = sys_authority(slot, a0, a1, a2) return }
+    if number == SYS_LIMITS { saved[base + SLOT_A0] = sys_limits(slot, a0, a1) return }
+    if number == SYS_HEAP_TRIM { saved[base + SLOT_A0] = sys_heap_trim(slot, a0) return }
+    if number == SYS_API {
+        user_write(proc_root[slot], a0, API_MAJOR) user_write(proc_root[slot], a0 + 3, API_MINOR)
+        user_write(proc_root[slot], a0 + 6, API_FEATURES) saved[base + SLOT_A0] = 0 return
+    }
 
     if number == SYS_EXIT {
         finish(slot, a0)
@@ -2552,7 +2579,7 @@ func kernel_main() {
         console_write("kernel: no sh on the disk\n")
         return
     }
-    let slot = load_program(ref, first_program)
+    let slot = load_program(ref, first_program, -1)
     if slot < 0 {
         console_write("kernel: sh will not load\n")
         return
@@ -2575,7 +2602,7 @@ func kernel_main() {
     if graphical != 0 {
         let session = spawn_search(desktop_program)
         if session >= 0 {
-            let running = load_program(session, desktop_program)
+            let running = load_program(session, desktop_program, -1)
             if running >= 0 {
                 proc_dir[running] = fs_root
                 proc_parent[running] = running

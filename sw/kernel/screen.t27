@@ -338,6 +338,7 @@ func draw_target(slot) -> word {
     if screen_base == 0 {
         return -1
     }
+    if permitted(slot, AUTH_ADMIN) == 0 { return -1 }
     draw_base = screen_base
     draw_w = screen_width
     draw_h = screen_height

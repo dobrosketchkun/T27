@@ -1,0 +1,176 @@
+// Authority is kernel state, never a pathname supplied by an application.
+var authority[NPROC]
+var authority_root[NPROC]
+var policy_error[NPROC]
+var authority_path[PATH_MAX_WORDS]
+var domain[NPROC]
+var domain_sequence = 0
+var limit_pages[NPROC]
+var limit_fds[NPROC]
+var limit_processes[NPROC]
+var heap_floor[NPROC]
+
+func permitted(slot, right) -> word { return field(authority[slot], right, 1) == 1 }
+func policy_fail(slot, reason) -> word { policy_error[slot] = reason return -1 }
+
+func beneath(dir, ancestor) -> word {
+    var steps = 0
+    while dir > 0 && steps < fs_total {
+        if dir == ancestor { return 1 }
+        if dir == fs_root { return 0 }
+        dir = dir_parent(dir)
+        steps = steps + 1
+    }
+    return 0
+}
+
+func public_directory(dir) -> word {
+    let apps = path_dir(fs_root, "/apps")
+    let system = path_dir(fs_root, "/system")
+    let packages = path_dir(fs_root, "/packages")
+    let systems = path_dir(fs_root, "/systems")
+    return beneath(dir, apps) || beneath(dir, system) || beneath(dir, packages) || beneath(dir, systems)
+}
+
+func scope_allows(slot, dir, writing) -> word {
+    if writing != 0 {
+        if permitted(slot, AUTH_WRITE) == 0 { return 0 }
+        if permitted(slot, AUTH_ADMIN) != 0 && authority_root[slot] == 0 { return 1 }
+        if public_directory(dir) != 0 { return 0 }
+        return beneath(dir, authority_root[slot])
+    }
+    if permitted(slot, AUTH_READ_ALL) != 0 { return 1 }
+    return beneath(dir, authority_root[slot]) || public_directory(dir)
+}
+
+func path_allowed(slot, address, writing) -> word {
+    copy_in(proc_root[slot], address, authority_path, PATH_MAX_WORDS)
+    if path_parent(proc_dir[slot], authority_path) < 0 { return 0 }
+    var dir = walk_dir
+    let ref = dir_lookup(dir, walk_name)
+    // Check directory targets themselves as well as their containing directory.
+    // This closes root/.. aliases and prevents renaming protected trees.
+    if ref >= 0 && @(entry_at(ref) + DIR_OFF_KIND) == KIND_DIRECTORY {
+        let target = @(entry_at(ref) + DIR_OFF_START)
+        if scope_allows(slot, target, writing) == 0 { return 0 }
+        if writing == 0 { return 1 }
+    }
+    return scope_allows(slot, dir, writing)
+}
+
+func authority_init(slot) {
+    authority[slot] = AUTH_ALL authority_root[slot] = 0 domain[slot] = 0
+    limit_pages[slot] = 729 limit_fds[slot] = FD_COUNT limit_processes[slot] = NPROC
+    heap_floor[slot] = proc_break[slot] policy_error[slot] = 0
+}
+
+func authority_inherit(child, parent) {
+    authority[child] = authority[parent] authority_root[child] = authority_root[parent]
+    domain[child] = domain[parent]
+    limit_pages[child] = limit_pages[parent] limit_fds[child] = limit_fds[parent]
+    limit_processes[child] = limit_processes[parent]
+}
+
+func domain_usage(slot, pages) -> word {
+    var result = 0 var p = 0
+    while p < NPROC {
+        if proc_state[p] != FREE && (pages == 0 || proc_state[p] != FINISHED) {
+            if p == slot || domain[slot] > 0 && domain[p] == domain[slot] {
+                if pages != 0 { result = result + proc_break_page[p] - page_of(PROGRAM_BASE) }
+                else { result = result + 1 }
+            }
+        }
+        p = p + 1
+    }
+    return result
+}
+
+func sys_authority(slot, op, rights, path) -> word {
+    if op == 0 { return authority[slot] }
+    if op != 1 || rights < 0 || rights > AUTH_ALL { return policy_fail(slot, ERROR_INVALID) }
+    var n = 0
+    while n < 7 {
+        let bit = field(rights, n, 1)
+        if bit < 0 || bit > field(authority[slot], n, 1) { return policy_fail(slot, ERROR_DENIED) }
+        n = n + 1
+    }
+    copy_in(proc_root[slot], path, authority_path, PATH_MAX_WORDS)
+    let dir = path_dir(proc_dir[slot], authority_path)
+    if dir < 0 { return policy_fail(slot, ERROR_INVALID) }
+    if authority_root[slot] != 0 && beneath(dir, authority_root[slot]) == 0 { return policy_fail(slot, ERROR_DENIED) }
+    authority[slot] = rights authority_root[slot] = dir
+    if domain[slot] == 0 { domain_sequence = domain_sequence + 1 domain[slot] = domain_sequence }
+    if beneath(proc_dir[slot], dir) == 0 { proc_dir[slot] = dir }
+    return 0
+}
+
+func sys_limits(slot, op, into) -> word {
+    let root = proc_root[slot]
+    if op == 0 {
+        user_write(root, into, limit_pages[slot]) user_write(root, into + 3, limit_fds[slot])
+        user_write(root, into + 6, limit_processes[slot]) return 0
+    }
+    if op != 1 { return policy_fail(slot, ERROR_INVALID) }
+    let pages = user_word(root, into) let fds = user_word(root, into + 3) let count = user_word(root, into + 6)
+    if pages < domain_usage(slot, 1) || pages > limit_pages[slot] || fds < 3 || fds > limit_fds[slot] || count < domain_usage(slot, 0) || count > limit_processes[slot] { return policy_fail(slot, ERROR_QUOTA) }
+    var used = 0 var f = 0
+    while f < FD_COUNT { if proc_fd[fd_at(slot, f)] >= 0 { used = used + 1 } f = f + 1 }
+    if used > fds { return policy_fail(slot, ERROR_QUOTA) }
+    if domain[slot] == 0 { domain_sequence = domain_sequence + 1 domain[slot] = domain_sequence }
+    // Reducing a shared domain cannot leave a sibling with its former ceiling.
+    var p = 0
+    while p < NPROC {
+        if domain[p] == domain[slot] {
+            limit_pages[p] = pages limit_processes[p] = count
+        }
+        p = p + 1
+    }
+    limit_fds[slot] = fds
+    return 0
+}
+
+func authority_check(slot, number, a0, a1) -> word {
+    if authority[slot] == AUTH_ALL && authority_root[slot] == 0 { return 1 }
+    if number == SYS_KILL {
+        if a0 >= 0 && a0 < NPROC && (a0 == slot || proc_parent[a0] == slot || permitted(slot, AUTH_ADMIN)) { return 1 }
+        return 0
+    }
+    if number == SYS_CHECK || number == SYS_CRASH_REPORT || number == SYS_DESKTOP || number == SYS_DOCK || number == SYS_WINDOW_RAISE || number == SYS_CLIP_GET || number == SYS_CLIP_PUT {
+        return permitted(slot, AUTH_ADMIN)
+    }
+    if number == SYS_DRIVE_WRITE || number == SYS_DRIVE_SECTORS { return permitted(slot, AUTH_RAW) }
+    if number == SYS_MODEM_DIAL || number == SYS_MODEM_STATE || number == SYS_MODEM_SEND || number == SYS_MODEM_TAKE || number == SYS_MODEM_HANGUP || number == SYS_NET_SEND || number == SYS_NET_RECV || number == SYS_NET_OPEN { return permitted(slot, AUTH_NETWORK) }
+    if number == SYS_WINDOW || number == SYS_SURFACE || number == SYS_FILL || number == SYS_TEXT || number == SYS_PIXEL || number == SYS_PRESENT || number == SYS_IMAGE || number == SYS_COPY { return permitted(slot, AUTH_DESKTOP) }
+    if number == SYS_SPAWN || number == SYS_DEBUG && a0 == 0 { return permitted(slot, AUTH_SPAWN) }
+    if number == SYS_OPEN { return path_allowed(slot, a0, a1 != OPEN_READ) }
+    if number == SYS_STAT || number == SYS_CHDIR { return path_allowed(slot, a0, 0) }
+    if number == SYS_DELETE || number == SYS_MKDIR || number == SYS_RMDIR || number == SYS_MODE { return path_allowed(slot, a0, 1) }
+    if number == SYS_RENAME { return path_allowed(slot, a0, 1) && path_allowed(slot, a1, 1) }
+    if number == SYS_REPLACE_FILES {
+        if a1 < 1 || a1 > 9 { return 0 }
+        var i = 0
+        while i < a1 * 2 {
+            if path_allowed(slot, user_word(proc_root[slot], a0 + i * 3), 1) == 0 { return 0 }
+            i = i + 1
+        }
+    }
+    return 1
+}
+
+func free_page_count() -> word {
+    var free = last_page + 1 - next_page var page = spare_page
+    while page >= 0 { free = free + 1 page = @page_address(page) }
+    return free
+}
+
+func sys_heap_trim(slot, want) -> word {
+    if want < heap_floor[slot] || want > proc_break[slot] { return policy_fail(slot, ERROR_INVALID) }
+    let keep = page_of(want - 1) + 1
+    while proc_break_page[slot] > keep {
+        proc_break_page[slot] = proc_break_page[slot] - 1
+        undo_heap_page(proc_root[slot], proc_break_page[slot])
+    }
+    proc_break[slot] = want
+    return want
+}
+
