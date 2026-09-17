@@ -1,7 +1,7 @@
 # Sustained guest work
 
-This plan covers all five requested follow-on areas. Implement and commit tested
-increments; unchecked acceptance criteria remain outstanding. Contracts belong
+This milestone completed all five requested follow-on areas on 2026-09-18.
+All acceptance criteria below have passed. Contracts belong
 in `spec/`, system behavior in the guest, and host code supplies devices and
 verification only. The prior milestone is recorded in DEPENDABILITY.md.
 
@@ -35,9 +35,9 @@ verification only. The prior milestone is recorded in DEPENDABILITY.md.
 - [x] Deterministic end-to-end guest work session: edit and build a multi-file
   project, inspect a failure, navigate diagnostics, browse local documentation,
   install an update, interrupt the session and recover the work.
-- [ ] One-hour soak of the same components with measured responsiveness and
+- [x] One-hour soak of the same components with measured responsiveness and
   resource baselines; distinguish host wall time from emulated time.
-- [ ] Generated contracts, host/guest toolchains, graphical/network/reliability
+- [x] Generated contracts, host/guest toolchains, graphical/network/reliability
   suites, storage fault matrix, WASM and byte-identical guest system reproduction.
 
 ## Implementation notes
@@ -50,7 +50,7 @@ selectors also need ordering compatible with the new persistence model.
 Development proceeds with focused tests first, then a full run against fixed
 sources. Record actual results and material limits here before marking complete.
 
-Completed increments (the larger acceptance criteria above remain open):
+Implemented and verified:
 
 - Nine independently managed one-shot breakpoints and bounded stepping through
   version-2 source-map ranges; focused guest debugger regression passed.
@@ -90,11 +90,36 @@ Completed increments (the larger acceptance criteria above remain open):
   builder's 64-file ceiling. The compiler now reclaims superseded arrays and
   parsed tokens, grows output more gradually, and matches host output for all
   8,614 kernel source lines within the existing memory ceiling. The image
-  builder accepts up to 243 files. Full-system reproduction is being rechecked.
+  builder accepts up to 243 files. Full-system reproduction passed: 51 images
+  from 140 source files produced an identical 86,093,442-byte disk that boots.
 
 ## Current-format-only policy
 
 - [x] Build format-4 images with the journal already reserved and initialized.
 - [x] Remove atomic-image fallback, device mode switching and journal migration.
 - [x] Remove historical installation fixtures and obsolete package/ABI acceptance.
-- [ ] Recheck storage failures, current-format upgrades, full suite and reproduction.
+- [x] Recheck storage failures, current-format upgrades, full suite and reproduction.
+
+## Verification record (2026-09-18)
+
+The broad run in `build/current-full.log` completed every stage. Its sole failure
+was the filesystem conformance fixture racing asynchronous crash collection.
+The fixture now checks the filesystem before deliberately crashing a process;
+the complete rerun in `build/current-conformance.log` passed, including coverage
+of all 35 instructions. Every other broad-run stage passed, including graphical
+and network tests, guest development, release updates, the complete interrupted
+guest session, power cuts, WASM, compiler self-hosting and system reproduction.
+
+After removing the host's obsolete layout heuristic, all 15 image-tool tests
+passed. A direct boot-path check also confirmed that rejecting an obsolete disk
+leaves it byte-for-byte unchanged and requires explicit `--fresh` to reset it.
+
+The sustained run in `build/current-soak/soak-result.json` passed
+3602.5 host-wall seconds in 30 batches: 810 mixed-workload cycles,
+30 guest development sessions, and reboot checks after every batch. Each batch
+restored its memory baseline. Worst editor redraw completion was
+187.733 emulated ms (250 ms limit); the worst mixed-workload cycle was
+1860 emulated ms. Host-wall duration and emulated timings are distinct.
+
+Guest/hardware/spec source SHA-256 throughout the soak:
+`e6d82ed699d9e56f1dc6a0303c4be33df8b31415373a0efda53469225d81365b`.

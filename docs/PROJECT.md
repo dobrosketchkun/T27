@@ -8,7 +8,7 @@ toolchain are implemented. Reliability fixes are recorded in [RELIABILITY.md](RE
 The guest workstation is implemented; its record is in [WORKSTATION.md](WORKSTATION.md).
 The completed maturity work is tracked in [MATURITY.md](MATURITY.md).
 The completed dependability milestone is [DEPENDABILITY.md](DEPENDABILITY.md).
-The active sustained-work milestone is [DAILY_USE.md](DAILY_USE.md).
+The completed sustained-work milestone is [DAILY_USE.md](DAILY_USE.md).
 **Started:** 2026-08-27
 **See also:** `LAYOUT.md` — repository structure and the hw/tools independence
 rule. `ROADMAP.md` — the epoch plan and what each one freezes.
