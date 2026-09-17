@@ -1,0 +1,210 @@
+// Mailboxes share the allocated process-data page with descriptors/environment.
+// Only compact scheduling/lifetime indexes exist for unused process slots.
+const MAIL_WORDS = IPC_HEADER_WORDS + IPC_PAYLOAD_WORDS
+const MAIL_BASE = ENV_WORDS + FD_COUNT
+const WAIT_BASE = MAIL_BASE + IPC_QUEUE * MAIL_WORDS
+var endpoint_next = 1
+var endpoint_id[NPROC]
+var mailbox_count[NPROC]
+var wait_active[NPROC]
+var wait_count[NPROC]
+var wait_timed[NPROC]
+
+func endpoint_process(endpoint) -> word {
+    if endpoint <= 0 { return -1 }
+    var p = 0
+    while p < NPROC {
+        if proc_data[p] != 0 && endpoint_id[p] == endpoint { return p }
+        p = p + 1
+    }
+    return -1
+}
+
+func sys_endpoint(slot, pid) -> word {
+    if pid == -1 { return endpoint_id[slot] }
+    if pid < 0 || pid >= NPROC || proc_data[pid] == 0 { return -1 }
+    if pid != slot && proc_parent[pid] != slot && proc_parent[slot] != pid {
+        if permitted(slot, AUTH_ADMIN) == 0 && (domain[slot] == 0 || domain[slot] != domain[pid]) {
+            return policy_fail(slot, ERROR_DENIED)
+        }
+    }
+    return endpoint_id[pid]
+}
+
+func mail_at(slot, index) -> word {
+    return proc_data[slot] + (MAIL_BASE + index * MAIL_WORDS) * 3
+}
+
+func mail_remove(slot, index) {
+    let message = mail_at(slot, index)
+    let stream = @(message + 18)
+    if stream >= 0 { stream_release(stream) }
+    var i = index
+    while i + 1 < mailbox_count[slot] {
+        copy_words(mail_at(slot, i), mail_at(slot, i + 1), MAIL_WORDS)
+        i = i + 1
+    }
+    mailbox_count[slot] = mailbox_count[slot] - 1
+}
+
+func mail_discard(slot) {
+    while mailbox_count[slot] > 0 { mail_remove(slot, mailbox_count[slot] - 1) }
+    wait_active[slot] = 0
+}
+
+func sys_ipc_send(slot, endpoint, tag, payload, words, descriptor) -> word {
+    let target = endpoint_process(endpoint)
+    if target < 0 || words < 0 || words > IPC_PAYLOAD_WORDS || descriptor < -1 {
+        return policy_fail(slot, ERROR_INVALID)
+    }
+    if mailbox_count[target] >= IPC_QUEUE { policy_error[slot] = ERROR_QUOTA return -2 }
+    var stream = -1
+    if descriptor >= 0 {
+        stream = fd_stream(slot, descriptor)
+        if stream < 0 { return policy_fail(slot, ERROR_INVALID) }
+    }
+    let message = mail_at(target, mailbox_count[target])
+    if copy_from_user(proc_root[slot], message + IPC_HEADER_WORDS * 3, payload, words) != words {
+        return policy_fail(slot, ERROR_INVALID)
+    }
+    @message = endpoint_id[slot]
+    @(message + 3) = slot
+    @(message + 6) = domain[slot]
+    @(message + 9) = authority[slot]
+    @(message + 12) = tag
+    @(message + 15) = words
+    @(message + 18) = stream
+    if stream >= 0 { stream_refs[stream] = stream_refs[stream] + 1 }
+    mailbox_count[target] = mailbox_count[target] + 1
+    return 0
+}
+
+func sys_ipc_receive(slot, output) -> word {
+    if mailbox_count[slot] == 0 { return 0 }
+    let message = mail_at(slot, 0)
+    let stream = @(message + 18)
+    var descriptor = -1
+    if stream >= 0 {
+        descriptor = fd_claim(slot)
+        if descriptor < 0 { return -1 }
+    }
+    var data[MAIL_WORDS]
+    let words = IPC_HEADER_WORDS + @(message + 15)
+    copy_words(data, message, words)
+    data[6] = descriptor
+    if copy_to_user(proc_root[slot], output, data, words) != words {
+        return policy_fail(slot, ERROR_INVALID)
+    }
+    if stream >= 0 { fd_put(slot, descriptor, stream) }
+    mail_remove(slot, 0)
+    return 1
+}
+
+func sys_ipc_cancel(slot, endpoint, tag) -> word {
+    let target = endpoint_process(endpoint)
+    if target < 0 { return policy_fail(slot, ERROR_INVALID) }
+    var i = 0 var removed = 0
+    while i < mailbox_count[target] {
+        let message = mail_at(target, i)
+        if @message == endpoint_id[slot] && @(message + 12) == tag {
+            mail_remove(target, i)
+            removed = removed + 1
+        } else { i = i + 1 }
+    }
+    return removed
+}
+
+record WaitInterest { kind, handle }
+
+func wait_at(slot, index) -> word {
+    return proc_data[slot] + (WAIT_BASE + index * sizeof(WaitInterest)) * 3
+}
+
+func descriptor_ready(slot, descriptor, writing) -> word {
+    let stream = fd_stream(slot, descriptor)
+    if stream < 0 { return 1 }
+    if stream_kind[stream] == STREAM_CONSOLE {
+        if writing != 0 { return 1 }
+        return console_ready_on(stream_console[stream]) != 0
+    }
+    if stream_kind[stream] == STREAM_PIPE {
+        if writing == 0 { return pipe_waiting(stream) > 0 || pipe_writers(stream) == 0 }
+        return pipe_waiting(stream) < SECTOR_WORDS || pipe_body(stream) < 0
+    }
+    if stream_kind[stream] == STREAM_SOCKET {
+        if writing != 0 { return 1 }
+        let socket = stream_socket[stream]
+        return socket < 0 || sock_count[socket] > 0
+    }
+    return 1
+}
+
+func wait_ready(slot) -> word {
+    var i = 0
+    while i < wait_count[slot] {
+        let interest:WaitInterest = wait_at(slot, i)
+        var ready = 0
+        if interest.kind == WAIT_READ { ready = descriptor_ready(slot, interest.handle, 0) }
+        if interest.kind == WAIT_WRITE { ready = descriptor_ready(slot, interest.handle, 1) }
+        if interest.kind == WAIT_MESSAGES { ready = mailbox_count[slot] > 0 }
+        if interest.kind == WAIT_CHILD { ready = proc_state[interest.handle] == FINISHED }
+        if interest.kind == WAIT_WINDOW {
+            let window = win_of(slot)
+            ready = window < 0 || win_count_of[window] > 0
+        }
+        if interest.kind == WAIT_MODEM {
+            @MODEM_CHANNEL = slot
+            ready = @MODEM_WAITING > 0 || @MODEM_STATE < 0
+        }
+        if interest.kind == WAIT_TIMER { ready = time_reached(interest.handle) }
+        if interest.kind == WAIT_PEER { ready = endpoint_process(interest.handle) < 0 }
+        if ready != 0 { return i + 1 }
+        i = i + 1
+    }
+    if wait_timed[slot] != 0 && time_reached(proc_until[slot]) != 0 { return 0 }
+    return WOULD_BLOCK
+}
+
+func sys_wait_set(slot, source, count, milliseconds) -> word {
+    if wait_active[slot] == 0 {
+        if count < 0 || count > WAIT_COUNT || milliseconds < -1 || milliseconds > 60000 {
+            return policy_fail(slot, ERROR_INVALID)
+        }
+        if count == 0 && milliseconds < 0 { return policy_fail(slot, ERROR_INVALID) }
+        if copy_from_user(proc_root[slot], wait_at(slot, 0), source, count * sizeof(WaitInterest)) != count * sizeof(WaitInterest) {
+            return policy_fail(slot, ERROR_INVALID)
+        }
+        var i = 0
+        while i < count {
+            let interest:WaitInterest = wait_at(slot, i)
+            let kind = interest.kind
+            let handle = interest.handle
+            if kind < WAIT_READ || kind > WAIT_PEER { return policy_fail(slot, ERROR_INVALID) }
+            if kind == WAIT_READ || kind == WAIT_WRITE {
+                if fd_stream(slot, handle) < 0 { return policy_fail(slot, ERROR_INVALID) }
+            }
+            if kind == WAIT_CHILD {
+                if handle < 0 || handle >= NPROC || proc_parent[handle] != slot || proc_state[handle] == FREE {
+                    return policy_fail(slot, ERROR_INVALID)
+                }
+            }
+            if kind == WAIT_MODEM {
+                if permitted(slot, AUTH_NETWORK) == 0 { return policy_fail(slot, ERROR_DENIED) }
+            }
+            if kind == WAIT_TIMER {
+                if handle < 0 || handle > 60000 { return policy_fail(slot, ERROR_INVALID) }
+                interest.handle = now_ns() + handle * 1000000
+            }
+            i = i + 1
+        }
+        wait_count[slot] = count
+        wait_timed[slot] = milliseconds >= 0
+        proc_until[slot] = now_ns() + milliseconds * 1000000
+        wait_active[slot] = 1
+        win_finished_by(slot)
+        screen_flush()
+    }
+    let result = wait_ready(slot)
+    if result != WOULD_BLOCK { wait_active[slot] = 0 }
+    return result
+}

@@ -92,3 +92,9 @@ Implementation is in progress. Unchecked items remain outstanding.
   verifies that the second continues after the first closes, including cleanup
   on exit (`build/platform-modems.log`). Fast verification passes all Rust tests
   and 114 Python tests (`build/platform-fast.log`).
+- Local IPC and unified readiness are implemented at the kernel/runtime layer
+  (API 1.4). Guest tests cover full queues, cancellation, FIFO order, descriptor
+  quota retry, restricted document access through a delegated descriptor,
+  request/reply credentials, timers, pipe data/EOF, child completion, stale
+  endpoints and attachments discarded on process exit. Free pages return to
+  baseline (`build/platform-ipc.log`). Application integration remains pending.

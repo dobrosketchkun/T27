@@ -14,7 +14,7 @@ spec_branch_reach:
         .word 364
 
 spec_symbols:
-        .word 444
+        .word 461
 spec_symbol_name:
         .word s_0, s_1, s_2, s_3
         .word s_4, s_5, s_6, s_7
@@ -127,6 +127,11 @@ spec_symbol_name:
         .word s_432, s_433, s_434, s_435
         .word s_436, s_437, s_438, s_439
         .word s_440, s_441, s_442, s_443
+        .word s_444, s_445, s_446, s_447
+        .word s_448, s_449, s_450, s_451
+        .word s_452, s_453, s_454, s_455
+        .word s_456, s_457, s_458, s_459
+        .word s_460
 spec_symbol_value:
         .word 9, 3, 27, 0
         .word -1, -2, -3, 1
@@ -185,60 +190,65 @@ spec_symbol_value:
         .word 159, 160, 161, 162
         .word 163, 164, 165, 166
         .word 167, 168, 169, 170
-        .word 171, 172, 27, 0
-        .word 1, 2, -1, 1
-        .word -1, -2, 1, 0
-        .word -1, 0, 1, 2
-        .word 3, 4, 5, 6
-        .word 1093, 327, 1, 3
-        .word 127, 0, 1, 2
-        .word 3, 4, 5, 27
-        .word 30, 33, 36, 39
-        .word 42, 45, 48, 9000
-        .word 874071, 243, 59049, 1
-        .word 1200, 1201, 243, 1500
-        .word 0, -1, -2, 8103
-        .word 4, 0, 3, 6
-        .word 9, 12, 15, 18
-        .word 21, 24, 27, 729
-        .word 4, 486, 81, 8104
-        .word 2, 972, 5, 1
-        .word -1, 0, 243, 81
-        .word 24, 3, 0, 72
-        .word 75, 78, 81, 84
-        .word 90, 96, 99, 102
-        .word 0, 1, 2, 0
-        .word 1, 2, 243, 47
-        .word 27, 9, 24, 120
-        .word 80, 800, 520, 81
-        .word 2, 24, 20, 6
-        .word 0, 3, 6, 9
-        .word 12, 15, 6, 0
-        .word 3, 6, 9, 12
-        .word 15, 0, 1, 2
-        .word 3, 4, 5, 2187
-        .word 0, 1, -1, 2
-        .word -2, 9, 0, 3
+        .word 171, 172, 173, 174
+        .word 175, 176, 177, 27
+        .word 0, 1, 2, -1
+        .word 1, -1, -2, 1
+        .word 0, -1, 0, 1
+        .word 2, 3, 4, 5
+        .word 6, 1093, 327, 1
+        .word 4, 255, 0, 1
+        .word 2, 3, 4, 5
+        .word 27, 27, 7, 1
+        .word 2, 3, 4, 5
+        .word 6, 7, 8, 27
+        .word 27, 30, 33, 36
+        .word 39, 42, 45, 48
+        .word 9000, 874071, 243, 59049
+        .word 1, 1200, 1201, 243
+        .word 1500, 0, -1, -2
+        .word 8103, 4, 0, 3
         .word 6, 9, 12, 15
-        .word 18, 21, 24, 1
-        .word 2, 0, 100, 9841
-        .word 9, 4, 243, 729
-        .word 0, 3, 6, 1
+        .word 18, 21, 24, 27
+        .word 729, 4, 486, 81
+        .word 8104, 2, 972, 5
+        .word 1, -1, 0, 243
+        .word 81, 24, 3, 0
+        .word 72, 75, 78, 81
+        .word 84, 90, 96, 99
+        .word 102, 0, 1, 2
+        .word 0, 1, 2, 243
+        .word 47, 27, 9, 24
+        .word 120, 80, 800, 520
+        .word 81, 2, 24, 20
+        .word 6, 0, 3, 6
+        .word 9, 12, 15, 6
+        .word 0, 3, 6, 9
+        .word 12, 15, 0, 1
         .word 2, 3, 4, 5
-        .word 6, 7, 8, 9
-        .word 10, 11, 240, 7
-        .word 1, 400, 8, 1
-        .word -1, 19683, 3, 6
-        .word 729, 2187, 0, 1
-        .word 2, 3, 4, 5
-        .word 9, 2187, 6, 2
-        .word -364, 364, 0, 6
-        .word 12, -1, -2, -3
-        .word -4, -5, -6, -7
-        .word -8, -9, -10, -11
-        .word -21, -22, -23, -24
-        .word -25, -26, -27, -28
-        .word -29, -30, -31, -32
+        .word 2187, 0, 1, -1
+        .word 2, -2, 9, 0
+        .word 3, 6, 9, 12
+        .word 15, 18, 21, 24
+        .word 1, 2, 0, 100
+        .word 9841, 9, 4, 243
+        .word 729, 0, 3, 6
+        .word 1, 2, 3, 4
+        .word 5, 6, 7, 8
+        .word 9, 10, 11, 240
+        .word 7, 1, 400, 8
+        .word 1, -1, 19683, 3
+        .word 6, 729, 2187, 0
+        .word 1, 2, 3, 4
+        .word 5, 9, 2187, 6
+        .word 2, -364, 364, 0
+        .word 6, 12, -1, -2
+        .word -3, -4, -5, -6
+        .word -7, -8, -9, -10
+        .word -11, -21, -22, -23
+        .word -24, -25, -26, -27
+        .word -28, -29, -30, -31
+        .word -32
 
 s_0:  .string "TRITS_PER_TRYTE"
 s_1:  .string "TRYTES_PER_WORD"
@@ -470,217 +480,234 @@ s_226:  .string "SYS_ERROR"
 s_227:  .string "SYS_BOOT_CONTROL"
 s_228:  .string "SYS_CHECK_WORK"
 s_229:  .string "SYS_PROCESS_STATS"
-s_230:  .string "FD_COUNT"
-s_231:  .string "FD_STDIN"
-s_232:  .string "FD_STDOUT"
-s_233:  .string "FD_STDERR"
-s_234:  .string "FD_INHERIT"
-s_235:  .string "OPEN_READ"
-s_236:  .string "OPEN_WRITE"
-s_237:  .string "OPEN_APPEND"
-s_238:  .string "SEEK_START"
-s_239:  .string "SEEK_CURRENT"
-s_240:  .string "SEEK_END"
-s_241:  .string "AUTH_ADMIN"
-s_242:  .string "AUTH_WRITE"
-s_243:  .string "AUTH_NETWORK"
-s_244:  .string "AUTH_RAW"
-s_245:  .string "AUTH_SPAWN"
-s_246:  .string "AUTH_DESKTOP"
-s_247:  .string "AUTH_READ_ALL"
-s_248:  .string "AUTH_ALL"
-s_249:  .string "AUTH_SANDBOX"
-s_250:  .string "API_MAJOR"
-s_251:  .string "API_MINOR"
-s_252:  .string "API_FEATURES"
-s_253:  .string "ERROR_NONE"
-s_254:  .string "ERROR_DENIED"
-s_255:  .string "ERROR_QUOTA"
-s_256:  .string "ERROR_INVALID"
-s_257:  .string "ERROR_IO"
-s_258:  .string "ERROR_UNSUPPORTED"
-s_259:  .string "BOOT_ACTIVE"
-s_260:  .string "BOOT_PREVIOUS"
-s_261:  .string "BOOT_CANDIDATE"
-s_262:  .string "BOOT_STATE"
-s_263:  .string "BOOT_ACTIVE_SYSTEM"
-s_264:  .string "BOOT_PREVIOUS_SYSTEM"
-s_265:  .string "BOOT_CANDIDATE_SYSTEM"
-s_266:  .string "BOOT_RESCUE"
-s_267:  .string "BOOT_INFO"
-s_268:  .string "BOOT_MAX_TRYTES"
-s_269:  .string "SECTOR_WORDS"
-s_270:  .string "SECTORS"
-s_271:  .string "KERNEL_SECTOR"
-s_272:  .string "SUPERBLOCK_SECTOR"
-s_273:  .string "TABLE_SECTOR"
-s_274:  .string "TABLE_SECTORS"
-s_275:  .string "FIRST_DATA_SECTOR"
-s_276:  .string "TABLE_FREE"
-s_277:  .string "TABLE_LAST"
-s_278:  .string "TABLE_RESERVED"
-s_279:  .string "SUPER_MAGIC"
-s_280:  .string "SUPER_VERSION"
-s_281:  .string "SUPER_OFF_MAGIC"
-s_282:  .string "SUPER_OFF_VERSION"
-s_283:  .string "SUPER_OFF_SECTORS"
-s_284:  .string "SUPER_OFF_TABLE"
-s_285:  .string "SUPER_OFF_TABLE_SECTORS"
-s_286:  .string "SUPER_OFF_DATA"
-s_287:  .string "SUPER_OFF_ROOT"
-s_288:  .string "SUPER_OFF_STATE"
-s_289:  .string "SUPER_OFF_JOURNAL"
-s_290:  .string "SUPER_OFF_RESERVED"
-s_291:  .string "JOURNAL_RESERVE"
-s_292:  .string "JOURNAL_DESCRIPTORS"
-s_293:  .string "JOURNAL_CAPACITY"
-s_294:  .string "JOURNAL_THRESHOLD"
-s_295:  .string "JOURNAL_MAGIC"
-s_296:  .string "JOURNAL_VERSION"
-s_297:  .string "JOURNAL_DESCRIPTOR_WORDS"
-s_298:  .string "JOURNAL_DATA_OFFSET"
-s_299:  .string "STATE_CLEAN"
-s_300:  .string "STATE_DIRTY"
-s_301:  .string "STATE_FRESH"
-s_302:  .string "DIR_ENTRY_TRYTES"
-s_303:  .string "DIR_ENTRY_WORDS"
-s_304:  .string "DIR_NAME_WORDS"
-s_305:  .string "DIR_ENTRIES_PER_SECTOR"
-s_306:  .string "DIR_OFF_NAME"
-s_307:  .string "DIR_OFF_KIND"
-s_308:  .string "DIR_OFF_MODE"
-s_309:  .string "DIR_OFF_START"
-s_310:  .string "DIR_OFF_LENGTH"
-s_311:  .string "DIR_OFF_CREATED"
-s_312:  .string "DIR_OFF_MODIFIED"
-s_313:  .string "DIR_OFF_OWNER"
-s_314:  .string "DIR_OFF_LINKS"
-s_315:  .string "DIR_OFF_RESERVED"
-s_316:  .string "KIND_FREE"
-s_317:  .string "KIND_FILE"
-s_318:  .string "KIND_DIRECTORY"
-s_319:  .string "PERM_READ"
-s_320:  .string "PERM_WRITE"
-s_321:  .string "PERM_EXECUTE"
-s_322:  .string "PATH_MAX_WORDS"
-s_323:  .string "PATH_SEPARATOR"
-s_324:  .string "WIN_WINDOWS"
-s_325:  .string "WIN_PER_PROCESS"
-s_326:  .string "WIN_TITLE_WORDS"
-s_327:  .string "WIN_MIN_WIDTH"
-s_328:  .string "WIN_MIN_HEIGHT"
-s_329:  .string "WIN_MAX_WIDTH"
-s_330:  .string "WIN_MAX_HEIGHT"
-s_331:  .string "WIN_EVENTS"
-s_332:  .string "WIN_BORDER"
-s_333:  .string "WIN_TITLE_HEIGHT"
-s_334:  .string "WIN_BUTTON"
-s_335:  .string "WIN_RECORD_WORDS"
-s_336:  .string "WIN_OFF_ID"
-s_337:  .string "WIN_OFF_WIDTH"
-s_338:  .string "WIN_OFF_HEIGHT"
-s_339:  .string "WIN_OFF_FOCUS"
-s_340:  .string "WIN_OFF_COLUMNS"
-s_341:  .string "WIN_OFF_LINES"
-s_342:  .string "EVENT_WORDS"
-s_343:  .string "EVENT_OFF_KIND"
-s_344:  .string "EVENT_OFF_A"
-s_345:  .string "EVENT_OFF_B"
-s_346:  .string "EVENT_OFF_C"
-s_347:  .string "EVENT_OFF_D"
-s_348:  .string "EVENT_OFF_E"
-s_349:  .string "EVENT_NONE"
-s_350:  .string "EVENT_KEY"
-s_351:  .string "EVENT_MOUSE"
-s_352:  .string "EVENT_RESIZE"
-s_353:  .string "EVENT_CLOSE"
-s_354:  .string "EVENT_FOCUS"
-s_355:  .string "CLIP_WORDS"
-s_356:  .string "DOCK_NONE"
-s_357:  .string "DOCK_TOP"
-s_358:  .string "DOCK_BOTTOM"
-s_359:  .string "DOCK_LEFT"
-s_360:  .string "DOCK_RIGHT"
-s_361:  .string "FRAME_HEADER_WORDS"
-s_362:  .string "FRAME_OFF_DESTINATION_LO"
-s_363:  .string "FRAME_OFF_DESTINATION_HI"
-s_364:  .string "FRAME_OFF_SOURCE_LO"
-s_365:  .string "FRAME_OFF_SOURCE_HI"
-s_366:  .string "FRAME_OFF_KIND"
-s_367:  .string "FRAME_OFF_FROM_PORT"
-s_368:  .string "FRAME_OFF_TO_PORT"
-s_369:  .string "FRAME_OFF_WORDS"
-s_370:  .string "FRAME_OFF_CHECK"
-s_371:  .string "FRAME_DATAGRAM"
-s_372:  .string "NET_ADDRESS_WORDS"
-s_373:  .string "NET_BROADCAST"
-s_374:  .string "NET_PORT_LOWEST_FREE"
-s_375:  .string "NET_PORT_MOST"
-s_376:  .string "NET_SOCKETS"
-s_377:  .string "NET_QUEUED"
-s_378:  .string "NET_PAYLOAD_WORDS"
-s_379:  .string "NET_MTU_WORDS"
-s_380:  .string "MSG_OFF_KIND"
-s_381:  .string "MSG_OFF_NUMBER"
-s_382:  .string "MSG_OFF_BODY"
-s_383:  .string "MSG_HELLO"
-s_384:  .string "MSG_HERE"
-s_385:  .string "MSG_OPEN"
-s_386:  .string "MSG_OPENED"
-s_387:  .string "MSG_READ"
-s_388:  .string "MSG_BLOCK"
-s_389:  .string "MSG_WRITE"
-s_390:  .string "MSG_WROTE"
-s_391:  .string "MSG_CLOSE"
-s_392:  .string "MSG_CLOSED"
-s_393:  .string "MSG_PROBLEM"
-s_394:  .string "MOVE_BLOCK_WORDS"
-s_395:  .string "MOVE_PORT"
-s_396:  .string "MOVE_OPEN_FILES"
-s_397:  .string "MOVE_WAIT_MS"
-s_398:  .string "MOVE_ATTEMPTS"
-s_399:  .string "MODE_KERNEL"
-s_400:  .string "MODE_USER"
-s_401:  .string "PAGE_TRYTES"
-s_402:  .string "PAGE_LEVELS"
-s_403:  .string "PAGE_INDEX_TRITS"
-s_404:  .string "PAGE_ENTRIES"
-s_405:  .string "PAGE_TABLE_TRYTES"
-s_406:  .string "PTE_KIND"
-s_407:  .string "PTE_READ"
-s_408:  .string "PTE_WRITE"
-s_409:  .string "PTE_EXECUTE"
-s_410:  .string "PTE_USER"
-s_411:  .string "PTE_RESERVED"
-s_412:  .string "PTE_PPN"
-s_413:  .string "NET_MTU_TRYTES"
-s_414:  .string "PIXEL_TRITS_PER_CHANNEL"
-s_415:  .string "PIXEL_TRYTES"
-s_416:  .string "PIXEL_BLACK"
-s_417:  .string "PIXEL_WHITE"
-s_418:  .string "PIXEL_BLUE_LO"
-s_419:  .string "PIXEL_GREEN_LO"
-s_420:  .string "PIXEL_RED_LO"
-s_421:  .string "KEY_ESCAPE"
-s_422:  .string "KEY_UP"
-s_423:  .string "KEY_DOWN"
-s_424:  .string "KEY_LEFT"
-s_425:  .string "KEY_RIGHT"
-s_426:  .string "KEY_HOME"
-s_427:  .string "KEY_END"
-s_428:  .string "KEY_PAGE_UP"
-s_429:  .string "KEY_PAGE_DOWN"
-s_430:  .string "KEY_DELETE"
-s_431:  .string "KEY_INSERT"
-s_432:  .string "KEY_F1"
-s_433:  .string "KEY_F2"
-s_434:  .string "KEY_F3"
-s_435:  .string "KEY_F4"
-s_436:  .string "KEY_F5"
-s_437:  .string "KEY_F6"
-s_438:  .string "KEY_F7"
-s_439:  .string "KEY_F8"
-s_440:  .string "KEY_F9"
-s_441:  .string "KEY_F10"
-s_442:  .string "KEY_F11"
-s_443:  .string "KEY_F12"
+s_230:  .string "SYS_IPC_ENDPOINT"
+s_231:  .string "SYS_IPC_SEND"
+s_232:  .string "SYS_IPC_RECEIVE"
+s_233:  .string "SYS_IPC_CANCEL"
+s_234:  .string "SYS_WAIT_SET"
+s_235:  .string "FD_COUNT"
+s_236:  .string "FD_STDIN"
+s_237:  .string "FD_STDOUT"
+s_238:  .string "FD_STDERR"
+s_239:  .string "FD_INHERIT"
+s_240:  .string "OPEN_READ"
+s_241:  .string "OPEN_WRITE"
+s_242:  .string "OPEN_APPEND"
+s_243:  .string "SEEK_START"
+s_244:  .string "SEEK_CURRENT"
+s_245:  .string "SEEK_END"
+s_246:  .string "AUTH_ADMIN"
+s_247:  .string "AUTH_WRITE"
+s_248:  .string "AUTH_NETWORK"
+s_249:  .string "AUTH_RAW"
+s_250:  .string "AUTH_SPAWN"
+s_251:  .string "AUTH_DESKTOP"
+s_252:  .string "AUTH_READ_ALL"
+s_253:  .string "AUTH_ALL"
+s_254:  .string "AUTH_SANDBOX"
+s_255:  .string "API_MAJOR"
+s_256:  .string "API_MINOR"
+s_257:  .string "API_FEATURES"
+s_258:  .string "ERROR_NONE"
+s_259:  .string "ERROR_DENIED"
+s_260:  .string "ERROR_QUOTA"
+s_261:  .string "ERROR_INVALID"
+s_262:  .string "ERROR_IO"
+s_263:  .string "ERROR_UNSUPPORTED"
+s_264:  .string "IPC_PAYLOAD_WORDS"
+s_265:  .string "IPC_QUEUE"
+s_266:  .string "IPC_HEADER_WORDS"
+s_267:  .string "WAIT_READ"
+s_268:  .string "WAIT_WRITE"
+s_269:  .string "WAIT_MESSAGES"
+s_270:  .string "WAIT_CHILD"
+s_271:  .string "WAIT_WINDOW"
+s_272:  .string "WAIT_MODEM"
+s_273:  .string "WAIT_TIMER"
+s_274:  .string "WAIT_PEER"
+s_275:  .string "WAIT_COUNT"
+s_276:  .string "BOOT_ACTIVE"
+s_277:  .string "BOOT_PREVIOUS"
+s_278:  .string "BOOT_CANDIDATE"
+s_279:  .string "BOOT_STATE"
+s_280:  .string "BOOT_ACTIVE_SYSTEM"
+s_281:  .string "BOOT_PREVIOUS_SYSTEM"
+s_282:  .string "BOOT_CANDIDATE_SYSTEM"
+s_283:  .string "BOOT_RESCUE"
+s_284:  .string "BOOT_INFO"
+s_285:  .string "BOOT_MAX_TRYTES"
+s_286:  .string "SECTOR_WORDS"
+s_287:  .string "SECTORS"
+s_288:  .string "KERNEL_SECTOR"
+s_289:  .string "SUPERBLOCK_SECTOR"
+s_290:  .string "TABLE_SECTOR"
+s_291:  .string "TABLE_SECTORS"
+s_292:  .string "FIRST_DATA_SECTOR"
+s_293:  .string "TABLE_FREE"
+s_294:  .string "TABLE_LAST"
+s_295:  .string "TABLE_RESERVED"
+s_296:  .string "SUPER_MAGIC"
+s_297:  .string "SUPER_VERSION"
+s_298:  .string "SUPER_OFF_MAGIC"
+s_299:  .string "SUPER_OFF_VERSION"
+s_300:  .string "SUPER_OFF_SECTORS"
+s_301:  .string "SUPER_OFF_TABLE"
+s_302:  .string "SUPER_OFF_TABLE_SECTORS"
+s_303:  .string "SUPER_OFF_DATA"
+s_304:  .string "SUPER_OFF_ROOT"
+s_305:  .string "SUPER_OFF_STATE"
+s_306:  .string "SUPER_OFF_JOURNAL"
+s_307:  .string "SUPER_OFF_RESERVED"
+s_308:  .string "JOURNAL_RESERVE"
+s_309:  .string "JOURNAL_DESCRIPTORS"
+s_310:  .string "JOURNAL_CAPACITY"
+s_311:  .string "JOURNAL_THRESHOLD"
+s_312:  .string "JOURNAL_MAGIC"
+s_313:  .string "JOURNAL_VERSION"
+s_314:  .string "JOURNAL_DESCRIPTOR_WORDS"
+s_315:  .string "JOURNAL_DATA_OFFSET"
+s_316:  .string "STATE_CLEAN"
+s_317:  .string "STATE_DIRTY"
+s_318:  .string "STATE_FRESH"
+s_319:  .string "DIR_ENTRY_TRYTES"
+s_320:  .string "DIR_ENTRY_WORDS"
+s_321:  .string "DIR_NAME_WORDS"
+s_322:  .string "DIR_ENTRIES_PER_SECTOR"
+s_323:  .string "DIR_OFF_NAME"
+s_324:  .string "DIR_OFF_KIND"
+s_325:  .string "DIR_OFF_MODE"
+s_326:  .string "DIR_OFF_START"
+s_327:  .string "DIR_OFF_LENGTH"
+s_328:  .string "DIR_OFF_CREATED"
+s_329:  .string "DIR_OFF_MODIFIED"
+s_330:  .string "DIR_OFF_OWNER"
+s_331:  .string "DIR_OFF_LINKS"
+s_332:  .string "DIR_OFF_RESERVED"
+s_333:  .string "KIND_FREE"
+s_334:  .string "KIND_FILE"
+s_335:  .string "KIND_DIRECTORY"
+s_336:  .string "PERM_READ"
+s_337:  .string "PERM_WRITE"
+s_338:  .string "PERM_EXECUTE"
+s_339:  .string "PATH_MAX_WORDS"
+s_340:  .string "PATH_SEPARATOR"
+s_341:  .string "WIN_WINDOWS"
+s_342:  .string "WIN_PER_PROCESS"
+s_343:  .string "WIN_TITLE_WORDS"
+s_344:  .string "WIN_MIN_WIDTH"
+s_345:  .string "WIN_MIN_HEIGHT"
+s_346:  .string "WIN_MAX_WIDTH"
+s_347:  .string "WIN_MAX_HEIGHT"
+s_348:  .string "WIN_EVENTS"
+s_349:  .string "WIN_BORDER"
+s_350:  .string "WIN_TITLE_HEIGHT"
+s_351:  .string "WIN_BUTTON"
+s_352:  .string "WIN_RECORD_WORDS"
+s_353:  .string "WIN_OFF_ID"
+s_354:  .string "WIN_OFF_WIDTH"
+s_355:  .string "WIN_OFF_HEIGHT"
+s_356:  .string "WIN_OFF_FOCUS"
+s_357:  .string "WIN_OFF_COLUMNS"
+s_358:  .string "WIN_OFF_LINES"
+s_359:  .string "EVENT_WORDS"
+s_360:  .string "EVENT_OFF_KIND"
+s_361:  .string "EVENT_OFF_A"
+s_362:  .string "EVENT_OFF_B"
+s_363:  .string "EVENT_OFF_C"
+s_364:  .string "EVENT_OFF_D"
+s_365:  .string "EVENT_OFF_E"
+s_366:  .string "EVENT_NONE"
+s_367:  .string "EVENT_KEY"
+s_368:  .string "EVENT_MOUSE"
+s_369:  .string "EVENT_RESIZE"
+s_370:  .string "EVENT_CLOSE"
+s_371:  .string "EVENT_FOCUS"
+s_372:  .string "CLIP_WORDS"
+s_373:  .string "DOCK_NONE"
+s_374:  .string "DOCK_TOP"
+s_375:  .string "DOCK_BOTTOM"
+s_376:  .string "DOCK_LEFT"
+s_377:  .string "DOCK_RIGHT"
+s_378:  .string "FRAME_HEADER_WORDS"
+s_379:  .string "FRAME_OFF_DESTINATION_LO"
+s_380:  .string "FRAME_OFF_DESTINATION_HI"
+s_381:  .string "FRAME_OFF_SOURCE_LO"
+s_382:  .string "FRAME_OFF_SOURCE_HI"
+s_383:  .string "FRAME_OFF_KIND"
+s_384:  .string "FRAME_OFF_FROM_PORT"
+s_385:  .string "FRAME_OFF_TO_PORT"
+s_386:  .string "FRAME_OFF_WORDS"
+s_387:  .string "FRAME_OFF_CHECK"
+s_388:  .string "FRAME_DATAGRAM"
+s_389:  .string "NET_ADDRESS_WORDS"
+s_390:  .string "NET_BROADCAST"
+s_391:  .string "NET_PORT_LOWEST_FREE"
+s_392:  .string "NET_PORT_MOST"
+s_393:  .string "NET_SOCKETS"
+s_394:  .string "NET_QUEUED"
+s_395:  .string "NET_PAYLOAD_WORDS"
+s_396:  .string "NET_MTU_WORDS"
+s_397:  .string "MSG_OFF_KIND"
+s_398:  .string "MSG_OFF_NUMBER"
+s_399:  .string "MSG_OFF_BODY"
+s_400:  .string "MSG_HELLO"
+s_401:  .string "MSG_HERE"
+s_402:  .string "MSG_OPEN"
+s_403:  .string "MSG_OPENED"
+s_404:  .string "MSG_READ"
+s_405:  .string "MSG_BLOCK"
+s_406:  .string "MSG_WRITE"
+s_407:  .string "MSG_WROTE"
+s_408:  .string "MSG_CLOSE"
+s_409:  .string "MSG_CLOSED"
+s_410:  .string "MSG_PROBLEM"
+s_411:  .string "MOVE_BLOCK_WORDS"
+s_412:  .string "MOVE_PORT"
+s_413:  .string "MOVE_OPEN_FILES"
+s_414:  .string "MOVE_WAIT_MS"
+s_415:  .string "MOVE_ATTEMPTS"
+s_416:  .string "MODE_KERNEL"
+s_417:  .string "MODE_USER"
+s_418:  .string "PAGE_TRYTES"
+s_419:  .string "PAGE_LEVELS"
+s_420:  .string "PAGE_INDEX_TRITS"
+s_421:  .string "PAGE_ENTRIES"
+s_422:  .string "PAGE_TABLE_TRYTES"
+s_423:  .string "PTE_KIND"
+s_424:  .string "PTE_READ"
+s_425:  .string "PTE_WRITE"
+s_426:  .string "PTE_EXECUTE"
+s_427:  .string "PTE_USER"
+s_428:  .string "PTE_RESERVED"
+s_429:  .string "PTE_PPN"
+s_430:  .string "NET_MTU_TRYTES"
+s_431:  .string "PIXEL_TRITS_PER_CHANNEL"
+s_432:  .string "PIXEL_TRYTES"
+s_433:  .string "PIXEL_BLACK"
+s_434:  .string "PIXEL_WHITE"
+s_435:  .string "PIXEL_BLUE_LO"
+s_436:  .string "PIXEL_GREEN_LO"
+s_437:  .string "PIXEL_RED_LO"
+s_438:  .string "KEY_ESCAPE"
+s_439:  .string "KEY_UP"
+s_440:  .string "KEY_DOWN"
+s_441:  .string "KEY_LEFT"
+s_442:  .string "KEY_RIGHT"
+s_443:  .string "KEY_HOME"
+s_444:  .string "KEY_END"
+s_445:  .string "KEY_PAGE_UP"
+s_446:  .string "KEY_PAGE_DOWN"
+s_447:  .string "KEY_DELETE"
+s_448:  .string "KEY_INSERT"
+s_449:  .string "KEY_F1"
+s_450:  .string "KEY_F2"
+s_451:  .string "KEY_F3"
+s_452:  .string "KEY_F4"
+s_453:  .string "KEY_F5"
+s_454:  .string "KEY_F6"
+s_455:  .string "KEY_F7"
+s_456:  .string "KEY_F8"
+s_457:  .string "KEY_F9"
+s_458:  .string "KEY_F10"
+s_459:  .string "KEY_F11"
+s_460:  .string "KEY_F12"

@@ -18,6 +18,7 @@ const BLOCKED_ON = 3               // waiting for another process to end
 const FINISHED   = 4
 const BLOCKED_EVENT = 5            // waiting for its window, or for a deadline
 const BLOCKED_NET = 6              // waiting for a datagram, or for a deadline
+const BLOCKED_SET = 8              // copied set of readiness interests
 
 // Slots in a saved context. Slot 0 is r0's, which never needs saving, so the
 // stub keeps EPC there.
@@ -780,10 +781,14 @@ func load_program(ref, name, parent) -> word {
     // Growing room starts above everything the image was given, at the bottom
     // of the first page nobody has mapped. Nothing is mapped there yet: the
     // first `sbrk` maps it, and a program that never asks never pays.
+    if endpoint_next <= 0 { free_tree(page_address(root)) return -1 }
     let data_page = alloc_page()
     if data_page < 0 { free_tree(page_address(root)) return -1 }
     clear_page(data_page)
     proc_data[slot] = page_bottom(data_page)
+    endpoint_id[slot] = endpoint_next
+    endpoint_next = endpoint_next + 1
+    mailbox_count[slot] = 0 wait_active[slot] = 0
     proc_break_page[slot] = last + 1
     proc_break[slot] = page_bottom(last + 1)
     authority_init(slot)
@@ -887,6 +892,7 @@ func finish(slot, status) {
         win_composite()
     }
     fd_close_all(slot)
+    mail_discard(slot)
     free_page(page_of(proc_data[slot]))
     proc_data[slot] = 0
     if proc_root[slot] != 0 {
@@ -999,6 +1005,9 @@ func wake_blocked() {
                 // Re-run the TRAP: the call will find its answer this time.
                 proc_state[i] = READY
             }
+        }
+        if proc_state[i] == BLOCKED_SET {
+            if wait_ready(i) != WOULD_BLOCK { proc_state[i] = READY }
         }
         if proc_state[i] == BLOCKED_EVENT {
             if event_would_answer(i) != 0 {
@@ -2029,6 +2038,16 @@ func handle_syscall(slot, number) {
         }
     }
     if number == SYS_AUTHORITY { saved[base + SLOT_A0] = sys_authority(slot, a0, a1, a2) return }
+    if number == SYS_IPC_ENDPOINT { saved[base + SLOT_A0] = sys_endpoint(slot, a0) return }
+    if number == SYS_IPC_SEND { saved[base + SLOT_A0] = sys_ipc_send(slot, a0, a1, a2, a3, a4) return }
+    if number == SYS_IPC_RECEIVE { saved[base + SLOT_A0] = sys_ipc_receive(slot, a0) return }
+    if number == SYS_IPC_CANCEL { saved[base + SLOT_A0] = sys_ipc_cancel(slot, a0, a1) return }
+    if number == SYS_WAIT_SET {
+        let readiness = sys_wait_set(slot, a0, a1, a2)
+        if readiness == WOULD_BLOCK { block(slot, BLOCKED_SET, -1, 0) return }
+        saved[base + SLOT_A0] = readiness
+        return
+    }
     if number == SYS_LIMITS { saved[base + SLOT_A0] = sys_limits(slot, a0, a1) return }
     if number == SYS_HEAP_TRIM { saved[base + SLOT_A0] = sys_heap_trim(slot, a0) return }
     if number == SYS_BOOT_CONTROL { saved[base + SLOT_A0] = sys_boot_control(slot, a0, a1, a2) return }

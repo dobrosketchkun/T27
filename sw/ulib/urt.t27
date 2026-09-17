@@ -54,6 +54,16 @@ func urt_put_text(fd, s) {
     }
 }
 
+func ipc_endpoint(pid) -> word { return syscall(SYS_IPC_ENDPOINT, pid) }
+func ipc_send(endpoint, tag, payload, words, fd) -> word {
+    return syscall(SYS_IPC_SEND, endpoint, tag, payload, words, fd)
+}
+func ipc_receive(into) -> word { return syscall(SYS_IPC_RECEIVE, into) }
+func ipc_cancel(endpoint, tag) -> word { return syscall(SYS_IPC_CANCEL, endpoint, tag) }
+func wait_set(interests, count, milliseconds) -> word {
+    return syscall(SYS_WAIT_SET, interests, count, milliseconds)
+}
+
 func puts(s) {
     urt_put_text(FD_STDOUT, s)
 }

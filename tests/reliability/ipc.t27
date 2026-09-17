@@ -1,0 +1,110 @@
+func ipc_need(ok) {
+    if ok == 0 { warn("FAIL IPC and wait set\n") exit(1) }
+}
+
+func ipc_next(message) {
+    var interests[2]
+    interests[0] = WAIT_MESSAGES
+    ipc_need(wait_set(interests, 1, 5000) == 1)
+    ipc_need(ipc_receive(message) == 1)
+}
+
+func main() {
+    var option[16]
+    var message[IPC_HEADER_WORDS + IPC_PAYLOAD_WORDS]
+    var data[4]
+    var interests[4]
+    if arg(1, option, 16) >= 0 {
+        ipc_need(syscall(SYS_AUTHORITY, 1, AUTH_SANDBOX, "/ipc-scope") == 0)
+        ipc_need(open("/ipc-document", OPEN_READ) < 0)
+        ipc_next(message)
+        ipc_need(message[4] == 42 && message[5] == 1 && message[7] == 123)
+        ipc_need(message[2] == 0 && message[3] == AUTH_ALL)
+        ipc_need(message[6] >= 0)
+        ipc_need(read(message[6], data, 1) == 1 && data[0] == 73)
+        close(message[6])
+        ipc_need(ipc_send(message[0], message[4], "ok", 2, -1) == 0)
+        // A second attachment must be reclaimed even if never received.
+        interests[0] = WAIT_MESSAGES
+        ipc_need(wait_set(interests, 1, 5000) == 1)
+        exit(0)
+    }
+    ipc_need(mkdir("/ipc-scope") == 0)
+    let output = open("/ipc-document", OPEN_WRITE)
+    ipc_need(output >= 0 && write(output, "I", 1) == 1 && close(output) == 0)
+    var fd = open("/ipc-document", OPEN_READ)
+    ipc_need(fd >= 0)
+    let endpoint = ipc_endpoint(-1)
+    ipc_need(endpoint > 0)
+    var i = 0
+    while i < IPC_QUEUE {
+        ipc_need(ipc_send(endpoint, i, 0, 0, fd) == 0)
+        i = i + 1
+    }
+    ipc_need(ipc_send(endpoint, 100, 0, 0, fd) == -2)
+    ipc_need(ipc_cancel(endpoint, 9) == 1)
+    ipc_need(ipc_cancel(endpoint, 9) == 0)
+    i = 0
+    while i < IPC_QUEUE {
+        if i != 9 {
+            ipc_need(ipc_receive(message) == 1 && message[4] == i && message[0] == endpoint)
+            ipc_need(message[6] >= 0 && close(message[6]) == 0)
+        }
+        i = i + 1
+    }
+    ipc_need(ipc_receive(message) == 0)
+
+    var duplicates[FD_COUNT]
+    var used = 0
+    while used < FD_COUNT {
+        let duplicate = dup(fd)
+        if duplicate < 0 { break }
+        duplicates[used] = duplicate
+        used = used + 1
+    }
+    ipc_need(used > 0 && ipc_send(endpoint, 99, 0, 0, fd) == 0)
+    ipc_need(ipc_receive(message) == -1)
+    used = used - 1
+    close(duplicates[used])
+    ipc_need(ipc_receive(message) == 1 && message[4] == 99)
+    close(message[6])
+    i = 0
+    while i < used { close(duplicates[i]) i = i + 1 }
+
+    interests[0] = WAIT_MESSAGES interests[2] = WAIT_TIMER interests[3] = 2
+    ipc_need(wait_set(interests, 2, 1000) == 2)
+    ipc_need(wait_set(0, 0, 1) == 0)
+    var ends[2]
+    ipc_need(pipe(ends) == 0)
+    interests[0] = WAIT_READ interests[1] = ends[0]
+    ipc_need(wait_set(interests, 1, 0) == 0)
+    ipc_need(write(ends[1], "x", 1) == 1)
+    ipc_need(wait_set(interests, 1, 0) == 1 && wait_set(interests, 1, 0) == 1)
+    ipc_need(read(ends[0], data, 1) == 1 && data[0] == 120)
+    close(ends[1])
+    ipc_need(wait_set(interests, 1, 0) == 1)
+    close(ends[0])
+    ipc_need(syscall(SYS_RESOURCES, -1, data) == 1)
+    let baseline = data[0]
+
+    let child = spawn("/system/guest-check", "guest-check child", -1, -1, -1)
+    ipc_need(child >= 0)
+    let peer = ipc_endpoint(child)
+    data[0] = 123
+    ipc_need(ipc_send(peer, 42, data, 1, fd) == 0)
+    ipc_next(message)
+    ipc_need(message[0] == peer && message[1] == child && message[2] > 0)
+    ipc_need(message[4] == 42 && message[5] == 2 && message[7] == 111 && message[8] == 107)
+    ipc_need(ipc_send(peer, 43, 0, 0, fd) == 0)
+    interests[0] = WAIT_CHILD interests[1] = child
+    ipc_need(wait_set(interests, 1, 5000) == 1)
+    ipc_need(wait(child) == 0)
+    interests[0] = WAIT_PEER interests[1] = peer
+    ipc_need(wait_set(interests, 1, 0) == 1)
+    ipc_need(ipc_send(peer, 44, 0, 0, fd) < 0)
+    ipc_need(syscall(SYS_RESOURCES, -1, data) == 1 && data[0] == baseline)
+    close(fd)
+    delete("/ipc-document") rmdir("/ipc-scope")
+    puts("IPC and wait set checks passed\n")
+    exit(0)
+}

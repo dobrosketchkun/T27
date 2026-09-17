@@ -630,8 +630,24 @@ sandbox = 327
 
 [api]
 major = 1
-minor = 3
-features = 127
+minor = 4
+features = 255
+
+[ipc]
+payload_words = 27
+queue = 27
+header_words = 7
+
+[wait]
+read = 1
+write = 2
+messages = 3
+child = 4
+window = 5
+modem = 6
+timer = 7
+peer = 8
+count = 27
 
 [error]
 none = 0
@@ -663,7 +679,7 @@ summary = "unmap complete trailing heap pages and return their frames; returns n
 name = "API"
 number = 168
 args = "a0 = three-word output [ABI major, minor, feature mask]"
-summary = "discover supported application contract; features 1 authority, 2 limits, 4 heap trim, 8 error detail, 16 boot control, 32 resumable checking, 64 process measurements. Returns 0"
+summary = "discover supported application contract; features 1 authority, 2 limits, 4 heap trim, 8 error detail, 16 boot control, 32 resumable checking, 64 process measurements, 128 local IPC and wait sets. Returns 0"
 
 [[calls]]
 name = "ERROR"
@@ -689,4 +705,34 @@ number = 172
 args = "a0 = process slot; a1 = four-word report"
 summary = "report [user CPU milliseconds, syscall entries including blocked retries, words read, words written]. CPU uses emulated timer, excludes kernel/idle time, includes trap transition overhead. I/O counts completed SYS_READ/WRITE transfers across all descriptor types, not physical disk bytes. Counters reset on slot reuse and remain available until reaped. Inspect self, direct children or own restricted domain; admin may inspect all. Returns 0/-1"
 
-# Numbers 11..99 and 173.. are unassigned.
+[[calls]]
+name = "IPC_ENDPOINT"
+number = 173
+args = "a0 = process slot, or -1 for self"
+summary = "return a positive lifetime-specific endpoint, or -1 if absent. Discovery is permitted for self, parent, direct children, own confined domain, or administrators. Endpoint numbers are identities, not secret capabilities. Receivers must authorize requests using kernel-supplied peer credentials"
+
+[[calls]]
+name = "IPC_SEND"
+number = 174
+args = "a0 = endpoint; a1 = caller correlation tag; a2 = payload; a3 = words (0..27); a4 = descriptor to duplicate, or -1"
+summary = "append a local message to a bounded 27-message queue. Sender identity and credentials are captured by the kernel. An attached stream remains referenced until received, cancelled or discarded on peer exit. The receiver gains exactly that open stream, never its directory authority. Returns 0, -1 invalid/disconnected or -2 queue full; no partial send"
+
+[[calls]]
+name = "IPC_RECEIVE"
+number = 175
+args = "a0 = output buffer of 34 words"
+summary = "nonblocking FIFO receive: header [sender endpoint, pid, domain, rights, correlation tag, payload words, received fd or -1], then payload. Returns 1 message, 0 empty, -1 error. Descriptor quota failure retains the message for retry; a bad user buffer does not transfer ownership"
+
+[[calls]]
+name = "IPC_CANCEL"
+number = 176
+args = "a0 = destination endpoint; a1 = correlation tag"
+summary = "remove queued messages sent by this lifetime with the given tag and release attachments; return removal count or -1 disconnected. Already received requests cannot be recalled. Receivers may reply to the supplied sender endpoint and tag; callers must ignore replies to cancelled requests"
+
+[[calls]]
+name = "WAIT_SET"
+number = 177
+args = "a0 = pairs [kind, handle]; a1 = count 0..27; a2 = timeout milliseconds (-1 indefinite, 0 poll, 1..60000 bounded)"
+summary = "return first ready pair index plus one, 0 timeout or -1 invalid. Kinds: 1 descriptor readable/EOF, 2 writable/broken pipe, 3 own mailbox, 4 direct child finished, 5 own selected window event, 6 own modem data/disconnect, 7 relative timer ms 0..60000, 8 endpoint disconnected. Pairs are copied at entry; readiness consumes nothing. Timers and timeout start once and survive blocked retries. Empty sets require a finite timeout"
+
+# Numbers 11..99 and 178.. are unassigned.
