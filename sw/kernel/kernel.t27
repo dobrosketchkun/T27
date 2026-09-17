@@ -875,6 +875,7 @@ func finish(slot, status) {
 // turns it into a source line -- and the first is not enough on its own,
 // because a null pointer says nothing about who followed it.
 func kill(slot, why, where, pc) {
+    retain_crash(slot, sysread(CAUSE), sysread(TVAL), pc)
     console_write("kernel: ")
     console_write(proc_name[slot])
     console_write(why)
@@ -2196,6 +2197,10 @@ func handle_syscall(slot, number) {
     }
     if number == SYS_REPLACE_FILES {
         saved[base + SLOT_A0] = sys_replace_files(slot, a0, a1)
+        return
+    }
+    if number == SYS_CRASH_REPORT {
+        saved[base + SLOT_A0] = sys_crash_report(slot, a0, a1)
         return
     }
     if number == SYS_MODEM_DIAL {

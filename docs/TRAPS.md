@@ -21,6 +21,7 @@ Read with `RDSYS`, written with `WRSYS`.
 | `PMODE` | 8 | rw | MODE as it was before the last trap; TRET restores from here |
 | `PTROOT` | 9 | rw | physical address of the root page table; 0 disables translation |
 | `SCRATCH` | 10 | rw | the kernel's to use — somewhere to stand on trap entry, before it has a stack |
+| `TRAP_TEMP` | 11 | rw | kernel trap-entry temporary, allowing register preservation without an addressable memory scratch word |
 
 ## Causes
 

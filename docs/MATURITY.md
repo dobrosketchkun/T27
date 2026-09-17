@@ -72,3 +72,12 @@ editor/project paths. Both interactive and script commands validate syntax.
 Background tracking now covers all process slots. Guest parser and complete
 shell/file tests pass; editor/network/files/memory/lifecycle regressions pass.
 Environment inheritance and foreground cancellation remain outstanding.
+
+Debugging increment: the kernel retains the last nine crashes, including cause,
+value, registers, process name and up to sixteen validated frame-chain return
+addresses. Guest crashes can display, save and read reports after reboot.
+Source maps now include the containing nonlocal symbol (function for compiled
+code); locate reads version 2. Guest lifecycle/report/reboot and workstation
+tests pass; all 92 Rust tests pass, with the existing soak ignored. Breakpoints
+and stepping remain outstanding. A dedicated TRAP_TEMP system register removes
+the trap stub's short-address limit as the kernel grows.

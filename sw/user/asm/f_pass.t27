@@ -304,6 +304,14 @@ func encode_all() {
         if split_line() == 0 {
             continue
         }
+        var symbol = 0
+        while symbol < label_count {
+            if @labels_at[symbol] != 46 {
+                map_symbol = labels_at[symbol]
+                map_symbol_length = labels_len[symbol]
+            }
+            symbol = symbol + 1
+        }
         if head_at != 0 {
             if @head_at == 46 {
                 emit_directive()

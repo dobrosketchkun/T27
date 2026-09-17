@@ -1,14 +1,20 @@
 // Optional guest source map. Version word, then records:
-// start address, exclusive end, line, path length, path characters.
+// start address, exclusive end, line, path length, symbol length, then text.
 var map_path = 0
 var map_fd = -1
-var map_record[4]
+var map_record[5]
 var map_file = 0
+var map_symbol = 0
+var map_symbol_length = 0
+var map_saved_symbol = 0
 
 func map_flush() {
     if map_file == 0 { return }
-    if write(map_fd, map_record, 4) != 4 || write(map_fd, map_file, map_record[3]) != map_record[3] {
+    if write(map_fd, map_record, 5) != 5 || write(map_fd, map_file, map_record[3]) != map_record[3] {
         fail("cannot write source map")
+    }
+    if map_record[4] > 0 {
+        if write(map_fd, map_saved_symbol, map_record[4]) != map_record[4] { fail("cannot write map symbol") }
     }
     map_file = 0
 }
@@ -19,7 +25,7 @@ func map_instruction() {
     var size = length_of(file)
     var line = line_no
     if over_at != 0 { file = over_at size = over_len line = over_line }
-    if map_file == file && map_record[2] == line && map_record[1] == address {
+    if map_file == file && map_record[2] == line && map_record[1] == address && map_saved_symbol == map_symbol {
         map_record[1] = address + TRYTES_PER_WORD
         return
     }
@@ -29,13 +35,15 @@ func map_instruction() {
     map_record[1] = address + TRYTES_PER_WORD
     map_record[2] = line
     map_record[3] = size
+    map_record[4] = map_symbol_length
+    map_saved_symbol = map_symbol
 }
 
 func map_open() {
     if map_path == 0 { return }
     map_fd = open(map_path, OPEN_WRITE)
     if map_fd < 0 { fail("cannot open source map") return }
-    map_record[0] = 1
+    map_record[0] = 2
     if write(map_fd, map_record, 1) != 1 { fail("cannot write source map") }
 }
 

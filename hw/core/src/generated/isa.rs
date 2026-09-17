@@ -406,8 +406,10 @@ pub mod sysreg {
     pub const PTROOT: i64 = 9;
     /// the kernel's to use — somewhere to stand on trap entry, before it has a stack
     pub const SCRATCH: i64 = 10;
+    /// kernel trap-entry temporary, allowing register preservation without an addressable memory scratch word
+    pub const TRAP_TEMP: i64 = 11;
     /// One past the highest assigned number.
-    pub const COUNT: usize = 11;
+    pub const COUNT: usize = 12;
 }
 
 /// The link, from spec/devices.toml.

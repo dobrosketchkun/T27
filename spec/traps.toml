@@ -111,6 +111,12 @@ number  = 10
 access  = "rw"
 summary = "the kernel's to use — somewhere to stand on trap entry, before it has a stack"
 
+[[registers]]
+name    = "TRAP_TEMP"
+number  = 11
+access  = "rw"
+summary = "kernel trap-entry temporary, allowing register preservation without an addressable memory scratch word"
+
 
 # ─── Causes ────────────────────────────────────────────────────────────────
 #

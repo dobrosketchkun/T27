@@ -2,6 +2,7 @@ var info[4]
 var mode[24]
 var descriptors[27]
 var channels[2]
+var crash_data[64]
 func require(ok) {
     if ok == 0 { puts("FAIL process lifecycle\n") exit(1) }
 }
@@ -64,6 +65,11 @@ func main() {
     require(crashed >= 0)
     require(wait(crashed) == -1)
     require(available() == baseline)
+    require(syscall(SYS_CRASH_REPORT, 0, crash_data) == 1)
+    require(crash_data[0] == 1 && crash_data[2] == crashed)
+    require(crash_data[3] == CAUSE_PRIVILEGE_FAULT)
+    require(crash_data[5] >= PROGRAM_BASE)
+    require(crash_data[32] >= 0 && crash_data[32] <= 16)
     puts("lifecycle checks passed\n")
     exit(0)
 }

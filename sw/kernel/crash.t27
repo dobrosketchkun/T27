@@ -1,0 +1,44 @@
+var crash_reports[9 * 64]
+var crash_sequence = 0
+var crash_next = 0
+
+func retain_crash(slot, cause, value, pc) {
+    let report = crash_reports + crash_next * 64 * 3
+    clear_words(report, 64)
+    @report = 1
+    crash_sequence = crash_sequence + 1
+    @(report + 3) = crash_sequence
+    @(report + 6) = slot
+    @(report + 9) = cause
+    @(report + 12) = value
+    copy_words(report + 15, saved + slot * REGS * 3, REGS)
+    @(report + 15) = pc
+    copy_words(report + 49 * 3, proc_name[slot], 12)
+    let root = proc_root[slot]
+    var frame = saved[slot * REGS + 3]
+    var count = 0
+    // Frame links grow toward the stack top. Invalid/cyclic/unmapped links
+    // stop inspection; a damaged user stack must not fault the kernel.
+    while count < 16 && frame > 0 && frame < 14348901 {
+        if frame % 3 != 0 { break }
+        if user_translate(root, frame) == 0 || user_translate(root, frame + 5) == 0 { break }
+        let next = user_word(root, frame)
+        let address = user_word(root, frame + 3)
+        if address < PROGRAM_BASE || address % 3 != 0 { break }
+        @(report + (33 + count) * 3) = address
+        count = count + 1
+        if next <= frame { break }
+        frame = next
+    }
+    @(report + 32 * 3) = count
+    crash_next = crash_next + 1
+    if crash_next == 9 { crash_next = 0 }
+}
+
+func sys_crash_report(slot, age, into) -> word {
+    if age < 0 || age >= 9 || age >= crash_sequence { return 0 }
+    var index = crash_next - age - 1
+    if index < 0 { index = index + 9 }
+    copy_to_user(proc_root[slot], into, crash_reports + index * 64 * 3, 64)
+    return 1
+}

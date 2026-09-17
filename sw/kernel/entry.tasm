@@ -20,13 +20,13 @@ _start: li    sp, kstack_top
 
 trap_entry:
         ; t0 has to be freed before anything else can be addressed.
-        stw   t0, zero, stash
+        wrsys t0, TRAP_TEMP
         rdsys t0, SCRATCH
 
         stw   ra, t0, 3
         rdsys ra, EPC                 ; ra is free now, so use it
         stw   ra, t0, 0               ; EPC in r0's unused slot
-        ldw   ra, zero, stash
+        rdsys ra, TRAP_TEMP
         stw   ra, t0, 33              ; and the real t0, which is r11
 
         stw   sp, t0, 6
@@ -92,8 +92,6 @@ trap_entry:
 
 
 ; ── kernel storage ────────────────────────────────────────────────────────
-
-stash:  .word 0                       ; somewhere to stand for one instruction
 
 ; The kernel recurses too: up through `..` to build a path, and down through
 ; the tree to check the disk.

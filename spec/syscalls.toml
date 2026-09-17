@@ -586,4 +586,10 @@ number  = 159
 args    = "a0 = array of source/destination path pointer pairs, a1 = count (1..9)"
 summary = "validate then rename closed regular sibling files as one batch and sync. All source/destination names must be distinct. Returns 0 committed, -1 validation failure with no replacements, -2 sync failure with replacements visible but durability unknown"
 
-# Numbers 11..99 and 160.. are unassigned.
+[[calls]]
+name    = "CRASH_REPORT"
+number  = 160
+args    = "a0 = report age (0 newest, up to 8), a1 = 64-word buffer"
+summary = "copy a retained crash: version, sequence, pid, cause, value, 27 saved registers (slot zero is PC), frame count, 16 return addresses, 12 name characters, three reserved words. Returns 1, or 0 absent. Reports survive process reaping, not reboot"
+
+# Numbers 11..99 and 161.. are unassigned.
