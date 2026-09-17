@@ -60,12 +60,26 @@ def run():
         tree = mkimage.read_tree(repaired)
         assert "the disk is sound" in output and do._guest_text(tree, "document") == "new\n", (nth, output)
         assert do._guest_text(tree, "map") == "new\n"
-    damaged = bytearray(pending)
     data_start = (log_start + tas.generated.isa.JOURNAL_DATA_OFFSET) * sector_bytes
-    value = mkimage._word_at(damaged[data_start:], 0)
-    damaged[data_start:data_start + 6] = mkimage._words([value + 1])
-    _, output, _ = execute(bytes(damaged), "exit\n", "damaged")
-    assert "invalid committed journal" in output, output
+    corruptions = [("first-word", data_start, 1), ("middle-word", data_start + 121 * 6, 1),
+        ("last-word", data_start + 242 * 6, 1), ("count", log_start * sector_bytes + 12, 1),
+        ("header-check", log_start * sector_bytes + 18, 1)]
+    count = mkimage._word_at(pending[log_start * sector_bytes:], 2)
+    corruptions.append(("false-empty", log_start * sector_bytes + 12, -count))
+    for label, at, delta in corruptions:
+        damaged = bytearray(pending)
+        value = mkimage._word_at(damaged[at:], 0)
+        damaged[at:at + 6] = mkimage._words([value + delta])
+        after, output, _ = execute(bytes(damaged), "exit\n", "damaged-" + label)
+        assert "invalid committed journal" in output, (label, output)
+        assert after == bytes(damaged), "validation must precede all home writes"
+    legacy = bytearray(baseline)
+    header = log_start * sector_bytes
+    legacy[header + 6:header + 12] = mkimage._words([1])
+    legacy[header + 18:header + 24] = mkimage._words([0])
+    migrated, output, _ = execute(bytes(legacy), "fsck\nexit\n", "v1-migration")
+    assert "the disk is sound" in output, output
+    assert mkimage._word_at(migrated[header:], 1) == tas.generated.isa.JOURNAL_VERSION
     _, _, idle = execute(baseline, "exit\n", "idle-volume")
     _, output, saved = execute(baseline, "journal change\nexit\n", "save-volume")
     assert "SAVE-ACK" in output

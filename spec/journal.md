@@ -12,8 +12,12 @@ The journal contains one header sector, 4 descriptor sectors and up to 486
 sector images. Each descriptor is [home sector, checksum]. The checksum starts
 at the home sector number and folds all 243 words as `checksum = checksum * 31 + word`, with
 ordinary 27-trit wraparound. It detects accidental corruption, not tampering.
-Header words are magic 8104, version 1 and committed record count. Remaining
+Header words are magic 8104, version 2, committed record count and
+`magic + version + 31 * count`. The fourth word detects count corruption,
+including an incorrect transition to an empty log. Remaining
 header words are zero. A zero count means there is no committed transaction.
+The ROM can recover earlier version-1 logs; the kernel upgrades an empty
+version-1 header using an atomic checkpoint before enabling sector persistence.
 
 Writes go to log images; reads consult the pending mapping. Synchronization:
 

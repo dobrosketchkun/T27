@@ -126,8 +126,8 @@ descriptors = 4
 capacity = 486
 threshold = 81
 magic = 8104
-version = 1
-summary = "optional tail region: header, 4 descriptor sectors (home sector and rolling checksum pairs), 486 data sectors. Header words are magic, version, committed count; zero count means no committed transaction. Descriptors/checksums cover the committed prefix. Persist log data/descriptors, then committed header, then home sectors, then zero-count header, with a flush barrier after each phase. Recovery validates all records before replay and may repeat after interruption. Old kernels retain default atomic device mode"
+version = 2
+summary = "optional tail region: header, 4 descriptor sectors (home sector and rolling checksum pairs), 486 data sectors. Header words are magic, version, committed count, magic+version+31*count; zero count means no committed transaction. Descriptors/checksums cover the committed prefix. Persist log data/descriptors, then committed header, then home sectors, then zero-count header, with a flush barrier after each phase. Recovery validates all records before replay and may repeat after interruption. Version 1 headers are readable and upgraded after recovery. Old kernels retain default atomic device mode"
 
 [state]
 clean   = 1

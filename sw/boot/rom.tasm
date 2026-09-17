@@ -218,6 +218,20 @@ journal_version:
         ldw t1, t0, 3
         li t2, JOURNAL_VERSION
         cmp t1, t1, t2
+        br3 t1, journal_legacy, journal_checked_count, journal_bad
+journal_legacy:
+        ldw t1, t0, 3
+        addi t1, t1, -1
+        br3 t1, journal_bad, journal_count, journal_bad
+journal_checked_count:
+        ldw s1, t0, 6
+        li t1, 31
+        mul t1, s1, t1
+        li t2, JOURNAL_MAGIC
+        addi t2, t2, JOURNAL_VERSION
+        add t1, t1, t2
+        ldw t2, t0, 9
+        cmp t1, t1, t2
         br3 t1, journal_bad, journal_count, journal_bad
 journal_count:
         ldw s1, t0, 6
@@ -302,6 +316,10 @@ journal_applied:
         call journal_barrier
         li t1, journal_header_buffer
         stw zero, t1, 6
+        ldw t2, t1, 3
+        li t0, JOURNAL_MAGIC
+        add t2, t2, t0
+        stw t2, t1, 9
         mov t0, s0
         call journal_write_home
         call journal_barrier

@@ -45,6 +45,7 @@ func journal_commit() -> word {
     }
     if journal_flush_device() < 0 { return -1 }
     journal_header[0] = JOURNAL_MAGIC journal_header[1] = JOURNAL_VERSION journal_header[2] = journal_count
+    journal_header[3] = JOURNAL_MAGIC + JOURNAL_VERSION + journal_count * 31
     raw_write_sector(journal_start, journal_header)
     if journal_flush_device() < 0 { return -1 }
     var slot = 0
@@ -56,6 +57,7 @@ func journal_commit() -> word {
     }
     if journal_flush_device() < 0 { return -1 }
     journal_header[2] = 0
+    journal_header[3] = JOURNAL_MAGIC + JOURNAL_VERSION
     raw_write_sector(journal_start, journal_header)
     if journal_flush_device() < 0 { return -1 }
     slot = 0
@@ -79,6 +81,7 @@ func journal_mount() -> word {
         }
         journal_start = proposed
         journal_header[0] = JOURNAL_MAGIC journal_header[1] = JOURNAL_VERSION journal_header[2] = 0
+        journal_header[3] = JOURNAL_MAGIC + JOURNAL_VERSION
         raw_write_sector(journal_start, journal_header)
         sector = proposed
         while sector < fs_total { table_set(sector, TABLE_RESERVED) sector = sector + 1 }
@@ -92,7 +95,14 @@ func journal_mount() -> word {
     if journal_start != fs_total || journal_start + JOURNAL_RESERVE > @BLOCK_SECTOR_COUNT { return -1 }
     raw_read_sector(journal_start, journal_header)
     // The matching ROM must finish recovery before choosing the kernel/base.
-    if fs_io_error != 0 || journal_header[0] != JOURNAL_MAGIC || journal_header[1] != JOURNAL_VERSION || journal_header[2] != 0 { return -1 }
+    if fs_io_error != 0 || journal_header[0] != JOURNAL_MAGIC || journal_header[2] != 0 { return -1 }
+    if journal_header[1] == 1 {
+        journal_header[1] = JOURNAL_VERSION journal_header[3] = JOURNAL_MAGIC + JOURNAL_VERSION
+        raw_write_sector(journal_start, journal_header)
+        if journal_flush_device() < 0 { return -1 }
+    } else {
+        if journal_header[1] != JOURNAL_VERSION || journal_header[3] != JOURNAL_MAGIC + JOURNAL_VERSION { return -1 }
+    }
     journal_map = reserve_trytes(SECTORS * 3)
     journal_descriptors = reserve_trytes(JOURNAL_DESCRIPTORS * SECTOR_TRYTES)
     // Low-memory machines can still safely use atomic image persistence.
