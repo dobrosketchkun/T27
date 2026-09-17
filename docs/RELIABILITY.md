@@ -15,10 +15,10 @@ implementation and relevant regression checks are complete.
 
 ## 2. Persist the machine safely
 
-- [ ] Replace host images atomically through a flushed temporary file.
-- [ ] Specify and implement guest-requested durable disk flush, including failure reporting.
-- [ ] Validate snapshot sizes, arithmetic, ternary values, and device state before restore.
-- [ ] Exercise malformed snapshots and persistence failures.
+- [x] Replace host images atomically through a flushed temporary file.
+- [x] Specify and implement guest-requested durable disk flush, including failure reporting.
+- [x] Validate snapshot sizes, arithmetic, ternary values, and device state before restore.
+- [x] Exercise malformed snapshots and persistence failures.
 
 ## 3. Authenticate network peers
 
@@ -50,3 +50,9 @@ Baseline: generated files current; 88 Python tests and 88 Rust tests passed
 (one ignored soak); all 12 conformance cases passed. A separate guest run
 reproduced data loss from renaming a file to itself. No implementation work
 was done during the review.
+
+Persistence validation: 64 emulator tests pass (one ignored soak). Native backed
+drives flush on guest sync and exit; drives without --disk-out are intentionally
+volatile. POSIX also flushes the directory entry; Windows flushes the new file
+before replacement, without a portable directory-flush guarantee. Snapshots must
+fit the RAM capacity configured for the receiving machine.

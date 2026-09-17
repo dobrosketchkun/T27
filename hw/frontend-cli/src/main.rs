@@ -204,6 +204,8 @@ fn run() -> Result<ExitCode, String> {
     if let Some(sectors) = options.blank {
         disk.load_second(vec![0; (sectors * isa::format::SECTOR_TRYTES) as usize]);
     }
+    if let Some(path) = &options.disk_out { disk.set_backing(0, path); }
+    if let Some(path) = &options.blank_out { disk.set_backing(1, path); }
 
     let console: Box<dyn Console> = if options.debug {
         // One stdin cannot serve two readers. While the debugger has the
@@ -328,8 +330,8 @@ fn run() -> Result<ExitCode, String> {
                 for tryte in block.second() {
                     bytes.extend_from_slice(&tryte.to_le_bytes());
                 }
-                if let Err(error) = std::fs::write(path, bytes) {
-                    eprintln!("t27: cannot write {path}: {error}");
+                if let Err(error) = t27_emu::storage::atomic_write(path, &bytes) {
+                    return Err(format!("cannot write {path}: {error}"));
                 }
             }
             None => eprintln!("t27: there is no disk to write out"),
@@ -343,8 +345,8 @@ fn run() -> Result<ExitCode, String> {
                 for tryte in block.image() {
                     bytes.extend_from_slice(&tryte.to_le_bytes());
                 }
-                if let Err(error) = std::fs::write(path, bytes) {
-                    eprintln!("t27: cannot write {path}: {error}");
+                if let Err(error) = t27_emu::storage::atomic_write(path, &bytes) {
+                    return Err(format!("cannot write {path}: {error}"));
                 }
             }
             None => eprintln!("t27: --disk-out with no disk in the drive"),
@@ -352,9 +354,9 @@ fn run() -> Result<ExitCode, String> {
     }
 
     if let Some(path) = &options.snapshot
-        && let Err(error) = std::fs::write(path, machine.snapshot())
+        && let Err(error) = t27_emu::storage::atomic_write(path, &machine.snapshot())
     {
-        eprintln!("t27: cannot write {path}: {error}");
+        return Err(format!("cannot write {path}: {error}"));
     }
 
     match outcome {

@@ -370,6 +370,8 @@ impl Device for Timer {
 /// is real, so guest code written against it will still work if a later device
 /// takes time.
 pub struct Block {
+    #[cfg(not(target_arch = "wasm32"))]
+    backing: [Option<std::path::PathBuf>; 2],
     /// One per drive. A machine that makes a disk needs somewhere to put it,
     /// and a disk and a disk image are the same size, so the drive it runs
     /// from can never hold one.
@@ -388,6 +390,8 @@ impl Block {
     pub fn new(image: Vec<i16>, sector_trytes: i64) -> Self {
         Self {
             drives: vec![image, Vec::new()],
+            #[cfg(not(target_arch = "wasm32"))]
+            backing: [None, None],
             drive: 0,
             sector_trytes,
             sector: 0,
@@ -401,6 +405,21 @@ impl Block {
 
     pub fn empty() -> Self {
         Self::new(Vec::new(), t27_core::isa::format::SECTOR_TRYTES)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn set_backing(&mut self, drive: usize, path: impl Into<std::path::PathBuf>) {
+        self.backing[drive] = Some(path.into());
+    }
+
+    fn flush(&self) -> std::io::Result<()> {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(path) = self.backing.get(self.drive as usize).and_then(|p| p.as_ref()) {
+            let bytes: Vec<u8> = self.current().iter().flat_map(|v| v.to_le_bytes()).collect();
+            return crate::storage::atomic_write(path, &bytes);
+        }
+        // No backing file means an explicitly volatile drive (including WASM).
+        Ok(())
     }
 
     /// What is under the head now.
@@ -453,6 +472,11 @@ impl Device for Block {
             2 => self.sector = value,
             3 => self.address = value,
             4 => {
+                if value == 2 {
+                    self.status = if self.flush().is_ok() { 0 } else { -1 };
+                    self.pending = true;
+                    return Some(());
+                }
                 // The sign of the command picks its direction, the way SHF's
                 // amount picks its own: +1 reads in, -1 writes out, 0 idles.
                 if value == 0 {

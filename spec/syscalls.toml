@@ -207,7 +207,7 @@ summary = "sectors in total, then sectors free. Returns 0"
 name    = "SYNC"
 number  = 114
 args    = "none"
-summary = "put everything buffered on the disk and mark it clean. Returns 0"
+ summary = "flush open files and filesystem metadata, mark clean, and flush the selected drive backing store. Returns 0 or -1 on persistence failure; drives without a backing store remain volatile"
 
 [[calls]]
 name    = "CHECK"

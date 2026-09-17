@@ -25,7 +25,7 @@ owning 729 tryte addresses.
 | block | 2 | `SECTOR_TRYTES` | `-1460` | r | trytes per sector — 729, but read it rather than assuming |
 | block | 2 | `SECTOR` | `-1461` | rw | which sector the next command acts on |
 | block | 2 | `ADDRESS` | `-1462` | rw | RAM address to transfer to or from |
-| block | 2 | `COMMAND` | `-1463` | w | +1 reads into RAM, -1 writes out of it, 0 does nothing |
+| block | 2 | `COMMAND` | `-1463` | w | +1 reads into RAM, -1 writes out of it, +2 flushes the selected drive to its backing store, 0 does nothing; volatile drives flush in memory only |
 | block | 2 | `STATUS` | `-1464` | r | 0 idle, +1 busy, -1 the last command failed |
 | block | 2 | `IRQ_ENABLE` | `-1465` | rw | +1 to assert slot 2 when a command completes |
 | block | 2 | `IRQ_ACK` | `-1466` | w | write anything to lower slot 2 |

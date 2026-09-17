@@ -230,7 +230,7 @@ pub mod dev {
     pub const BLOCK_SECTOR: i64 = -1461;
     /// RAM address to transfer to or from
     pub const BLOCK_ADDRESS: i64 = -1462;
-    /// +1 reads into RAM, -1 writes out of it, 0 does nothing
+    /// +1 reads into RAM, -1 writes out of it, +2 flushes the selected drive to its backing store, 0 does nothing; volatile drives flush in memory only
     pub const BLOCK_COMMAND: i64 = -1463;
     /// 0 idle, +1 busy, -1 the last command failed
     pub const BLOCK_STATUS: i64 = -1464;

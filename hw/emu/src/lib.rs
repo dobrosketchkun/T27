@@ -14,6 +14,8 @@ pub mod net;
 pub mod paging;
 pub mod screen;
 pub mod snapshot;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod storage;
 
 use devices::{Device, NANOSECONDS_PER_STEP};
 use t27_core::isa::{self, cause, op, sysreg};

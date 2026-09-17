@@ -32,7 +32,7 @@ Arguments in `a0..a5`, result in `a0`.
 | `PIPE` | 111 | a0 = a buffer of two words | a pipe; writes the reading descriptor then the writing one. Returns 0, or -1 |
 | `DUP` | 112 | a0 = descriptor | a second descriptor for the same stream; returns it, or -1 |
 | `SPACE` | 113 | a0 = a buffer of two words | sectors in total, then sectors free. Returns 0 |
-| `SYNC` | 114 | none | put everything buffered on the disk and mark it clean. Returns 0 |
+| `SYNC` | 114 | none | flush open files and filesystem metadata, mark clean, and flush the selected drive backing store. Returns 0 or -1 on persistence failure; drives without a backing store remain volatile |
 | `CHECK` | 115 | a0 = a buffer of four words, a1 = +1 to repair, 0 to only look | check the sector table against the directory tree: lost sectors, shared sectors, bad chains, entries repaired |
 | `SCREEN` | 120 | a0 = a buffer of four words | width, height, trytes a pixel, then +1 if something is showing it. Returns 0, or -1 if there is no screen |
 | `FILL` | 121 | a0 = x, a1 = y, a2 = width, a3 = height, a4 = colour | fill a rectangle; returns 0, or -1 if there is no screen |

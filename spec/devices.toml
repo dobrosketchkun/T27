@@ -164,7 +164,7 @@ summary = "disk images, addressed in fixed-size sectors"
   address = -1463
   width   = "word"
   access  = "w"
-  summary = "+1 reads into RAM, -1 writes out of it, 0 does nothing"
+  summary = "+1 reads into RAM, -1 writes out of it, +2 flushes the selected drive to its backing store, 0 does nothing; volatile drives flush in memory only"
 
   [[devices.registers]]
   name    = "STATUS"

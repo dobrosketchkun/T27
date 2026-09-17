@@ -368,7 +368,7 @@ impl App {
             for tryte in block.image() {
                 bytes.extend_from_slice(&tryte.to_le_bytes());
             }
-            if let Err(error) = std::fs::write(&path, bytes) {
+            if let Err(error) = t27_emu::storage::atomic_write(&path, &bytes) {
                 eprintln!("t27-gui: cannot write {path}: {error}");
             }
         }
@@ -561,10 +561,11 @@ fn main() -> Result<(), String> {
     let options = parse_options()?;
     let ram = options.ram.unwrap_or(DEFAULT_RAM_TRYTES);
 
-    let disk = match &options.disk {
+    let mut disk = match &options.disk {
         Some(path) => Block::new(read_trytes(path)?, isa::format::SECTOR_TRYTES),
         None => Block::empty(),
     };
+    if let Some(path) = &options.disk_out { disk.set_backing(0, path); }
     let mut machine = Machine::standard(ram, Box::new(NullConsole), disk);
     if let Some(seconds) = options.time
         && let Some(rtc) = machine.device_as::<Rtc>(t27_core::isa::dev::RTC_SLOT as usize)
