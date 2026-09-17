@@ -25,6 +25,10 @@ var left = 0
 // words and taken apart here, which is where the format is known.
 func read_all(name) -> word {
     let fd = open(name, OPEN_READ)
+    return read_descriptor(fd)
+}
+
+func read_descriptor(fd) -> word {
     if fd < 0 {
         return -1
     }
@@ -36,7 +40,8 @@ func read_all(name) -> word {
     file_length = 0
     while 1 == 1 {
         let got = read(fd, chunk, READ_CHUNK)
-        if got <= 0 {
+        if got < 0 { close(fd) return -1 }
+        if got == 0 {
             break
         }
         if file_length + got > room {
@@ -47,6 +52,7 @@ func read_all(name) -> word {
                 @(fresh + moved * 3) = @(file + moved * 3)
                 moved = moved + 1
             }
+            free(file)
             file = fresh
             room = bigger
         }
@@ -155,11 +161,30 @@ func complain(what) {
     exit(1)
 }
 
+var painter = -1
+func edit_picture() {
+    if painter >= 0 { return }
+    // Paint's current canvas limit. Refuse rather than silently crop or rescale.
+    if pic_width > 748 || pic_height > 384 { warn("view: picture exceeds Paint's 748 by 384 canvas\n") return }
+    var ends[2]
+    if pipe(ends) < 0 { return }
+    painter = spawn("/system/paint", "paint --pixels", ends[0], -1, -1)
+    close(ends[0])
+    if painter >= 0 { pixels::send(ends[1], pic_width, pic_height, pic_pixels) }
+    close(ends[1])
+}
+
 func main() {
     if arg(1, path, PATH_MAX_WORDS) < 0 {
         complain("which picture?")
     }
-    if read_all(path) < 0 {
+    var loaded = -1
+    if same_line(path, "--document") {
+        var endpoint[32]
+        if arg(2, endpoint, 32) < 0 || arg(3, path, PATH_MAX_WORDS) < 0 { complain("invalid delegation") }
+        loaded = read_descriptor(document::bind(number_of(endpoint), path))
+    } else { loaded = read_all(path) }
+    if loaded < 0 {
         complain("cannot open that")
     }
     // Which decoder, from what the file starts with rather than what it is
@@ -186,14 +211,20 @@ func main() {
     // The name, and only the name. A title bar is a few characters wide: the
     // path put "/system/te" on it and the size put "mine  6", and neither told
     // anybody anything. How big the picture is, the window already shows.
-    ui_copy(caption, last_part(path))
+    free(file) file = 0
+    ui_copy(caption, "E: edit | ")
+    ui_append(caption, last_part(path))
     if ui_open(caption, w, h) < 0 {
         complain("no window")
     }
     paint()
 
     while 1 == 1 {
-        let what = ui_event()
+        let what = ui_event_within(250)
+        if painter >= 0 {
+            var child[16]
+            if proc(painter, child) == 0 || child[0] == 4 { wait(painter) painter = -1 }
+        }
         if what == UI_CLOSED {
             exit(0)
         }
@@ -212,6 +243,7 @@ func main() {
             continue
         }
         if what == UI_NOTHING {
+            if ui_key == 101 || ui_key == 69 { edit_picture() }
             // The toolkit hands a key back as "nothing happened to a widget",
             // with the key in `ui_key`. There are no widgets in this window,
             // so every key comes here.

@@ -26,7 +26,7 @@ paths. Commit tested increments and record actual evidence here.
    messages, timers and child completion. Handle full queues, cancellation,
    disconnects and process exit. Demonstrate a restricted application using a
    specifically delegated document without acquiring directory-wide access.
-4. [ ] System/session management: a small guest session/service manager with
+4. [x] System/session management: a small guest session/service manager with
    ordered startup, bounded restart policy, clean shutdown, shared settings
    ownership and workspace restoration. Restart the panel independently of
    applications. Use actual desktop services rather than an unused framework.
@@ -38,12 +38,12 @@ paths. Commit tested increments and record actual evidence here.
 
 ## Integration acceptance
 
-- [ ] Files opens a specifically selected document in a restricted editor.
+- [x] Files opens a specifically selected document in a restricted editor.
 - [ ] Directory search runs in the background without blocking the desktop.
-- [ ] A viewer can delegate image data to another existing application.
-- [ ] Two internet clients progress independently; one closing does not break
+- [x] A viewer can delegate image data to another existing application.
+- [x] Two internet clients progress independently; one closing does not break
   the other, and resource accounting returns to baseline.
-- [ ] Restarting the panel preserves applications; settings and a saved workspace
+- [x] Restarting the panel preserves applications; settings and a saved workspace
   survive reboot, with graceful handling of missing files or programs.
 - [ ] Generated specifications, host and guest compiler checks, relevant unit,
   guest, graphical and network tests pass; the full guest system reproduces the
@@ -102,3 +102,20 @@ Implementation is in progress. Unchecked items remain outstanding.
 - Files launches Write through a path-bound document broker. The real editor
   regression loads and saves a delegated document while direct access to that
   path and its sibling remains denied (`build/platform-documents.log`).
+
+- The guest session owns application launches, bounded panel restart (three
+  attempts per minute), shared settings, explicit workspace save and restore,
+  and a five-second shutdown grace period for ordinary windows before closing
+  consoles and remaining processes. Restricted callers cannot use privileged
+  requests. Headless ownership/settings/restore checks pass
+  (`build/platform-session2.log`). A graphical test restarts the real panel
+  around a live editor, saves its workspace, reboots the disk and edits the
+  restored document (`build/platform-session-gui.log`). The first startup test
+  exposed failed endpoint publication in the build-owned system tree; runtime
+  discovery now uses the protected, publicly readable `/services` directory.
+- View opens delegated files and sends decoded native pixels to Paint with E.
+  Paint validates dimensions and complete content. Handoff tests cover exact
+  pixels, oversized dimensions and truncation (`build/platform-pixels.log`).
+  Paint retains its explicit 748 by 384 canvas limit; larger handoffs are refused
+  without cropping. The graphical delegated editor test also passes
+  (`build/platform-desktop.log`).

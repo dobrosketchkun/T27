@@ -534,10 +534,12 @@ func main() {
         warn("usage: sh [-e <script>]\n")
         exit(1)
     }
+    var display[4]
+    screen(display)
     puts("T27. `help` for what there is.\n")
     while 1 == 1 {
         reap()
-        diagnostics_poll()
+        if display[3] != 1 { diagnostics_poll() }
         prompt()
         let n = readline(input, LINE_WORDS)
         if n < 0 {

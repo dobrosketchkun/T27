@@ -1,0 +1,68 @@
+func session_need(ok, step) {
+    if ok == 0 { warn("FAIL session ") putnum(step) putc(10) exit(1) }
+}
+
+func await_service() {
+    var attempts = 0
+    while attempts < 3000 {
+        if session::request(4, 0, -1) >= 0 { return }
+        wait_set(0, 0, 10) attempts = attempts + 1
+    }
+    session_need(0, 1)
+}
+
+func worker_pid() -> word {
+    var value[1]
+    var tries = 0
+    while tries < 3000 {
+        let fd = open("/data/system/guest-check/worker", OPEN_READ)
+        if fd >= 0 {
+            let n = read(fd, value, 1) close(fd)
+            if n == 1 { return value[0] }
+        }
+        wait_set(0, 0, 10) tries = tries + 1
+    }
+    return -1
+}
+
+func main() {
+    var option[32]
+    if arg(1, option, 32) > 0 {
+        session_need(session::request(5, 4, -1) < 0, 2)
+        var value[1]
+        value[0] = getpid()
+        session_need(file_save("worker", value, 1) == 0, 3)
+        while 1 { wait_set(0, 0, 1000) }
+    }
+    var manager = spawn("/system/session", "session --headless", -1, -1, -1)
+    session_need(manager >= 0, 4)
+    await_service()
+    session_need(session::request(5, 2, -1) == 0, 5)
+    session_need(session::request(4, 0, -1) == 2, 6)
+    let launcher = session::launch("runapp /system/guest-check --worker")
+    session_need(launcher >= 0, 7)
+    let worker = worker_pid()
+    session_need(worker > 0, 8)
+    var resources[4]
+    session_need(syscall(SYS_RESOURCES, launcher, resources) == 1 && resources[2] == manager, 9)
+    session_need(syscall(SYS_RESOURCES, worker, resources) == 1 && resources[2] == launcher, 10)
+    session_need(session::request(4, 0, -1) == 2, 11)
+    session_need(session::request(2, 0, -1) == 0, 12)
+    session_need(kill(manager) == 0 && wait(manager) == -1, 13)
+    kill(worker) kill(launcher)
+    delete("/data/system/guest-check/worker")
+    manager = spawn("/system/session", "session --headless", -1, -1, -1)
+    session_need(manager >= 0, 14)
+    await_service()
+    session_need(session::request(4, 0, -1) == 2, 15)
+    let restored = worker_pid()
+    session_need(restored > 0, 16)
+    session_need(syscall(SYS_RESOURCES, restored, resources) == 1, 17)
+    let owner = resources[2]
+    session_need(syscall(SYS_RESOURCES, owner, resources) == 1 && resources[2] == manager, 18)
+    kill(restored) kill(owner)
+    wait_set(0, 0, 250)
+    session_need(session::request(2, 0, -1) == 0, 19)
+    kill(manager) wait(manager)
+    puts("session checks passed\n") exit(0)
+}

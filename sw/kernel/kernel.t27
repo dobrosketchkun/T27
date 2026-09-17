@@ -71,7 +71,7 @@ var spawn_args[ARGS_WORDS]
 var path_buffer[243]
 var path_other[243]
 var first_program = "sh"
-var desktop_program = "panel"
+var desktop_program = "session"
 
 // ── physical pages ───────────────────────────────────────────────────────
 //

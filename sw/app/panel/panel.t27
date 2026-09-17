@@ -113,49 +113,6 @@ func tick() -> word {
 
 // ── the desktop background ───────────────────────────────────────────────
 
-var saved_name[24]
-
-// Whatever was chosen last time. The panel is the first thing to run on a
-// screen, so it is where a saved setting gets put back -- and `settings` writes
-// a file rather than telling anybody, so this works across a restart and would
-// work if the file had been written by hand.
-func apply_desktop() {
-    let fd = open("desktop", OPEN_READ)
-    if fd < 0 {
-        return
-    }
-    let n = read(fd, saved_name, 23)
-    close(fd)
-    if n <= 0 {
-        return
-    }
-    var i = 0
-    while i < n {
-        if @(saved_name + i * 3) == 10 {
-            break
-        }
-        i = i + 1
-    }
-    @(saved_name + i * 3) = 0
-    if ui_same(saved_name, "ink") != 0 {
-        set_desktop(rgb(-350, -350, -340))
-    }
-    if ui_same(saved_name, "moss") != 0 {
-        set_desktop(rgb(-300, -250, -290))
-    }
-    if ui_same(saved_name, "wine") != 0 {
-        set_desktop(rgb(-250, -300, -280))
-    }
-    if ui_same(saved_name, "dust") != 0 {
-        set_desktop(rgb(-250, -260, -280))
-    }
-    if ui_same(saved_name, "slate") != 0 {
-        set_desktop(rgb(-300, -290, -250))
-    }
-}
-
-// ── starting things ──────────────────────────────────────────────────────
-
 func start(name) {
     if ui_launch(name, 0, 0) < 0 {
         warn("panel: cannot start ")
@@ -169,7 +126,6 @@ func main() {
         warn("panel: no screen\n")
         exit(1)
     }
-    apply_desktop()
     tick()
     rebuild()
     ui_draw()
@@ -178,7 +134,6 @@ func main() {
         // Shorter than the toolkit's own patience: this one has a clock, and a
         // window may have opened or closed without anybody touching this one.
         let what = ui_event_within(250)
-        diagnostics_poll()
         if what == UI_CLOSED {
             exit(0)
         }

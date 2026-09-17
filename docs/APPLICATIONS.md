@@ -374,3 +374,26 @@ a read descriptor through credentialed IPC; saving sends a content descriptor
 back for an atomic replacement of that same path. The application cannot choose
 a different broker destination or open neighboring files. Save As remains
 subject to its own filesystem scope. The SDK client is `sw/ilib/document.t27`.
+
+### Session and image cooperation
+
+The kernel starts the guest `session` service for a graphical boot. It applies
+shared settings, starts the panel, and restores the explicitly saved workspace.
+Desktop launches belong to the session, so restarting the panel preserves apps.
+Use `sessionctl save`, `restart-panel`, `status`, or `shutdown`; shutdown saves
+the workspace, requests window closure, then allows five seconds for checkpoints
+before closing remaining processes. `sessionctl launch /system/program` and
+`sessionctl open /system/write /path` use the same managed launch path as Files.
+Workspace restoration reopens launch commands; it does not reconstruct cursor
+positions or replace the editor recovery files. Missing programs/documents fail
+individually without preventing the rest of the desktop from starting.
+
+Settings requests the shared background through credentialed IPC; the session
+owns `/settings/desktop`. Saved launch commands live in `/settings/workspace`.
+`/services` is publicly readable and protected against restricted writes. The
+endpoint record is discovery, not authority: privileged requests require
+kernel-supplied administrative peer credentials.
+
+View also accepts selected-document delegation. Press E to send decoded native
+pixels to Paint through a descriptor, preserving the viewer's authority limits.
+Pictures beyond Paint's 748 by 384 canvas are refused, never silently cropped.

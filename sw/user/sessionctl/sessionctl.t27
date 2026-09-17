@@ -1,0 +1,31 @@
+func main() {
+    var option[32]
+    if arg(1, option, 32) < 0 { warn("sessionctl save|restart-panel|shutdown|status|launch|open\n") exit(1) }
+    if same_line(option, "launch") || same_line(option, "open") {
+        var command[729]
+        var path[PATH_MAX_WORDS]
+        var document[PATH_MAX_WORDS]
+        if arg(2, path, PATH_MAX_WORDS) < 0 { exit(1) }
+        copy_line(command, "runapp ", 729)
+        if same_line(option, "open") { copy_line(command, "docopen ", 729) }
+        if quote_word(command, path, 729) < 0 { exit(1) }
+        if same_line(option, "open") {
+            if arg(3, document, PATH_MAX_WORDS) < 0 { exit(1) }
+            let at = length_of(command)
+            command[at] = 32 command[at + 1] = 0
+            if quote_word(command, document, 729) < 0 { exit(1) }
+        }
+        if session::launch(command) < 0 { warn("sessionctl: launch failed\n") exit(1) }
+        exit(0)
+    }
+    var operation = 0
+    if same_line(option, "save") { operation = 2 }
+    if same_line(option, "restart-panel") { operation = 3 }
+    if same_line(option, "shutdown") { operation = 6 }
+    if same_line(option, "status") { operation = 7 }
+    if operation == 0 { exit(1) }
+    let result = session::request(operation, 0, -1)
+    if result < 0 { warn("sessionctl: request failed\n") exit(1) }
+    if operation == 7 { puts("panel pid ") putnum(result) putc(10) }
+    exit(0)
+}

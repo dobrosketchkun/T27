@@ -29,7 +29,8 @@ func public_directory(dir) -> word {
     let system = path_dir(fs_root, "/system")
     let packages = path_dir(fs_root, "/packages")
     let systems = path_dir(fs_root, "/systems")
-    return beneath(dir, apps) || beneath(dir, system) || beneath(dir, packages) || beneath(dir, systems)
+    let services = path_dir(fs_root, "/services")
+    return beneath(dir, apps) || beneath(dir, system) || beneath(dir, packages) || beneath(dir, systems) || beneath(dir, services)
 }
 
 func scope_allows(slot, dir, writing) -> word {

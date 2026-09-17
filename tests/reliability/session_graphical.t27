@@ -1,0 +1,24 @@
+func main() {
+    if file_save("/session-note", "seed", 4) < 0 { exit(1) }
+    let first = session::request(7, 0, -1)
+    if first < 0 { exit(2) }
+    let endpoint = ipc_endpoint(first)
+    if session::launch("docopen /system/write /session-note") < 0 { exit(3) }
+    var windows[WIN_WINDOWS]
+    var tries = 0
+    while window_list(windows, WIN_WINDOWS) < 3 && tries < 3000 {
+        wait_set(0, 0, 10) tries = tries + 1
+    }
+    if tries == 3000 { exit(4) }
+    let second = session::request(3, 0, -1)
+    if second < 0 || ipc_endpoint(second) == endpoint { exit(5) }
+    tries = 0
+    while window_list(windows, WIN_WINDOWS) < 3 && tries < 3000 {
+        wait_set(0, 0, 10) tries = tries + 1
+    }
+    if tries == 3000 { exit(6) }
+    if session::request(2, 0, -1) < 0 { exit(7) }
+    if session::request(5, 3, -1) < 0 { exit(8) }
+    file_save("/session-tested", "ok", 2)
+    exit(0)
+}

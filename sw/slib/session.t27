@@ -1,0 +1,50 @@
+module session
+
+// Trusted desktop components ask the session owner to launch and persist work.
+// The published endpoint is discovery, never proof of authority.
+var serial = 0
+
+func request(operation, value, descriptor) -> word {
+    let fd = open("/services/session", OPEN_READ)
+    if fd < 0 { return -1 }
+    var endpoint[1]
+    let got = read(fd, endpoint, 1)
+    close(fd)
+    if got != 1 || endpoint[0] <= 0 { return -1 }
+    session::serial = session::serial + 1
+    var payload[2]
+    payload[0] = operation payload[1] = value
+    if ipc_send(endpoint[0], session::serial, payload, 2, descriptor) < 0 { return -1 }
+    var interests[4]
+    interests[0] = WAIT_MESSAGES
+    interests[2] = WAIT_PEER interests[3] = endpoint[0]
+    var reply[IPC_HEADER_WORDS + IPC_PAYLOAD_WORDS]
+    var tries = 0
+    while tries < 30 {
+        let ready = wait_set(interests, 2, 1000)
+        if ready < 0 || ready == 2 { break }
+        if ready == 1 && ipc_receive(reply) == 1 {
+            if reply[6] >= 0 { close(reply[6]) }
+            if reply[0] == endpoint[0] && reply[4] == session::serial && reply[5] == 1 { return reply[7] }
+        }
+        tries = tries + 1
+    }
+    ipc_cancel(endpoint[0], session::serial)
+    return -1
+}
+
+func launch(command) -> word {
+    if syscall(SYS_AUTHORITY, 0) % 3 != 1 { return -1 }
+    let size = length_of(command)
+    if size <= 0 || size >= 729 || file_sibling(".launch") < 0 { return -1 }
+    let output = open(file_temp, OPEN_WRITE)
+    if output < 0 { return -1 }
+    let wrote = write(output, command, size)
+    let ended = close(output)
+    if wrote != size || ended < 0 { delete(file_temp) return -1 }
+    let input = open(file_temp, OPEN_READ)
+    if input < 0 { delete(file_temp) return -1 }
+    let result = session::request(1, size, input)
+    close(input) delete(file_temp)
+    return result
+}

@@ -1,14 +1,4 @@
-// settings.t27 — change something and make it stick.
-//
-// What it changes is the desktop background. What matters is the second half:
-// the choice is written to a file, and the thing that draws the background
-// reads that file. Nothing is passed between programs and nothing is
-// remembered in memory, so the setting survives the program that made it, the
-// program that uses it, and the machine being turned off.
-//
-// The file is a line of text because everything else on this disk is. A
-// settings *format* would be a contract, and there is one setting.
-
+// Shared desktop preferences are owned and persisted by the guest session.
 var chosen[24]
 var rows[6]
 var current[24]
@@ -19,65 +9,19 @@ var apply_button = -1
 var close_button = -1
 var status = -1
 
-// The names are the file's contents. A number would need a table somewhere
-// that both programs agreed on, and a word does not.
-func colour_named(name) -> word {
-    if ui_same(name, "slate") != 0 {
-        return rgb(-300, -290, -250)
-    }
-    if ui_same(name, "ink") != 0 {
-        return rgb(-350, -350, -340)
-    }
-    if ui_same(name, "moss") != 0 {
-        return rgb(-300, -250, -290)
-    }
-    if ui_same(name, "wine") != 0 {
-        return rgb(-250, -300, -280)
-    }
-    if ui_same(name, "dust") != 0 {
-        return rgb(-250, -260, -280)
-    }
-    return rgb(-300, -290, -250)
-}
-
 func read_setting() {
-    ui_copy(current, "slate")
-    let fd = open("desktop", OPEN_READ)
-    if fd < 0 {
-        return
-    }
-    var n = read(fd, current, 23)
-    close(fd)
-    if n <= 0 {
-        ui_copy(current, "slate")
-        return
-    }
-    // What was read is words, not a string: end it where the line ends.
-    var i = 0
-    while i < n {
-        if @(current + i * 3) == 10 {
-            break
-        }
-        i = i + 1
-    }
-    @(current + i * 3) = 0
+    let choice = session::request(4, 0, -1)
+    if choice >= 0 && choice < 5 { ui_copy(current, rows[choice]) }
+    else { ui_copy(current, "slate") }
 }
 
 func write_setting(name) -> word {
-    let fd = open("desktop", OPEN_WRITE)
-    if fd < 0 {
-        return -1
+    var i = 0
+    while i < 5 {
+        if ui_same(name, rows[i]) { return session::request(5, i, -1) }
+        i = i + 1
     }
-    var n = 0
-    while @(name + n * 3) != 0 {
-        n = n + 1
-    }
-    write(fd, name, n)
-    ui_copy(chosen, "\n")
-    write(fd, chosen, 1)
-    close(fd)
-    sync()
-    return 0
+    return -1
 }
 
 func apply() {
@@ -93,7 +37,6 @@ func apply() {
     } else {
         // Both: the file is what makes it survive, the call is what makes it
         // happen now. Neither on its own is a setting.
-        set_desktop(colour_named(rows[row]))
         ui_copy(current, rows[row])
         ui_copy(status_text, "saved")
     }

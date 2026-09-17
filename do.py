@@ -376,7 +376,7 @@ def system_files() -> list[tuple[str, bytes]]:
     # Source shipped with the guest SDK, consumed by the guest compiler.
     sys.path.insert(0, str(ROOT / "tools"))
     import mkimage
-    for source in sorted(ULIB.glob("urt.*")) + [ROOT / "sw/flib/files.t27", ROOT / "sw/ilib/document.t27"]:
+    for source in sorted(ULIB.glob("urt.*")) + [ROOT / "sw/flib/files.t27", ROOT / "sw/ilib/document.t27", ROOT / "sw/slib/session.t27", ROOT / "sw/plib/pixels.t27"]:
         out.append((source.name, mkimage._words(
             [ord(c) for c in source.read_text(encoding="utf-8")])))
     # Pictures, as they are. Nothing converts them: the machine reads the PNG
@@ -1896,6 +1896,12 @@ def cmd_test(argv: list[str]) -> int:
             [sys.executable, str(ROOT / "tests/reliability/ipc.py")], cwd=ROOT)),
         ("delegated documents", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/documents.py")], cwd=ROOT)),
+        ("guest session", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/session.py")], cwd=ROOT)),
+        ("session restart and reboot", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/session_graphical.py")], cwd=ROOT)),
+        ("native pixel handoff", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/pixels.py")], cwd=ROOT)),
         ("guest workstation", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/workstation.py")], cwd=ROOT)),
         ("guest development", lambda: subprocess.call(

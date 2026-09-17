@@ -15,7 +15,7 @@ def run():
     after = do.BUILD / "desktop-confined.timg"
     shot = do.BUILD / "desktop-confined.ppm"
     script = ("mkdir /workspace\necho seed > /workspace/note\n"
-        "runapp --scope /workspace /system/write /workspace/note\n"
+        "sessionctl open /system/write /workspace/note\n"
         + "\0" * 160 + "\x1bOS" + "\0" * 120 + "\x1b" + "\0" * 80
         + "X\x13" + "\0" * 100)
     result = subprocess.run([str(do.FAST_GUI), "--rom", str(do.build_rom()), "--disk", str(image),
@@ -30,7 +30,7 @@ def run():
     words = list(read(shot, ROOT / "sw/font/screen.tfont", at=(origin[0]+14, origin[1]+38), size=(8, 1)))
     assert words == ["Xseed"], words
     assert "recovery" not in tree, "confined editor must not create global recovery state"
-    print("ok: confined editor opens and dismisses its file chooser, edits, saves and displays workspace data")
+    print("ok: session-managed editor uses delegated document, chooser, persisted save and display")
     return 0
 
 

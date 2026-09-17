@@ -1,0 +1,203 @@
+// The desktop's owner outlives its panel. All managed applications are siblings
+// of the panel, so killing/restarting that presentation cannot kill the work.
+const MANAGED = 54
+const COMMAND_WORDS = 729
+var children[MANAGED]
+var commands[MANAGED * COMMAND_WORDS]
+var packet[IPC_HEADER_WORDS + IPC_PAYLOAD_WORDS]
+var process_info[16]
+var command[COMMAND_WORDS]
+var panel = -1
+var panel_attempts = 0
+var panel_since = 0
+var panel_due = 0
+var headless = 0
+var background = 0
+var stopping = 0
+var stop_at = 0
+
+func apply_background(choice) -> word {
+    if choice < 0 || choice > 4 { return -1 }
+    var colour = rgb(-300, -290, -250)
+    if choice == 1 { colour = rgb(-350, -350, -340) }
+    if choice == 2 { colour = rgb(-300, -250, -290) }
+    if choice == 3 { colour = rgb(-250, -300, -280) }
+    if choice == 4 { colour = rgb(-250, -260, -280) }
+    if headless == 0 && set_desktop(colour) < 0 { return -1 }
+    background = choice
+    return 0
+}
+
+func start_command(text) -> word {
+    var slot = 0
+    while slot < MANAGED && children[slot] >= 0 { slot = slot + 1 }
+    if slot == MANAGED { return -1 }
+    var executable[32]
+    if word_of(text, 0, executable, 32) < 0 { return -1 }
+    var path = 0
+    if same_line(executable, "runapp") { path = "/system/runapp" }
+    if same_line(executable, "docopen") { path = "/system/docopen" }
+    if path == 0 { return -1 }
+    let pid = spawn(path, text, -1, -1, -1)
+    if pid < 0 { return -1 }
+    children[slot] = pid
+    copy_line(commands + slot * COMMAND_WORDS * 3, text, COMMAND_WORDS)
+    return pid
+}
+
+func save_workspace() -> word {
+    if file_sibling("/settings/workspace") < 0 { return -1 }
+    let fd = open(file_temp, OPEN_WRITE)
+    if fd < 0 { return -1 }
+    var bad = 0
+    var i = 0
+    while i < MANAGED {
+        if children[i] >= 0 {
+            let text = commands + i * COMMAND_WORDS * 3
+            let size = length_of(text)
+            if write(fd, text, size) != size || write(fd, "\n", 1) != 1 { bad = 1 break }
+        }
+        i = i + 1
+    }
+    if close(fd) < 0 { bad = 1 }
+    if bad { delete(file_temp) return -1 }
+    return file_commit("/settings/workspace", (1 << PERM_READ) + (1 << PERM_WRITE))
+}
+
+func restore_workspace() {
+    let fd = open("/settings/workspace", OPEN_READ)
+    if fd < 0 { return }
+    var count = 0
+    var bad = 0
+    var c[1]
+    while read(fd, c, 1) == 1 {
+        if c[0] == 10 {
+            command[count] = 0
+            if bad == 0 && count > 0 { start_command(command) }
+            count = 0 bad = 0
+        } else {
+            if c[0] == 0 || count >= COMMAND_WORDS - 1 { bad = 1 }
+            else { command[count] = c[0] count = count + 1 }
+        }
+    }
+    close(fd)
+}
+
+func panel_tick() {
+    if headless || stopping { return }
+    if panel >= 0 {
+        if proc(panel, process_info) == 1 && process_info[0] != 4 { return }
+        wait(panel) panel = -1 panel_due = ticks() + 1000
+    }
+    if ticks() - panel_since >= 60000 { panel_since = ticks() panel_attempts = 0 }
+    if panel_attempts >= 3 || ticks() < panel_due { return }
+    panel_attempts = panel_attempts + 1
+    panel = spawn("/system/panel", "panel", -1, -1, -1)
+    if panel < 0 { panel_due = ticks() + 1000 }
+}
+
+func reap_children() {
+    var i = 0
+    while i < MANAGED {
+        if children[i] >= 0 {
+            if proc(children[i], process_info) == 0 || process_info[0] == 4 {
+                wait(children[i]) children[i] = -1
+            }
+        }
+        i = i + 1
+    }
+}
+
+func begin_shutdown() -> word {
+    if save_workspace() < 0 { return -1 }
+    stopping = 1 stop_at = ticks() + 5000
+    var windows[WIN_WINDOWS]
+    var info[6]
+    let count = window_list(windows, WIN_WINDOWS)
+    var i = 0
+    while i < count {
+        if window_info(windows[i], info) == 0 && info[WIN_OFF_COLUMNS / 3] == 0 {
+            window_close(windows[i])
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+func handle_request() {
+    var result[1]
+    result[0] = -1
+    // IPC sender rights are kernel supplied. An endpoint's discoverability
+    // never permits a restricted application to start privileged children.
+    if packet[3] % 3 == 1 && packet[5] == 2 && stopping == 0 {
+        let operation = packet[7]
+        if operation == 1 && packet[6] >= 0 && packet[8] > 0 && packet[8] < COMMAND_WORDS {
+            // Launch data must be a seekable file, never an untrusted pipe
+            // capable of blocking the manager indefinitely.
+            if seek(packet[6], 0, 0) == 0 {
+                let got = read(packet[6], command, packet[8])
+                if got == packet[8] {
+                    command[got] = 0
+                    if length_of(command) == got { result[0] = start_command(command) }
+                }
+            }
+        }
+        if operation == 2 { result[0] = save_workspace() }
+        if operation == 3 {
+            if panel >= 0 { kill(panel) wait(panel) panel = -1 }
+            panel_attempts = 0 panel_due = 0 panel_since = ticks()
+            panel_tick() result[0] = panel
+        }
+        if operation == 4 { result[0] = background }
+        if operation == 5 && packet[8] >= 0 && packet[8] <= 4 {
+            var choice[1]
+            choice[0] = packet[8]
+            if file_save("/settings/desktop", choice, 1) == 0 { result[0] = apply_background(choice[0]) }
+        }
+        if operation == 6 { result[0] = begin_shutdown() }
+        if operation == 7 { result[0] = panel }
+    }
+    if packet[6] >= 0 { close(packet[6]) }
+    ipc_send(packet[0], packet[4], result, 1, -1)
+}
+
+func main() {
+    if syscall(SYS_AUTHORITY, 0) % 3 != 1 { exit(1) }
+    var option[32]
+    if arg(1, option, 32) >= 0 && same_line(option, "--headless") { headless = 1 }
+    var i = 0
+    while i < MANAGED { children[i] = -1 i = i + 1 }
+    mkdir("/settings")
+    mkdir("/services")
+    var choice[1]
+    let fd = open("/settings/desktop", OPEN_READ)
+    if fd >= 0 { if read(fd, choice, 1) != 1 { choice[0] = 0 } close(fd) }
+    if apply_background(choice[0]) < 0 { apply_background(0) }
+    var endpoint[1]
+    endpoint[0] = ipc_endpoint(-1)
+    if file_save("/services/session", endpoint, 1) < 0 { warn("session: endpoint publication failed\n") exit(1) }
+    panel_tick()
+    restore_workspace()
+    var interests[2]
+    interests[0] = WAIT_MESSAGES
+    while 1 {
+        if wait_set(interests, 1, 100) == 1 && ipc_receive(packet) == 1 { handle_request() }
+        reap_children()
+        panel_tick()
+        diagnostics_poll()
+        if stopping && ticks() >= stop_at {
+            var remaining[WIN_WINDOWS]
+            let count = window_list(remaining, WIN_WINDOWS)
+            i = 0
+            while i < count { window_close(remaining[i]) i = i + 1 }
+            var resources[4]
+            syscall(SYS_RESOURCES, -1, resources)
+            i = 0
+            while i < resources[2] {
+                if i != getpid() { kill(i) }
+                i = i + 1
+            }
+            delete("/services/session") sync() exit(0)
+        }
+    }
+}

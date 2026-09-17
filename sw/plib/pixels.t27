@@ -1,0 +1,41 @@
+module pixels
+
+// Private native-pixel stream: width, height, followed by width*height words.
+// This is an application handoff, not an external image encoding.
+var width = 0
+var height = 0
+
+func read_exact(fd, data, words) -> word {
+    var done = 0
+    while done < words {
+        let got = read(fd, data + done * 3, words - done)
+        if got <= 0 { return -1 }
+        done = done + got
+    }
+    return 0
+}
+
+func receive(fd, data, max_width, max_height) -> word {
+    var header[2]
+    if pixels::read_exact(fd, header, 2) < 0 { return -1 }
+    if header[0] <= 0 || header[0] > max_width || header[1] <= 0 || header[1] > max_height { return -1 }
+    if pixels::read_exact(fd, data, header[0] * header[1]) < 0 { return -1 }
+    pixels::width = header[0] pixels::height = header[1]
+    return 0
+}
+
+func send(fd, width, height, data) -> word {
+    var header[2]
+    header[0] = width header[1] = height
+    if write(fd, header, 2) != 2 { return -1 }
+    var done = 0
+    let count = width * height
+    while done < count {
+        var size = count - done
+        if size > 243 { size = 243 }
+        let sent = write(fd, data + done * 3, size)
+        if sent <= 0 { return -1 }
+        done = done + sent
+    }
+    return 0
+}

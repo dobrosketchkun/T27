@@ -677,6 +677,14 @@ func main() {
     ink = palette[0]
     paper = palette[5]
     new_canvas(pic_w, pic_h, paper)
+    if same_line(path, "--pixels") {
+        path[0] = 0
+        if pixels::receive(FD_STDIN, pixels, MAX_W, MAX_H) < 0 {
+            warn("paint: invalid or incomplete pixel handoff\n") exit(1)
+        }
+        pic_w = pixels::width pic_h = pixels::height
+        close(FD_STDIN)
+    }
 
     build_window()
     ui_draw()
