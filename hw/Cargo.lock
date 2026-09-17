@@ -1376,6 +1376,7 @@ dependencies = [
 name = "t27-emu"
 version = "0.1.0"
 dependencies = [
+ "getrandom 0.3.4",
  "t27-core",
 ]
 

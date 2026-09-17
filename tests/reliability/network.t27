@@ -1,0 +1,66 @@
+var checks = 0
+var test_sig[512]
+func check(ok) {
+    checks = checks + 1
+    if ok == 0 { puts("FAIL network check ") putnum(checks) puts("\n") exit(1) }
+}
+func nibble(c) -> word { if c <= 57 { return c - 48 } return c - 87 }
+func unhex(s, into, n) {
+    var i = 0
+    while i < n {
+        @(into + i * 3) = nibble(@(s + i * 6)) * 16 + nibble(@(s + i * 6 + 3))
+        i = i + 1
+    }
+}
+func main() {
+    check(tls_begin() == 0)
+    fixture()
+    check(certificate_verify(tls_cert, tls_cert_bytes, test_sig, 256, tls_hash) == 1)
+    test_sig[0] = xor8(test_sig[0], 1)
+    check(certificate_verify(tls_cert, tls_cert_bytes, test_sig, 256, tls_hash) == 0)
+    fixture()
+    tls_hash[0] = xor8(tls_hash[0], 1)
+    check(certificate_verify(tls_cert, tls_cert_bytes, test_sig, 256, tls_hash) == 0)
+    check(certificate_rsa(tls_cert, tls_cert_bytes - 1) < 0)
+    // Every truncation must reject without reading beyond the message.
+    var i = 0
+    while i < tls_cert_bytes {
+        check(certificate_rsa(tls_cert, i) < 0)
+        i = i + 1
+    }
+    fixture()
+    check(tofu_check("capsule.test", tls_cert, tls_cert_bytes) == TOFU_NEW)
+    check(tofu_check("capsule.test", tls_cert, tls_cert_bytes) == TOFU_KNOWN)
+    @tls_cert = xor8(@tls_cert, 1)
+    check(tofu_check("capsule.test", tls_cert, tls_cert_bytes) == TOFU_CHANGED)
+    text_copy(known_line, "capsule.test ")
+    i = 0
+    while i < 100 { text_add(known_line, "a") i = i + 1 }
+    check(tofu_line_is("capsule.test") < 0)
+    delete(known_file)
+    mkdir(known_file)
+    check(tofu_check("capsule.test", tls_cert, tls_cert_bytes) == TOFU_STORAGE)
+    rmdir(known_file)
+    tls_body = tls_in
+    tls_body_bytes = 36
+    tls_stage = 0
+    check(tls_accept_handshake(HS_FINISHED) < 0)
+    tls_body_bytes = 6
+    @(tls_body + 12) = 0
+    @(tls_body + 15) = 0
+    check(tls_accept_handshake(HS_ENCRYPTED_EXTENSIONS) == 0)
+    check(tls_accept_handshake(HS_ENCRYPTED_EXTENSIONS) < 0)
+    check(tls_accept_handshake(HS_CERTIFICATE) < 0)
+    tls_stage = 3
+    tls_body_bytes = 8
+    @(tls_body + 12) = 4
+    @(tls_body + 15) = 3
+    check(tls_accept_handshake(HS_CERTIFICATE_VERIFY) < 0)
+    tls_stage = 4
+    tls_body_bytes = 35
+    check(tls_accept_handshake(HS_FINISHED) < 0)
+    tls_body_bytes = 36
+    check(tls_accept_handshake(HS_FINISHED) == 0)
+    puts("network checks passed\n")
+    exit(0)
+}

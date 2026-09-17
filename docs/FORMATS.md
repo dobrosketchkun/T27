@@ -6,7 +6,7 @@
 
 The version must match exactly.
 
-Everything built now records **2.0.0**.
+Everything built now records **2.1.0**.
 
 ## `.texe`
 
@@ -41,7 +41,7 @@ Sector 0 is the .texe header; the payload starts at sector 1.
 | ROM base | `0` |
 | program base | `19683` |
 
-Rom at 0, guest programs from 3^9 upward, arguments on page 5.
+Rom at 0, guest programs from 3^9 upward, arguments below the image at 9843.
 
 ## `.tobj`
 

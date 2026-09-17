@@ -3,7 +3,7 @@
 #![allow(dead_code)]
 
 pub const ARCHITECTURE: &str = "T27";
-pub const ISA_VERSION: &str = "2.0.0";
+pub const ISA_VERSION: &str = "2.1.0";
 
 pub const TRITS_PER_TRYTE: u32 = 9;
 pub const TRITS_PER_WORD: u32 = 27;
@@ -378,7 +378,7 @@ pub mod dev {
     pub const MODEM_IRQ_ACK: i64 = -8029;
     /// a word nobody can predict, one per read
     pub const ENTROPY_SLOT: i64 = 12;
-    /// a fresh word, uniform across every value a word can hold
+    /// a uniform fresh word from native OS randomness; --seed selects deterministic test data; unavailable in raw WASM
     pub const ENTROPY_VALUE: i64 = -8749;
 }
 
@@ -545,7 +545,7 @@ pub fn cause_name(code: i64) -> &'static str {
 /// File formats and the memory map. See spec/formats.toml.
 pub mod format {
     pub const VERSION_MAJOR: i64 = 2;
-    pub const VERSION_MINOR: i64 = 0;
+    pub const VERSION_MINOR: i64 = 1;
 
     /// 21309111129 spells the architecture name as three trytes.
     pub const TEXE_MAGIC: i64 = 21309111129;
@@ -580,7 +580,7 @@ pub mod format {
 
     pub const ROM_BASE: i64 = 0;
     pub const PROGRAM_BASE: i64 = 19683;
-    pub const ARGS_BASE: i64 = 98415;
+    pub const ARGS_BASE: i64 = 9843;
 
     /// An image built against any other version is stale, not old.
     pub fn accepts(image_major: i64, image_minor: i64) -> bool {

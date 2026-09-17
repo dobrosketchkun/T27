@@ -77,6 +77,11 @@ func open_url(url) {
 
     // Whose certificate that was.
     let trust = tofu_check(gem_host, tls_cert, tls_cert_bytes)
+    if trust == TOFU_STORAGE {
+        gem_done()
+        say_status("cannot read or save /known-hosts")
+        return
+    }
     if trust == TOFU_CHANGED {
         gem_done()
         body_bytes = 0

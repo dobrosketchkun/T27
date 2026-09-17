@@ -16,7 +16,7 @@ use t27_core::{isa, TRYTE_MIN, TRYTE_MAX, WORD_MIN, WORD_MAX};
 /// `'S'`, `'N'`, `'P'` as three trytes, the same trick the executable header
 /// uses, so a hex dump of the first six bytes says what the file is.
 pub const MAGIC: i64 = 83 + 78 * 19_683 + 80 * 387_420_489;
-pub const VERSION: i64 = 1;
+pub const VERSION: i64 = 2;
 
 pub struct Writer {
     out: Vec<u8>,
@@ -291,7 +291,8 @@ fn valid_device(slot: i64, state: &[i64], shape: &[i64]) -> bool {
         dev::FB_SLOT => state.len() == 5 && (1..=32768).contains(&state[0])
             && (1..=32768).contains(&state[1]) && (0..=WORD_MAX).contains(&state[2])
             && state[3] == shape[3] && boolean(state[4]),
-        dev::ENTROPY_SLOT => state.len() == 2 && state.iter().all(|v| (0..=u32::MAX as i64).contains(v)),
+        dev::ENTROPY_SLOT => state.len() == 3 && boolean(state[2])
+            && state[..2].iter().all(|v| (0..=u32::MAX as i64).contains(v)),
         dev::NET_SLOT => state.len() == 8 && state[0] == shape[0] && boolean(state[6])
             && state.iter().all(|v| (WORD_MIN..=WORD_MAX).contains(v)),
         dev::RTC_SLOT => state.len() == 2,

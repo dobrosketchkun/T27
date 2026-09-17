@@ -13,6 +13,7 @@ func main() {
     text = alloc(LINES * COLUMNS * 3)
     undo_at = alloc(JOURNAL * ENTRY * 3)
     check(text != 0 && undo_at != 0)
+    check(ARGS_BASE + 729 * TRYTES_PER_WORD <= PROGRAM_BASE)
     clear_document()
     var i = 0
     while i < 200 {

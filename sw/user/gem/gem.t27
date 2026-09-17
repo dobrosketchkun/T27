@@ -88,6 +88,11 @@ func main() {
         // remembered; one that shows a different certificate next time is
         // refused, because that is the only protection this protocol has.
         let trust = tofu_check(gem_host, tls_cert, tls_cert_bytes)
+        if trust == TOFU_STORAGE {
+            say("gem: cannot read or save /known-hosts\n")
+            gem_done()
+            exit(1)
+        }
         if trust == TOFU_CHANGED {
             say("gem: ")
             say(gem_host)

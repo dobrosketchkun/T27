@@ -6,10 +6,8 @@
 // somebody is either rotating a key or standing in the middle, and the client
 // says so and stops.
 //
-// This is weaker than what a web browser does on a first visit and stronger
-// than what it does on the ones after: nobody can quietly become
-// geminiprotocol.net once this machine has been there. It is what the
-// protocol asks for, and it costs one file.
+// Pinning is the trust policy, not proof of ownership. TLS must first verify
+// CertificateVerify against the public key in this certificate.
 //
 // The file is text, one line a host:
 //
@@ -27,6 +25,8 @@ var known_scratch[400]
 const TOFU_KNOWN = 0                    // seen before, and the same
 const TOFU_NEW = 1                      // never seen; now remembered
 const TOFU_CHANGED = -1                 // seen before, and different
+const TOFU_STORAGE = -2                 // malformed or unavailable trust store
+var known_stat[DIR_ENTRY_WORDS]
 
 var tofu_hexits = "0123456789abcdef"
 
@@ -47,12 +47,14 @@ func tofu_fingerprint(cert, cert_bytes, into) {
 func tofu_lookup(host) -> word {
     let fd = open(known_file, OPEN_READ)
     if fd < 0 {
+        if stat(known_file, known_stat) != 0 { return -1 }
         return 0
     }
     var found = 0
     var at = 0
     while 1 == 1 {
         let took = read(fd, known_scratch, 300)
+        if took < 0 { close(fd) return -1 }
         if took <= 0 {
             break
         }
@@ -61,14 +63,19 @@ func tofu_lookup(host) -> word {
             let c = known_scratch[i]
             if c == 10 {
                 known_line[at] = 0
-                if tofu_line_is(host) != 0 {
-                    found = 1
+                let match = tofu_line_is(host)
+                if match != 0 {
+                    found = match
+                    break
                 }
                 at = 0
             } else {
                 if at < 390 {
                     known_line[at] = c
                     at = at + 1
+                } else {
+                    close(fd)
+                    return -1
                 }
             }
             i = i + 1
@@ -79,9 +86,7 @@ func tofu_lookup(host) -> word {
     }
     if found == 0 {
         known_line[at] = 0
-        if tofu_line_is(host) != 0 {
-            found = 1
-        }
+        found = tofu_line_is(host)
     }
     close(fd)
     return found
@@ -91,6 +96,7 @@ func tofu_lookup(host) -> word {
 func tofu_line_is(host) -> word {
     var i = 0
     while @(host + i * 3) != 0 {
+        if i >= 320 { return -1 }
         if known_line[i] != @(host + i * 3) {
             return 0
         }
@@ -100,30 +106,34 @@ func tofu_line_is(host) -> word {
         return 0
     }
     var n = 0
-    while known_line[i + 1 + n] != 0 {
-        if n < 78 {
-            known_hex[n] = known_line[i + 1 + n]
-            n = n + 1
-        }
+    while n < 64 {
+        let c = known_line[i + 1 + n]
+        if (c < 48 || c > 57) && (c < 97 || c > 102) { return -1 }
+        known_hex[n] = c
+        n = n + 1
     }
+    if known_line[i + 1 + n] != 0 { return -1 }
     known_hex[n] = 0
     return 1
 }
 
 var tofu_new_line[400]
 
-func tofu_remember(host, fingerprint) {
+func tofu_remember(host, fingerprint) -> word {
+    if text_bytes(host) > 320 { return -1 }
     text_copy(tofu_new_line, host)
     text_add(tofu_new_line, " ")
     text_add(tofu_new_line, fingerprint)
     text_add(tofu_new_line, "\n")
     let fd = open(known_file, OPEN_APPEND)
     if fd < 0 {
-        return
+        return -1
     }
-    write(fd, tofu_new_line, text_bytes(tofu_new_line))
-    close(fd)
-    sync()
+    let wanted = text_bytes(tofu_new_line)
+    let wrote = write(fd, tofu_new_line, wanted)
+    let closed = close(fd)
+    if wrote != wanted || closed < 0 { return -1 }
+    return sync()
 }
 
 // The whole decision, for whoever just finished a handshake.
@@ -134,8 +144,10 @@ func tofu_check(host, cert, cert_bytes) -> word {
         return TOFU_CHANGED             // no certificate at all is not a yes
     }
     tofu_fingerprint(cert, cert_bytes, tofu_now)
-    if tofu_lookup(host) == 0 {
-        tofu_remember(host, tofu_now)
+    let found = tofu_lookup(host)
+    if found < 0 { return TOFU_STORAGE }
+    if found == 0 {
+        if tofu_remember(host, tofu_now) < 0 { return TOFU_STORAGE }
         return TOFU_NEW
     }
     var i = 0

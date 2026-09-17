@@ -1161,3 +1161,21 @@ fn the_fast_decoder_refuses_what_the_tables_refuse() {
         );
     }
 }
+
+#[test]
+fn entropy_mode_and_sequence_survive_restore() {
+    use crate::devices::{Device, Entropy};
+    let mut seeded = Entropy::new(27);
+    let _ = seeded.read(0).unwrap();
+    let checkpoint = seeded.save();
+    let expected = seeded.read(0).unwrap();
+    let mut restored = Entropy::system();
+    restored.load(&checkpoint);
+    assert_eq!(restored.read(0), Some(expected));
+    restored.load(&Entropy::system().save());
+    assert_eq!(restored.save()[2], 0);
+    #[cfg(not(target_arch = "wasm32"))]
+    assert!(restored.read(0).is_some());
+    #[cfg(target_arch = "wasm32")]
+    assert!(restored.read(0).is_none());
+}

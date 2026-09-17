@@ -1,0 +1,165 @@
+// RSA-PSS verification for TLS 1.3: SHA-256, MGF1-SHA256, 32-byte salt.
+// RFC 8017 sections 5.2.2 and 9.1.2. Public operations only: this is not a
+// private-key implementation. Supported keys are 2048/3072/4096 bits, e=65537.
+// Base-65536 limbs keep products safely within one balanced 27-trit word.
+const RSA_LIMBS = 256
+var rsa_n[RSA_LIMBS]
+var rsa_base[RSA_LIMBS]
+var rsa_value[RSA_LIMBS]
+var rsa_one[RSA_LIMBS]
+var rsa_t[RSA_LIMBS * 2 + 2]
+var rsa_em[512]
+var rsa_db[512]
+var rsa_seed[36]
+var rsa_hash[32]
+var rsa_check[72]
+var rsa_k = 0
+var rsa_inverse = 0
+
+func rsa_ge(a) -> word {
+    var i = rsa_k - 1
+    while i >= 0 {
+        if @(a + i * 3) > rsa_n[i] { return 1 }
+        if @(a + i * 3) < rsa_n[i] { return 0 }
+        i = i - 1
+    }
+    return 1
+}
+
+func rsa_sub(a) {
+    var borrow = 0
+    var i = 0
+    while i < rsa_k {
+        var v = @(a + i * 3) - rsa_n[i] - borrow
+        borrow = 0
+        if v < 0 { v = v + 65536 borrow = 1 }
+        @(a + i * 3) = v
+        i = i + 1
+    }
+}
+
+func rsa_double(a) {
+    var carry = 0
+    var i = 0
+    while i < rsa_k {
+        let v = @(a + i * 3) * 2 + carry
+        carry = udiv(v, 65536)
+        @(a + i * 3) = v - carry * 65536
+        i = i + 1
+    }
+    if carry != 0 || rsa_ge(a) != 0 { rsa_sub(a) }
+}
+
+// out = a*b/R mod n. All inputs are reduced; aliases are safe.
+func rsa_multiply(a, b, out) {
+    var i = 0
+    while i < rsa_k * 2 + 2 { rsa_t[i] = 0 i = i + 1 }
+    i = 0
+    while i < rsa_k {
+        var carry = 0
+        var j = 0
+        while j < rsa_k {
+            let v = rsa_t[i + j] + @(a + i * 3) * @(b + j * 3) + carry
+            carry = udiv(v, 65536)
+            rsa_t[i + j] = v - carry * 65536
+            j = j + 1
+        }
+        rsa_t[i + rsa_k] = carry
+        i = i + 1
+    }
+    i = 0
+    while i < rsa_k {
+        let m = umod(rsa_t[i] * rsa_inverse, 65536)
+        var c = 0
+        var k = 0
+        while k < rsa_k {
+            let v2 = rsa_t[i + k] + m * rsa_n[k] + c
+            c = udiv(v2, 65536)
+            rsa_t[i + k] = v2 - c * 65536
+            k = k + 1
+        }
+        k = i + rsa_k
+        while c != 0 {
+            let v3 = rsa_t[k] + c
+            c = udiv(v3, 65536)
+            rsa_t[k] = v3 - c * 65536
+            k = k + 1
+        }
+        i = i + 1
+    }
+    i = 0
+    while i < rsa_k { @(out + i * 3) = rsa_t[i + rsa_k] i = i + 1 }
+    if rsa_t[rsa_k * 2] != 0 || rsa_ge(out) != 0 { rsa_sub(out) }
+}
+
+// Verify a signature over an already SHA-256 hashed message.
+func rsa_pss_verify(modulus, size, signature, sig_size, message_hash) -> word {
+    if size != 256 && size != 384 && size != 512 { return 0 }
+    if sig_size != size || @modulus < 128 { return 0 }
+    rsa_k = udiv(size, 2)
+    var i = 0
+    while i < rsa_k {
+        let at = size - 2 - i * 2
+        rsa_n[i] = @(modulus + at * 3) * 256 + @(modulus + (at + 1) * 3)
+        rsa_base[i] = @(signature + at * 3) * 256 + @(signature + (at + 1) * 3)
+        rsa_one[i] = 0
+        i = i + 1
+    }
+    if umod(rsa_n[0], 2) != 1 || rsa_ge(rsa_base) != 0 { return 0 }
+    rsa_one[0] = 1
+    var inverse = 1
+    i = 0
+    while i < 4 {
+        inverse = umod(inverse * (65538 - umod(rsa_n[0] * inverse, 65536)), 65536)
+        i = i + 1
+    }
+    rsa_inverse = 65536 - inverse
+    i = 0
+    while i < size * 8 { rsa_double(rsa_base) i = i + 1 }
+    i = 0
+    while i < rsa_k { rsa_value[i] = rsa_base[i] i = i + 1 }
+    i = 0
+    while i < 16 { rsa_multiply(rsa_value, rsa_value, rsa_value) i = i + 1 }
+    rsa_multiply(rsa_value, rsa_base, rsa_value)
+    rsa_multiply(rsa_value, rsa_one, rsa_value)
+    i = 0
+    while i < rsa_k {
+        rsa_em[size - 1 - i * 2] = umod(rsa_value[i], 256)
+        rsa_em[size - 2 - i * 2] = udiv(rsa_value[i], 256)
+        i = i + 1
+    }
+    if rsa_em[size - 1] != 188 || rsa_em[0] >= 128 { return 0 }
+    let db_size = size - 33
+    i = 0
+    while i < 32 { rsa_seed[i] = rsa_em[db_size + i] i = i + 1 }
+    var counter = 0
+    var at2 = 0
+    while at2 < db_size {
+        put_be32(rsa_seed, 32, counter)
+        sha256(rsa_seed, 36, rsa_hash)
+        i = 0
+        while i < 32 && at2 < db_size {
+            rsa_db[at2] = xor8(rsa_em[at2], rsa_hash[i])
+            at2 = at2 + 1
+            i = i + 1
+        }
+        counter = counter + 1
+    }
+    rsa_db[0] = umod(rsa_db[0], 128)
+    i = 0
+    while i < db_size - 33 {
+        if rsa_db[i] != 0 { return 0 }
+        i = i + 1
+    }
+    if rsa_db[db_size - 33] != 1 { return 0 }
+    i = 0
+    while i < 8 { rsa_check[i] = 0 i = i + 1 }
+    i = 0
+    while i < 32 {
+        rsa_check[8 + i] = @(message_hash + i * 3)
+        rsa_check[40 + i] = rsa_db[db_size - 32 + i]
+        i = i + 1
+    }
+    sha256(rsa_check, 72, rsa_hash)
+    return same_bytes(rsa_hash, rsa_em + db_size * 3, 32)
+}

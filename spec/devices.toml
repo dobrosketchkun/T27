@@ -947,4 +947,4 @@ summary = "a word nobody can predict, one per read"
   address = -8749
   width   = "word"
   access  = "r"
-  summary = "a fresh word, uniform across every value a word can hold"
+  summary = "a uniform fresh word from native OS randomness; --seed selects deterministic test data; unavailable in raw WASM"

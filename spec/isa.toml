@@ -9,8 +9,10 @@
 
 [meta]
 architecture = "T27"
-version      = "2.0.0"
+version      = "2.1.0"
 status       = "frozen"
+# 2.1.0 moves process arguments below program images and adds block flush.
+# The version also identifies these shared contracts, rejecting stale images.
 # 2.0.0 (E4) adds privilege and paging. The major number went up because no
 # instruction was added but two changed meaning: RDSYS and WRSYS now fault in
 # user mode. That is precisely the kind of change a major version is for, and

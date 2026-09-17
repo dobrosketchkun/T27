@@ -266,18 +266,13 @@ impl Machine {
         // end's business: a machine with nothing on the other end refuses to
         // dial, which is a state the guest has to handle anyway.
         machine.attach(Box::new(modem::Modem::new()));
-        machine.attach(Box::new(Entropy::new(
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|since| since.as_nanos() as u64)
-                .unwrap_or(1),
-        )));
+        machine.attach(Box::new(Entropy::system()));
         machine
     }
 
     /// The seed the entropy device draws from. A test that replays a recorded
     /// conversation needs the client's ephemeral key to come out the same way
-    /// twice; everything else wants the clock.
+    /// twice; ordinary native runs use the operating system's random source.
     pub fn seed_entropy(&mut self, seed: u64) {
         if let Some(source) = self.device_as::<Entropy>(isa::dev::ENTROPY_SLOT as usize) {
             *source = Entropy::new(seed);

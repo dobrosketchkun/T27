@@ -581,11 +581,12 @@ pub struct MachineInfo {
 /// exactly why it cannot generate a secret. So the hardware provides one, as
 /// every machine that has ever done cryptography has.
 ///
-/// Seeded from the host's clock unless a front end was told otherwise, because
-/// a handshake with a recorded server is only reproducible if the client's
-/// ephemeral key is too.
+/// Native machines use the operating system's random source. Explicit seeds
+/// select a reproducible test sequence and must not be used for real secrets.
+/// The raw WASM interface has no system entropy source and fails closed.
 pub struct Entropy {
     state: u64,
+    deterministic: bool,
 }
 
 impl Entropy {
@@ -595,29 +596,41 @@ impl Entropy {
     pub fn new(seed: u64) -> Self {
         // Zero is a fixed point of the mixer below, and a front end that was
         // given `--seed 0` means "the first seed", not "no randomness".
-        Self { state: seed ^ 0x9E37_79B9_7F4A_7C15 }
+        Self { state: seed ^ 0x9E37_79B9_7F4A_7C15, deterministic: true }
     }
+
+    pub fn system() -> Self { Self { state: 0, deterministic: false } }
 
     /// splitmix64: a counter and a strong mixer. Small, well studied, and it
     /// needs no state beyond the counter -- which matters because this device
     /// is part of a snapshot.
-    fn next(&mut self) -> u64 {
+    fn next(&mut self) -> Option<u64> {
+        if !self.deterministic {
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let mut bytes = [0; 8];
+                getrandom::fill(&mut bytes).ok()?;
+                return Some(u64::from_le_bytes(bytes));
+            }
+            #[cfg(target_arch = "wasm32")]
+            return None; // no OS source wired into the raw WASM interface
+        }
         self.state = self.state.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.state;
         z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
         z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
+        Some(z ^ (z >> 31))
     }
 
     /// A word, uniform across every value one can hold. Rejection rather than
     /// a remainder: the remainder would favour the low end of the range by a
     /// part in ten million, which is not much and is not uniform either.
-    fn word(&mut self) -> i64 {
+    fn word(&mut self) -> Option<i64> {
         let limit = u64::MAX - (u64::MAX % Self::VALUES as u64);
         loop {
-            let drawn = self.next();
+            let drawn = self.next()?;
             if drawn < limit {
-                return (drawn % Self::VALUES as u64) as i64 - (Self::VALUES - 1) / 2;
+                return Some((drawn % Self::VALUES as u64) as i64 - (Self::VALUES - 1) / 2);
             }
         }
     }
@@ -634,7 +647,7 @@ impl Device for Entropy {
 
     fn read(&mut self, index: i64) -> Option<i64> {
         match index {
-            0 => Some(self.word()),
+            0 => self.word(),
             _ => None,
         }
     }
@@ -647,12 +660,13 @@ impl Device for Entropy {
         // Two halves, because a word does not hold sixty-four bits. A snapshot
         // that forgot this would hand the restored machine the same keys it
         // had already used.
-        vec![(self.state >> 32) as i64, (self.state & 0xFFFF_FFFF) as i64]
+        vec![(self.state >> 32) as i64, (self.state & 0xFFFF_FFFF) as i64, self.deterministic as i64]
     }
 
     fn load(&mut self, state: &[i64]) {
-        if let [high, low] = state {
+        if let [high, low, deterministic] = state {
             self.state = ((*high as u64) << 32) | (*low as u64 & 0xFFFF_FFFF);
+            self.deterministic = *deterministic == 1;
         }
     }
 }
