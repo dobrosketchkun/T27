@@ -11,7 +11,7 @@ import do
 def run():
     do.require_conda_env()
     image = do._guest_disk(
-        ["sh", "project", "comp", "asm", "cp", "cat", "echo", "mkdir", "crash", "fsck", "locate", "resources"],
+        ["sh", "project", "comp", "asm", "cp", "cat", "echo", "mkdir", "crash", "fsck", "locate", "resources", "pkg", "ed"],
         [("broken.t27", "func main() { this is not valid }\n"),
          ("fault.t27", "func main() {\n let bad = 1000000\n puts(@bad)\n exit(0)\n}\n"),
          ("failure", "missing-program\necho WRONG > /continued\n"),
@@ -53,11 +53,106 @@ exit
     crash = re.search(r"kernel: \./app .* at (\d+)", output)
     assert crash, output
     disk = (do.BUILD / "workstation-after.timg").read_bytes()
-    output, tree = do._guest_run(disk, f"locate /fault/app.map {crash[1]}\ncd /work\ncp good.t27 main.t27\nproject run\nfsck\nexit\n", "workstation-reboot")
+    script = f"locate /fault/app.map {crash[1]}\n" + """cd /work
+cp good.t27 main.t27
+cp main.t27 main.t27
+project export /first.pkg
+pkg install /first.pkg
+pkg run example
+ed helper.t27
+d 1
+a
+func greeting() -> word { return "Version two" }
+.
+w
+q
+ed Package
+d 1
+i 1
+example 2
+.
+w
+q
+project export /second.pkg
+pkg install /second.pkg
+pkg run example
+pkg rollback example
+pkg run example
+pkg remove example
+pkg run example
+pkg rollback example
+pkg run example
+pkg unpack /first.pkg /restored
+cd /restored
+project run
+fsck
+exit
+"""
+    output, tree = do._guest_run(disk, script, "workstation-reboot")
     (do.BUILD / "workstation-reboot.out").write_text(output, encoding="utf-8")
     assert "Hello from T27" in output and "project: built app" in output, output
     assert "main.t27:3" in output and "the disk is sound" in output, output
-    print("ok: guest multi-file build, diagnostics, last-good executable, script failures, crash, reboot")
+    assert "pkg: activated example 2" in output and "pkg: rolled back to 1" in output, output
+    assert "Version two" in output and "pkg: removed" in output, output
+    assert tree["packages"][1]["example"][1]["current"][1] == mkimage._words([49]), tree["packages"]
+    # Corruption must never activate a partially extracted or unsafe package.
+    disk = (do.BUILD / "workstation-reboot-after.timg").read_bytes()
+    payload = tree["work"][1]["app"][1]
+    payload_words = [mkimage._word_at(payload, i) for i in range(len(payload)//6)]
+    def archive(entries, deps=(), name="example", version="3"):
+        words = [1, len(entries), len(name), len(version), *map(ord, name), *map(ord, version), len(deps)]
+        for name, version in deps:
+            words += [len(name), len(version), *map(ord, name), *map(ord, version)]
+        for name, data in entries:
+            words += [len(name), len(data), 13, *map(ord, name), *data]
+        return mkimage._words(words)
+    malformed = [
+        archive([("app", payload_words)])[:-6],
+        archive([("../escape", payload_words)]),
+        archive([("app", payload_words), ("app", payload_words)]),
+        archive([("app", payload_words)], [("absent", "1")]),
+        archive([("app", [0] * 243)]),
+        archive([("app", payload_words)]) + mkimage._words([1]),
+    ]
+    commands = []
+    for index, data in enumerate(malformed):
+        disk = mkimage.install(disk, f"bad{index}.pkg", data, False)
+        commands += [f"pkg install /apps/bad{index}.pkg", "pkg info example"]
+    # The kernel must independently reject stale and out-of-bounds executables.
+    isa = do.tas_module().generated.isa
+    for index, (field, value) in enumerate([
+        (isa.TEXE_OFF_VERSION_MINOR // 3, -1),
+        (isa.TEXE_OFF_LOAD // 3, 0),
+        (isa.TEXE_OFF_LENGTH // 3, 999999999),
+        (isa.TEXE_OFF_ENTRY // 3, 0),
+    ]):
+        changed = payload_words.copy()
+        changed[field] = value
+        disk = mkimage.install(disk, f"invalid{index}", mkimage._words(changed), True)
+        commands.append(f"invalid{index}")
+    commands += ["pkg run example", "fsck", "exit"]
+    output, tree = do._guest_run(disk, "\n".join(commands) + "\n", "workstation-malformed")
+    (do.BUILD / "workstation-malformed.out").write_text(output, encoding="utf-8")
+    assert "pkg: activated" not in output and "kernel:" not in output, output
+    assert output.count("example 1\n") == len(malformed), output
+    assert "Hello from T27" in output and "the disk is sound" in output, output
+    assert "3" not in tree["packages"][1]["example"][1], tree["packages"]
+    disk = (do.BUILD / "workstation-malformed-after.timg").read_bytes()
+    disk = mkimage.install(disk, "support.pkg", archive([("app", payload_words)], name="support", version="1"), False)
+    disk = mkimage.install(disk, "dependent.pkg", archive([("app", payload_words)], [("support", "1")]), False)
+    output, tree = do._guest_run(disk, "pkg install /apps/support.pkg\npkg install /apps/dependent.pkg\npkg run example\npkg remove support\npkg run example\npkg rollback example\npkg run example\nfsck\nexit\n", "workstation-dependencies")
+    (do.BUILD / "workstation-dependencies.out").write_text(output, encoding="utf-8")
+    assert "pkg: activated example 3" in output, output
+    assert "required dependency version is not active" in output, output
+    assert "Hello from T27" in output and "the disk is sound" in output, output
+    disk = (do.BUILD / "workstation-dependencies-after.timg").read_bytes()
+    output, _ = do._guest_run(disk, "cd /work\nproject build\nexit\n", "workstation-build")
+    assert "project: built app" in output, output
+    report = (do.BUILD / "workstation-build.stats").read_text(encoding="utf-8")
+    instructions = int(re.search(r"(\d+) instructions", report)[1])
+    assert instructions < 500_000_000, instructions
+    print(f"cold boot plus two-source guest build: {instructions:,} instructions")
+    print("ok: guest edit/build/diagnose/crash/reboot/export/install/upgrade/rollback/remove")
     return 0
 
 

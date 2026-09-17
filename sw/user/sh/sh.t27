@@ -179,15 +179,18 @@ func do_cd(command) {
 func do_kill(command) {
     if word_of(command, 1, token, 64) < 0 {
         warn("kill: which one?\n")
+        last_status = 1
         return
     }
     let victim = number_of(token)
     if victim < 0 {
         warn("kill: that is not a pid\n")
+        last_status = 1
         return
     }
     if kill(victim) < 0 {
         warn("kill: no such process\n")
+        last_status = 1
     }
 }
 
@@ -198,7 +201,7 @@ func builtin(command) -> word {
     }
     if streq(token, "exit") != 0 {
         puts("bye\n")
-        sync()
+        if sync() < 0 { last_status = 1 }
         exit(last_status)
     }
     if streq(token, "help") != 0 {
@@ -232,6 +235,7 @@ func start_stage(text, feed, last) -> word {
     }
     take_redirects(text)
     if word_of(text, 0, token, 64) < 0 {
+        if feed >= 0 { close(feed) }
         return -1
     }
 
@@ -392,6 +396,7 @@ func script_line(fd) -> word {
             break
         }
         if script_char[0] == 10 { break }
+        if script_char[0] == 0 { return -2 }
         if script_char[0] != 13 {
             if used >= LINE_WORDS - 1 { return -2 }
             input[used] = script_char[0]
@@ -430,6 +435,18 @@ func script_main() {
         if last_status != 0 {
             warn("sh: script failed: ")
             warn(script_path)
+            warn(":")
+            var value = line
+            var at = 16
+            digits[16] = 0
+            while value > 0 {
+                var digit = value % 10
+                value = value / 10
+                if digit < 0 { digit = digit + 10 value = value - 1 }
+                at = at - 1
+                digits[at] = digit + 48
+            }
+            warn(digits + at * 3)
             warn("\n")
             close(fd)
             exit(last_status)

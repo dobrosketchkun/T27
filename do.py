@@ -365,7 +365,7 @@ def system_files() -> list[tuple[str, bytes]]:
     # Source shipped with the guest SDK, consumed by the guest compiler.
     sys.path.insert(0, str(ROOT / "tools"))
     import mkimage
-    for source in sorted(ULIB.glob("urt.*")):
+    for source in sorted(ULIB.glob("urt.*")) + [ROOT / "sw/flib/files.t27"]:
         out.append((source.name, mkimage._words(
             [ord(c) for c in source.read_text(encoding="utf-8")])))
     # Pictures, as they are. Nothing converts them: the machine reads the PNG
@@ -1493,9 +1493,12 @@ def _guest_run(image: bytes, script: str, name: str) -> tuple[str, dict]:
     emulator = BUILD / "rust" / "release" / ("t27.exe" if os.name == "nt" else "t27")
     said = subprocess.run(
         [str(emulator), "--rom", str(rom), "--disk", str(disk),
-         "--disk-out", str(after), "--max-steps", "0"],
+         "--disk-out", str(after), "--max-steps", "0", "--stats"],
         input=script.encode(), capture_output=True, timeout=7200,
     )
+    (BUILD / f"{name}.stats").write_text(said.stderr.decode(errors="replace"), encoding="utf-8")
+    if said.returncode:
+        raise RuntimeError(f"guest emulator failed; see build/{name}.stats")
     return said.stdout.decode(errors="replace"), mkimage.read_tree(after.read_bytes())
 
 
@@ -1856,6 +1859,10 @@ def cmd_test(argv: list[str]) -> int:
             [sys.executable, str(ROOT / "tests/reliability/rsa.py")], cwd=ROOT)),
         ("compiler semantics", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/semantics.py")], cwd=ROOT)),
+        ("guest workstation", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/workstation.py")], cwd=ROOT)),
+        ("power interruption", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/powercut.py")], cwd=ROOT)),
         ("assembler", lambda: cmd_assembler([])),
         ("compiler", lambda: cmd_compiler([])),
         ("images", lambda: cmd_image([])),

@@ -33,7 +33,7 @@ func lasting_copy(from) -> word {
 var flat = 0                            // no header: a ROM, not a program
 
 func usage() {
-    warn("usage: asm [--flat] <source.tasm>... <output>\n")
+    warn("usage: asm [--flat] [--map <map>] <source.tasm>... <output>\n")
     exit(1)
 }
 

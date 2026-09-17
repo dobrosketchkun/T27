@@ -413,10 +413,10 @@ window = 2
 offset = [246, 42]
 size   = [8, 4]
 screen = """
-openwith
-paint
-panel
 ps
+pwd
+resolver
+resource
 """
 # `files <dir>` starts there, which the argument reader promised in a comment
 # long before anything read it.
@@ -802,7 +802,7 @@ type   = "launcher &\n"
 at     = [124, 176]
 size   = [10, 4]
 screen = """
-pwd
+resources
 rm
 rmdir
 seam
@@ -833,4 +833,18 @@ screen = """
 apps
 mine
 system
+"""
+
+# Opening a diagnostic location must position the caret, not just load the file.
+[[case]]
+name = "editor source location"
+frames = 300
+mouse = ""
+type = "echo one > location\necho two >> location\nwrite --line 2 location\n\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001bX"
+window = 2
+offset = [14, 38]
+size = [8, 2]
+screen = """
+one
+Xtwo
 """

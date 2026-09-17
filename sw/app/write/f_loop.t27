@@ -282,6 +282,7 @@ func main() {
     if requested_line > 0 {
         caret_line = requested_line - 1
         if caret_line >= line_count { caret_line = line_count - 1 }
+        drop_mark()
         scroll_into_view()
     }
     wid_focus = page

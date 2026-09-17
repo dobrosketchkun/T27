@@ -48,4 +48,5 @@ jobs:
           path: |
             build/*.out
             build/*.log
+            build/*.stats
             build/*.ppm

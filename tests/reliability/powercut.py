@@ -21,8 +21,10 @@ def run():
     import mkimage
     image = mkimage.install(image, "powercut", tas.to_texe(memory, asm.entry()), True)
     rom = do.build_rom()
-    for phase in range(1, 7):
-        disk = do.BUILD / f"powercut-{phase}.timg"
+    cuts = [(phase, 0) for phase in range(1, 6)] + [(6, delay) for delay in (0.001, 0.03, 0.1, 0.2)]
+    for phase, delay in cuts:
+        label = f"{phase}-{int(delay * 1000)}"
+        disk = do.BUILD / f"powercut-{label}.timg"
         disk.write_bytes(image)
         proc = subprocess.Popen([str(do.FAST_CLI), "--rom", str(rom), "--disk", str(disk), "--disk-out", str(disk), "--max-steps", "0"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         ready = threading.Event()
@@ -40,7 +42,7 @@ def run():
             proc.stdin.close()  # batch consoles drain stdin before booting
             assert ready.wait(30), b"".join(lines)
             if phase == 6:
-                time.sleep(0.01)  # interrupt during repeated atomic host flushes
+                time.sleep(delay)  # interrupt during repeated atomic host flushes
         finally:
             proc.kill()
             proc.wait(timeout=10)
@@ -51,13 +53,13 @@ def run():
         # A fresh emulator reads only what actually reached the backing file.
         result = subprocess.run([str(do.FAST_CLI), "--rom", str(rom), "--disk", str(disk), "--max-steps", "20000000"], input=b"cat /document\nfsck\nexit\n", capture_output=True, timeout=30)
         output = result.stdout.decode(errors="replace")
-        (do.BUILD / f"powercut-{phase}.out").write_text(output, encoding="utf-8")
+        (do.BUILD / f"powercut-{label}.out").write_text(output, encoding="utf-8")
         assert "the disk is sound" in output, output
         actual = mkimage.read_tree(disk.read_bytes())["document"][1]
         values = "".join(chr(mkimage._word_at(actual, i)) for i in range(len(actual)//6))
         allowed = {"new\n"} if phase == 5 else {"old\n", "new\n"} if phase == 6 else {"old\n"}
         assert values in allowed, (phase, values)
-        print(f"ok: power cut {phase}, recovered {values.strip()}", flush=True)
+        print(f"ok: power cut {label}, recovered {values.strip()}", flush=True)
     return 0
 
 
