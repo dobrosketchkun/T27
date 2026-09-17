@@ -111,6 +111,7 @@ exit
             words += [len(name), len(data), 13, *map(ord, name), *data]
         return mkimage._words(words)
     malformed = [
+        mkimage._words([2]) + archive([("app", payload_words)])[6:],
         archive([("app", payload_words)])[:-6],
         archive([("../escape", payload_words)]),
         archive([("app", payload_words), ("app", payload_words)]),

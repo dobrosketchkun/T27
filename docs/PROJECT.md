@@ -57,6 +57,16 @@ These are explicitly *not* what we are doing:
 - **Competing with binary on performance.** Pointless; the interest is elsewhere.
 - **Gate-level simulation.** See above.
 
+### Contract changes
+
+This is a single-developer project. Backward compatibility with obsolete disks,
+executables, packages and snapshots is not a requirement. When a contract changes,
+update both toolchains, the guest, devices, fixtures and documentation together;
+rebuild affected artifacts and remove superseded code. Do not add migration paths
+or fallback modes merely to preserve old development artifacts. Version checks
+should reject unsupported inputs clearly. Recovery, upgrades and rollback remain
+tested against the current contracts.
+
 ---
 
 ## 1. What is actually ternary about this
