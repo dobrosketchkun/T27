@@ -141,7 +141,7 @@ func held_control() {
     let c = lower_key(ui_key)
     if c == 110 { do_new() return }
     if c == 119 { do_buffer_close() return }
-    if c == 9 { do_buffer_next() return }
+    if c == 9 || c == 98 { do_buffer_next() return }
     if c == 104 { ask_for(ASK_REPLACE_FIND, "replace all: find") return }
     if c == 115 {                       // s
         do_save()
@@ -300,7 +300,7 @@ func main() {
     while 1 == 1 {
         let what = ui_event_within(1000)
         if what == UI_CLOSED {
-            if buffer_checkpoint() < 0 { warn("write: recovery checkpoint failed\n") exit(1) }
+            if buffers_checkpoint_all() < 0 { warn("write: recovery checkpoint failed\n") exit(1) }
             exit(0)
         }
 

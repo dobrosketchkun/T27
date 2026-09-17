@@ -300,7 +300,7 @@ pub mod dev {
     pub const KBD_EVENT: i64 = -5104;
     /// +1 when an event is waiting
     pub const KBD_READY: i64 = -5105;
-    /// trit 0 shift, trit 1 control, trit 2 alt — each +1 while held
+    /// modifiers captured with the last event popped from EVENT: trit 0 shift, trit 1 control, trit 2 alt, each +1 if held when that event arrived
     pub const KBD_MODIFIERS: i64 = -5106;
     /// +1 to assert slot 7 while READY is +1
     pub const KBD_IRQ_ENABLE: i64 = -5107;
@@ -408,8 +408,10 @@ pub mod sysreg {
     pub const SCRATCH: i64 = 10;
     /// kernel trap-entry temporary, allowing register preservation without an addressable memory scratch word
     pub const TRAP_TEMP: i64 = 11;
+    /// +1 requests a debug trap after the next successfully executed user instruction; traps clear it, kernel instructions do not consume it
+    pub const USER_STEP: i64 = 12;
     /// One past the highest assigned number.
-    pub const COUNT: usize = 12;
+    pub const COUNT: usize = 13;
 }
 
 /// The link, from spec/devices.toml.
@@ -527,6 +529,8 @@ pub mod cause {
     pub const PAGE_FAULT: i64 = 6;
     /// user mode attempted something only the kernel may do
     pub const PRIVILEGE_FAULT: i64 = 7;
+    /// USER_STEP completed; EPC is the next instruction address
+    pub const DEBUG_STEP: i64 = 8;
 }
 
 /// Human-readable name for a cause code.
@@ -540,6 +544,7 @@ pub fn cause_name(code: i64) -> &'static str {
         cause::INTERRUPT => "INTERRUPT",
         cause::PAGE_FAULT => "PAGE_FAULT",
         cause::PRIVILEGE_FAULT => "PRIVILEGE_FAULT",
+        cause::DEBUG_STEP => "DEBUG_STEP",
         _ => "UNKNOWN",
     }
 }

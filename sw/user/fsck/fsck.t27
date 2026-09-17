@@ -9,6 +9,7 @@ var flag[243]
 func main() {
     var repair = 0
     if arg(1, flag, 243) >= 0 {
+        if same_line(flag, "repair") == 0 { warn("usage: fsck [repair]\n") exit(1) }
         repair = 1
     }
     let problems = check_disk(report, repair)
@@ -26,6 +27,8 @@ func main() {
         exit(0)
     }
     if repair != 0 {
+        if report[1] != 0 { warn("structural conflicts: repair refused; restore a known-good image\n") exit(1) }
+        if sync() < 0 { warn("fsck: repair sync failed\n") exit(1) }
         puts("repaired\n")
         exit(0)
     }

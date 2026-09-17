@@ -1,0 +1,5 @@
+; Read as a word when installing a software breakpoint in a traced child.
+debug_break_instruction:
+        trap SYS_DEBUG_BREAK
+debug_yield_instruction:
+        trap SYS_YIELD

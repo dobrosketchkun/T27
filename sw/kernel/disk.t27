@@ -123,7 +123,7 @@ func alloc_sector() -> word {
     var tries = 0
     var sector = fs_hint
     while tries < fs_total {
-        if sector >= fs_total {
+        if sector < fs_data || sector >= fs_total {
             sector = fs_data
         }
         if table_get(sector) == TABLE_FREE {
@@ -189,6 +189,7 @@ func chain_length(start) -> word {
     while table_get(sector) > 0 {
         sector = table_get(sector)
         sectors = sectors + 1
+        if sectors > fs_total || sector < fs_data || sector >= fs_total { return 0 }
     }
     return sectors
 }
@@ -259,10 +260,11 @@ func fs_sync() -> word {
 var mark[SECTORS]
 
 func mark_chain(start, into) -> word {
+    if start < 0 { return 1 }
     var shared = 0
     var sector = start
     while sector > 0 {
-        if sector >= fs_total {
+        if sector < fs_data || sector >= fs_total {
             return shared + 1
         }
         if mark[sector] != 0 {
@@ -271,9 +273,10 @@ func mark_chain(start, into) -> word {
         }
         mark[sector] = 1
         let next = table_get(sector)
-        if next < 0 {
+        if next == TABLE_LAST {
             return shared
         }
+        if next <= 0 { return shared + 1 }
         sector = next
     }
     return shared

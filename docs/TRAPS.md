@@ -22,6 +22,7 @@ Read with `RDSYS`, written with `WRSYS`.
 | `PTROOT` | 9 | rw | physical address of the root page table; 0 disables translation |
 | `SCRATCH` | 10 | rw | the kernel's to use — somewhere to stand on trap entry, before it has a stack |
 | `TRAP_TEMP` | 11 | rw | kernel trap-entry temporary, allowing register preservation without an addressable memory scratch word |
+| `USER_STEP` | 12 | rw | +1 requests a debug trap after the next successfully executed user instruction; traps clear it, kernel instructions do not consume it |
 
 ## Causes
 
@@ -35,3 +36,4 @@ Read with `RDSYS`, written with `WRSYS`.
 | `INTERRUPT` | 5 | the device slot | a device raised its trit in IP while IE was +1 |
 | `PAGE_FAULT` | 6 | the address | no mapping, or one that forbids what was attempted |
 | `PRIVILEGE_FAULT` | 7 | the instruction word | user mode attempted something only the kernel may do |
+| `DEBUG_STEP` | 8 | address of the executed instruction | USER_STEP completed; EPC is the next instruction address |

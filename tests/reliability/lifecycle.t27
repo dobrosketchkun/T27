@@ -3,8 +3,11 @@ var mode[24]
 var descriptors[27]
 var channels[2]
 var crash_data[64]
+var children[27]
+var check_number = 0
 func require(ok) {
-    if ok == 0 { puts("FAIL process lifecycle\n") exit(1) }
+    check_number = check_number + 1
+    if ok == 0 { puts("FAIL process lifecycle ") putnum(check_number) newline() exit(1) }
 }
 func available() -> word {
     require(syscall(SYS_RESOURCES, -1, info) == 1)
@@ -17,6 +20,7 @@ func main() {
             exit(0)
         }
         if mode[0] == 99 { exit(0) }
+        if mode[0] == 112 { while 1 { yield() } }
         var n = 0
         while n < 27 {
             descriptors[n] = open("/held", OPEN_READ)
@@ -32,6 +36,30 @@ func main() {
     require(wait(getpid()) == -1)
     let baseline = available()
     require(syscall(SYS_SBRK, 14348907) == -1)
+    require(available() == baseline)
+    // Exhaust descriptors, then prove they are reusable.
+    var held_count = 0
+    while held_count < 27 {
+        let opened = open("/held", OPEN_READ)
+        if opened < 0 { break }
+        descriptors[held_count] = opened held_count = held_count + 1
+    }
+    require(held_count == 24)
+    while held_count > 0 { held_count = held_count - 1 close(descriptors[held_count]) }
+    // A whole spawn batch can be cancelled, including a pipe-holding process.
+    require(syscall(SYS_JOB_GROUP, 1) > 0)
+    var child_count = 0
+    while child_count < 27 {
+        let started = spawn("guest-check", "guest-check park", -1, -1, -1)
+        if started < 0 { break }
+        children[child_count] = started child_count = child_count + 1
+    }
+    require(child_count > 0 && child_count < 27)
+    require(syscall(SYS_JOB_GROUP, -2) == 0)
+    while child_count > 0 {
+        child_count = child_count - 1 require(wait(children[child_count]) == -1)
+    }
+    require(syscall(SYS_JOB_GROUP, -1) == 0)
     require(available() == baseline)
     // With the fixture's constrained physical RAM this allocates some pages
     // before failing, exercising rollback rather than the size guard alone.

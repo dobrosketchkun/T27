@@ -127,7 +127,7 @@ isa_alias_value:
 ; numbers, key codes, header offsets. Guest code spells out none of
 ; these, so an assembler has to know them all.
 isa_symbols:
-        .word 388
+        .word 393
 isa_symbol_name:
         .word s_0, s_1, s_2, s_3
         .word s_4, s_5, s_6, s_7
@@ -226,6 +226,8 @@ isa_symbol_name:
         .word s_376, s_377, s_378, s_379
         .word s_380, s_381, s_382, s_383
         .word s_384, s_385, s_386, s_387
+        .word s_388, s_389, s_390, s_391
+        .word s_392
 isa_symbol_value:
         .word 9, 3, 27, 0
         .word -1, -2, -3, 1
@@ -253,77 +255,79 @@ isa_symbol_value:
         .word -8749, 0, 1, 2
         .word 3, 4, 5, 6
         .word 7, 8, 9, 10
-        .word 11, 0, 1, 2
-        .word 3, 4, 5, 6
-        .word 7, 2, 3, 21309111129
-        .word 27, 729, 0, 1
-        .word 19683, 0, 9843, 6561
-        .word 1, 1, -1, 0
-        .word 0, 3, 6, 9
-        .word 12, 15, 18, 21
-        .word 24, 0, 3, 6
-        .word 9, 12, 15, 0
-        .word 1, 2, 3, 4
-        .word 5, 6, 7, 8
-        .word 9, 10, 100, 101
-        .word 102, 103, 104, 105
-        .word 106, 107, 108, 109
-        .word 110, 111, 112, 113
-        .word 114, 115, 120, 121
-        .word 122, 123, 125, 126
-        .word 127, 124, 130, 131
-        .word 132, 116, 133, 142
-        .word 134, 135, 136, 137
-        .word 138, 139, 140, 141
-        .word 143, 144, 145, 146
-        .word 147, 148, 149, 150
-        .word 151, 152, 153, 154
-        .word 155, 156, 157, 158
-        .word 159, 160, 161, 27
-        .word 0, 1, 2, -1
-        .word 1, -1, -2, 1
-        .word 0, -1, 243, 19683
-        .word 1, 1200, 1201, 81
-        .word 1500, 0, -1, -2
-        .word 8103, 3, 0, 3
+        .word 11, 12, 0, 1
+        .word 2, 3, 4, 5
+        .word 6, 7, 8, 2
+        .word 3, 21309111129, 27, 729
+        .word 0, 1, 19683, 0
+        .word 9843, 6561, 1, 1
+        .word -1, 0, 0, 3
         .word 6, 9, 12, 15
-        .word 18, 21, 24, 1
-        .word -1, 0, 243, 81
-        .word 24, 3, 0, 72
-        .word 75, 78, 81, 84
-        .word 90, 96, 99, 102
-        .word 0, 1, 2, 0
-        .word 1, 2, 243, 47
-        .word 27, 9, 24, 120
-        .word 80, 800, 520, 81
-        .word 2, 24, 20, 6
-        .word 0, 3, 6, 9
-        .word 12, 15, 6, 0
+        .word 18, 21, 24, 0
         .word 3, 6, 9, 12
         .word 15, 0, 1, 2
-        .word 3, 4, 5, 2187
-        .word 0, 1, -1, 2
-        .word -2, 9, 0, 3
-        .word 6, 9, 12, 15
-        .word 18, 21, 24, 1
-        .word 2, 0, 100, 9841
-        .word 9, 4, 243, 729
-        .word 0, 3, 6, 1
+        .word 3, 4, 5, 6
+        .word 7, 8, 9, 10
+        .word 100, 101, 102, 103
+        .word 104, 105, 106, 107
+        .word 108, 109, 110, 111
+        .word 112, 113, 114, 115
+        .word 120, 121, 122, 123
+        .word 125, 126, 127, 124
+        .word 130, 131, 132, 116
+        .word 133, 142, 134, 135
+        .word 136, 137, 138, 139
+        .word 140, 141, 143, 144
+        .word 145, 146, 147, 148
+        .word 149, 150, 151, 152
+        .word 153, 154, 155, 156
+        .word 157, 158, 159, 160
+        .word 161, 162, 163, 164
+        .word 27, 0, 1, 2
+        .word -1, 1, -1, -2
+        .word 1, 0, -1, 243
+        .word 19683, 1, 1200, 1201
+        .word 81, 1500, 0, -1
+        .word -2, 8103, 3, 0
+        .word 3, 6, 9, 12
+        .word 15, 18, 21, 24
+        .word 1, -1, 0, 243
+        .word 81, 24, 3, 0
+        .word 72, 75, 78, 81
+        .word 84, 90, 96, 99
+        .word 102, 0, 1, 2
+        .word 0, 1, 2, 243
+        .word 47, 27, 9, 24
+        .word 120, 80, 800, 520
+        .word 81, 2, 24, 20
+        .word 6, 0, 3, 6
+        .word 9, 12, 15, 6
+        .word 0, 3, 6, 9
+        .word 12, 15, 0, 1
         .word 2, 3, 4, 5
-        .word 6, 7, 8, 9
-        .word 10, 11, 240, 7
-        .word 1, 400, 8, 1
-        .word -1, 19683, 3, 6
-        .word 729, 2187, 0, 1
-        .word 2, 3, 4, 5
-        .word 9, 2187, 6, 2
-        .word -364, 364, 0, 6
-        .word 12, -1, -2, -3
-        .word -4, -5, -6, -7
-        .word -8, -9, -10, -11
-        .word -21, -22, -23, -24
-        .word -25, -26, -27, -28
-        .word -29, -30, -31, -32
+        .word 2187, 0, 1, -1
+        .word 2, -2, 9, 0
+        .word 3, 6, 9, 12
+        .word 15, 18, 21, 24
+        .word 1, 2, 0, 100
+        .word 9841, 9, 4, 243
+        .word 729, 0, 3, 6
+        .word 1, 2, 3, 4
+        .word 5, 6, 7, 8
+        .word 9, 10, 11, 240
+        .word 7, 1, 400, 8
+        .word 1, -1, 19683, 3
+        .word 6, 729, 2187, 0
+        .word 1, 2, 3, 4
+        .word 5, 9, 2187, 6
+        .word 2, -364, 364, 0
+        .word 6, 12, -1, -2
+        .word -3, -4, -5, -6
+        .word -7, -8, -9, -10
+        .word -11, -21, -22, -23
+        .word -24, -25, -26, -27
+        .word -28, -29, -30, -31
+        .word -32
 
 ; ── the names themselves ─────────────────────────────────────────────
 n_0:  .string "NOP"
@@ -493,286 +497,291 @@ s_101:  .string "PMODE"
 s_102:  .string "PTROOT"
 s_103:  .string "SCRATCH"
 s_104:  .string "TRAP_TEMP"
-s_105:  .string "CAUSE_ILLEGAL_INSTRUCTION"
-s_106:  .string "CAUSE_DIVIDE_BY_ZERO"
-s_107:  .string "CAUSE_ADDRESS_FAULT"
-s_108:  .string "CAUSE_DEVICE_FAULT"
-s_109:  .string "CAUSE_SYSCALL"
-s_110:  .string "CAUSE_INTERRUPT"
-s_111:  .string "CAUSE_PAGE_FAULT"
-s_112:  .string "CAUSE_PRIVILEGE_FAULT"
-s_113:  .string "VERSION_MAJOR"
-s_114:  .string "VERSION_MINOR"
-s_115:  .string "TEXE_MAGIC"
-s_116:  .string "TEXE_HEADER_TRYTES"
-s_117:  .string "SECTOR_TRYTES"
-s_118:  .string "HEADER_SECTOR"
-s_119:  .string "PAYLOAD_SECTOR"
-s_120:  .string "PROGRAM_BASE"
-s_121:  .string "ROM_BASE"
-s_122:  .string "ARGS_BASE"
-s_123:  .string "TFONT_MAGIC"
-s_124:  .string "TFONT_VERSION"
-s_125:  .string "TFONT_INK"
-s_126:  .string "TFONT_PAPER"
-s_127:  .string "TFONT_TRANSPARENT"
-s_128:  .string "TFONT_OFF_MAGIC"
-s_129:  .string "TFONT_OFF_VERSION"
-s_130:  .string "TFONT_OFF_WIDTH"
-s_131:  .string "TFONT_OFF_HEIGHT"
-s_132:  .string "TFONT_OFF_ADVANCE"
-s_133:  .string "TFONT_OFF_LINE"
-s_134:  .string "TFONT_OFF_FIRST"
-s_135:  .string "TFONT_OFF_COUNT"
-s_136:  .string "TFONT_OFF_ROWS"
-s_137:  .string "TEXE_OFF_MAGIC"
-s_138:  .string "TEXE_OFF_VERSION_MAJOR"
-s_139:  .string "TEXE_OFF_VERSION_MINOR"
-s_140:  .string "TEXE_OFF_LOAD"
-s_141:  .string "TEXE_OFF_ENTRY"
-s_142:  .string "TEXE_OFF_LENGTH"
-s_143:  .string "SYS_EXIT"
-s_144:  .string "SYS_WRITE"
-s_145:  .string "SYS_YIELD"
-s_146:  .string "SYS_GETPID"
-s_147:  .string "SYS_SBRK"
-s_148:  .string "SYS_READ"
-s_149:  .string "SYS_SPAWN"
-s_150:  .string "SYS_WAIT"
-s_151:  .string "SYS_KILL"
-s_152:  .string "SYS_NOW"
-s_153:  .string "SYS_PROC"
-s_154:  .string "SYS_OPEN"
-s_155:  .string "SYS_CLOSE"
-s_156:  .string "SYS_SEEK"
-s_157:  .string "SYS_TRUNCATE"
-s_158:  .string "SYS_DELETE"
-s_159:  .string "SYS_RENAME"
-s_160:  .string "SYS_MKDIR"
-s_161:  .string "SYS_RMDIR"
-s_162:  .string "SYS_STAT"
-s_163:  .string "SYS_CHDIR"
-s_164:  .string "SYS_GETCWD"
-s_165:  .string "SYS_PIPE"
-s_166:  .string "SYS_DUP"
-s_167:  .string "SYS_SPACE"
-s_168:  .string "SYS_SYNC"
-s_169:  .string "SYS_CHECK"
-s_170:  .string "SYS_SCREEN"
-s_171:  .string "SYS_FILL"
-s_172:  .string "SYS_COPY"
-s_173:  .string "SYS_PIXEL"
-s_174:  .string "SYS_FONT"
-s_175:  .string "SYS_TEXT"
-s_176:  .string "SYS_DESKTOP"
-s_177:  .string "SYS_PRESENT"
-s_178:  .string "SYS_WINDOW"
-s_179:  .string "SYS_WINDOW_INFO"
-s_180:  .string "SYS_EVENT"
-s_181:  .string "SYS_MODE"
-s_182:  .string "SYS_SURFACE"
-s_183:  .string "SYS_DOCK"
-s_184:  .string "SYS_DRAW_ON"
-s_185:  .string "SYS_WINDOW_CLOSE"
-s_186:  .string "SYS_WINDOW_LIST"
-s_187:  .string "SYS_WINDOW_TITLE"
-s_188:  .string "SYS_WINDOW_RAISE"
-s_189:  .string "SYS_WAIT_EVENT"
-s_190:  .string "SYS_CLIP_PUT"
-s_191:  .string "SYS_CLIP_GET"
-s_192:  .string "SYS_NET_INFO"
-s_193:  .string "SYS_NET_OPEN"
-s_194:  .string "SYS_NET_SEND"
-s_195:  .string "SYS_NET_RECV"
-s_196:  .string "SYS_IMAGE"
-s_197:  .string "SYS_TICKS"
-s_198:  .string "SYS_WINDOW_RENAME"
-s_199:  .string "SYS_DRIVE_SECTORS"
-s_200:  .string "SYS_DRIVE_WRITE"
-s_201:  .string "SYS_MODEM_DIAL"
-s_202:  .string "SYS_MODEM_STATE"
-s_203:  .string "SYS_MODEM_SEND"
-s_204:  .string "SYS_MODEM_TAKE"
-s_205:  .string "SYS_MODEM_HANGUP"
-s_206:  .string "SYS_RANDOM"
-s_207:  .string "SYS_RESOURCES"
-s_208:  .string "SYS_REPLACE_FILES"
-s_209:  .string "SYS_CRASH_REPORT"
-s_210:  .string "SYS_ENVIRONMENT"
-s_211:  .string "FD_COUNT"
-s_212:  .string "FD_STDIN"
-s_213:  .string "FD_STDOUT"
-s_214:  .string "FD_STDERR"
-s_215:  .string "FD_INHERIT"
-s_216:  .string "OPEN_READ"
-s_217:  .string "OPEN_WRITE"
-s_218:  .string "OPEN_APPEND"
-s_219:  .string "SEEK_START"
-s_220:  .string "SEEK_CURRENT"
-s_221:  .string "SEEK_END"
-s_222:  .string "SECTOR_WORDS"
-s_223:  .string "SECTORS"
-s_224:  .string "KERNEL_SECTOR"
-s_225:  .string "SUPERBLOCK_SECTOR"
-s_226:  .string "TABLE_SECTOR"
-s_227:  .string "TABLE_SECTORS"
-s_228:  .string "FIRST_DATA_SECTOR"
-s_229:  .string "TABLE_FREE"
-s_230:  .string "TABLE_LAST"
-s_231:  .string "TABLE_RESERVED"
-s_232:  .string "SUPER_MAGIC"
-s_233:  .string "SUPER_VERSION"
-s_234:  .string "SUPER_OFF_MAGIC"
-s_235:  .string "SUPER_OFF_VERSION"
-s_236:  .string "SUPER_OFF_SECTORS"
-s_237:  .string "SUPER_OFF_TABLE"
-s_238:  .string "SUPER_OFF_TABLE_SECTORS"
-s_239:  .string "SUPER_OFF_DATA"
-s_240:  .string "SUPER_OFF_ROOT"
-s_241:  .string "SUPER_OFF_STATE"
-s_242:  .string "SUPER_OFF_RESERVED"
-s_243:  .string "STATE_CLEAN"
-s_244:  .string "STATE_DIRTY"
-s_245:  .string "STATE_FRESH"
-s_246:  .string "DIR_ENTRY_TRYTES"
-s_247:  .string "DIR_ENTRY_WORDS"
-s_248:  .string "DIR_NAME_WORDS"
-s_249:  .string "DIR_ENTRIES_PER_SECTOR"
-s_250:  .string "DIR_OFF_NAME"
-s_251:  .string "DIR_OFF_KIND"
-s_252:  .string "DIR_OFF_MODE"
-s_253:  .string "DIR_OFF_START"
-s_254:  .string "DIR_OFF_LENGTH"
-s_255:  .string "DIR_OFF_CREATED"
-s_256:  .string "DIR_OFF_MODIFIED"
-s_257:  .string "DIR_OFF_OWNER"
-s_258:  .string "DIR_OFF_LINKS"
-s_259:  .string "DIR_OFF_RESERVED"
-s_260:  .string "KIND_FREE"
-s_261:  .string "KIND_FILE"
-s_262:  .string "KIND_DIRECTORY"
-s_263:  .string "PERM_READ"
-s_264:  .string "PERM_WRITE"
-s_265:  .string "PERM_EXECUTE"
-s_266:  .string "PATH_MAX_WORDS"
-s_267:  .string "PATH_SEPARATOR"
-s_268:  .string "WIN_WINDOWS"
-s_269:  .string "WIN_PER_PROCESS"
-s_270:  .string "WIN_TITLE_WORDS"
-s_271:  .string "WIN_MIN_WIDTH"
-s_272:  .string "WIN_MIN_HEIGHT"
-s_273:  .string "WIN_MAX_WIDTH"
-s_274:  .string "WIN_MAX_HEIGHT"
-s_275:  .string "WIN_EVENTS"
-s_276:  .string "WIN_BORDER"
-s_277:  .string "WIN_TITLE_HEIGHT"
-s_278:  .string "WIN_BUTTON"
-s_279:  .string "WIN_RECORD_WORDS"
-s_280:  .string "WIN_OFF_ID"
-s_281:  .string "WIN_OFF_WIDTH"
-s_282:  .string "WIN_OFF_HEIGHT"
-s_283:  .string "WIN_OFF_FOCUS"
-s_284:  .string "WIN_OFF_COLUMNS"
-s_285:  .string "WIN_OFF_LINES"
-s_286:  .string "EVENT_WORDS"
-s_287:  .string "EVENT_OFF_KIND"
-s_288:  .string "EVENT_OFF_A"
-s_289:  .string "EVENT_OFF_B"
-s_290:  .string "EVENT_OFF_C"
-s_291:  .string "EVENT_OFF_D"
-s_292:  .string "EVENT_OFF_E"
-s_293:  .string "EVENT_NONE"
-s_294:  .string "EVENT_KEY"
-s_295:  .string "EVENT_MOUSE"
-s_296:  .string "EVENT_RESIZE"
-s_297:  .string "EVENT_CLOSE"
-s_298:  .string "EVENT_FOCUS"
-s_299:  .string "CLIP_WORDS"
-s_300:  .string "DOCK_NONE"
-s_301:  .string "DOCK_TOP"
-s_302:  .string "DOCK_BOTTOM"
-s_303:  .string "DOCK_LEFT"
-s_304:  .string "DOCK_RIGHT"
-s_305:  .string "FRAME_HEADER_WORDS"
-s_306:  .string "FRAME_OFF_DESTINATION_LO"
-s_307:  .string "FRAME_OFF_DESTINATION_HI"
-s_308:  .string "FRAME_OFF_SOURCE_LO"
-s_309:  .string "FRAME_OFF_SOURCE_HI"
-s_310:  .string "FRAME_OFF_KIND"
-s_311:  .string "FRAME_OFF_FROM_PORT"
-s_312:  .string "FRAME_OFF_TO_PORT"
-s_313:  .string "FRAME_OFF_WORDS"
-s_314:  .string "FRAME_OFF_CHECK"
-s_315:  .string "FRAME_DATAGRAM"
-s_316:  .string "NET_ADDRESS_WORDS"
-s_317:  .string "NET_BROADCAST"
-s_318:  .string "NET_PORT_LOWEST_FREE"
-s_319:  .string "NET_PORT_MOST"
-s_320:  .string "NET_SOCKETS"
-s_321:  .string "NET_QUEUED"
-s_322:  .string "NET_PAYLOAD_WORDS"
-s_323:  .string "NET_MTU_WORDS"
-s_324:  .string "MSG_OFF_KIND"
-s_325:  .string "MSG_OFF_NUMBER"
-s_326:  .string "MSG_OFF_BODY"
-s_327:  .string "MSG_HELLO"
-s_328:  .string "MSG_HERE"
-s_329:  .string "MSG_OPEN"
-s_330:  .string "MSG_OPENED"
-s_331:  .string "MSG_READ"
-s_332:  .string "MSG_BLOCK"
-s_333:  .string "MSG_WRITE"
-s_334:  .string "MSG_WROTE"
-s_335:  .string "MSG_CLOSE"
-s_336:  .string "MSG_CLOSED"
-s_337:  .string "MSG_PROBLEM"
-s_338:  .string "MOVE_BLOCK_WORDS"
-s_339:  .string "MOVE_PORT"
-s_340:  .string "MOVE_OPEN_FILES"
-s_341:  .string "MOVE_WAIT_MS"
-s_342:  .string "MOVE_ATTEMPTS"
-s_343:  .string "MODE_KERNEL"
-s_344:  .string "MODE_USER"
-s_345:  .string "PAGE_TRYTES"
-s_346:  .string "PAGE_LEVELS"
-s_347:  .string "PAGE_INDEX_TRITS"
-s_348:  .string "PAGE_ENTRIES"
-s_349:  .string "PAGE_TABLE_TRYTES"
-s_350:  .string "PTE_KIND"
-s_351:  .string "PTE_READ"
-s_352:  .string "PTE_WRITE"
-s_353:  .string "PTE_EXECUTE"
-s_354:  .string "PTE_USER"
-s_355:  .string "PTE_RESERVED"
-s_356:  .string "PTE_PPN"
-s_357:  .string "NET_MTU_TRYTES"
-s_358:  .string "PIXEL_TRITS_PER_CHANNEL"
-s_359:  .string "PIXEL_TRYTES"
-s_360:  .string "PIXEL_BLACK"
-s_361:  .string "PIXEL_WHITE"
-s_362:  .string "PIXEL_BLUE_LO"
-s_363:  .string "PIXEL_GREEN_LO"
-s_364:  .string "PIXEL_RED_LO"
-s_365:  .string "KEY_ESCAPE"
-s_366:  .string "KEY_UP"
-s_367:  .string "KEY_DOWN"
-s_368:  .string "KEY_LEFT"
-s_369:  .string "KEY_RIGHT"
-s_370:  .string "KEY_HOME"
-s_371:  .string "KEY_END"
-s_372:  .string "KEY_PAGE_UP"
-s_373:  .string "KEY_PAGE_DOWN"
-s_374:  .string "KEY_DELETE"
-s_375:  .string "KEY_INSERT"
-s_376:  .string "KEY_F1"
-s_377:  .string "KEY_F2"
-s_378:  .string "KEY_F3"
-s_379:  .string "KEY_F4"
-s_380:  .string "KEY_F5"
-s_381:  .string "KEY_F6"
-s_382:  .string "KEY_F7"
-s_383:  .string "KEY_F8"
-s_384:  .string "KEY_F9"
-s_385:  .string "KEY_F10"
-s_386:  .string "KEY_F11"
-s_387:  .string "KEY_F12"
+s_105:  .string "USER_STEP"
+s_106:  .string "CAUSE_ILLEGAL_INSTRUCTION"
+s_107:  .string "CAUSE_DIVIDE_BY_ZERO"
+s_108:  .string "CAUSE_ADDRESS_FAULT"
+s_109:  .string "CAUSE_DEVICE_FAULT"
+s_110:  .string "CAUSE_SYSCALL"
+s_111:  .string "CAUSE_INTERRUPT"
+s_112:  .string "CAUSE_PAGE_FAULT"
+s_113:  .string "CAUSE_PRIVILEGE_FAULT"
+s_114:  .string "CAUSE_DEBUG_STEP"
+s_115:  .string "VERSION_MAJOR"
+s_116:  .string "VERSION_MINOR"
+s_117:  .string "TEXE_MAGIC"
+s_118:  .string "TEXE_HEADER_TRYTES"
+s_119:  .string "SECTOR_TRYTES"
+s_120:  .string "HEADER_SECTOR"
+s_121:  .string "PAYLOAD_SECTOR"
+s_122:  .string "PROGRAM_BASE"
+s_123:  .string "ROM_BASE"
+s_124:  .string "ARGS_BASE"
+s_125:  .string "TFONT_MAGIC"
+s_126:  .string "TFONT_VERSION"
+s_127:  .string "TFONT_INK"
+s_128:  .string "TFONT_PAPER"
+s_129:  .string "TFONT_TRANSPARENT"
+s_130:  .string "TFONT_OFF_MAGIC"
+s_131:  .string "TFONT_OFF_VERSION"
+s_132:  .string "TFONT_OFF_WIDTH"
+s_133:  .string "TFONT_OFF_HEIGHT"
+s_134:  .string "TFONT_OFF_ADVANCE"
+s_135:  .string "TFONT_OFF_LINE"
+s_136:  .string "TFONT_OFF_FIRST"
+s_137:  .string "TFONT_OFF_COUNT"
+s_138:  .string "TFONT_OFF_ROWS"
+s_139:  .string "TEXE_OFF_MAGIC"
+s_140:  .string "TEXE_OFF_VERSION_MAJOR"
+s_141:  .string "TEXE_OFF_VERSION_MINOR"
+s_142:  .string "TEXE_OFF_LOAD"
+s_143:  .string "TEXE_OFF_ENTRY"
+s_144:  .string "TEXE_OFF_LENGTH"
+s_145:  .string "SYS_EXIT"
+s_146:  .string "SYS_WRITE"
+s_147:  .string "SYS_YIELD"
+s_148:  .string "SYS_GETPID"
+s_149:  .string "SYS_SBRK"
+s_150:  .string "SYS_READ"
+s_151:  .string "SYS_SPAWN"
+s_152:  .string "SYS_WAIT"
+s_153:  .string "SYS_KILL"
+s_154:  .string "SYS_NOW"
+s_155:  .string "SYS_PROC"
+s_156:  .string "SYS_OPEN"
+s_157:  .string "SYS_CLOSE"
+s_158:  .string "SYS_SEEK"
+s_159:  .string "SYS_TRUNCATE"
+s_160:  .string "SYS_DELETE"
+s_161:  .string "SYS_RENAME"
+s_162:  .string "SYS_MKDIR"
+s_163:  .string "SYS_RMDIR"
+s_164:  .string "SYS_STAT"
+s_165:  .string "SYS_CHDIR"
+s_166:  .string "SYS_GETCWD"
+s_167:  .string "SYS_PIPE"
+s_168:  .string "SYS_DUP"
+s_169:  .string "SYS_SPACE"
+s_170:  .string "SYS_SYNC"
+s_171:  .string "SYS_CHECK"
+s_172:  .string "SYS_SCREEN"
+s_173:  .string "SYS_FILL"
+s_174:  .string "SYS_COPY"
+s_175:  .string "SYS_PIXEL"
+s_176:  .string "SYS_FONT"
+s_177:  .string "SYS_TEXT"
+s_178:  .string "SYS_DESKTOP"
+s_179:  .string "SYS_PRESENT"
+s_180:  .string "SYS_WINDOW"
+s_181:  .string "SYS_WINDOW_INFO"
+s_182:  .string "SYS_EVENT"
+s_183:  .string "SYS_MODE"
+s_184:  .string "SYS_SURFACE"
+s_185:  .string "SYS_DOCK"
+s_186:  .string "SYS_DRAW_ON"
+s_187:  .string "SYS_WINDOW_CLOSE"
+s_188:  .string "SYS_WINDOW_LIST"
+s_189:  .string "SYS_WINDOW_TITLE"
+s_190:  .string "SYS_WINDOW_RAISE"
+s_191:  .string "SYS_WAIT_EVENT"
+s_192:  .string "SYS_CLIP_PUT"
+s_193:  .string "SYS_CLIP_GET"
+s_194:  .string "SYS_NET_INFO"
+s_195:  .string "SYS_NET_OPEN"
+s_196:  .string "SYS_NET_SEND"
+s_197:  .string "SYS_NET_RECV"
+s_198:  .string "SYS_IMAGE"
+s_199:  .string "SYS_TICKS"
+s_200:  .string "SYS_WINDOW_RENAME"
+s_201:  .string "SYS_DRIVE_SECTORS"
+s_202:  .string "SYS_DRIVE_WRITE"
+s_203:  .string "SYS_MODEM_DIAL"
+s_204:  .string "SYS_MODEM_STATE"
+s_205:  .string "SYS_MODEM_SEND"
+s_206:  .string "SYS_MODEM_TAKE"
+s_207:  .string "SYS_MODEM_HANGUP"
+s_208:  .string "SYS_RANDOM"
+s_209:  .string "SYS_RESOURCES"
+s_210:  .string "SYS_REPLACE_FILES"
+s_211:  .string "SYS_CRASH_REPORT"
+s_212:  .string "SYS_ENVIRONMENT"
+s_213:  .string "SYS_JOB_GROUP"
+s_214:  .string "SYS_DEBUG"
+s_215:  .string "SYS_DEBUG_BREAK"
+s_216:  .string "FD_COUNT"
+s_217:  .string "FD_STDIN"
+s_218:  .string "FD_STDOUT"
+s_219:  .string "FD_STDERR"
+s_220:  .string "FD_INHERIT"
+s_221:  .string "OPEN_READ"
+s_222:  .string "OPEN_WRITE"
+s_223:  .string "OPEN_APPEND"
+s_224:  .string "SEEK_START"
+s_225:  .string "SEEK_CURRENT"
+s_226:  .string "SEEK_END"
+s_227:  .string "SECTOR_WORDS"
+s_228:  .string "SECTORS"
+s_229:  .string "KERNEL_SECTOR"
+s_230:  .string "SUPERBLOCK_SECTOR"
+s_231:  .string "TABLE_SECTOR"
+s_232:  .string "TABLE_SECTORS"
+s_233:  .string "FIRST_DATA_SECTOR"
+s_234:  .string "TABLE_FREE"
+s_235:  .string "TABLE_LAST"
+s_236:  .string "TABLE_RESERVED"
+s_237:  .string "SUPER_MAGIC"
+s_238:  .string "SUPER_VERSION"
+s_239:  .string "SUPER_OFF_MAGIC"
+s_240:  .string "SUPER_OFF_VERSION"
+s_241:  .string "SUPER_OFF_SECTORS"
+s_242:  .string "SUPER_OFF_TABLE"
+s_243:  .string "SUPER_OFF_TABLE_SECTORS"
+s_244:  .string "SUPER_OFF_DATA"
+s_245:  .string "SUPER_OFF_ROOT"
+s_246:  .string "SUPER_OFF_STATE"
+s_247:  .string "SUPER_OFF_RESERVED"
+s_248:  .string "STATE_CLEAN"
+s_249:  .string "STATE_DIRTY"
+s_250:  .string "STATE_FRESH"
+s_251:  .string "DIR_ENTRY_TRYTES"
+s_252:  .string "DIR_ENTRY_WORDS"
+s_253:  .string "DIR_NAME_WORDS"
+s_254:  .string "DIR_ENTRIES_PER_SECTOR"
+s_255:  .string "DIR_OFF_NAME"
+s_256:  .string "DIR_OFF_KIND"
+s_257:  .string "DIR_OFF_MODE"
+s_258:  .string "DIR_OFF_START"
+s_259:  .string "DIR_OFF_LENGTH"
+s_260:  .string "DIR_OFF_CREATED"
+s_261:  .string "DIR_OFF_MODIFIED"
+s_262:  .string "DIR_OFF_OWNER"
+s_263:  .string "DIR_OFF_LINKS"
+s_264:  .string "DIR_OFF_RESERVED"
+s_265:  .string "KIND_FREE"
+s_266:  .string "KIND_FILE"
+s_267:  .string "KIND_DIRECTORY"
+s_268:  .string "PERM_READ"
+s_269:  .string "PERM_WRITE"
+s_270:  .string "PERM_EXECUTE"
+s_271:  .string "PATH_MAX_WORDS"
+s_272:  .string "PATH_SEPARATOR"
+s_273:  .string "WIN_WINDOWS"
+s_274:  .string "WIN_PER_PROCESS"
+s_275:  .string "WIN_TITLE_WORDS"
+s_276:  .string "WIN_MIN_WIDTH"
+s_277:  .string "WIN_MIN_HEIGHT"
+s_278:  .string "WIN_MAX_WIDTH"
+s_279:  .string "WIN_MAX_HEIGHT"
+s_280:  .string "WIN_EVENTS"
+s_281:  .string "WIN_BORDER"
+s_282:  .string "WIN_TITLE_HEIGHT"
+s_283:  .string "WIN_BUTTON"
+s_284:  .string "WIN_RECORD_WORDS"
+s_285:  .string "WIN_OFF_ID"
+s_286:  .string "WIN_OFF_WIDTH"
+s_287:  .string "WIN_OFF_HEIGHT"
+s_288:  .string "WIN_OFF_FOCUS"
+s_289:  .string "WIN_OFF_COLUMNS"
+s_290:  .string "WIN_OFF_LINES"
+s_291:  .string "EVENT_WORDS"
+s_292:  .string "EVENT_OFF_KIND"
+s_293:  .string "EVENT_OFF_A"
+s_294:  .string "EVENT_OFF_B"
+s_295:  .string "EVENT_OFF_C"
+s_296:  .string "EVENT_OFF_D"
+s_297:  .string "EVENT_OFF_E"
+s_298:  .string "EVENT_NONE"
+s_299:  .string "EVENT_KEY"
+s_300:  .string "EVENT_MOUSE"
+s_301:  .string "EVENT_RESIZE"
+s_302:  .string "EVENT_CLOSE"
+s_303:  .string "EVENT_FOCUS"
+s_304:  .string "CLIP_WORDS"
+s_305:  .string "DOCK_NONE"
+s_306:  .string "DOCK_TOP"
+s_307:  .string "DOCK_BOTTOM"
+s_308:  .string "DOCK_LEFT"
+s_309:  .string "DOCK_RIGHT"
+s_310:  .string "FRAME_HEADER_WORDS"
+s_311:  .string "FRAME_OFF_DESTINATION_LO"
+s_312:  .string "FRAME_OFF_DESTINATION_HI"
+s_313:  .string "FRAME_OFF_SOURCE_LO"
+s_314:  .string "FRAME_OFF_SOURCE_HI"
+s_315:  .string "FRAME_OFF_KIND"
+s_316:  .string "FRAME_OFF_FROM_PORT"
+s_317:  .string "FRAME_OFF_TO_PORT"
+s_318:  .string "FRAME_OFF_WORDS"
+s_319:  .string "FRAME_OFF_CHECK"
+s_320:  .string "FRAME_DATAGRAM"
+s_321:  .string "NET_ADDRESS_WORDS"
+s_322:  .string "NET_BROADCAST"
+s_323:  .string "NET_PORT_LOWEST_FREE"
+s_324:  .string "NET_PORT_MOST"
+s_325:  .string "NET_SOCKETS"
+s_326:  .string "NET_QUEUED"
+s_327:  .string "NET_PAYLOAD_WORDS"
+s_328:  .string "NET_MTU_WORDS"
+s_329:  .string "MSG_OFF_KIND"
+s_330:  .string "MSG_OFF_NUMBER"
+s_331:  .string "MSG_OFF_BODY"
+s_332:  .string "MSG_HELLO"
+s_333:  .string "MSG_HERE"
+s_334:  .string "MSG_OPEN"
+s_335:  .string "MSG_OPENED"
+s_336:  .string "MSG_READ"
+s_337:  .string "MSG_BLOCK"
+s_338:  .string "MSG_WRITE"
+s_339:  .string "MSG_WROTE"
+s_340:  .string "MSG_CLOSE"
+s_341:  .string "MSG_CLOSED"
+s_342:  .string "MSG_PROBLEM"
+s_343:  .string "MOVE_BLOCK_WORDS"
+s_344:  .string "MOVE_PORT"
+s_345:  .string "MOVE_OPEN_FILES"
+s_346:  .string "MOVE_WAIT_MS"
+s_347:  .string "MOVE_ATTEMPTS"
+s_348:  .string "MODE_KERNEL"
+s_349:  .string "MODE_USER"
+s_350:  .string "PAGE_TRYTES"
+s_351:  .string "PAGE_LEVELS"
+s_352:  .string "PAGE_INDEX_TRITS"
+s_353:  .string "PAGE_ENTRIES"
+s_354:  .string "PAGE_TABLE_TRYTES"
+s_355:  .string "PTE_KIND"
+s_356:  .string "PTE_READ"
+s_357:  .string "PTE_WRITE"
+s_358:  .string "PTE_EXECUTE"
+s_359:  .string "PTE_USER"
+s_360:  .string "PTE_RESERVED"
+s_361:  .string "PTE_PPN"
+s_362:  .string "NET_MTU_TRYTES"
+s_363:  .string "PIXEL_TRITS_PER_CHANNEL"
+s_364:  .string "PIXEL_TRYTES"
+s_365:  .string "PIXEL_BLACK"
+s_366:  .string "PIXEL_WHITE"
+s_367:  .string "PIXEL_BLUE_LO"
+s_368:  .string "PIXEL_GREEN_LO"
+s_369:  .string "PIXEL_RED_LO"
+s_370:  .string "KEY_ESCAPE"
+s_371:  .string "KEY_UP"
+s_372:  .string "KEY_DOWN"
+s_373:  .string "KEY_LEFT"
+s_374:  .string "KEY_RIGHT"
+s_375:  .string "KEY_HOME"
+s_376:  .string "KEY_END"
+s_377:  .string "KEY_PAGE_UP"
+s_378:  .string "KEY_PAGE_DOWN"
+s_379:  .string "KEY_DELETE"
+s_380:  .string "KEY_INSERT"
+s_381:  .string "KEY_F1"
+s_382:  .string "KEY_F2"
+s_383:  .string "KEY_F3"
+s_384:  .string "KEY_F4"
+s_385:  .string "KEY_F5"
+s_386:  .string "KEY_F6"
+s_387:  .string "KEY_F7"
+s_388:  .string "KEY_F8"
+s_389:  .string "KEY_F9"
+s_390:  .string "KEY_F10"
+s_391:  .string "KEY_F11"
+s_392:  .string "KEY_F12"

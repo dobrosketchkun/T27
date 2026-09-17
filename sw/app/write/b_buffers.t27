@@ -39,10 +39,27 @@ func buffer_checkpoint() -> word {
 func buffer_saved() {
     let name = recovery_path()
     if @name != 0 {
-        if delete(name) == 0 { sync() }
+        if ui_same(name, path) == 0 { if delete(name) == 0 { sync() } }
         @name = 0
     }
     recovery_dirty[active_buffer] = 0
+}
+
+func buffers_checkpoint_all() -> word {
+    buffer_store()
+    let original = active_buffer
+    var result = 0
+    var b = 0
+    while b < 3 {
+        if buffer_text[b] != 0 {
+            buffer_restore(b)
+            if buffer_checkpoint() < 0 { result = -1 }
+            buffer_store()
+        }
+        b = b + 1
+    }
+    buffer_restore(original)
+    return result
 }
 
 func buffer_store() {

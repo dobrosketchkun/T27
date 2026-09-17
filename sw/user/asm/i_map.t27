@@ -25,6 +25,7 @@ func map_instruction() {
     var size = length_of(file)
     var line = line_no
     if over_at != 0 { file = over_at size = over_len line = over_line }
+    if size > 242 || map_symbol_length > 242 { fail("source map name too long") return }
     if map_file == file && map_record[2] == line && map_record[1] == address && map_saved_symbol == map_symbol {
         map_record[1] = address + TRYTES_PER_WORD
         return

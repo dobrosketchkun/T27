@@ -302,7 +302,10 @@ func console_put(c) {
 // One key the serial console has taken and nobody has read yet. A device
 // register can be popped but never peeked, so what turns out not to be the
 // start of an escape sequence waits here.
-var key_pending = 0
+var serial_keys[729]
+var serial_head = 0
+var serial_count = 0
+var serial_cancel = 0
 
 // Turn what a terminal sends into the key codes spec/devices.toml names, so
 // that above this line the two kinds of console are one. An escape only begins
@@ -351,7 +354,7 @@ func serial_key() -> word {
 }
 
 func serial_pump() {
-    while key_pending == 0 {
+    while serial_count < 729 {
         if @SERIAL_RX_READY <= 0 {
             return
         }
@@ -359,17 +362,23 @@ func serial_pump() {
         if event == 0 {
             return
         }
-        key_pending = event
+        if event == 3 {
+            serial_cancel = serial_group
+            serial_head = 0 serial_count = 0
+            continue
+        }
+        serial_keys[floor_rem(serial_head + serial_count, 729)] = event
+        serial_count = serial_count + 1
     }
 }
 
 func console_ready_on(con) -> word {
     if con < 0 {
-        if key_pending != 0 {
+        if serial_count != 0 {
             return 1
         }
         serial_pump()
-        if key_pending != 0 {
+        if serial_count != 0 {
             return 1
         }
         // -1 here is the end of the input, which a pipe has and a keyboard
@@ -382,8 +391,10 @@ func console_ready_on(con) -> word {
 func console_get_on(con) -> word {
     if con < 0 {
         serial_pump()
-        let c = key_pending
-        key_pending = 0
+        if serial_count == 0 { return 0 }
+        let c = serial_keys[serial_head]
+        serial_head = floor_rem(serial_head + 1, 729)
+        serial_count = serial_count - 1
         return c
     }
     return con_key_take(con)
@@ -769,6 +780,8 @@ func load_program(ref, name) -> word {
     proc_waitmode[slot] = 0
     draw_choice[slot] = -1
     fd_clear(slot)
+    debug_owner[slot] = -1 debug_step[slot] = 0
+    proc_group[slot] = 0 spawn_group[slot] = 0
     clear_words(environments + slot * ENV_WORDS * 3, ENV_WORDS)
 
     var r = 0
@@ -815,6 +828,7 @@ func activate(slot) {
     // control to a process that can never be taken away from it.
     syswrite(PMODE, MODE_USER)
     syswrite(PIE, 1)
+    syswrite(USER_STEP, debug_step[slot])
 }
 
 // A process and everything descended from it. Closing a terminal's window has
@@ -842,6 +856,14 @@ func kill_tree(slot) {
 // until somebody collects the status, which is what makes wait() work.
 func finish(slot, status) {
     if proc_state[slot] == FREE || proc_state[slot] == FINISHED { return }
+    var traced = 0
+    while traced < NPROC {
+        if traced != slot && debug_owner[traced] == slot && proc_parent[traced] == slot {
+            debug_owner[traced] = -1
+            kill_tree(traced)
+        }
+        traced = traced + 1
+    }
     // Its windows go with it. A rectangle whose owner has gone is a rectangle
     // nobody can ever draw in again.
     if graphical != 0 {
@@ -947,6 +969,8 @@ func event_would_answer(i) -> word {
 
 // Anything whose reason for waiting has gone away becomes runnable again.
 func wake_blocked() {
+    serial_pump()
+    if serial_cancel > 0 { let group = serial_cancel serial_cancel = 0 cancel_group(group) }
     // Before anything is decided: a datagram that has arrived is the only kind
     // of news that can change who is runnable without a process asking.
     net_poll()
@@ -983,6 +1007,9 @@ func wake_blocked() {
                 saved[i * REGS + SLOT_EPC] = saved[i * REGS + SLOT_EPC] + 3
                 proc_state[target] = FREE
             }
+        }
+        if debug_step[i] == 2 && proc_state[i] == READY {
+            debug_step[i] = 0 proc_state[i] = DEBUG_STOPPED
         }
         i = i + 1
     }
@@ -1403,6 +1430,11 @@ func sys_space(slot, into) -> word {
 }
 
 func sys_check(slot, into, repair) -> word {
+    var opened = 0
+    while opened < NSTREAM {
+        if stream_kind[opened] == STREAM_FILE { stream_finish_file(opened) }
+        opened = opened + 1
+    }
     let problems = check_disk(repair)
     let root = proc_root[slot]
     user_write(root, into, check_lost)
@@ -1524,6 +1556,8 @@ func sys_spawn(slot, path, command, in, out, err) -> word {
     }
     proc_dir[child] = proc_dir[slot]
     proc_parent[child] = slot
+    proc_group[child] = proc_group[slot]
+    if spawn_group[slot] > 0 { proc_group[child] = spawn_group[slot] }
     copy_words(environments + child * ENV_WORDS * 3, environments + slot * ENV_WORDS * 3, ENV_WORDS)
     fd_hand_over(child, slot, in, out, err)
     // The command line lands on the child's second page, which no program of a
@@ -2208,6 +2242,22 @@ func handle_syscall(slot, number) {
         saved[base + SLOT_A0] = sys_environment(slot, a0, a1, a2, a3)
         return
     }
+    if number == SYS_JOB_GROUP {
+        saved[base + SLOT_A0] = sys_job_group(slot, a0)
+        return
+    }
+    if number == SYS_DEBUG {
+        saved[base + SLOT_A0] = sys_debug(slot, a0, a1, a2, a3)
+        return
+    }
+    if number == SYS_DEBUG_BREAK {
+        if debug_owner[slot] >= 0 {
+            saved[base + SLOT_EPC] = saved[base + SLOT_EPC] - 3
+            debug_step[slot] = 0 proc_state[slot] = DEBUG_STOPPED
+            schedule()
+        } else { saved[base + SLOT_A0] = -1 }
+        return
+    }
     if number == SYS_MODEM_DIAL {
         saved[base + SLOT_A0] = sys_modem_dial(a0, a1)
         return
@@ -2364,6 +2414,19 @@ func kernel_trap() {
     if cause == CAUSE_SYSCALL {
         copy_short = 0
         handle_syscall(slot, value)
+        if serial_cancel > 0 {
+            let interrupted_group = serial_cancel serial_cancel = 0
+            cancel_group(interrupted_group)
+            schedule()
+        }
+        if debug_step[slot] == 1 {
+            if proc_state[slot] == READY {
+                debug_step[slot] = 0 proc_state[slot] = DEBUG_STOPPED
+                schedule()
+            } else {
+                if proc_state[slot] != FREE && proc_state[slot] != FINISHED { debug_step[slot] = 2 }
+            }
+        }
         if copy_short != 0 {
             copy_short = 0
             // A buffer the kernel could not translate. Reading or writing an
@@ -2396,6 +2459,11 @@ func kernel_trap() {
             // instruction. That is the E3 livelock, one level up.
             @TIMER_IRQ_ACK = 0
         }
+        return
+    }
+    if cause == CAUSE_DEBUG_STEP && debug_owner[slot] >= 0 {
+        debug_step[slot] = 0 proc_state[slot] = DEBUG_STOPPED
+        schedule()
         return
     }
     if cause == CAUSE_PAGE_FAULT {
@@ -2467,11 +2535,12 @@ func kernel_main() {
         console_write("kernel: the disk was interrupted; checking\n")
         let problems = check_disk(1)
         if problems > 0 {
-            console_write("kernel: reclaimed ")
+            console_write("kernel: check found ")
             console_number(check_lost)
             console_write(" lost sectors, ")
             console_number(check_shared)
             console_write(" shared\n")
+            if check_shared != 0 { console_write("kernel: structural conflicts; automatic repair refused\n") }
         }
     }
 

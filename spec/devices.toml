@@ -446,7 +446,7 @@ summary = "keys, as characters where there is one and as codes where there is no
   address = -5106
   width   = "word"
   access  = "r"
-  summary = "trit 0 shift, trit 1 control, trit 2 alt — each +1 while held"
+  summary = "modifiers captured with the last event popped from EVENT: trit 0 shift, trit 1 control, trit 2 alt, each +1 if held when that event arrived"
 
   [[devices.registers]]
   name    = "IRQ_ENABLE"

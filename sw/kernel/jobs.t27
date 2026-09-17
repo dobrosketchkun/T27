@@ -1,0 +1,53 @@
+var proc_group[NPROC]
+var spawn_group[NPROC]
+var group_sequence = 0
+var console_group[9]
+var serial_group = 0
+
+func group_console(slot) -> word {
+    let stream = fd_stream(slot, FD_STDIN)
+    if stream >= 0 && stream_kind[stream] == STREAM_CONSOLE { return stream_console[stream] }
+    let output = fd_stream(slot, FD_STDOUT)
+    if output >= 0 && stream_kind[output] == STREAM_CONSOLE { return stream_console[output] }
+    return -2
+}
+
+func cancel_group(group) {
+    if group <= 0 { return }
+    var i = 0
+    while i < NPROC {
+        if proc_group[i] == group { kill_tree(i) }
+        i = i + 1
+    }
+}
+
+func console_interrupt(con) {
+    var group = serial_group
+    if con >= 0 { group = console_group[con] }
+    cancel_group(group)
+}
+
+func sys_job_group(slot, operation) -> word {
+    let con = group_console(slot)
+    if operation == -2 {
+        cancel_group(spawn_group[slot])
+        return 0
+    }
+    if operation == -1 {
+        if proc_group[slot] == 0 {
+            if con == -1 && serial_group == spawn_group[slot] { serial_group = 0 }
+            if con >= 0 && console_group[con] == spawn_group[slot] { console_group[con] = 0 }
+        }
+        spawn_group[slot] = 0
+        return 0
+    }
+    if operation != 0 && operation != 1 || spawn_group[slot] != 0 { return -1 }
+    group_sequence = group_sequence + 1
+    let group = group_sequence
+    spawn_group[slot] = group
+    if operation == 1 && proc_group[slot] == 0 {
+        if con == -1 { serial_group = group }
+        if con >= 0 { console_group[con] = group }
+    }
+    return group
+}

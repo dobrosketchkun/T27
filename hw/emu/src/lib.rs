@@ -1000,11 +1000,21 @@ impl Machine {
             return self.take_trap(trap);
         }
 
+        let single_step = self.mode() == isa::mmu::USER
+            && self.sys[sysreg::USER_STEP as usize] == 1;
+        let executed_pc = self.pc;
         let outcome = self.execute();
         self.steps += 1;
 
         match outcome {
             Ok(next) => {
+                if single_step {
+                    return self.take_trap(Trap {
+                        cause: cause::DEBUG_STEP,
+                        tval: executed_pc,
+                        resume: next,
+                    });
+                }
                 self.pc = next;
                 Ok(())
             }
@@ -1013,6 +1023,7 @@ impl Machine {
     }
 
     fn take_trap(&mut self, trap: Trap) -> Result<(), Fault> {
+        self.sys[sysreg::USER_STEP as usize] = 0;
         let handler = self.sys[sysreg::TVEC as usize];
         if handler == 0 {
             return Err(Fault::Unhandled {

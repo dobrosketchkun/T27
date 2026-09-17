@@ -13,7 +13,7 @@ func choose_file(how, suggestion) -> word {
     ui_append(command, how)
     if @suggestion != 0 {
         ui_append(command, " ")
-        ui_append(command, suggestion)
+        if quote_word(command, suggestion, PATH_MAX_WORDS) < 0 { say("path too long for dialog") return -1 }
     }
     let pid = spawn("files", command, -1, -1, -1)
     if pid < 0 {

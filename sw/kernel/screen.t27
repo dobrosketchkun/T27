@@ -920,6 +920,10 @@ func screen_keys() {
             win_post(win_focus, EVENT_KEY, event, @KBD_MODIFIERS, 0)
             continue
         }
+        if event == 3 || ((event == 99 || event == 67) && (@KBD_MODIFIERS >> 1) % 3 != 0) {
+            console_interrupt(con)
+            continue
+        }
         if event == KEY_PAGE_UP {
             con_scroll_view(con, 1 - con_lines[con])
             win_damage(win_focus)

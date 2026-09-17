@@ -1,0 +1,61 @@
+var trace_mode[24]
+var trace_regs[27]
+var trace_info[16]
+var trace_word[2]
+extern var debug_yield_instruction
+func require(ok) {
+    if ok == 0 { puts("FAIL guest debugger\n") exit(1) }
+}
+func stopped(pid) {
+    var tries = 0
+    while tries < 10000 {
+        require(proc(pid, trace_info) != 0)
+        if trace_info[0] == 7 { return }
+        require(trace_info[0] != 4)
+        yield() tries = tries + 1
+    }
+    require(0)
+}
+func main() {
+    if arg(1, trace_mode, 24) >= 0 { yield() exit(0) }
+    require(syscall(SYS_DEBUG, 1, getpid(), trace_regs) == -1)
+    let child = syscall(SYS_DEBUG, 0, "guest-check", "guest-check child")
+    require(child >= 0)
+    stopped(child)
+    require(syscall(SYS_DEBUG, 1, child, trace_regs) == 0)
+    let start = trace_regs[0]
+    require(syscall(SYS_DEBUG, 4, child, -3, trace_word) == -1)
+    require(syscall(SYS_DEBUG, 4, child, start, trace_word) == 0)
+    let original = trace_word[0]
+    require(syscall(SYS_DEBUG, 5, child, start, @debug_break_instruction) == 0)
+    require(syscall(SYS_DEBUG, 2, child) == 0)
+    stopped(child)
+    require(syscall(SYS_DEBUG, 1, child, trace_regs) == 0 && trace_regs[0] == start)
+    require(syscall(SYS_DEBUG, 5, child, start, original) == 0)
+    require(syscall(SYS_DEBUG, 3, child) == 0)
+    stopped(child)
+    require(syscall(SYS_DEBUG, 1, child, trace_regs) == 0)
+    require(trace_regs[0] == start + 3 && trace_regs[2] > 0)
+    require(syscall(SYS_DEBUG, 3, child) == 0)
+    stopped(child)
+    require(syscall(SYS_DEBUG, 1, child, trace_regs) == 0)
+    require(trace_regs[0] != start + 3)
+    var steps = 0
+    while steps < 3000 {
+        require(syscall(SYS_DEBUG, 4, child, trace_regs[0], trace_word) == 0)
+        if trace_word[0] == @debug_yield_instruction { break }
+        require(syscall(SYS_DEBUG, 3, child) == 0)
+        stopped(child)
+        require(syscall(SYS_DEBUG, 1, child, trace_regs) == 0)
+        steps = steps + 1
+    }
+    require(steps < 3000)
+    let syscall_pc = trace_regs[0]
+    require(syscall(SYS_DEBUG, 3, child) == 0)
+    stopped(child)
+    require(syscall(SYS_DEBUG, 1, child, trace_regs) == 0 && trace_regs[0] == syscall_pc + 3)
+    require(syscall(SYS_DEBUG, 2, child) == 0)
+    require(wait(child) == 0)
+    puts("debugger checks passed\n")
+    exit(0)
+}

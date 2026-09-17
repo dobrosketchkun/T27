@@ -1,0 +1,66 @@
+extern var debug_break_instruction
+var debug_path[243]
+var debug_command[729]
+var debug_regs[27]
+var debug_info[16]
+var debug_value[2]
+var debug_arg[64]
+var breakpoint = 0
+var breakpoint_word = 0
+
+func debug_wait(pid) -> word {
+    while proc(pid, debug_info) != 0 {
+        if debug_info[0] == 7 { return 1 }
+        if debug_info[0] == 4 { return 0 }
+        yield()
+    }
+    return 0
+}
+
+func debug_address() -> word {
+    if word_of(debug_command, 1, debug_arg, 64) < 0 { return -1 }
+    return number_of(debug_arg)
+}
+
+func main() {
+    if arg(1, debug_path, 243) < 0 {
+        warn("usage: debug <program> [arguments]\n") exit(1)
+    }
+    let pid = syscall(SYS_DEBUG, 0, debug_path, arg_tail(1))
+    if pid < 0 { warn("debug: cannot launch program\n") exit(1) }
+    puts("debug: s step, c continue, r registers, b address (one-shot), x address, q quit\n")
+    while debug_wait(pid) != 0 {
+        if syscall(SYS_DEBUG, 1, pid, debug_regs) < 0 { break }
+        if breakpoint != 0 && debug_regs[0] == breakpoint {
+            syscall(SYS_DEBUG, 5, pid, breakpoint, breakpoint_word)
+            breakpoint = 0
+            puts("breakpoint\n")
+        }
+        puts("pc ") putnum(debug_regs[0]) puts(" debug> ")
+        if readline(debug_command, 729) < 0 { break }
+        let command = debug_command[0]
+        if command == 113 { break }
+        if command == 115 { syscall(SYS_DEBUG, 3, pid) continue }
+        if command == 99 { syscall(SYS_DEBUG, 2, pid) continue }
+        if command == 114 {
+            var i = 1
+            while i < 27 { puts("r") putnum(i) puts(" = ") putnum(debug_regs[i]) newline() i = i + 1 }
+            continue
+        }
+        if command == 120 || command == 98 {
+            let address = debug_address()
+            if syscall(SYS_DEBUG, 4, pid, address, debug_value) < 0 { warn("debug: invalid address\n") continue }
+            if command == 120 { putnum(debug_value[0]) newline() continue }
+            if address == breakpoint { debug_value[0] = breakpoint_word }
+            if breakpoint != 0 { syscall(SYS_DEBUG, 5, pid, breakpoint, breakpoint_word) }
+            breakpoint = address breakpoint_word = debug_value[0]
+            if syscall(SYS_DEBUG, 5, pid, address, @debug_break_instruction) < 0 { breakpoint = 0 warn("debug: cannot set breakpoint\n") }
+            continue
+        }
+        warn("debug: unknown command\n")
+    }
+    if proc(pid, debug_info) != 0 && debug_info[0] != 4 { kill(pid) }
+    let status = wait(pid)
+    puts("debug: exit ") putnum(status) newline()
+    exit(0)
+}

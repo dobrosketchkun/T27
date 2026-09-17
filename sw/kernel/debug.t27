@@ -1,0 +1,33 @@
+const DEBUG_STOPPED = 7
+var debug_owner[NPROC]
+var debug_step[NPROC]
+
+func sys_debug(slot, operation, pid, address, value) -> word {
+    if operation == 0 {
+        let child = sys_spawn(slot, pid, address, -1, -1, -1)
+        if child < 0 { return -1 }
+        debug_owner[child] = slot
+        proc_state[child] = DEBUG_STOPPED
+        return child
+    }
+    if pid < 0 || pid >= NPROC || pid == slot { return -1 }
+    if proc_parent[pid] != slot || debug_owner[pid] != slot || proc_state[pid] != DEBUG_STOPPED { return -1 }
+    if operation == 1 {
+        copy_to_user(proc_root[slot], address, saved + pid * REGS * 3, REGS)
+        return 0
+    }
+    if operation == 2 || operation == 3 {
+        debug_step[pid] = operation - 2
+        proc_state[pid] = READY
+        return 0
+    }
+    if operation == 4 || operation == 5 {
+        if address < 0 || address > 14348904 || address % 3 != 0 { return -1 }
+        let root = proc_root[pid]
+        if user_translate(root, address) == 0 || user_translate(root, address + 2) == 0 { return -1 }
+        if operation == 4 { user_write(proc_root[slot], value, user_word(root, address)) }
+        else { user_write(root, address, value) }
+        return 0
+    }
+    return -1
+}

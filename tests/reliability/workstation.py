@@ -91,7 +91,7 @@ exit
     output, tree = do._guest_run(disk, script, "workstation-reboot")
     (do.BUILD / "workstation-reboot.out").write_text(output, encoding="utf-8")
     assert "Hello from T27" in output and "project: built app" in output, output
-    assert "main.t27:3" in output and "the disk is sound" in output, output
+    assert "main.t27:3 in main" in output and "the disk is sound" in output, output
     assert "pkg: activated example 2" in output and "pkg: rolled back to 1" in output, output
     assert "Version two" in output and "pkg: removed" in output, output
     assert tree["packages"][1]["example"][1]["current"][1] == mkimage._words([49]), tree["packages"]
@@ -117,6 +117,7 @@ exit
         archive([("app", payload_words)], [("absent", "1")]),
         archive([("app", [0] * 243)]),
         archive([("app", payload_words)]) + mkimage._words([1]),
+        archive([("app", payload_words)])[:24] + mkimage._words([999, 999]) + archive([("app", payload_words)])[36:],
     ]
     commands = []
     for index, data in enumerate(malformed):

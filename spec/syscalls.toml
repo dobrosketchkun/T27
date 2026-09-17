@@ -213,7 +213,7 @@ args    = "none"
 name    = "CHECK"
 number  = 115
 args    = "a0 = a buffer of four words, a1 = +1 to repair, 0 to only look"
-summary = "check the sector table against the directory tree: lost sectors, shared sectors, bad chains, entries repaired"
+summary = "check the sector table against the directory tree; buffer: lost/reclaimed sectors, structural conflicts, total sectors, free sectors. Repair reclaims unreachable sectors only when no structural conflicts exist. Returns lost plus conflicts; caller must sync repairs"
 
 # ── drawing ────────────────────────────────────────────────────────────────
 #
@@ -598,4 +598,22 @@ number  = 161
 args    = "a0 = 0 get, 1 set, -1 unset; a1 = name; a2 = value/buffer; a3 = get buffer words"
 summary = "nine inherited variables per process, names up to 23 ASCII identifier characters, values up to 56 characters. Get returns length or -1 absent; set/unset return 0; -2 invalid, full or short buffer. Children receive independent copies"
 
-# Numbers 11..99 and 162.. are unassigned.
+[[calls]]
+name    = "JOB_GROUP"
+number  = 162
+args    = "a0 = 1 begin foreground spawn batch, 0 begin background batch, -1 end batch, -2 cancel batch"
+summary = "children spawned in a batch share a job group. Foreground console Ctrl+C ends that group and descendants with status -1. Nested jobs preserve the outer foreground owner. Returns group id when beginning, 0 when ending/cancelling, -1 invalid"
+
+[[calls]]
+name    = "DEBUG"
+number  = 163
+args    = "a0 operation; 0: a1 path, a2 command (spawn stopped); otherwise a1 child pid, a2/a3 operands"
+summary = "trace direct child: 1 copy 27 registers to a2 (slot zero PC), 2 continue, 3 step, 4 peek word at a2 into a3, 5 poke word a2 with a3. Inspection/mutation requires stopped state 7. Spawn returns pid; others 0 success/-1 error. Debugger exit terminates traced children"
+
+[[calls]]
+name    = "DEBUG_BREAK"
+number  = 164
+args    = "none"
+summary = "software breakpoint; a traced process stops in state 7 at this instruction. Untraced callers receive -1"
+
+# Numbers 11..99 and 165.. are unassigned.

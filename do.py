@@ -1865,6 +1865,10 @@ def cmd_test(argv: list[str]) -> int:
             [sys.executable, str(ROOT / "tests/reliability/shell.py")], cwd=ROOT)),
         ("guest crash reports", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/crashes.py")], cwd=ROOT)),
+        ("terminal cancellation", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/cancellation.py")], cwd=ROOT)),
+        ("filesystem recovery", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/recovery.py")], cwd=ROOT)),
         ("power interruption", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/powercut.py")], cwd=ROOT)),
         ("assembler", lambda: cmd_assembler([])),

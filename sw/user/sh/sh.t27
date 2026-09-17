@@ -302,6 +302,7 @@ func start_stage(text, feed, last) -> word {
 
 func run(command, background) {
     last_status = 0
+    if syscall(SYS_JOB_GROUP, 1 - background) < 0 { warn("sh: cannot create job\n") last_status = 1 return }
     npids = 0
     var p = command
     var feed = -1
@@ -325,11 +326,12 @@ func run(command, background) {
         feed = start_stage(stage, feed, last)
         if stage_failed != 0 {
             last_status = 1
+            syscall(SYS_JOB_GROUP, -2)
             break
         }
         if feed < 0 {
             if last == 0 {
-                return                 // a stage failed; the rest cannot run
+                break
             }
             break
         }
@@ -340,6 +342,7 @@ func run(command, background) {
     }
 
     if background != 0 {
+        syscall(SYS_JOB_GROUP, -1)
         var i = 0
         while i < npids {
             puts("[")
@@ -357,6 +360,7 @@ func run(command, background) {
         if result != 0 { status = result }
         k = k + 1
     }
+    syscall(SYS_JOB_GROUP, -1)
     if status != 0 {
         last_status = status
         puts("[")

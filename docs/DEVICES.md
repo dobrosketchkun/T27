@@ -55,7 +55,7 @@ owning 729 tryte addresses.
 | blit | 6 | `OP` | `-4384` | w | +1 copies, -1 fills with VALUE, 0 does nothing; a copy may overlap |
 | kbd | 7 | `EVENT` | `-5104` | r | pops one: >0 a Unicode scalar, <0 a special key, 0 nothing waiting |
 | kbd | 7 | `READY` | `-5105` | r | +1 when an event is waiting |
-| kbd | 7 | `MODIFIERS` | `-5106` | r | trit 0 shift, trit 1 control, trit 2 alt — each +1 while held |
+| kbd | 7 | `MODIFIERS` | `-5106` | r | modifiers captured with the last event popped from EVENT: trit 0 shift, trit 1 control, trit 2 alt, each +1 if held when that event arrived |
 | kbd | 7 | `IRQ_ENABLE` | `-5107` | rw | +1 to assert slot 7 while READY is +1 |
 | kbd | 7 | `IRQ_ACK` | `-5108` | w | write anything to lower slot 7 |
 | mouse | 8 | `X` | `-5833` | r | pixels from the left |

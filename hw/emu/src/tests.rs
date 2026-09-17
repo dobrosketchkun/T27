@@ -1163,6 +1163,45 @@ fn the_fast_decoder_refuses_what_the_tables_refuse() {
 }
 
 #[test]
+fn queued_keys_keep_their_own_modifiers() {
+    let mut m = screen_machine();
+    let keyboard = m.device_as::<Keyboard>(7).unwrap();
+    keyboard.push_char('a');
+    keyboard.set_modifier(crate::screen::CONTROL, true);
+    keyboard.push_char('b');
+    keyboard.set_modifier(crate::screen::CONTROL, false);
+    keyboard.push_char('c');
+    for (key, modifiers) in [('a', 0), ('b', 3), ('c', 0)] {
+        assert_eq!(m.read_word(isa::dev::KBD_EVENT).unwrap(), key as i64);
+        assert_eq!(m.read_word(isa::dev::KBD_MODIFIERS).unwrap(), modifiers);
+    }
+}
+
+#[test]
+fn user_single_step_skips_kernel_work_and_traps_after_one_instruction() {
+    let (mut m, _) = machine(&[
+        ("NOP", Operands::default()),
+        ("LDI", Operands { rd: reg(5), imm: 123, ..Default::default() }),
+        ("LDI", Operands { rd: reg(5), imm: 456, ..Default::default() }),
+        ("HALT", Operands::default()),
+    ]);
+    m.sys[sysreg::TVEC as usize] = 9;
+    m.sys[sysreg::USER_STEP as usize] = 1;
+    m.step().unwrap();
+    assert_eq!(m.pc, 3);
+    assert_eq!(m.sys[sysreg::USER_STEP as usize], 1);
+    m.sys[sysreg::MODE as usize] = isa::mmu::USER;
+    m.step().unwrap();
+    assert_eq!(m.regs[5], 123);
+    assert_eq!(m.pc, 9);
+    assert_eq!(m.sys[sysreg::CAUSE as usize], cause::DEBUG_STEP);
+    assert_eq!(m.sys[sysreg::EPC as usize], 6);
+    assert_eq!(m.sys[sysreg::TVAL as usize], 3);
+    assert_eq!(m.sys[sysreg::USER_STEP as usize], 0);
+    assert_eq!(m.sys[sysreg::MODE as usize], isa::mmu::KERNEL);
+}
+
+#[test]
 fn entropy_mode_and_sequence_survive_restore() {
     use crate::devices::{Device, Entropy};
     let mut seeded = Entropy::new(27);

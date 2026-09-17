@@ -117,6 +117,12 @@ number  = 11
 access  = "rw"
 summary = "kernel trap-entry temporary, allowing register preservation without an addressable memory scratch word"
 
+[[registers]]
+name    = "USER_STEP"
+number  = 12
+access  = "rw"
+summary = "+1 requests a debug trap after the next successfully executed user instruction; traps clear it, kernel instructions do not consume it"
+
 
 # ─── Causes ────────────────────────────────────────────────────────────────
 #
@@ -172,3 +178,9 @@ name    = "PRIVILEGE_FAULT"
 number  = 7
 tval    = "the instruction word"
 summary = "user mode attempted something only the kernel may do"
+
+[[causes]]
+name    = "DEBUG_STEP"
+number  = 8
+tval    = "address of the executed instruction"
+summary = "USER_STEP completed; EPC is the next instruction address"

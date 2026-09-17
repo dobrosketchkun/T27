@@ -80,6 +80,10 @@ func file_save(path, data, count) -> word {
 
 // Stage two complete sibling replacements, then activate them together.
 func file_save_pair(first, first_data, first_count, second, second_data, second_count) -> word {
+    var first_mode = (1 << PERM_READ) + (1 << PERM_WRITE)
+    if stat(first, file_info) > 0 { first_mode = file_info[DIR_OFF_MODE / 3] }
+    var second_mode = (1 << PERM_READ) + (1 << PERM_WRITE)
+    if stat(second, file_info) > 0 { second_mode = file_info[DIR_OFF_MODE / 3] }
     if file_sibling(first) < 0 { return -1 }
     file_first_temp[0] = 0
     if file_append(file_first_temp, file_temp) < 0 { return -1 }
@@ -98,6 +102,9 @@ func file_save_pair(first, first_data, first_count, second, second_data, second_
     }
     file_pairs[0] = file_first_temp file_pairs[1] = first
     file_pairs[2] = file_temp file_pairs[3] = second
+    if set_mode(file_first_temp, first_mode) < 0 || set_mode(file_temp, second_mode) < 0 {
+        delete(file_first_temp) delete(file_temp) return -1
+    }
     let result = syscall(SYS_REPLACE_FILES, file_pairs, 2)
     if result < 0 { delete(file_first_temp) delete(file_temp) }
     return result

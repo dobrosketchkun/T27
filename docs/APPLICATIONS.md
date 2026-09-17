@@ -78,14 +78,18 @@ and backslash escaping (literal inside single quotes). Operators inside quotes
 or escaped with backslash are ordinary argument characters. Redirection paths
 may be quoted, and arguments may follow redirections. Malformed quotes/escapes
 fail before starting commands. Runtime arg()/word_of() decode the same syntax;
-arg_tail() preserves spelling for forwarding. It does not yet support expansion,
-conditionals, or substitutions. Keep build paths free of spaces. Command lines
+arg_tail() preserves spelling for forwarding. `set NAME value` and `unset NAME`
+manage nine inherited variables (23-character names, 56-character values).
+`$NAME` and `$?` expand outside single quotes; values remain literal arguments
+and cannot introduce operators. Children receive independent environment copies.
+There are no conditionals or command substitutions. Quote paths containing
+spaces in build scripts. Command lines
 hold at most 728 characters, with at most nine pipeline stages. An overlong or
 unreadable script line fails rather than executing a truncated command.
 
 Compiler diagnostics use `comp: path:line: message`. `write --line N path` opens
 a one-based source line, clamped to the document. The graphical editor supports
-729 lines of up to 242 characters each and rejects files that exceed its limits.
+2,187 lines of up to 242 characters each and rejects files that exceed its limits.
 The headless editor holds 4,000 words and 400 lines; larger files are refused.
 
 On a process fault the kernel reports the program name, fault, and instruction
@@ -96,10 +100,24 @@ locate app.map 19716
 project edit main.t27 3
 ```
 
+`debug ./app arguments` launches a stopped child. Its prompt accepts `s` (one
+instruction), `c` (continue), `r` (registers), `x address` (read a word),
+`b address` (one one-shot breakpoint), and `q` (terminate the child). Use
+`locate` to resolve reported PCs. Inspection is restricted to the debugger's
+stopped children; exiting the debugger terminates traced children. Blocking
+syscalls complete before a step stops again. This is an instruction debugger,
+without expression evaluation, variable inspection, or reverse execution.
+
+Foreground pipelines and descendants form a job group. Terminal Ctrl+C
+terminates it and returns to the shell. Partial pipeline startup also cancels
+started stages. Background jobs are reaped when the prompt resumes; there is
+no suspend/resume job-control interface.
+
 The address above is an example; use the actual address from the fault report.
 `resources` reports free physical pages, page size, process/descriptor limits,
 and each process's program/heap pages, descriptor count, parent and state.
 States 1 through 6 mean ready, input, child wait, finished, event wait, and network wait.
+State 7 means stopped by a guest debugger.
 Program/heap pages exclude kernel page tables and display buffers. `ps` scans
 the full process table. Process names in kernel diagnostics remain abbreviated.
 
@@ -142,7 +160,9 @@ does not claim protection against faulty storage hardware or all physical
 power-loss behavior.
 
 After an unexpected stop, boot the backed image and run `fsck`. `fsck repair`
-requests the existing repair operation; make a host copy of the backing image
+reclaims unreachable sectors only when structural checks pass; cyclic or shared
+chains cause repair refusal. Traversal is bounded even for cyclic directories.
+Make a host copy of the backing image
 before repairing damage. Export projects regularly, and copy the archive off the
 guest disk with the existing `share`/host `do.py copy` workflow. An archive on the
 same disk is not an independent backup.
@@ -192,7 +212,7 @@ Only then does it replace `/packages/name/current`. An upgrade records the old
 version in `previous`; rollback reactivates that version after checking its
 dependencies. Interrupted installs can leave an unactivated version or staging
 directory; the old active version remains usable. Such remnants consume space
-and require manual cleanup before retrying the same version.
+and can be removed deliberately before retrying the same version.
 
 `run` preserves the caller's working directory for user data and gives the
 application its installed absolute path as argument zero, followed by any
@@ -201,9 +221,11 @@ Installed version directories are immutable by convention, not access control.
 
 Removal deactivates the package and retains its versions for recovery; rollback
 can undo removal. It does not delete project or user data. There is no automatic
-garbage collector. Dependencies are exact direct-version checks at install,
-rollback and run time. Changing/removing a dependency can make a dependent
-unrunnable until the required version is restored; there is no global solver.
+garbage collector. `pkg prune name version` removes a named obsolete version,
+protecting both the active and rollback versions. `pkg check name` validates
+the active executable and its dependencies. Dependencies are exact direct
+versions; activation/removal that would break another active package is refused
+with the conflicting package and requirement. There is no global solver.
 
 ## Guest file formats
 
@@ -225,8 +247,10 @@ volatile. Frame inspection is bounded and stops on invalid links; hand-written
 assembly and damaged stacks may yield incomplete traces. Return addresses point
 after a call; subtract one instruction (three trytes) for call-site lookup.
 
-**Package archives:** four header words `1`, `file_count`, `name_length`,
-`version_length`; then name and version characters; then a dependency count.
+**Package archives:** six header words `2`, `file_count`, `name_length`,
+`version_length`, `sdk_major`, `sdk_minor`; then name and version characters;
+then a dependency count. SDK versions must match the system's ISA/API epoch
+before extraction; executable headers are independently checked.
 Each dependency has two length words followed by its name and version. Each file
 has `name_length`, `content_word_count`, `mode`, then name and contents. No padding
 or trailing data is permitted. Structural validation and executable-header

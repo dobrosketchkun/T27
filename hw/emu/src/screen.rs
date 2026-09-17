@@ -310,21 +310,22 @@ pub const ALT: u32 = 2;
 
 #[derive(Default)]
 pub struct Keyboard {
-    events: std::collections::VecDeque<i64>,
+    events: std::collections::VecDeque<(i64, i64)>,
     modifiers: i64,
+    event_modifiers: i64,
     irq_enable: bool,
 }
 
 impl Keyboard {
     /// A key with a character of its own.
     pub fn push_char(&mut self, c: char) {
-        self.events.push_back(c as i64);
+        self.events.push_back((c as i64, self.modifiers));
     }
 
     /// A key without one — arrows, function keys. Codes are negative, so the
     /// sign trit separates the two kinds and no character has to be stolen.
     pub fn push_key(&mut self, code: i64) {
-        self.events.push_back(code);
+        self.events.push_back((code, self.modifiers));
     }
 
     pub fn set_modifier(&mut self, trit: u32, held: bool) {
@@ -347,9 +348,12 @@ impl Device for Keyboard {
 
     fn read(&mut self, index: i64) -> Option<i64> {
         match index {
-            0 => Some(self.events.pop_front().unwrap_or(0)),
+            0 => Some(match self.events.pop_front() {
+                Some((key, modifiers)) => { self.event_modifiers = modifiers; key }
+                None => 0,
+            }),
             1 => Some(!self.events.is_empty() as i64),
-            2 => Some(self.modifiers),
+            2 => Some(self.event_modifiers),
             3 => Some(self.irq_enable as i64),
             _ => None,
         }
