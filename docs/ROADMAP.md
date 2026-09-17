@@ -3,6 +3,11 @@
 Bird's-eye plan. Companion to `PROJECT.md` (what and why) and `LAYOUT.md`
 (where things live).
 
+The current E17 implementation milestone is [PLATFORM.md](PLATFORM.md): language
+and SDK, resource scalability, application cooperation, session management, and
+document interoperability. Its runnable integration checks are the current exit
+criteria. New everyday applications are deliberately deferred.
+
 ---
 
 ## How to read this

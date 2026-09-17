@@ -1,0 +1,60 @@
+# Extensible workstation platform
+
+This milestone implements the five platform areas approved on 2026-09-18.
+Everyday applications are explicitly excluded. At completion, remind the user
+to discuss the purpose and specifics of that separate application milestone.
+
+Native memory, strings and files remain ternary: trits, trytes and words.
+Eight-bit octets exist only at external binary/UTF-8 boundaries. Contracts may
+change freely; update both toolchains and every consumer, without migration
+paths. Commit tested increments and record actual evidence here.
+
+## Implementation sequence and acceptance
+
+1. [ ] Language and SDK: records with named fields, module namespaces, local
+   arrays, and stronger declaration/return/access checks in both independent
+   compilers. Exercise recursion and separate modules, reject invalid programs,
+   use the features in real platform code, and retain self-hosting and exact
+   host/guest output agreement. Document remaining language limits explicitly.
+2. [ ] Resource scalability: allocated stream/process resources with explicit
+   capacity and domain quotas, replacing the global 27-stream bottleneck;
+   multiple independently owned modem connections, with close/exit cleanup.
+   Demonstrate concurrent applications and independent network clients without
+   obtaining broader authority or leaking resources.
+3. [ ] Application cooperation: local request/reply IPC with descriptor
+   delegation and peer identity; unified readiness waiting for descriptors,
+   messages, timers and child completion. Handle full queues, cancellation,
+   disconnects and process exit. Demonstrate a restricted application using a
+   specifically delegated document without acquiring directory-wide access.
+4. [ ] System/session management: a small guest session/service manager with
+   ordered startup, bounded restart policy, clean shutdown, shared settings
+   ownership and workspace restoration. Restart the panel independently of
+   applications. Use actual desktop services rather than an unused framework.
+5. [ ] Documents/interoperability: explicit octet and UTF-8 boundary helpers,
+   broader text input/rendering, large-document editing and directory search,
+   and standard text/data import/export. Preserve native word-based documents;
+   test malformed external encodings, non-ASCII round trips, and documents beyond
+   the current editor limits. Integrate useful operations with existing apps.
+
+## Integration acceptance
+
+- [ ] Files opens a specifically selected document in a restricted editor.
+- [ ] Directory search runs in the background without blocking the desktop.
+- [ ] A viewer can delegate image data to another existing application.
+- [ ] Two internet clients progress independently; one closing does not break
+  the other, and resource accounting returns to baseline.
+- [ ] Restarting the panel preserves applications; settings and a saved workspace
+  survive reboot, with graceful handling of missing files or programs.
+- [ ] Generated specifications, host and guest compiler checks, relevant unit,
+  guest, graphical and network tests pass; the full guest system reproduces the
+  host-built image. Record failures and their corrected reruns transparently.
+
+## Deferred deliberately
+
+No new everyday application, public package repository, full web browser, SMP,
+swapping or kernel-architecture rewrite. Existing applications are extended only
+to exercise and expose the approved platform capabilities.
+
+## Evidence
+
+Implementation has not yet been completed. Unchecked items remain outstanding.
