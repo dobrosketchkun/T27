@@ -262,7 +262,11 @@ func main() {
     page_geometry()
     clear_document()
     if wanted != 0 {
-        if load(wanted) == 0 {
+        // A missing file is a new named document; an unreadable existing file
+        // must not become the destination of the empty document.
+        if stat(wanted, save_info) == 0 {
+            ui_copy(path, wanted)
+        } else if load(wanted) == 0 {
             ui_copy(path, wanted)
         }
     }

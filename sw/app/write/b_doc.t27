@@ -51,13 +51,15 @@ func add_char(c) {
 }
 
 var loaded_lengths[LINES]
+var load_text = 0
 func load(where) -> word {
     let fd = open(where, OPEN_READ)
     if fd < 0 {
         document_error = 1
         return -1
     }
-    let staged = alloc(LINES * COLUMNS * 3)
+    if load_text == 0 { load_text = alloc(LINES * COLUMNS * 3) }
+    let staged = load_text
     if staged == 0 {
         close(fd)
         document_error = 1
@@ -89,14 +91,13 @@ func load(where) -> word {
     }
     close(fd)
     if bad != 0 {
-        free(staged)
         document_error = 1
         return -1
     }
     @(staged + (row * COLUMNS + col) * 3) = 0
     loaded_lengths[row] = col
     clear_document()
-    free(text)
+    load_text = text
     text = staged
     line_count = row + 1
     var j = 0

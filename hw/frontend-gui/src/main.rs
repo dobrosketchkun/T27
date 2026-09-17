@@ -38,7 +38,7 @@ usage: t27-gui [options]
     --stats               instructions and frames, to stderr, when it stops
     --frames <n>          quit after this many turns of the loop
     --screenshot <file>   write the last presented frame as a PPM and quit
-    --disk-out <file>     write the disk back out when the machine stops
+    --disk-out <file>     persist the disk on guest sync and on exit
     --mouse <script>      x,y,buttons[,wheel];... one step a frame, for driving
                           it without a hand. buttons: l, m, r, or - for none
                           (what is typed on the standard input is played the
@@ -182,6 +182,7 @@ struct App {
     frame_limit: Option<u64>,
     screenshot: Option<String>,
     disk_out: Option<String>,
+    output_error: Option<String>,
     /// Mouse positions to play back, one a frame. The same idea as piping
     /// input at the keyboard: a way to drive the machine without a person, so
     /// that something as physical as dragging over text can be tested at all.
@@ -357,6 +358,7 @@ impl App {
             && let Err(error) = self.write_screenshot(&path)
         {
             eprintln!("t27-gui: cannot write {path}: {error}");
+            self.output_error = Some(format!("cannot write {path}: {error}"));
         }
         // A session at the window keeps its files the same way a session at
         // the terminal does. Losing them because the machine was graphical
@@ -370,6 +372,7 @@ impl App {
             }
             if let Err(error) = t27_emu::storage::atomic_write(&path, &bytes) {
                 eprintln!("t27-gui: cannot write {path}: {error}");
+                self.output_error = Some(format!("cannot write {path}: {error}"));
             }
         }
         event_loop.exit();
@@ -720,6 +723,7 @@ fn main() -> Result<(), String> {
         frame_limit: options.frames,
         screenshot: options.screenshot,
         disk_out: options.disk_out,
+        output_error: None,
         mouse_script: parse_mouse(options.mouse.as_deref())?,
         mouse_step: 0,
         typed_keys: typed_keys.into_iter().collect(),
@@ -732,5 +736,9 @@ fn main() -> Result<(), String> {
     event_loop.set_control_flow(ControlFlow::Poll);
     event_loop
         .run_app(&mut app)
-        .map_err(|e| format!("event loop: {e}"))
+        .map_err(|e| format!("event loop: {e}"))?;
+    match app.output_error {
+        Some(error) => Err(error),
+        None => Ok(()),
+    }
 }

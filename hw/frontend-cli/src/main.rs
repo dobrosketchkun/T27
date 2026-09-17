@@ -24,7 +24,7 @@ usage: t27 [options]
 
     --rom <file>          boot ROM, loaded at address 0 and started there
     --disk <file>         .timg attached to the block device
-    --disk-out <file>     write the disk back out when the machine stops
+    --disk-out <file>     persist the disk on guest sync and on exit
     --blank <sectors>     put a blank disk in the second drive
     --blank-out <file>    write that one out when the machine stops
     --time <seconds|now>  what the clock starts at (default 0, the epoch;

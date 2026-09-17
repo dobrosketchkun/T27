@@ -535,8 +535,10 @@ offset = [0, 60]
 size   = [12, 2]
 screen = """
 / $ cat note
-saved text
+saved text/
 """
+# No newline was typed: saving preserves that, so the next shell prompt starts
+# immediately after the text. The crop includes its leading slash.
 # Cut something out and put it back somewhere else, entirely from the menu.
 #
 # The editor's whole clipboard was untested: `borrowed text` pastes what a
@@ -832,4 +834,3 @@ apps
 mine
 system
 """
-
