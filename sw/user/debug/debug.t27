@@ -5,8 +5,38 @@ var debug_regs[27]
 var debug_info[16]
 var debug_value[2]
 var debug_arg[64]
-var breakpoint = 0
-var breakpoint_word = 0
+const DEBUG_BREAKPOINTS = 9
+var breakpoints[DEBUG_BREAKPOINTS]
+var breakpoint_words[DEBUG_BREAKPOINTS]
+
+func debug_break_find(address) -> word {
+    var i = 0
+    while i < DEBUG_BREAKPOINTS {
+        if breakpoints[i] == address { return i }
+        i = i + 1
+    }
+    return -1
+}
+
+func debug_break_remove(pid, index) -> word {
+    if index < 0 || index >= DEBUG_BREAKPOINTS || breakpoints[index] == 0 { return -1 }
+    if syscall(SYS_DEBUG, 5, pid, breakpoints[index], breakpoint_words[index]) < 0 { return -1 }
+    breakpoints[index] = 0
+    return 0
+}
+
+func debug_break_add(pid, address) -> word {
+    if address <= 0 { return -1 }
+    let existing = debug_break_find(address)
+    if existing >= 0 { return existing }
+    let vacant = debug_break_find(0)
+    if vacant < 0 { return -1 }
+    if syscall(SYS_DEBUG, 4, pid, address, debug_value) < 0 { return -1 }
+    let original = debug_value[0]
+    if syscall(SYS_DEBUG, 5, pid, address, @debug_break_instruction) < 0 { return -1 }
+    breakpoints[vacant] = address breakpoint_words[vacant] = original
+    return vacant
+}
 
 func debug_wait(pid) -> word {
     while proc(pid, debug_info) != 0 {
@@ -28,20 +58,38 @@ func main() {
     }
     let pid = syscall(SYS_DEBUG, 0, debug_path, arg_tail(1))
     if pid < 0 { warn("debug: cannot launch program\n") exit(1) }
-    puts("debug: s step, c continue, r registers, b address (one-shot), x address, q quit\n")
+    puts("debug: s instruction, n source step, m map, c continue, r registers, b address, d address, l breakpoints, x address, q quit\n")
     while debug_wait(pid) != 0 {
         if syscall(SYS_DEBUG, 1, pid, debug_regs) < 0 { break }
-        if breakpoint != 0 && debug_regs[0] == breakpoint {
-            syscall(SYS_DEBUG, 5, pid, breakpoint, breakpoint_word)
-            breakpoint = 0
+        let hit = debug_break_find(debug_regs[0])
+        if hit >= 0 {
+            if debug_break_remove(pid, hit) < 0 { warn("debug: cannot restore breakpoint\n") break }
             puts("breakpoint\n")
         }
+        if debug_map[0] != 0 { debug_source_show(debug_regs[0]) }
         puts("pc ") putnum(debug_regs[0]) puts(" debug> ")
         if readline(debug_command, 729) < 0 { break }
         let command = debug_command[0]
         if command == 113 { break }
         if command == 115 { syscall(SYS_DEBUG, 3, pid) continue }
+        if command == 110 { debug_source_step(pid) continue }
+        if command == 109 {
+            if word_of(debug_command, 1, debug_map, 243) < 1 { debug_map[0] = 0 warn("debug: name a source map\n") }
+            continue
+        }
         if command == 99 { syscall(SYS_DEBUG, 2, pid) continue }
+        if command == 108 {
+            var listed = 0
+            while listed < DEBUG_BREAKPOINTS {
+                if breakpoints[listed] != 0 { putnum(breakpoints[listed]) puts(" one-shot\n") }
+                listed = listed + 1
+            }
+            continue
+        }
+        if command == 100 {
+            if debug_break_remove(pid, debug_break_find(debug_address())) < 0 { warn("debug: no breakpoint removed\n") }
+            continue
+        }
         if command == 114 {
             var i = 1
             while i < 27 { puts("r") putnum(i) puts(" = ") putnum(debug_regs[i]) newline() i = i + 1 }
@@ -51,10 +99,7 @@ func main() {
             let address = debug_address()
             if syscall(SYS_DEBUG, 4, pid, address, debug_value) < 0 { warn("debug: invalid address\n") continue }
             if command == 120 { putnum(debug_value[0]) newline() continue }
-            if address == breakpoint { debug_value[0] = breakpoint_word }
-            if breakpoint != 0 { syscall(SYS_DEBUG, 5, pid, breakpoint, breakpoint_word) }
-            breakpoint = address breakpoint_word = debug_value[0]
-            if syscall(SYS_DEBUG, 5, pid, address, @debug_break_instruction) < 0 { breakpoint = 0 warn("debug: cannot set breakpoint\n") }
+            if debug_break_add(pid, address) < 0 { warn("debug: cannot set breakpoint (invalid address or all nine slots used)\n") }
             continue
         }
         warn("debug: unknown command\n")

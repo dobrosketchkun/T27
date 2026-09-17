@@ -1,0 +1,62 @@
+// Source stepping follows guest source-map ranges, not host debugger state.
+var debug_map[243]
+var debug_map_words[5]
+var debug_map_path[243]
+var debug_map_symbol[243]
+var debug_source_path[243]
+var debug_source_symbol[243]
+var debug_source_start = 0
+var debug_source_end = 0
+var debug_source_line = 0
+
+func debug_source(address) -> word {
+    let fd = open(debug_map, OPEN_READ)
+    if fd < 0 { return -1 }
+    var valid = 1 var found = 0 var records = 0
+    if read(fd, debug_map_words, 1) != 1 || debug_map_words[0] != 2 { valid = 0 }
+    while valid != 0 {
+        let got = read(fd, debug_map_words, 5)
+        if got == 0 { break }
+        records = records + 1
+        if got != 5 || records > 100000 { valid = 0 break }
+        let first = debug_map_words[0] let end = debug_map_words[1]
+        let line = debug_map_words[2] let path_words = debug_map_words[3]
+        let symbol_words = debug_map_words[4]
+        if first < 0 || end <= first || line < 1 || path_words < 1 || path_words > 242 || symbol_words < 0 || symbol_words > 242 { valid = 0 break }
+        if read(fd, debug_map_path, path_words) != path_words { valid = 0 break }
+        if symbol_words > 0 && read(fd, debug_map_symbol, symbol_words) != symbol_words { valid = 0 break }
+        debug_map_path[path_words] = 0 debug_map_symbol[symbol_words] = 0
+        if address >= first && address < end {
+            found = found + 1
+            debug_source_start = first debug_source_end = end debug_source_line = line
+            copy_line(debug_source_path, debug_map_path, 243)
+            copy_line(debug_source_symbol, debug_map_symbol, 243)
+        }
+    }
+    close(fd)
+    if valid == 0 || found > 1 { return -1 }
+    return found
+}
+
+func debug_source_show(address) {
+    let found = debug_source(address)
+    if found < 0 { warn("debug: unreadable or malformed source map\n") return }
+    if found == 0 { puts("unmapped instruction\n") return }
+    puts(debug_source_path) putc(58) putnum(debug_source_line)
+    if debug_source_symbol[0] != 0 { puts(" in ") puts(debug_source_symbol) }
+    newline()
+}
+
+func debug_source_step(pid) {
+    if debug_map[0] == 0 { warn("debug: use m <map> first\n") return }
+    if debug_source(debug_regs[0]) < 1 { warn("debug: current instruction has no valid source range\n") return }
+    let first = debug_source_start let end = debug_source_end
+    var steps = 0
+    while steps < 10000 {
+        if syscall(SYS_DEBUG, 3, pid) < 0 || debug_wait(pid) == 0 { return }
+        if syscall(SYS_DEBUG, 1, pid, debug_regs) < 0 { return }
+        steps = steps + 1
+        if debug_regs[0] < first || debug_regs[0] >= end || debug_break_find(debug_regs[0]) >= 0 { return }
+    }
+    puts("debug: source-step budget reached; process remains stopped\n")
+}
