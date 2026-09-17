@@ -7,7 +7,7 @@
 // program's, in the program's own code -- which is the whole reason the
 // device stops where it does.
 //
-// One connection belongs to its dialling process until hangup or exit.
+// Each process has an independent channel until hangup or exit.
 // The syscall dispatcher checks network authority and ownership.
 
 // The staging buffer. A user program's buffer is virtual and the device is
@@ -15,7 +15,7 @@
 // bounce a disk read makes, for the same reason.
 const MODEM_CHUNK = 4096
 var modem_staging[MODEM_CHUNK]
-var modem_owner = -1
+var modem_owned[NPROC]
 
 func sys_modem_dial(address, port) -> word {
     if port < 1 {

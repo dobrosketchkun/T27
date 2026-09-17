@@ -595,7 +595,7 @@ fn main() -> Result<(), String> {
     }
     // A modem with a socket behind it. The machine has the hardware whatever
     // happens; this is what makes it able to reach something.
-    machine.attach_line(Box::new(t27_emu::TcpLine::new()));
+    machine.attach_line(|| Box::new(t27_emu::TcpLine::new()));
     if let Some(seed) = options.seed {
         machine.seed_entropy(seed);
     }

@@ -90,6 +90,8 @@ owning 729 tryte addresses.
 | modem | 11 | `WAITING` | `-8027` | r | bytes that have arrived and not been taken |
 | modem | 11 | `IRQ_ENABLE` | `-8028` | rw | +1 to interrupt while bytes are waiting or the connection has gone |
 | modem | 11 | `IRQ_ACK` | `-8029` | w | any value acknowledges; the line stays raised while the reason for it stands |
+| modem | 11 | `CHANNEL` | `-8030` | rw | selected independent connection, 0..80; an invalid selection is refused and leaves the selection unchanged |
+| modem | 11 | `CHANNELS` | `-8031` | r | connection capacity, 81; backing connections are created on dial and released on explicit hangup |
 | entropy | 12 | `VALUE` | `-8749` | r | a uniform fresh word from native OS randomness; --seed selects deterministic test data; unavailable in raw WASM |
 
 ## Interrupts

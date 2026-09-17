@@ -530,9 +530,9 @@ summary = "write one sector to the second drive. Returns 0, or -1"
 # response, or a certificate from a byte: dialling, protocols and encryption
 # are the program's, in the program's own code.
 #
-# One connection, owned by the process that successfully dials it. Other
-# processes cannot inspect, read, write or disconnect it. Hangup and process
-# exit release ownership. All modem calls require network authority.
+# Each process owns an independent connection, released on hangup or exit.
+# Children do not inherit it. All modem calls require network authority.
+# The kernel selects a private device channel before every operation.
 
 [[calls]]
 name    = "MODEM_DIAL"
@@ -630,7 +630,7 @@ sandbox = 327
 
 [api]
 major = 1
-minor = 2
+minor = 3
 features = 127
 
 [error]
@@ -675,7 +675,7 @@ summary = "last policy/storage/contract error: 0 none, 1 denied, 2 quota, 3 inva
 name = "BOOT_CONTROL"
 number = 170
 args = "a0 operation: 0 query into a1[6], 1 stage directory a1, 2 confirm, -1 rollback, -2 rescue next boot, -3 resume normal boot; 3 export selected kernel sector a1 to a2[243]; 4 attest health for running candidate directory a1"
-summary = "administrator only. Stage requires /systems/name/kernel and /systems/name/system with compatible sh; kernel and base switch together. Query: active, previous, candidate kernel starts, state, selected system reference, rescue flag. Export returns 1 sector, 0 end, -1 failure; others 0/-1. Confirmation requires a health attestation for this candidate during this boot; bootctl performs integrity, filesystem, shell and storage checks before attesting. Reboot clears attestation. Unconfirmed candidate falls back on next boot; original kernel/system remain rescue. Selector persistence uses atomic-image device contract"
+summary = "administrator only. Stage requires /systems/name/kernel and /systems/name/system with compatible sh; kernel and base switch together. Query: active, previous, candidate kernel starts, state, selected system reference, rescue flag. Export returns 1 sector, 0 end, -1 failure; others 0/-1. Confirmation requires a health attestation for this candidate during this boot; bootctl performs integrity, filesystem, shell and storage checks before attesting. Reboot clears attestation. Unconfirmed candidate falls back on next boot; original kernel/system remain rescue. Selector persistence uses the mandatory journal and sector-flush contract"
 
 [[calls]]
 name = "CHECK_WORK"

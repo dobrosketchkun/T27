@@ -1,4 +1,4 @@
-//! The modem: one connection to somewhere else.
+//! The modem: independently selected connections to somewhere else.
 //!
 //! Dial an address and a port; bytes go out and bytes come in until one end
 //! hangs up. The device knows nothing above that — not a name, not a URL, not
@@ -13,7 +13,7 @@ use crate::devices::{Device, Transfer};
 use t27_core::isa::dev;
 
 /// Tags the outbound transfer, so `deliver` knows what it is finishing.
-const SENDING: i64 = 0;
+const CHANNELS: i64 = 81; // spec/devices.toml, modem CHANNELS
 
 /// How often the line is asked whether anything has arrived. A system call per
 /// instruction would cost more than the emulator; once per simulated
@@ -52,7 +52,9 @@ pub trait Line {
 }
 
 pub struct Modem {
-    line: Option<Box<dyn Line>>,
+    lines: std::collections::BTreeMap<i64, Box<dyn Line>>,
+    factory: Option<fn() -> Box<dyn Line>>,
+    channel: i64,
     address: i64,
     port: i64,
     buffer: i64,
@@ -67,7 +69,9 @@ pub struct Modem {
 impl Modem {
     pub fn new() -> Self {
         Self {
-            line: None,
+            lines: std::collections::BTreeMap::new(),
+            factory: None,
+            channel: 0,
             address: 0,
             port: 0,
             buffer: 0,
@@ -80,31 +84,32 @@ impl Modem {
         }
     }
 
-    pub fn attach(&mut self, line: Box<dyn Line>) {
-        self.line = Some(line);
+    pub fn attach(&mut self, factory: fn() -> Box<dyn Line>) {
+        self.lines.clear();
+        self.factory = Some(factory);
     }
 
     pub fn attached(&self) -> bool {
-        self.line.is_some()
+        self.factory.is_some()
     }
 
     /// Called on a timer, and by a front end about to wait, so a machine
     /// idling at a prompt still hears the line.
     pub fn pump(&mut self) {
-        if let Some(line) = self.line.as_mut() {
+        for line in self.lines.values_mut() {
             line.pump();
         }
     }
 
     fn state(&mut self) -> i64 {
-        match self.line.as_mut() {
+        match self.lines.get_mut(&self.channel) {
             Some(line) => line.state(),
             None => 0,
         }
     }
 
     fn waiting(&mut self) -> i64 {
-        match self.line.as_mut() {
+        match self.lines.get_mut(&self.channel) {
             Some(line) => line.waiting() as i64,
             None => 0,
         }
@@ -114,6 +119,62 @@ impl Modem {
 impl Default for Modem {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::VecDeque;
+
+    struct EchoLine(VecDeque<u8>);
+    impl Line for EchoLine {
+        fn dial(&mut self, address: i64, _: i64) -> bool {
+            self.0.push_back(address as u8);
+            true
+        }
+        fn state(&mut self) -> i64 { 1 }
+        fn send(&mut self, bytes: &[u8]) { self.0.extend(bytes); }
+        fn receive(&mut self, limit: usize) -> Vec<u8> {
+            self.0.drain(..limit.min(self.0.len())).collect()
+        }
+        fn waiting(&mut self) -> usize { self.0.len() }
+        fn hang_up(&mut self) { self.0.clear(); }
+    }
+
+    #[test]
+    fn channels_isolate_receive_transfer_delivery_and_close() {
+        let mut modem = Modem::new();
+        modem.attach(|| Box::new(EchoLine(VecDeque::new())));
+        for channel in [0, 1] {
+            modem.write(10, channel);
+            modem.write(0, channel + 41);
+            modem.write(1, 80);
+            modem.write(2, 1);
+            assert_eq!(modem.read(3), Some(1));
+        }
+        for channel in [1, 0] {
+            modem.write(10, channel);
+            modem.write(6, 1);
+            modem.write(2, 3);
+            let received = modem.take_transfer().unwrap().into_ram.unwrap();
+            assert_eq!(received, vec![(channel + 41) as i16, 0, 0]);
+        }
+        modem.write(6, 1);
+        modem.write(2, 2);
+        let sending = modem.take_transfer().unwrap();
+        modem.write(10, 1);
+        modem.deliver(sending.sector, &[99, 0, 0]);
+        assert_eq!(modem.read(7), Some(0));
+        modem.write(2, -1);
+        assert_eq!(modem.read(4), Some(0));
+        modem.write(10, 0);
+        assert_eq!(modem.read(4), Some(1));
+        assert_eq!(modem.read(7), Some(1));
+        modem.write(10, CHANNELS);
+        assert_eq!(modem.read(3), Some(-1));
+        assert_eq!(modem.read(10), Some(0));
+        assert_eq!(modem.lines.len(), 1);
     }
 }
 
@@ -136,6 +197,8 @@ impl Device for Modem {
             6 => Some(self.length),
             7 => Some(self.waiting()),
             8 => Some(self.irq_enable as i64),
+            10 => Some(self.channel),
+            11 => Some(CHANNELS),
             _ => None,
         }
     }
@@ -151,26 +214,32 @@ impl Device for Modem {
                     // forgot to resolve a name should hear about it now.
                     let sane = self.address != 0 && (1..=65_535).contains(&self.port);
                     let (address, port) = (self.address, self.port);
-                    self.status = match (sane, self.line.as_mut()) {
+                    if sane {
+                        if let Some(factory) = self.factory {
+                            self.lines.entry(self.channel).or_insert_with(factory);
+                        }
+                    }
+                    self.status = match (sane, self.lines.get_mut(&self.channel)) {
                         (true, Some(line)) => line.dial(address, port) as i64 * 2 - 1,
                         _ => -1,
                     };
                 }
                 -1 => {
-                    if let Some(line) = self.line.as_mut() {
+                    if let Some(line) = self.lines.get_mut(&self.channel) {
                         line.hang_up();
                     }
+                    self.lines.remove(&self.channel);
                     self.status = 1;
                 }
                 2 => {
                     // Send. The bytes do not exist yet: the machine has to
                     // read RAM for us, and `deliver` finishes it.
-                    if self.length <= 0 || self.line.is_none() || self.state() != 1 {
+                    if self.length <= 0 || !self.lines.contains_key(&self.channel) || self.state() != 1 {
                         self.status = -1;
                     } else {
                         self.transfer = Some(Transfer {
                             address: self.buffer,
-                            sector: SENDING,
+                            sector: self.channel,
                             trytes: self.length * 3,
                             into_ram: None,
                         });
@@ -183,7 +252,7 @@ impl Device for Modem {
                     // that has to wait for the transfer to learn how much
                     // arrived cannot size what it is about to look at.
                     let limit = self.length.max(0) as usize;
-                    let bytes = match self.line.as_mut() {
+                    let bytes = match self.lines.get_mut(&self.channel) {
                         Some(line) => line.receive(limit),
                         None => Vec::new(),
                     };
@@ -199,7 +268,7 @@ impl Device for Modem {
                         }
                         self.transfer = Some(Transfer {
                             address: self.buffer,
-                            sector: SENDING,
+                            sector: self.channel,
                             trytes: bytes.len() as i64 * 3,
                             into_ram: Some(trytes),
                         });
@@ -208,6 +277,13 @@ impl Device for Modem {
                 }
                 _ => {}
             },
+            10 => {
+                if (0..CHANNELS).contains(&value) {
+                    self.channel = value;
+                } else {
+                    self.status = -1;
+                }
+            }
             5 => self.buffer = value,
             6 => self.length = value,
             8 => self.irq_enable = value == 1,
@@ -224,7 +300,7 @@ impl Device for Modem {
         self.transfer.take()
     }
 
-    fn deliver(&mut self, _sector: i64, data: &[i16]) {
+    fn deliver(&mut self, channel: i64, data: &[i16]) {
         if !self.sending {
             return;
         }
@@ -236,7 +312,7 @@ impl Device for Modem {
                 + word[2] as i64 * 19_683 * 19_683;
             bytes.push(value.rem_euclid(256) as u8);
         }
-        if let Some(line) = self.line.as_mut() {
+        if let Some(line) = self.lines.get_mut(&channel) {
             line.send(&bytes);
         }
     }
@@ -258,9 +334,10 @@ impl Device for Modem {
             return false;
         }
         self.last_poll_ns = now_ns;
-        let before = self.waiting();
+        let before: usize = self.lines.values_mut().map(|line| line.waiting()).sum();
         self.pump();
-        self.waiting() != before
+        let after: usize = self.lines.values_mut().map(|line| line.waiting()).sum();
+        after != before
     }
 }
 

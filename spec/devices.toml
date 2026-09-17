@@ -838,8 +838,9 @@ summary = "what this machine is, for an OS that has to fit itself into it"
 # answered a name would be the host having an internet while the machine
 # watched.
 #
-# One connection, because that is what the first program to need one needs. A
-# second would be a second slot; the map has twenty-seven and uses twelve.
+# CHANNEL selects one of 81 independent connections. Control/transfer registers
+# are shared; each command acts on the selected channel. Explicit hangup releases
+# that channel and its queued data. Remote closure leaves received data readable.
 #
 # Bytes are transferred one word each, as a file of binary is stored: the word
 # at BUFFER + 3n holds byte n, and holds it as a number from 0 to 255. There
@@ -848,7 +849,7 @@ summary = "what this machine is, for an OS that has to fit itself into it"
 [[devices]]
 name    = "modem"
 slot    = 11
-summary = "one connection to somewhere else: dial, send bytes, receive bytes, hang up"
+summary = "81 independent connections: select channel, dial, send octets, receive octets, hang up"
 
   [[devices.registers]]
   name    = "ADDRESS"
@@ -929,6 +930,22 @@ summary = "one connection to somewhere else: dial, send bytes, receive bytes, ha
   width   = "word"
   access  = "w"
   summary = "any value acknowledges; the line stays raised while the reason for it stands"
+
+  [[devices.registers]]
+  name    = "CHANNEL"
+  index   = 10
+  address = -8030
+  width   = "word"
+  access  = "rw"
+  summary = "selected independent connection, 0..80; an invalid selection is refused and leaves the selection unchanged"
+
+  [[devices.registers]]
+  name    = "CHANNELS"
+  index   = 11
+  address = -8031
+  width   = "word"
+  access  = "r"
+  summary = "connection capacity, 81; backing connections are created on dial and released on explicit hangup"
 
 
 # ─── slot 12: entropy ──────────────────────────────────────────────────────

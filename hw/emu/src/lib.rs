@@ -280,9 +280,9 @@ impl Machine {
     }
 
     /// Plug a line into the modem. Native front ends give it a real socket.
-    pub fn attach_line(&mut self, line: Box<dyn modem::Line>) {
+    pub fn attach_line(&mut self, factory: fn() -> Box<dyn modem::Line>) {
         if let Some(device) = self.device_as::<modem::Modem>(isa::dev::MODEM_SLOT as usize) {
-            device.attach(line);
+            device.attach(factory);
         }
     }
 

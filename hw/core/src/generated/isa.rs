@@ -3,7 +3,7 @@
 #![allow(dead_code)]
 
 pub const ARCHITECTURE: &str = "T27";
-pub const ISA_VERSION: &str = "2.4.0";
+pub const ISA_VERSION: &str = "2.5.0";
 
 pub const TRITS_PER_TRYTE: u32 = 9;
 pub const TRITS_PER_WORD: u32 = 27;
@@ -356,7 +356,7 @@ pub mod dev {
     pub const MACHINE_RAM_TRYTES: i64 = -6562;
     /// boot configuration switch: 1 requests the original rescue kernel/base, 0 normal boot. The guest ROM performs selection; frontends expose --rescue
     pub const MACHINE_RESCUE: i64 = -6563;
-    /// one connection to somewhere else: dial, send bytes, receive bytes, hang up
+    /// 81 independent connections: select channel, dial, send octets, receive octets, hang up
     pub const MODEM_SLOT: i64 = 11;
     /// where to dial: an IPv4 address as a number, a.b.c.d = ((a*256+b)*256+c)*256+d
     pub const MODEM_ADDRESS: i64 = -8020;
@@ -378,6 +378,10 @@ pub mod dev {
     pub const MODEM_IRQ_ENABLE: i64 = -8028;
     /// any value acknowledges; the line stays raised while the reason for it stands
     pub const MODEM_IRQ_ACK: i64 = -8029;
+    /// selected independent connection, 0..80; an invalid selection is refused and leaves the selection unchanged
+    pub const MODEM_CHANNEL: i64 = -8030;
+    /// connection capacity, 81; backing connections are created on dial and released on explicit hangup
+    pub const MODEM_CHANNELS: i64 = -8031;
     /// a word nobody can predict, one per read
     pub const ENTROPY_SLOT: i64 = 12;
     /// a uniform fresh word from native OS randomness; --seed selects deterministic test data; unavailable in raw WASM
@@ -554,7 +558,7 @@ pub fn cause_name(code: i64) -> &'static str {
 /// File formats and the memory map. See spec/formats.toml.
 pub mod format {
     pub const VERSION_MAJOR: i64 = 2;
-    pub const VERSION_MINOR: i64 = 4;
+    pub const VERSION_MINOR: i64 = 5;
 
     /// 21309111129 spells the architecture name as three trytes.
     pub const TEXE_MAGIC: i64 = 21309111129;

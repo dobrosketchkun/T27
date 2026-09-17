@@ -1,0 +1,41 @@
+func modem_need(ok) {
+    if ok == 0 { warn("FAIL independent modems\n") exit(1) }
+}
+
+func receive_one(expected) {
+    var data[1]
+    let deadline = ticks() + 30000
+    while ticks() < deadline {
+        let count = modem_take_raw(data, 1)
+        if count == 1 { modem_need(data[0] == expected) return }
+        yield()
+    }
+    modem_need(0)
+}
+
+func main() {
+    var option[16]
+    if arg(1, option, 16) >= 0 {
+        let id = number_of(option)
+        modem_need(modem_state_raw() == 0)
+        modem_need(modem_dial_raw(2130706433, TEST_PORT) == 0)
+        let deadline = ticks() + 30000
+        while modem_state_raw() == 0 && ticks() < deadline { yield() }
+        modem_need(modem_state_raw() == 1)
+        var data[1]
+        data[0] = id
+        modem_need(modem_send_raw(data, 1) == 1)
+        receive_one(id + 10)
+        if id == 2 { receive_one(99) }
+        if id == 1 { modem_hangup_raw() }
+        // Second child exercises exit cleanup without explicit hangup.
+        exit(0)
+    }
+    let first = spawn("/system/guest-check", "guest-check 1", -1, -1, -1)
+    let second = spawn("/system/guest-check", "guest-check 2", -1, -1, -1)
+    modem_need(first >= 0 && second >= 0)
+    modem_need(wait(first) == 0 && wait(second) == 0)
+    modem_need(modem_state_raw() == 0)
+    puts("independent modem checks passed\n")
+    exit(0)
+}

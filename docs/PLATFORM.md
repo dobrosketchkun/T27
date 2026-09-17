@@ -16,7 +16,7 @@ paths. Commit tested increments and record actual evidence here.
    compilers. Exercise recursion and separate modules, reject invalid programs,
    use the features in real platform code, and retain self-hosting and exact
    host/guest output agreement. Document remaining language limits explicitly.
-2. [ ] Resource scalability: allocated stream/process resources with explicit
+2. [x] Resource scalability: allocated stream/process resources with explicit
    capacity and domain quotas, replacing the global 27-stream bottleneck;
    multiple independently owned modem connections, with close/exit cleanup.
    Demonstrate concurrent applications and independent network clients without
@@ -84,3 +84,11 @@ Implementation is in progress. Unchecked items remain outstanding.
   concurrently, exercises pipe-allocation rollback at the descriptor quota,
   and returns to the exact free-page baseline after each of three exit/reap
   cycles (`build/platform-resources.log`). This runs in integration verification.
+- The current modem contract selects 81 independent device channels, allocated
+  on dial and released on close. Each process owns one private channel; children
+  do not inherit a connection, and process exit closes it. ISA 2.5/API 1.3 reject
+  stale artifacts. A native unit test covers channel/transfer separation; a real
+  loopback server requires two guest clients to connect before replying and
+  verifies that the second continues after the first closes, including cleanup
+  on exit (`build/platform-modems.log`). Fast verification passes all Rust tests
+  and 114 Python tests (`build/platform-fast.log`).
