@@ -5,6 +5,7 @@ var debug_regs[27]
 var debug_info[16]
 var debug_value[2]
 var debug_arg[64]
+var debug_file[243]
 const DEBUG_BREAKPOINTS = 9
 var breakpoints[DEBUG_BREAKPOINTS]
 var breakpoint_words[DEBUG_BREAKPOINTS]
@@ -58,7 +59,7 @@ func main() {
     }
     let pid = syscall(SYS_DEBUG, 0, debug_path, arg_tail(1))
     if pid < 0 { warn("debug: cannot launch program\n") exit(1) }
-    puts("debug: s instruction, n source step, m map, a assembly, v variable, c continue, r registers, b address, d address, l breakpoints, x address, q quit\n")
+    puts("debug: s instruction, n source step, m map, a assembly, v variable, c continue, r registers, b address, f file line, d address, l breakpoints, x address, q quit\n")
     while debug_wait(pid) != 0 {
         if syscall(SYS_DEBUG, 1, pid, debug_regs) < 0 { break }
         let hit = debug_break_find(debug_regs[0])
@@ -87,6 +88,16 @@ func main() {
             continue
         }
         if command == 99 { syscall(SYS_DEBUG, 2, pid) continue }
+        if command == 102 {
+            if word_of(debug_command, 1, debug_file, 243) < 1 || word_of(debug_command, 2, debug_arg, 64) < 1 {
+                warn("debug: use f <source-file> <line>\n") continue
+            }
+            if debug_source_find(-1, debug_file, number_of(debug_arg)) != 1 {
+                warn("debug: source line unavailable\n") continue
+            }
+            if debug_break_add(pid, debug_source_start) < 0 { warn("debug: cannot set source breakpoint\n") }
+            continue
+        }
         if command == 108 {
             var listed = 0
             while listed < DEBUG_BREAKPOINTS {

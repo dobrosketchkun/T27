@@ -9,7 +9,7 @@ var debug_source_start = 0
 var debug_source_end = 0
 var debug_source_line = 0
 
-func debug_source(address) -> word {
+func debug_source_find(address, path, wanted_line) -> word {
     let fd = open(debug_map, OPEN_READ)
     if fd < 0 { return -1 }
     var valid = 1 var found = 0 var records = 0
@@ -26,7 +26,9 @@ func debug_source(address) -> word {
         if read(fd, debug_map_path, path_words) != path_words { valid = 0 break }
         if symbol_words > 0 && read(fd, debug_map_symbol, symbol_words) != symbol_words { valid = 0 break }
         debug_map_path[path_words] = 0 debug_map_symbol[symbol_words] = 0
-        if address >= first && address < end {
+        var matches = address >= first && address < end
+        if address < 0 { matches = found == 0 && line == wanted_line && same_line(path, debug_map_path) }
+        if matches != 0 {
             found = found + 1
             debug_source_start = first debug_source_end = end debug_source_line = line
             copy_line(debug_source_path, debug_map_path, 243)
@@ -37,6 +39,8 @@ func debug_source(address) -> word {
     if valid == 0 || found > 1 { return -1 }
     return found
 }
+
+func debug_source(address) -> word { return debug_source_find(address, "", 0) }
 
 func debug_source_show(address) {
     let found = debug_source(address)

@@ -17,3 +17,9 @@ storage, not definite assignment: stop after the declaration has executed and
 outside the function prologue/epilogue. Optimized register locals remain in
 their declared registers while in that function; callers' saved frames and
 global/aggregate type inspection are not described by this format.
+
+Load the matching map with `m app.map`, and compiler output with `a .next.tasm`.
+`f helper.t27 4` sets a one-shot breakpoint at the first mapped instruction for
+that exact path and line; `v answer` prints its current stored value. `n` steps
+out of the current source range with a 10,000-instruction limit. Paths must match
+the compiler input names. Missing lines and malformed maps are rejected.
