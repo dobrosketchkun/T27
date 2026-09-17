@@ -263,13 +263,13 @@ func main() {
         exit(1)
     }
 
-    text = alloc(LINES * COLUMNS * 3)
+    text = try_alloc(LINES * COLUMNS * 3)
     if text == 0 {
         warn("write: no room for a document")
         exit(1)
     }
     // Without it the editor still works; it just cannot take anything back.
-    undo_at = alloc(JOURNAL * ENTRY * 3)
+    undo_at = try_alloc(JOURNAL * ENTRY * 3)
     build_window()
     lay_out()
     page_geometry()

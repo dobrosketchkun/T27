@@ -58,7 +58,7 @@ func load(where) -> word {
         document_error = 1
         return -1
     }
-    if load_text == 0 { load_text = alloc(LINES * COLUMNS * 3) }
+    if load_text == 0 { load_text = try_alloc(LINES * COLUMNS * 3) }
     let staged = load_text
     if staged == 0 {
         close(fd)

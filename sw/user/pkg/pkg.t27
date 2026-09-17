@@ -366,7 +366,7 @@ func installed_deps() {
 }
 func main() {
     if arg(1, action, 64) < 0 || arg(2, argument, 243) < 0 {
-        warn("usage: pkg pack/install <archive> | unpack <archive> <new-directory> | run/info/rollback/remove <name>\n") exit(1)
+        warn("usage: pkg pack/install <archive> | unpack <archive> <new-directory> | run/info/check/rollback/remove <name> | prune <name> <version>\n") exit(1)
     }
     if equal(action, "pack") != 0 { pack() exit(0) }
     if equal(action, "install") != 0 { install() exit(0) }
