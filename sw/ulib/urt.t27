@@ -37,7 +37,7 @@ func putc(c) {
     write(FD_STDOUT, one, 1)
 }
 
-func put_text(fd, s) {
+func urt_put_text(fd, s) {
     var left = length_of(s)
     var at = s
     while left > 0 {
@@ -49,13 +49,13 @@ func put_text(fd, s) {
 }
 
 func puts(s) {
-    put_text(FD_STDOUT, s)
+    urt_put_text(FD_STDOUT, s)
 }
 
 // The same, but to descriptor 2 -- so a message about something going wrong
 // does not end up in the file the output was redirected into.
 func warn(s) {
-    put_text(FD_STDERR, s)
+    urt_put_text(FD_STDERR, s)
 }
 
 func newline() {
