@@ -48,6 +48,9 @@ Everything in the pictures below was written for this machine — the emulator, 
 The guest includes `project new`, `project build`, source diagnostics and maps,
 and local package export, installation and rollback. In the guest shell, run `project new /hello`, `cd /hello`, then `project run`. The workflow,
 contracts and current limits are in [docs/APPLICATIONS.md](docs/APPLICATIONS.md).
+Guest instruction debugging, recoverable editor buffers, coordinated saves,
+shell environments and package lifecycle work are tracked in
+[docs/MATURITY.md](docs/MATURITY.md).
 
 ## Running it
 

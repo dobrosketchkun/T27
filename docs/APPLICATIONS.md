@@ -24,8 +24,8 @@ resources
 `Build`, and `Package`. The initial program calls a function in the second source
 file. `edit` opens the existing graphical editor; use `ed main.t27` at a headless
 terminal. Each editor window holds up to three independent buffers: Ctrl+N
-creates one, Open uses a new one, Ctrl+Tab switches, and Ctrl+W closes a saved
-buffer. Each preserves its caret, selection and undo history. Documents hold
+creates one, Open uses a new one, Ctrl+Tab (or Ctrl+B) switches, and Ctrl+W closes
+a saved buffer. Each preserves its caret, selection and undo history. Documents hold
 up to 2,187 lines of 242 characters. Ctrl+H replaces all literal matches after
 checking every resulting line fits. Undo evicts complete oldest edit groups;
 an individual action larger than the journal cannot be undone.

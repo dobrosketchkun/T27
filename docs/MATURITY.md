@@ -6,23 +6,23 @@ executable verification are recorded here. Commit tested increments.
 
 ## Sequence and acceptance criteria
 
-1. [ ] Memory and process lifecycle: reusable, coalescing user allocation with
+1. [x] Memory and process lifecycle: reusable, coalescing user allocation with
    a recoverable allocation interface; audit kernel exhaustion and teardown;
    repeated allocation and process cycles, including crashes and resource
    exhaustion, must reclaim resources without corrupting surviving processes.
-2. [ ] Storage recovery: specify and implement coordinated multi-file commits
+2. [x] Storage recovery: specify and implement coordinated multi-file commits
    for project executable/maps and package activation; guest integrity/recovery
    tooling; interrupt commit boundaries and verify complete old/new states.
-3. [ ] Guest debugging: function-aware maps, retained register/crash reports,
+3. [x] Guest debugging: function-aware maps, retained register/crash reports,
    bounded stack inspection, then guest-controlled breakpoints and stepping.
    Diagnose a deliberately failing program entirely from guest tools.
-4. [ ] Shell and terminal: quoting/escaping, environment variables, exit status,
+4. [x] Shell and terminal: quoting/escaping, environment variables, exit status,
    foreground groups and cancellation. Test spaced arguments, pipelines and
    interruption with descriptor/process cleanup and a responsive prompt.
-5. [ ] Editing: multiple buffers, search/replace, stronger undo, unsaved-work
+5. [x] Editing: multiple buffers, search/replace, stronger undo, unsaved-work
    recovery and larger documents. Test session restart, independent buffer
    histories and capacity/error paths without losing source text.
-6. [ ] Application lifecycle: explicit SDK/API versions, dependency conflict
+6. [x] Application lifecycle: explicit SDK/API versions, dependency conflict
    reporting, obsolete-version cleanup and coordinated resources. Test upgrade,
    rollback/removal, recovery and preservation of user data.
 
@@ -37,71 +37,87 @@ executable verification are recorded here. Commit tested increments.
 - Record measured results and remaining limitations, rather than treating
   presence of a command or a happy-path demonstration as completion.
 
-## Progress
+## Implementation and targeted verification
 
-Implemented reusable, splitting/coalescing user allocation and try_alloc(),
-which returns zero on invalid size or exhaustion. free(0) is harmless; other
-pointers must come from allocation. Pages remain mapped for reuse until exit.
-Kernel failed heap growth now rolls back pages and empty tables; repeated kill
-does not corrupt the live count, wait is restricted to direct children, and
-orphan completion releases its process slot.
+- **Memory/processes:** coalescing user allocation, recoverable try_alloc(),
+  transactional kernel heap growth, direct-child waiting, orphan reaping and
+  idempotent termination. Tests cover 300 allocation cycles, 120 kill/reap
+  cycles, 60 orphan cycles, faults, descriptor/process exhaustion and restoring
+  the free-page count after failed physical allocation under constrained RAM.
+- **Storage:** REPLACE_FILES preflights up to nine sibling file replacements
+  before a single commit/sync. Project executable/maps and package activation
+  pointers use it. Fourteen power-cut trials verify complete old/new documents
+  and paired files. Guest fsck uses bounded traversal and refuses unsafe
+  reclamation when directory cycles, shared chains or malformed chains exist.
+- **Debugging:** version-2 maps include containing symbols; nine retained crash
+  reports include registers and bounded frame chains. Guest crashes saves/reads
+  reports across reboot. Guest debug launches a stopped child, reads registers
+  and memory, installs one-shot breakpoints, and steps instructions and calls.
+  Kernel tests cover stepping a syscall; the CPU test proves kernel instructions
+  do not consume a user step. Exiting a debugger terminates traced children.
+- **Shell:** shared quoted/escaped argument parsing, literal variable expansion,
+  independent inherited environments, exit status and foreground job groups.
+  The graphical test cancels a live pipeline with Ctrl+C, verifies its children
+  disappeared, then executes another command. Queued keyboard events now retain
+  their own modifiers, fixing text loss before control shortcuts.
+- **Editing:** three buffers with independent caret/selection/undo, 2,187 lines,
+  literal replace-all with capacity preflight and complete-group undo eviction.
+  Idle/switch recovery checkpoints preserve unsaved text. Guest tests cover
+  buffer isolation, overflow and undo; a graphical test switches back to the
+  first buffer, checks both recovery files, then reads one after reboot.
+  Opening under exhausted address space preserves dirty text and undo history;
+  freeing memory permits a successful retry. Startup allocation also uses its
+  graceful error/fallback paths.
+- **Packages:** format 2 records the SDK/API epoch. Reverse dependency checks
+  refuse incompatible activation/removal. pkg check validates an active package;
+  pkg prune removes an explicitly named obsolete version, protecting active and
+  rollback versions. The workstation workflow covers these operations together
+  with export, restoration and preservation of working source files.
 
-Targeted guest verification passes: 300 varied-size allocation/free cycles
-without heap growth, 120 spawn/kill/reap cycles with files open, 60 orphan
-cycles, fault cleanup, pipe reuse, and failed physical allocation with limited
-RAM restoring the free-page count. The broader lifecycle workstream remains
-open for process-slot/descriptor exhaustion, graphical/network cleanup and
-integrated sustained-operation coverage. Later workstreams remain pending.
+## Final validation
 
-Coordinated replacement is implemented as REPLACE_FILES (ISA 2.3). It preflights
-up to nine distinct regular-file sibling replacements without allocation, then
-commits them and syncs. Project executable/maps and package current/previous
-pointers now use it. Package removal stores an empty current pointer; rollback
-swaps current and previous. Broader recovery tooling remains outstanding.
+The integrated run in build/maturity-final.log reports `ok (full)`:
 
-Validation: guest replacement tests cover missing inputs, held destinations,
-overlapping names, existing and absent destinations. The workstation workflow
-passes (cold build 153,830,408 instructions). Fourteen power-cut trials pass,
-including cuts before/after the pair commit and timed cuts during it; both files
-always agree, and guest fsck reports sound disks. Timed pair cuts observed the
-old pair; the post-commit checkpoint observed the new pair.
+- 14 generated files current; 94 Rust tests passed (one existing soak ignored)
+  and 88 Python tests passed.
+- 13 conformance cases covering all 35 instructions, 41 graphical cases and
+  five network scenarios passed.
+- Guest reliability, nine RSA vectors, 49 semantic results on both compilers,
+  workstation/package operations, shell, crash reports, graphical cancellation
+  and editor recovery, filesystem repair/refusal, and 14 power-cut trials passed.
+- Guest assembler/compiler comparisons, image construction, WASM execution and
+  byte-identical compiler self-hosting passed.
+- Full guest reproduction built 48 images from 126 source files, executed
+  18,265,626,815 instructions, produced an identical 28,697,814-byte disk, and
+  successfully booted it.
 
-Shell increment: shared quoted/escaped argument parsing, quote-aware operators,
-redirection preserving subsequent arguments, decoded echo arguments, and quoted
-editor/project paths. Both interactive and script commands validate syntax.
-Background tracking now covers all process slots. Guest parser and complete
-shell/file tests pass; editor/network/files/memory/lifecycle regressions pass.
-Environment inheritance and foreground cancellation remain outstanding.
+The final editor allocation fix passed the targeted guest regression in
+build/editor-allocation.log and graphical cancellation/buffer recovery rerun in
+build/maturity-final-gui.log. Reproduction of the final sources also passed:
+48 images from 126 source files, 18,265,662,579 instructions in 429 seconds,
+an identical 28,697,814-byte disk, and successful boot. Its record is
+build/maturity-final-rebuild.log. These checks ran locally on Windows; remote
+CI and other host platforms were not run in this milestone.
 
-Debugging increment: the kernel retains the last nine crashes, including cause,
-value, registers, process name and up to sixteen validated frame-chain return
-addresses. Guest crashes can display, save and read reports after reboot.
-Source maps now include the containing nonlocal symbol (function for compiled
-code); locate reads version 2. Guest lifecycle/report/reboot and workstation
-tests pass; all 92 Rust tests pass, with the existing soak ignored. Breakpoints
-and stepping remain outstanding. A dedicated TRAP_TEMP system register removes
-the trap stub's short-address limit as the kernel grows.
+build/maturity-full.log is an intermediate run whose later stages mixed cached
+contracts with subsequent syscall edits. It is retained for diagnosis and is
+not final evidence.
 
-Editor increment: three independent buffers, Ctrl+N/Ctrl+Tab/Ctrl+W, 2,187-line
-documents, literal replace-all with capacity preflight, whole-group undo
-eviction, and idle/switch text recovery checkpoints. Guest tests verify buffer
-isolation, recovery-file loading, capacity refusal, replacement/undo and
-retention of recent complete undo groups. Existing document reliability passes.
-Full graphical and integration validation is in progress. Recovery does not
-retain original pathnames or undo history, and only checkpoints completed before
-an interruption are durable.
+## Deliberate limits
 
-Package lifecycle increment: archive format 2 declares the SDK/API major/minor
-version; mismatches fail before extraction. Active reverse dependencies block
-incompatible activation/removal. pkg check validates an active executable and
-dependencies; pkg prune removes an explicitly named obsolete version while
-protecting current/previous. The workstation scenario verifies these paths.
+This milestone does not imply production security or POSIX compatibility.
+Freed user blocks are reused, but pages return to the kernel only at process
+exit. The shell has nine variables (23-character names, 56-character values),
+nine pipeline stages and no suspend/resume, conditionals or command substitution.
+The debugger has one one-shot breakpoint, manual source lookup, and no variable
+expressions or reverse execution. Frame inspection may stop early on assembly
+or damaged stacks; crash reports require explicit saving to survive reboot.
 
-Shell environment increment: nine inherited variables per process, independent
-child copies, set/unset, $NAME and $? expansion. Expansion remains literal and
-cannot inject shell operators; single quotes suppress it. Guest inheritance,
-parent isolation, unset and status tests pass.
-
-Validation note: build/maturity-full.log contains an intermediate broad run.
-Its later stages mixed cached generated contracts with subsequent syscall edits
-and are not final evidence. Repeat the broad run with final contracts fixed.
+The editor keeps three buffers, 2,187 lines and 242 characters per line.
+Recovery preserves checkpointed text, not undo history or original pathnames;
+changes after the last successful checkpoint can be lost. One action larger
+than the undo journal cannot be undone. Package archives remain unsigned,
+dependencies are exact direct versions, and pruning is explicit rather than
+an automatic garbage collector. Existing version directories are immutable by
+convention. Multi-file replacement is for closed regular sibling files, not a
+general transaction over arbitrary directory operations.
