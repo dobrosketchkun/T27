@@ -178,6 +178,7 @@ func main() {
         // Shorter than the toolkit's own patience: this one has a clock, and a
         // window may have opened or closed without anybody touching this one.
         let what = ui_event_within(250)
+        diagnostics_poll()
         if what == UI_CLOSED {
             exit(0)
         }

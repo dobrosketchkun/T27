@@ -6,7 +6,7 @@
 # Boot kernels and snapshots remain tied to the current machine contract.
 # User applications have a separately versioned ABI and an explicit supported
 # ISA interval. Compatibility is promised only within those declared bounds.
-rule = "boot kernels and snapshots require the current ISA version; user executables support ISA major 2, minors 3 through the current minor, independently of the application ABI. ABI major 1 supports required minor 0 or 1. Legacy zero ABI fields mean ABI 1.0 with no required features. Future ABI minors, other majors and unknown required features are rejected before allocation"
+rule = "boot kernels and snapshots require the current ISA version; user executables support ISA major 2, minors 3 through the current minor, independently of the application ABI. ABI major 1 supports required minors 0 through 2. Legacy zero ABI fields mean ABI 1.0 with no required features. Future ABI minors, other majors and unknown required features are rejected before allocation"
 minimum_minor = 3
 
 

@@ -16,11 +16,17 @@ def run():
     initial = mkimage.install(initial, "hang", tas.to_texe(memory, asm.entry()), True)
     output, _ = do._guest_run(initial, "echo preserved > /document\nexit\n", "update-baseline")
     baseline = (do.BUILD / "update-baseline-after.timg").read_bytes()
-    output, _ = do._guest_run(baseline, "bootctl prepare next\necho updated > /systems/next/system/release\nbootctl stage next\nexit\n", "update-stage")
+    output, _ = do._guest_run(baseline, "bootctl prepare next\necho updated > /systems/next/system/release\nbootctl seal next\nbootctl stage next\nexit\n", "update-stage")
     assert "candidate staged" in output, output
     staged = (do.BUILD / "update-stage-after.timg").read_bytes()
-    output, tree = do._guest_run(staged, "cat /system/release\nbootctl status\nbootctl confirm\nexit\n", "update-confirm")
+    damaged_output, damaged_tree = do._guest_run(staged,
+        "bootctl rollback\necho damaged > /systems/next/kernel\nbootctl stage next\nbootctl status\nexit\n", "update-damaged")
+    assert "invalid or damaged release bundle" in damaged_output and "candidate staged" not in damaged_output, damaged_output
+    assert "active 0" in damaged_output and do._guest_text(damaged_tree, "document") == "preserved\n"
+    output, tree = do._guest_run(staged, "cat /system/release\nbootctl status\nbootctl confirm\nbootctl health next\nbootctl confirm\nexit\n", "update-confirm")
     assert "updated" in output and "state 2" in output and "candidate confirmed" in output, output
+    assert "operation failed" in output and "candidate health checks passed" in output, output
+    assert "boot-health" in output and 'usage: sh' not in output, output
     assert do._guest_text(tree, "document") == "preserved\n"
     confirmed = (do.BUILD / "update-confirm-after.timg").read_bytes()
     output, _ = do._guest_run(confirmed, "cat /system/release\nbootctl status\nbootctl rollback\nexit\n", "update-rollback")
@@ -31,7 +37,7 @@ def run():
 
     # A candidate that never reaches the kernel still leaves a durable attempt
     # marker. The next real boot must choose the known-good original system.
-    output, _ = do._guest_run(baseline, "bootctl prepare bad\ncp /apps/hang /systems/bad/kernel\nbootctl stage bad\nexit\n", "update-bad-stage")
+    output, _ = do._guest_run(baseline, "bootctl prepare bad\ncp /apps/hang /systems/bad/kernel\nbootctl seal bad\nbootctl stage bad\nexit\n", "update-bad-stage")
     assert "candidate staged" in output, output
     attempted = do.BUILD / "update-bad-attempt.timg"
     result = subprocess.run([str(do.FAST_CLI), "--rom", str(do.build_rom()),

@@ -9,6 +9,31 @@ var system_path[PATH_MAX_WORDS]
 var record[DIR_ENTRY_WORDS]
 var sector[SECTOR_WORDS]
 var status[6]
+var health_report[6]
+var health_words[3]
+var health_command[243]
+
+func health() {
+    named_directory() release_verify()
+    var result = syscall(SYS_CHECK_WORK, 0, health_report)
+    while result > 0 { result = syscall(SYS_CHECK_WORK, 1, health_report) }
+    if result < 0 || health_report[3] != 0 || health_report[4] != 0 { warn("bootctl: filesystem health check failed\n") exit(1) }
+    join(destination, directory, ".health-script")
+    need(file_save(destination, "echo boot-health\n", 17))
+    copy_line(health_command, "sh -e ", 243)
+    need(quote_word(health_command, destination, 243))
+    let child = spawn("/system/sh", health_command, -1, -1, -1)
+    need(child)
+    if wait(child) != 0 { warn("bootctl: shell health check failed\n") exit(1) }
+    need(delete(destination))
+    join(destination, directory, ".health")
+    need(file_save(destination, "ok", 2))
+    let fd = open(destination, OPEN_READ) need(fd)
+    if read(fd, health_words, 3) != 2 || health_words[0] != 111 || health_words[1] != 107 { warn("bootctl: storage health check failed\n") exit(1) }
+    need(close(fd)) need(delete(destination)) need(sync())
+    need(syscall(SYS_BOOT_CONTROL, 4, directory))
+    puts("bootctl: candidate health checks passed; confirmation enabled for this boot\n")
+}
 func need(result) {
     if result < 0 {
         let reason = syscall(SYS_ERROR)
@@ -57,14 +82,17 @@ func prepare() {
         }
     }
     need(close(listing)) need(sync())
-    puts("bootctl: prepared ") puts(directory) puts("; replace kernel/base files, then stage\n")
+    puts("bootctl: prepared ") puts(directory) puts("; replace kernel/base files, then seal and stage\n")
 }
 func main() {
     arg(1, action, 24)
     if same_line(action, "prepare") { prepare() exit(0) }
+    if same_line(action, "seal") { release_seal() exit(0) }
+    if same_line(action, "verify") { named_directory() release_verify() puts("bootctl: release verified\n") exit(0) }
+    if same_line(action, "health") { health() exit(0) }
     if same_line(action, "stage") {
-        named_directory() need(syscall(SYS_BOOT_CONTROL, 1, directory))
-        puts("bootctl: candidate staged; reboot, verify, then bootctl confirm\n") exit(0)
+        named_directory() release_verify() need(syscall(SYS_BOOT_CONTROL, 1, directory))
+        puts("bootctl: candidate staged; reboot, run bootctl health <version>, then confirm\n") exit(0)
     }
     if same_line(action, "confirm") {
         need(syscall(SYS_BOOT_CONTROL, 2)) puts("bootctl: candidate confirmed\n") exit(0)
@@ -85,7 +113,7 @@ func main() {
         puts(" system ") putnum(status[4]) puts(" rescue ") putnum(status[5]) newline()
         exit(0)
     }
-    warn("usage: bootctl prepare/stage <version> | status/confirm/rollback/rescue/resume\n") exit(1)
+    warn("usage: bootctl prepare/seal/verify/stage/health <version> | status/confirm/rollback/rescue/resume\n") exit(1)
 }
 
 

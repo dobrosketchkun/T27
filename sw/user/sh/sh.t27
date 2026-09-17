@@ -529,6 +529,7 @@ func main() {
     puts("T27. `help` for what there is.\n")
     while 1 == 1 {
         reap()
+        diagnostics_poll()
         prompt()
         let n = readline(input, LINE_WORDS)
         if n < 0 {

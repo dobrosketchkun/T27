@@ -66,3 +66,13 @@ Completed increments (the larger acceptance criteria above remain open):
   enforcement and agreement with the legacy checker. Repair and the final copy
   commit still use synchronous metadata operations; bounded repair and measured
   worst-case input latency remain outstanding.
+- Compiler variable-location comments and debugger local/parameter inspection;
+  debugger regression and host/guest compiler character equality passed.
+- Per-process CPU/syscall/I/O counters and `ps --stats`; focused guest test passed.
+- Automatic guest-session crash collection with bounded disk archives; actual
+  fault, reaping, collection and reboot regression passed.
+- Release manifests (fast Adler-32 or optional SHA-256), damaged-member rejection
+  and mandatory candidate health attestation. Independent digest vectors,
+  network regression and upgrade/confirmation/rollback/rescue/interruption
+  tests passed. Historical-release fixture and complete session acceptance remain.
+- Fast suite passed: generated contracts, Rust tests and 89 Python tests.

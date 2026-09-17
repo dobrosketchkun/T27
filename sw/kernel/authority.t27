@@ -59,6 +59,7 @@ func path_allowed(slot, address, writing) -> word {
 }
 
 func authority_init(slot) {
+    metrics_reset(slot)
     authority[slot] = AUTH_ALL authority_root[slot] = 0 domain[slot] = 0
     limit_pages[slot] = 729 limit_fds[slot] = FD_COUNT limit_processes[slot] = NPROC
     heap_floor[slot] = proc_break[slot] policy_error[slot] = 0

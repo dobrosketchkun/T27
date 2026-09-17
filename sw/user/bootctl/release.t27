@@ -1,0 +1,187 @@
+// Manifest digests use the exact six-octet .timg representation of each word:
+// three little-endian signed 16-bit balanced trytes, least significant first.
+const RELEASE_MAGIC = 2701
+const RELEASE_VERSION = 1
+const RELEASE_MEMBERS = 243
+const RELEASE_RECORD = 66
+var release_header[9]
+var release_record[RELEASE_RECORD]
+var release_names[RELEASE_MEMBERS * 32]
+var release_buffer[243]
+var release_bytes[243 * 6]
+var release_digest[32]
+var release_info[DIR_ENTRY_WORDS]
+var release_entry[DIR_ENTRY_WORDS]
+var release_path[243]
+var release_manifest[243]
+var release_member[32]
+var release_count = 0
+var release_algorithm = 0
+var release_algorithm_arg[24]
+
+func release_hash(path) -> word {
+    let fd = open(path, OPEN_READ)
+    if fd < 0 { return -1 }
+    if release_algorithm == 1 { sha256_begin() }
+    var checksum_a = 1 var checksum_b = 0
+    var total = 0
+    while 1 {
+        let count = read(fd, release_buffer, 243)
+        if count < 0 { close(fd) return -1 }
+        if count == 0 { break }
+        var i = 0
+        while i < count {
+            var value = release_buffer[i]
+            var j = 0
+            while j < 3 {
+                var part = value % 19683
+                value = value / 19683
+                if part < 0 { part = part + 65536 }
+                release_bytes[i * 6 + j * 2] = umod(part, 256)
+                release_bytes[i * 6 + j * 2 + 1] = udiv(part, 256)
+                j = j + 1
+            }
+            i = i + 1
+        }
+        if release_algorithm == 1 { sha256_update(release_bytes, count * 6) }
+        else {
+            i = 0
+            while i < count * 6 {
+                checksum_a = umod(checksum_a + release_bytes[i], 65521)
+                checksum_b = umod(checksum_b + checksum_a, 65521)
+                i = i + 1
+            }
+        }
+        total = total + count
+    }
+    if close(fd) < 0 { return -1 }
+    if release_algorithm == 1 { sha256_end(release_digest) }
+    else {
+        var index = 0
+        while index < 32 { release_digest[index] = 0 index = index + 1 }
+        put_be32(release_digest, 0, checksum_b * 65536 + checksum_a)
+    }
+    return total
+}
+
+func release_exact(fd, into, count) -> word {
+    var done = 0
+    while done < count {
+        let got = read(fd, into + done * 3, count - done)
+        if got <= 0 { return -1 }
+        done = done + got
+    }
+    return 0
+}
+
+func release_add(fd, name) {
+    if release_count >= RELEASE_MEMBERS || length_of(name) >= 32 { app_release_fail() }
+    join(release_path, directory, name)
+    if stat(release_path, release_info) != 1 || release_info[DIR_OFF_KIND / 3] != KIND_FILE { app_release_fail() }
+    let length = release_hash(release_path)
+    if length < 0 || length != release_info[DIR_OFF_LENGTH / 3] { app_release_fail() }
+    release_record[0] = length release_record[1] = release_info[DIR_OFF_MODE / 3]
+    var i = 0
+    while i < 32 {
+        release_record[i + 2] = release_digest[i] release_record[i + 34] = 0 i = i + 1
+    }
+    copy_line(release_record + 34 * 3, name, 32)
+    if write(fd, release_record, RELEASE_RECORD) != RELEASE_RECORD { app_release_fail() }
+    release_count = release_count + 1
+}
+
+func app_release_fail() { warn("bootctl: invalid or damaged release bundle\n") exit(1) }
+
+func release_seal() {
+    named_directory()
+    release_algorithm = 0
+    if arg(3, release_algorithm_arg, 24) >= 0 {
+        if same_line(release_algorithm_arg, "sha256") == 0 { app_release_fail() }
+        release_algorithm = 1
+    }
+    join(release_manifest, directory, "release.manifest")
+    need(file_sibling(release_manifest))
+    let fd = open(file_temp, OPEN_WRITE) need(fd)
+    release_header[0] = RELEASE_MAGIC release_header[1] = RELEASE_VERSION
+    release_header[2] = VERSION_MAJOR release_header[3] = VERSION_MINOR
+    release_header[4] = API_MAJOR release_header[5] = API_MINOR
+    release_header[6] = API_FEATURES release_header[7] = 0
+    release_header[8] = release_algorithm
+    if write(fd, release_header, 9) != 9 { app_release_fail() }
+    release_count = 0 release_add(fd, "kernel")
+    join(system_path, directory, "system")
+    let listing = open(system_path, OPEN_READ) need(listing)
+    while read_entry(listing, release_entry) != 0 {
+        if is_self_or_parent(release_entry) == 0 {
+            if release_entry[DIR_OFF_KIND / 3] != KIND_FILE { app_release_fail() }
+            copy_line(release_member, "system/", 32)
+            let n = length_of(release_entry)
+            if n > 24 { app_release_fail() }
+            copy_line(release_member + 7 * 3, release_entry, 25)
+            release_add(fd, release_member)
+        }
+    }
+    need(close(listing))
+    release_header[7] = release_count
+    need(seek(fd, 0, SEEK_START))
+    if write(fd, release_header, 9) != 9 { app_release_fail() }
+    need(close(fd)) need(file_commit(release_manifest, (1 << PERM_READ) + (1 << PERM_WRITE)))
+    puts("bootctl: release sealed\n")
+}
+
+func release_verify() {
+    join(release_manifest, directory, "release.manifest")
+    let fd = open(release_manifest, OPEN_READ)
+    if fd < 0 || release_exact(fd, release_header, 9) < 0 { app_release_fail() }
+    if release_header[0] != RELEASE_MAGIC || release_header[1] != RELEASE_VERSION || release_header[2] != VERSION_MAJOR || release_header[3] != VERSION_MINOR || release_header[4] != API_MAJOR || release_header[5] < 0 || release_header[5] > API_MINOR || release_header[6] < 0 || release_header[6] > API_FEATURES { app_release_fail() }
+    release_count = release_header[7]
+    release_algorithm = release_header[8]
+    if release_algorithm < 0 || release_algorithm > 1 { app_release_fail() }
+    if release_count < 2 || release_count > RELEASE_MEMBERS { app_release_fail() }
+    var index = 0 var kernel = 0 var shell = 0
+    while index < release_count {
+        if release_exact(fd, release_record, RELEASE_RECORD) < 0 { app_release_fail() }
+        let name = release_record + 34 * 3
+        if release_record[65] != 0 { app_release_fail() }
+        var at = 0
+        if same_line(name, "kernel") { kernel = kernel + 1 }
+        else {
+            while at < 7 && @(name + at * 3) == @("system/" + at * 3) { at = at + 1 }
+            if at != 7 || @(name + at * 3) == 0 || @(name + at * 3) == 46 { app_release_fail() }
+            while @(name + at * 3) != 0 {
+                let c = @(name + at * 3)
+                if c == PATH_SEPARATOR || c < 33 || c > 126 { app_release_fail() }
+                at = at + 1
+            }
+            if same_line(name, "system/sh") { shell = shell + 1 }
+        }
+        var previous = 0
+        while previous < index {
+            if same_line(name, release_names + previous * 32 * 3) { app_release_fail() }
+            previous = previous + 1
+        }
+        copy_line(release_names + index * 32 * 3, name, 32)
+        join(release_path, directory, name)
+        if stat(release_path, release_info) != 1 || release_info[DIR_OFF_KIND / 3] != KIND_FILE || release_info[DIR_OFF_MODE / 3] != release_record[1] { app_release_fail() }
+        if release_hash(release_path) != release_record[0] { app_release_fail() }
+        at = 0
+        while at < 32 {
+            if release_digest[at] != release_record[at + 2] { app_release_fail() }
+            at = at + 1
+        }
+        index = index + 1
+    }
+    if kernel != 1 || shell != 1 || read(fd, release_buffer, 1) != 0 { app_release_fail() }
+    need(close(fd))
+    join(system_path, directory, "system")
+    let listing = open(system_path, OPEN_READ) need(listing)
+    var actual = 1
+    while read_entry(listing, release_entry) != 0 {
+        if is_self_or_parent(release_entry) == 0 {
+            if release_entry[DIR_OFF_KIND / 3] != KIND_FILE { app_release_fail() }
+            actual = actual + 1
+        }
+    }
+    need(close(listing))
+    if actual != release_count { app_release_fail() }
+}

@@ -31,6 +31,9 @@ func retain_crash(slot, cause, value, pc) {
         frame = next
     }
     @(report + 32 * 3) = count
+    @(report + 61 * 3) = now_low()
+    @(report + 62 * 3) = now_high()
+    @(report + 63 * 3) = floor_div(now_ns(), 1000000)
     crash_next = crash_next + 1
     if crash_next == 9 { crash_next = 0 }
 }

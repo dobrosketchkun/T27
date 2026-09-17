@@ -98,30 +98,43 @@ func sha256_block(bytes, at) {
 // here needs one: the longest thing this system hashes is a handshake
 // transcript, which it keeps anyway so that it can hash it again at the next
 // step, and a certificate, which arrived in a buffer.
-func sha256(bytes, length, out) {
+var sha_stream_used = 0
+var sha_stream_length = 0
+
+func sha256_begin() {
     bits_ready()
     var i = 0
     while i < 8 {
         sha_h[i] = sha_start[i]
         i = i + 1
     }
+    sha_stream_used = 0 sha_stream_length = 0
+}
+
+func sha256_update(bytes, length) {
     var at = 0
-    while at + SHA256_BLOCK <= length {
-        sha256_block(bytes, at)
-        at = at + SHA256_BLOCK
+    while at < length {
+        if sha_stream_used == 0 && at + SHA256_BLOCK <= length {
+            sha256_block(bytes, at) at = at + SHA256_BLOCK
+        } else {
+            sha_tail[sha_stream_used] = @(bytes + at * 3)
+            sha_stream_used = sha_stream_used + 1 at = at + 1
+            if sha_stream_used == SHA256_BLOCK {
+                sha256_block(sha_tail, 0) sha_stream_used = 0
+            }
+        }
     }
+    sha_stream_length = sha_stream_length + length
+}
+
+func sha256_end(out) {
 
     // What is left, a one bit after it, zeros, and the length in bits as a
     // sixty-four bit number. One more block if the tail leaves no room.
-    let left = length - at
-    i = 0
+    let left = sha_stream_used
+    var i = left
     while i < SHA256_BLOCK {
         sha_tail[i] = 0
-        i = i + 1
-    }
-    i = 0
-    while i < left {
-        sha_tail[i] = @(bytes + (at + i) * 3)
         i = i + 1
     }
     sha_tail[left] = 128
@@ -137,7 +150,7 @@ func sha256(bytes, length, out) {
     // will, so the top four bytes are the high part of a number this machine
     // could not address anyway -- and they are still written, because a
     // hash that omitted them would not be SHA-256.
-    let bits = length * 8
+    let bits = sha_stream_length * 8
     put_be32(sha_tail, 56, udiv(bits, 4294967296))
     put_be32(sha_tail, 60, umod(bits, 4294967296))
     sha256_block(sha_tail, 0)
@@ -147,4 +160,10 @@ func sha256(bytes, length, out) {
         put_be32(out, i * 4, sha_h[i])
         i = i + 1
     }
+}
+
+func sha256(bytes, length, out) {
+    sha256_begin()
+    sha256_update(bytes, length)
+    sha256_end(out)
 }

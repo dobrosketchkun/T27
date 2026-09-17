@@ -1,0 +1,27 @@
+var hash_words[5] = {0, 1, -1, 3812798742493, -3812798742493}
+var hash_expected[32] = {101,12,192,152,249,201,54,144,201,162,22,217,22,27,235,110,182,167,148,27,20,247,112,2,42,98,220,138,221,250,126,68}
+var stream_expected[32] = {80,153,198,165,98,3,249,104,127,125,51,244,191,223,87,109,49,220,145,246,182,149,236,234,56,178,119,12,135,99,17,53}
+var hash_input[129]
+func check(ok) { if ok == 0 { puts("FAIL release integrity\n") exit(1) } }
+func main() {
+    check(file_save("/digest", hash_words, 5) == 0)
+    release_algorithm = 1
+    check(release_hash("/digest") == 5)
+    var i = 0
+    while i < 32 { check(release_digest[i] == hash_expected[i]) i = i + 1 }
+    release_algorithm = 0
+    check(release_hash("/digest") == 5)
+    check(release_digest[0] == 66 && release_digest[1] == 168 && release_digest[2] == 7 && release_digest[3] == 253)
+    i = 4
+    while i < 32 { check(release_digest[i] == 0) i = i + 1 }
+    i = 0
+    while i < 129 { hash_input[i] = i i = i + 1 }
+    sha256_begin()
+    sha256_update(hash_input, 63)
+    sha256_update(hash_input + 63 * 3, 1)
+    sha256_update(hash_input + 64 * 3, 65)
+    sha256_end(release_digest)
+    i = 0
+    while i < 32 { check(release_digest[i] == stream_expected[i]) i = i + 1 }
+    puts("release integrity checks passed\n") exit(0)
+}

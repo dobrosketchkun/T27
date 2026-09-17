@@ -1,0 +1,32 @@
+// Time charged only between returning to user mode and entering its next trap.
+// Kernel work and scheduler idle time are excluded; trap entry/return overhead
+// is included. Keep sub-millisecond remainders rather than rounding each slice.
+var run_started = 0
+var proc_cpu_ms[NPROC]
+var proc_cpu_remainder[NPROC]
+var proc_call_count[NPROC]
+var proc_read_words[NPROC]
+var proc_write_words[NPROC]
+
+func metrics_reset(slot) {
+    proc_cpu_ms[slot] = 0 proc_cpu_remainder[slot] = 0
+    proc_call_count[slot] = 0 proc_read_words[slot] = 0 proc_write_words[slot] = 0
+}
+
+func metrics_charge(slot) {
+    let elapsed = now_ns() - run_started + proc_cpu_remainder[slot]
+    let whole = floor_div(elapsed, 1000000)
+    proc_cpu_ms[slot] = proc_cpu_ms[slot] + whole
+    proc_cpu_remainder[slot] = elapsed - whole * 1000000
+}
+
+func sys_process_stats(slot, target, into) -> word {
+    if target < 0 || target >= NPROC || proc_state[target] == FREE { return policy_fail(slot, ERROR_INVALID) }
+    if permitted(slot, AUTH_ADMIN) == 0 && slot != target && proc_parent[target] != slot && (domain[slot] == 0 || domain[slot] != domain[target]) { return policy_fail(slot, ERROR_DENIED) }
+    let root = proc_root[slot]
+    user_write(root, into, proc_cpu_ms[target])
+    user_write(root, into + 3, proc_call_count[target])
+    user_write(root, into + 6, proc_read_words[target])
+    user_write(root, into + 9, proc_write_words[target])
+    return 0
+}

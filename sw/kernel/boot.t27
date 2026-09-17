@@ -5,6 +5,7 @@ var boot_buffer[SECTOR_WORDS]
 var boot_system_ref = 0
 var boot_selected_kernel = 0
 var boot_rescue = 0
+var boot_healthy = 0
 
 func boot_initialize() {
     boot_selected_kernel = @BOOT_INFO
@@ -83,7 +84,16 @@ func sys_boot_control(slot, operation, operand, into) -> word {
         copy_to_user(root, into, boot_buffer, SECTOR_WORDS)
         return 1
     }
+    if operation == 4 {
+        if boot_header[BOOT_STATE / 3] != 2 || boot_selected_kernel != boot_header[BOOT_CANDIDATE / 3] || boot_rescue != 0 { return -1 }
+        copy_in(root, operand, path_buffer, PATH_MAX_WORDS)
+        let checked = path_dir(proc_dir[slot], path_buffer)
+        if checked < 0 || dir_lookup(checked, "system") != boot_system_ref { return -1 }
+        boot_healthy = boot_selected_kernel
+        return 0
+    }
     if operation == 1 {
+        boot_healthy = 0
         if boot_header[BOOT_STATE / 3] != 0 { return policy_fail(slot, ERROR_INVALID) }
         copy_in(root, operand, path_buffer, PATH_MAX_WORDS)
         let directory = path_dir(proc_dir[slot], path_buffer)
@@ -116,6 +126,7 @@ func sys_boot_control(slot, operation, operand, into) -> word {
         return boot_commit()
     }
     if operation == 2 {
+        if boot_healthy == 0 || boot_healthy != boot_selected_kernel { return policy_fail(slot, ERROR_INVALID) }
         if boot_header[BOOT_STATE / 3] != 2 || boot_selected_kernel != boot_header[BOOT_CANDIDATE / 3] || boot_system_ref != boot_header[BOOT_CANDIDATE_SYSTEM / 3] || boot_rescue != 0 { return -1 }
         boot_header[BOOT_PREVIOUS / 3] = boot_header[BOOT_ACTIVE / 3]
         boot_header[BOOT_PREVIOUS_SYSTEM / 3] = boot_header[BOOT_ACTIVE_SYSTEM / 3]
@@ -137,6 +148,7 @@ func sys_boot_control(slot, operation, operand, into) -> word {
         }
     }
     if operation != -2 { boot_header[BOOT_RESCUE / 3] = 0 }
+    boot_healthy = 0
     boot_header[BOOT_STATE / 3] = 0
     boot_header[BOOT_CANDIDATE / 3] = 0
     boot_header[BOOT_CANDIDATE_SYSTEM / 3] = 0

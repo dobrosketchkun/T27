@@ -5,6 +5,8 @@
 
 var entry[16]
 var limits[4]
+var measures[4]
+var option[24]
 
 func state_name(state) -> word {
     if state == 1 {
@@ -23,6 +25,8 @@ func state_name(state) -> word {
 }
 
 func main() {
+    arg(1, option, 24)
+    let detailed = same_line(option, "--stats")
     puts("pid  state  name\n")
     var pid = 0
     syscall(SYS_RESOURCES, -1, limits)
@@ -32,6 +36,12 @@ func main() {
             puts("    ")
             puts_padded(state_name(entry[0]), 7)
             puts(entry + 2 * 3)
+            if detailed != 0 && syscall(SYS_PROCESS_STATS, pid, measures) == 0 {
+                puts(" cpu-ms=") putnum(measures[0])
+                puts(" calls=") putnum(measures[1])
+                puts(" read=") putnum(measures[2])
+                puts(" written=") putnum(measures[3])
+            }
             newline()
         }
         pid = pid + 1

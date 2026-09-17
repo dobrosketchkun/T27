@@ -1,7 +1,7 @@
 # Building and shipping guest applications
 
 These are the implemented workstation contracts for ISA 2.4 and application
-ABI 1.1. The machine is a development system with kernel-enforced application
+ABI 1.2. The machine is a development system with kernel-enforced application
 confinement. Package files remain unsigned; installation is a trusted operation,
 and dependency management uses exact direct versions.
 
@@ -308,19 +308,39 @@ the preceding syscall; the next ordinary syscall clears that value.
 ```
 bootctl prepare next
 # Copy the new guest-built kernel and base programs into /systems/next.
+bootctl seal next
 bootctl stage next
 # Exit and restart the backed image; inspect and exercise the candidate.
 bootctl status
+bootctl health next
 bootctl confirm
 ```
 
 Preparation clones the running kernel and `/system` into
 `/systems/<version>/kernel` and `/systems/<version>/system`. Replace the files
-there before staging an actual update. Staging checks the kernel and all
+there before sealing an actual update. Sealing records every member's length,
+mode and checksum; `seal next sha256` selects the slower cryptographic digest.
+Staging verifies the manifest, checks the kernel and all
 runnable base files, then durably publishes their selectors together. User
 data, installed packages and `/apps` stay in place. Keep the original base
 intact: it is the independent recovery system. There is no automatic deletion
 of version directories.
+
+Confirmation requires `health` during the current candidate boot. It verifies
+the release, checks the filesystem, runs a shell script and tests durable file
+replacement. An unvalidated candidate cannot be confirmed.
+
+Desktop launches use [application manifests](../spec/applications.md).
+`ps --stats` reports emulated user CPU milliseconds and completed descriptor
+I/O word counts. The trusted shell and panel trigger a guest collector that
+archives retained crashes in `/logs/crash-0` through `/logs/crash-8`; use
+`crashes read <path>` after reboot. Collection is best effort while the session
+is running and does not persist a fault if power is lost before collection.
+
+In `debug`, `m app.map` selects the source map, `a .next.tasm` selects matching
+compiler assembly, and `v name` inspects a local or parameter's recorded storage.
+Stop after its initialization; see [variable-location limits](../spec/debugging.md).
+`n` steps a source range and `b`, `d`, `l` manage nine one-shot breakpoints.
 
 The ROM records an attempt before entering the candidate. If it is not
 confirmed, the following boot falls back to the known-good selection in rescue

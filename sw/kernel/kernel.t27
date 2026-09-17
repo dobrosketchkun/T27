@@ -1994,6 +1994,7 @@ func sys_resources(slot, pid, into) -> word {
 }
 
 func handle_syscall(slot, number) {
+    proc_call_count[slot] = proc_call_count[slot] + 1
     let base = slot * REGS
     let a0 = saved[base + SLOT_A0]
     let a1 = saved[base + SLOT_A0 + 1]
@@ -2025,6 +2026,7 @@ func handle_syscall(slot, number) {
     if number == SYS_LIMITS { saved[base + SLOT_A0] = sys_limits(slot, a0, a1) return }
     if number == SYS_HEAP_TRIM { saved[base + SLOT_A0] = sys_heap_trim(slot, a0) return }
     if number == SYS_BOOT_CONTROL { saved[base + SLOT_A0] = sys_boot_control(slot, a0, a1, a2) return }
+    if number == SYS_PROCESS_STATS { saved[base + SLOT_A0] = sys_process_stats(slot, a0, a1) return }
     if number == SYS_API {
         user_write(proc_root[slot], a0, API_MAJOR) user_write(proc_root[slot], a0 + 3, API_MINOR)
         user_write(proc_root[slot], a0 + 6, API_FEATURES) saved[base + SLOT_A0] = 0 return
@@ -2042,6 +2044,7 @@ func handle_syscall(slot, number) {
             return
         }
         moved = stream_write(slot, stream, a1, a2)
+        if moved > 0 { proc_write_words[slot] = proc_write_words[slot] + moved }
         if moved == WOULD_BLOCK {
             block(slot, BLOCKED_IO, stream, -1)
             return
@@ -2056,6 +2059,7 @@ func handle_syscall(slot, number) {
             return
         }
         moved = stream_read(slot, stream, a1, a2)
+        if moved > 0 { proc_read_words[slot] = proc_read_words[slot] + moved }
         if moved == WOULD_BLOCK {
             block(slot, BLOCKED_IO, stream, 1)
             return
@@ -2506,6 +2510,12 @@ func sys_drive_write(slot, sector, from) -> word {
 // through activate() is what makes the stub restore a different process.
 
 func kernel_trap() {
+    metrics_charge(current)
+    kernel_trap_work()
+    run_started = now_ns()
+}
+
+func kernel_trap_work() {
     let cause = sysread(CAUSE)
     let value = sysread(TVAL)
     let slot = current
@@ -2707,6 +2717,7 @@ func kernel_main() {
 
     current = NPROC - 1
     schedule()
+    run_started = now_ns()
 
     // Hand over. TRET takes PC from EPC and the mode from PMODE, both of which
     // schedule() has just arranged, so this never returns.

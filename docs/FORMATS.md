@@ -4,7 +4,7 @@
 
 ## Versioning
 
-Boot kernels and snapshots require the current isa version; user executables support isa major 2, minors 3 through the current minor, independently of the application abi. abi major 1 supports required minor 0 or 1. legacy zero abi fields mean abi 1.0 with no required features. future abi minors, other majors and unknown required features are rejected before allocation.
+Boot kernels and snapshots require the current isa version; user executables support isa major 2, minors 3 through the current minor, independently of the application abi. abi major 1 supports required minors 0 through 2. legacy zero abi fields mean abi 1.0 with no required features. future abi minors, other majors and unknown required features are rejected before allocation.
 
 Everything built now records **2.4.0**.
 

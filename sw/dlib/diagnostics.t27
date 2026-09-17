@@ -1,0 +1,21 @@
+// Trusted session components collect new retained faults without blocking their
+// event loops. The collector itself owns persistence and bounded retention.
+var diagnostic_latest[64]
+var diagnostic_process[16]
+var diagnostic_sequence = 0
+var diagnostic_child = -1
+
+func diagnostics_poll() {
+    if syscall(SYS_AUTHORITY, 0) % 3 != 1 { return }
+    if diagnostic_child >= 0 {
+        if proc(diagnostic_child, diagnostic_process) != 0 {
+            if diagnostic_process[0] != 4 { return }
+            wait(diagnostic_child)
+        }
+        diagnostic_child = -1
+    }
+    if syscall(SYS_CRASH_REPORT, 0, diagnostic_latest) != 1 { return }
+    if diagnostic_latest[1] == diagnostic_sequence { return }
+    diagnostic_sequence = diagnostic_latest[1]
+    diagnostic_child = spawn("/system/crashes", "crashes collect", -1, -1, -1)
+}

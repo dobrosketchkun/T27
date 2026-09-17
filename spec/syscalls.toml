@@ -590,7 +590,7 @@ summary = "validate then rename closed regular sibling files as one batch and sy
 name    = "CRASH_REPORT"
 number  = 160
 args    = "a0 = report age (0 newest, up to 8), a1 = 64-word buffer"
-summary = "copy a retained crash: version, sequence, pid, cause, value, 27 saved registers (slot zero is PC), frame count, 16 return addresses, 12 name characters, three reserved words. Returns 1, or 0 absent. Reports survive process reaping, not reboot"
+summary = "copy a retained crash: version, sequence, pid, cause, value, 27 saved registers (slot zero is PC), frame count, 16 return addresses, 12 name characters, epoch seconds low/high and uptime milliseconds. Returns 1, or 0 absent. Reports survive process reaping, not reboot; the guest session archives them under /logs"
 
 [[calls]]
 name    = "ENVIRONMENT"
@@ -631,7 +631,7 @@ sandbox = 327
 [api]
 major = 1
 minor = 2
-features = 63
+features = 127
 
 [error]
 none = 0
@@ -663,7 +663,7 @@ summary = "unmap complete trailing heap pages and return their frames; returns n
 name = "API"
 number = 168
 args = "a0 = three-word output [ABI major, minor, feature mask]"
-summary = "discover supported application contract; features 1 authority, 2 limits, 4 heap trim, 8 error detail, 16 boot control, 32 resumable checking. Returns 0"
+summary = "discover supported application contract; features 1 authority, 2 limits, 4 heap trim, 8 error detail, 16 boot control, 32 resumable checking, 64 process measurements. Returns 0"
 
 [[calls]]
 name = "ERROR"
@@ -674,8 +674,8 @@ summary = "last policy/storage/contract error: 0 none, 1 denied, 2 quota, 3 inva
 [[calls]]
 name = "BOOT_CONTROL"
 number = 170
-args = "a0 operation: 0 query into a1[6], 1 stage directory a1, 2 confirm, -1 rollback, -2 rescue next boot, -3 resume normal boot; 3 export selected kernel sector a1 to a2[243]"
-summary = "administrator only. Stage requires /systems/name/kernel and /systems/name/system with compatible sh; kernel and base system switch together without moving user data. Query: active, previous, candidate kernel starts, state, selected system reference, rescue flag. Export returns 1 sector, 0 end, -1 failure; other operations 0/-1. Unconfirmed attempted candidate falls back on next boot; original contiguous kernel/system remain rescue. Stage and selector persistence use the atomic-image device contract"
+args = "a0 operation: 0 query into a1[6], 1 stage directory a1, 2 confirm, -1 rollback, -2 rescue next boot, -3 resume normal boot; 3 export selected kernel sector a1 to a2[243]; 4 attest health for running candidate directory a1"
+summary = "administrator only. Stage requires /systems/name/kernel and /systems/name/system with compatible sh; kernel and base switch together. Query: active, previous, candidate kernel starts, state, selected system reference, rescue flag. Export returns 1 sector, 0 end, -1 failure; others 0/-1. Confirmation requires a health attestation for this candidate during this boot; bootctl performs integrity, filesystem, shell and storage checks before attesting. Reboot clears attestation. Unconfirmed candidate falls back on next boot; original kernel/system remain rescue. Selector persistence uses atomic-image device contract"
 
 [[calls]]
 name = "CHECK_WORK"
@@ -683,4 +683,10 @@ number = 171
 args = "a0 = 0 begin, 1 advance, -1 cancel; a1 = six-word report"
 summary = "administrator-only read-only filesystem check. One owner; exit cancels. Report [phase (1 clear, 2 tree, 3 allocation, 0 done), reached sectors, total sectors, lost, shared, free]. Advance processes at most one directory entry, chain link or allocation-table page. Returns 1 pending, 0 complete/cancelled, -1 error, -2 filesystem changed (restart required). Legacy CHECK repair remains synchronous. No mutation lock is held between calls"
 
-# Numbers 11..99 and 172.. are unassigned.
+[[calls]]
+name = "PROCESS_STATS"
+number = 172
+args = "a0 = process slot; a1 = four-word report"
+summary = "report [user CPU milliseconds, syscall entries including blocked retries, words read, words written]. CPU uses emulated timer, excludes kernel/idle time, includes trap transition overhead. I/O counts completed SYS_READ/WRITE transfers across all descriptor types, not physical disk bytes. Counters reset on slot reuse and remain available until reaped. Inspect self, direct children or own restricted domain; admin may inspect all. Returns 0/-1"
+
+# Numbers 11..99 and 173.. are unassigned.
