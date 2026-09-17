@@ -57,4 +57,12 @@ Completed increments (the larger acceptance criteria above remain open):
 - Confined editor recovery and certificate-pin persistence, including short
   writes; guest buffer and network regressions passed.
 - Desktop manifest policy, launcher routing and private application state
-  namespaces; focused guest policy regression passed before dialog integration.
+  namespaces, private domain clipboards and two-window dialog allowance;
+  focused guest policy regression passed, including desktop clipboard isolation.
+- Resumable file copies with progress and Escape cancellation in the file manager;
+  focused guest regression verified cancellation preserves an existing destination.
+- ABI 1.2 resumable read-only filesystem check, used by ordinary `fsck`;
+  focused guest regression verified cancellation, mutation invalidation, policy
+  enforcement and agreement with the legacy checker. Repair and the final copy
+  commit still use synchronous metadata operations; bounded repair and measured
+  worst-case input latency remain outstanding.

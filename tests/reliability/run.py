@@ -72,6 +72,8 @@ if __name__ == "__main__":
     raise SystemExit(editor() or network()
         or guest_test("sw/app/write", "f_loop.t27", "buffers", "buffer checks passed")
         or guest_test("sw/user/cp", "cp.t27", "files", "file checks passed")
+        or guest_test("sw/user/cp", "cp.t27", "copy", "resumable copy checks passed")
+        or guest_test("sw/user/fsck", "fsck.t27", "checkwork", "resumable check checks passed")
         or guest_test("sw/user/cp", "cp.t27", "replace", "replacement checks passed")
         or guest_test("sw/user/cp", "cp.t27", "authority", "authority and quota checks passed")
         or guest_test("sw/user/cp", "cp.t27", "diskquota", "disk reserve checks passed")

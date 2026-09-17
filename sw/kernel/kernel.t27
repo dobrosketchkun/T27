@@ -866,6 +866,7 @@ func kill_tree(slot) {
 // A process ends here whether it asked to or not. The slot stays FINISHED
 // until somebody collects the status, which is what makes wait() work.
 func finish(slot, status) {
+    if check_owner == slot { check_owner = -1 }
     if proc_state[slot] == FREE || proc_state[slot] == FINISHED { return }
     if modem_owner == slot { sys_modem_hangup() modem_owner = -1 }
     var traced = 0
@@ -1442,6 +1443,7 @@ func sys_space(slot, into) -> word {
 }
 
 func sys_check(slot, into, repair) -> word {
+    check_owner = -1
     var opened = 0
     while opened < NSTREAM {
         if stream_kind[opened] == STREAM_FILE { stream_finish_file(opened) }
@@ -2471,6 +2473,10 @@ func handle_syscall(slot, number) {
     }
     if number == SYS_CHECK {
         saved[base + SLOT_A0] = sys_check(slot, a0, a1)
+        return
+    }
+    if number == SYS_CHECK_WORK {
+        saved[base + SLOT_A0] = sys_check_work(slot, a0, a1)
         return
     }
     if number == SYS_DRIVE_SECTORS {

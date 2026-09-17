@@ -1,0 +1,24 @@
+var copy_test_data[729]
+var copy_test_path[243]
+func check(ok) { if ok == 0 { puts("FAIL resumable copy\n") exit(1) } }
+func main() {
+    var i = 0
+    while i < 729 { copy_test_data[i] = 65 i = i + 1 }
+    check(file_save("/source", copy_test_data, 729) == 0)
+    check(file_save("/destination", "old", 3) == 0)
+    check(file_copy_begin("/source", "/destination") == 0)
+    copy_line(copy_test_path, file_copy_temp, 243)
+    check(file_copy_step() == 1 && file_copy_done == 243 && file_copy_total == 729)
+    check(file_copy_begin("/source", "/other") < 0)
+    check(file_copy_cancel() == 0)
+    check(stat(copy_test_path, file_info) == 0)
+    let fd = open("/destination", OPEN_READ)
+    check(fd >= 0 && read(fd, copy_test_data, 729) == 3)
+    check(close(fd) == 0 && copy_test_data[0] == 111)
+    check(file_copy_begin("/source", "/destination") == 0)
+    i = 0
+    while file_copy_step() > 0 { i = i + 1 }
+    check(i == 3 && file_copy_done == 729)
+    check(stat("/destination", file_info) == 1 && file_info[DIR_OFF_LENGTH / 3] == 729)
+    puts("resumable copy checks passed\n") exit(0)
+}

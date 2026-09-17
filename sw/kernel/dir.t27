@@ -45,6 +45,7 @@ func entry_at(ref) -> word {
 }
 
 func entry_touch(ref) {
+    fs_revision = fs_revision + 1
     dir_dirty = 1
 }
 
@@ -189,11 +190,13 @@ func dir_make(start, name, kind, first, length, runnable) -> word {
     @(entry + DIR_OFF_LINKS) = 1
     stamp(entry, DIR_OFF_CREATED)
     stamp(entry, DIR_OFF_MODIFIED)
+    fs_revision = fs_revision + 1
     dir_dirty = 1
     return ref
 }
 
 func dir_release(ref) {
+    fs_revision = fs_revision + 1
     let entry = entry_at(ref)
     var i = 0
     while i < DIR_ENTRY_WORDS {

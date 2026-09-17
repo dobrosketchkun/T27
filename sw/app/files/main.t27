@@ -253,10 +253,14 @@ func main() {
     ui_draw()
 
     while 1 == 1 {
-        let what = ui_event()
+        var what = UI_NOTHING
+        if file_copy_input >= 0 { what = ui_event_within(0) }
+        else { what = ui_event() }
         if what == UI_CLOSED {
+            file_copy_cancel()
             exit(0)
         }
+        copy_tick()
 
         // The box asking for a name is on top of everything and takes the
         // whole window until it is answered: that is what asking means.

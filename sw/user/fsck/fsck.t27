@@ -5,6 +5,17 @@
 // worth anything. What this program owns is the asking and the reporting.
 var report[4]
 var flag[243]
+var work_report[6]
+
+func resumable_check() -> word {
+    var result = syscall(SYS_CHECK_WORK, 0, work_report)
+    while result > 0 { result = syscall(SYS_CHECK_WORK, 1, work_report) }
+    if result == -2 { warn("fsck: disk changed during check; retry when writes finish\n") return -1 }
+    if result < 0 { warn("fsck: check could not complete\n") return -1 }
+    report[0] = work_report[3] report[1] = work_report[4]
+    report[2] = work_report[2] report[3] = work_report[5]
+    return report[0] + report[1]
+}
 
 func main() {
     var repair = 0
@@ -12,7 +23,10 @@ func main() {
         if same_line(flag, "repair") == 0 { warn("usage: fsck [repair]\n") exit(1) }
         repair = 1
     }
-    let problems = check_disk(report, repair)
+    var problems = 0
+    if repair != 0 { problems = check_disk(report, repair) }
+    else { problems = resumable_check() }
+    if problems < 0 { exit(1) }
     // How much room is left is `df`'s question. This one answers whether the
     // disk is telling the truth, and says the same thing on the same disk
     // however big the programs on it happen to be.
