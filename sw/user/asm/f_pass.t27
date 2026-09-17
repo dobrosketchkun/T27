@@ -309,6 +309,7 @@ func encode_all() {
                 emit_directive()
             } else {
                 expand_pseudo()
+                map_instruction()
                 put_word(address, encode_insn(insn_of(head_at, head_len)))
                 address = address + TRYTES_PER_WORD
             }

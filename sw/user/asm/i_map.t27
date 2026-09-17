@@ -1,0 +1,48 @@
+// Optional guest source map. Version word, then records:
+// start address, exclusive end, line, path length, path characters.
+var map_path = 0
+var map_fd = -1
+var map_record[4]
+var map_file = 0
+
+func map_flush() {
+    if map_file == 0 { return }
+    if write(map_fd, map_record, 4) != 4 || write(map_fd, map_file, map_record[3]) != map_record[3] {
+        fail("cannot write source map")
+    }
+    map_file = 0
+}
+
+func map_instruction() {
+    if map_fd < 0 { return }
+    var file = file_name[file_no]
+    var size = length_of(file)
+    var line = line_no
+    if over_at != 0 { file = over_at size = over_len line = over_line }
+    if map_file == file && map_record[2] == line && map_record[1] == address {
+        map_record[1] = address + TRYTES_PER_WORD
+        return
+    }
+    map_flush()
+    map_file = file
+    map_record[0] = address
+    map_record[1] = address + TRYTES_PER_WORD
+    map_record[2] = line
+    map_record[3] = size
+}
+
+func map_open() {
+    if map_path == 0 { return }
+    map_fd = open(map_path, OPEN_WRITE)
+    if map_fd < 0 { fail("cannot open source map") return }
+    map_record[0] = 1
+    if write(map_fd, map_record, 1) != 1 { fail("cannot write source map") }
+}
+
+func map_close() {
+    if map_fd < 0 { return }
+    map_flush()
+    if close(map_fd) < 0 { fail("cannot close source map") }
+    map_fd = -1
+    if failed != 0 { delete(map_path) }
+}

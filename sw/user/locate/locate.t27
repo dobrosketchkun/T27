@@ -1,0 +1,47 @@
+// Resolve an instruction address with a guest-produced version-1 source map.
+var path[243]
+var argument[64]
+var record[4]
+var source[243]
+var found_source[243]
+
+func bad() {
+    warn("locate: malformed or truncated source map\n")
+    exit(1)
+}
+
+func main() {
+    if arg(1, path, 243) < 0 || arg(2, argument, 64) < 0 {
+        warn("usage: locate <map> <instruction-address>\n")
+        exit(1)
+    }
+    let wanted = number_of(argument)
+    if wanted < 0 { bad() }
+    let fd = open(path, OPEN_READ)
+    if fd < 0 { warn("locate: cannot read map\n") exit(1) }
+    if read(fd, record, 1) != 1 || record[0] != 1 { bad() }
+    var found = 0
+    var found_line = 0
+    while 1 == 1 {
+        let n = read(fd, record, 4)
+        if n == 0 { break }
+        if n != 4 { bad() }
+        if record[0] < 0 || record[1] <= record[0] || record[2] < 1 || record[3] < 1 || record[3] > 242 { bad() }
+        if read(fd, source, record[3]) != record[3] { bad() }
+        source[record[3]] = 0
+        if wanted >= record[0] && wanted < record[1] {
+            if found != 0 { bad() }
+            found = 1
+            found_line = record[2]
+            var i = 0
+            while i <= record[3] { found_source[i] = source[i] i = i + 1 }
+        }
+    }
+    close(fd)
+    if found == 0 { warn("locate: address is not mapped\n") exit(1) }
+    puts(found_source)
+    puts(":")
+    putnum(found_line)
+    newline()
+    exit(0)
+}

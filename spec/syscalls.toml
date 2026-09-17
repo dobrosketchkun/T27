@@ -574,4 +574,10 @@ number  = 157
 args    = "none"
 summary = "a word, uniform across every value a word can hold"
 
-# Numbers 11..99 and 158.. are unassigned.
+[[calls]]
+name    = "RESOURCES"
+number  = 158
+args    = "a0 = pid or -1 for system totals, a1 = four-word buffer"
+summary = "pid: mapped program/heap pages, open descriptors, parent pid, state; -1: free physical pages, page size in trytes, process slots, descriptors per process. Returns 1, or 0 for a missing pid"
+
+# Numbers 11..99 and 159.. are unassigned.

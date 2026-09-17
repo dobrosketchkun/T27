@@ -71,3 +71,4 @@ Arguments in `a0..a5`, result in `a0`.
 | `MODEM_TAKE` | 155 | a0 = a buffer, one word a byte, a1 = how many bytes it holds | take what has already arrived, without waiting. Returns how many bytes, 0 if none are waiting |
 | `MODEM_HANGUP` | 156 | none | hang up. Returns 0 |
 | `RANDOM` | 157 | none | a word, uniform across every value a word can hold |
+| `RESOURCES` | 158 | a0 = pid or -1 for system totals, a1 = four-word buffer | pid: mapped program/heap pages, open descriptors, parent pid, state; -1: free physical pages, page size in trytes, process slots, descriptors per process. Returns 1, or 0 for a missing pid |

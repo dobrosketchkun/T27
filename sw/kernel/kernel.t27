@@ -1804,6 +1804,35 @@ func sys_proc(slot, pid, into) -> word {
 
 // ── the system call interface ───────────────────────────────────────────
 
+func sys_resources(slot, pid, into) -> word {
+    let root = proc_root[slot]
+    if pid == -1 {
+        var free = last_page + 1 - next_page
+        var page = spare_page
+        while page >= 0 { free = free + 1 page = @page_address(page) }
+        user_write(root, into, free)
+        user_write(root, into + 3, PAGE_TRYTES)
+        user_write(root, into + 6, NPROC)
+        user_write(root, into + 9, FD_COUNT)
+        return 1
+    }
+    if pid < 0 || pid >= NPROC { return 0 }
+    if proc_state[pid] == FREE { return 0 }
+    var descriptors = 0
+    var fd = 0
+    while fd < FD_COUNT {
+        if proc_fd[fd_at(pid, fd)] >= 0 { descriptors = descriptors + 1 }
+        fd = fd + 1
+    }
+    var pages = proc_break_page[pid] - page_of(PROGRAM_BASE)
+    if proc_state[pid] == FINISHED { pages = 0 }
+    user_write(root, into, pages)
+    user_write(root, into + 3, descriptors)
+    user_write(root, into + 6, proc_parent[pid])
+    user_write(root, into + 9, proc_state[pid])
+    return 1
+}
+
 func handle_syscall(slot, number) {
     let base = slot * REGS
     let a0 = saved[base + SLOT_A0]
@@ -1911,6 +1940,10 @@ func handle_syscall(slot, number) {
     }
     if number == SYS_PROC {
         saved[base + SLOT_A0] = sys_proc(slot, a0, a1)
+        return
+    }
+    if number == SYS_RESOURCES {
+        saved[base + SLOT_A0] = sys_resources(slot, a0, a1)
         return
     }
     if number == SYS_OPEN {

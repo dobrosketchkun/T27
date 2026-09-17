@@ -4,6 +4,7 @@
 // system call; there is no /proc to read and nothing to peek at.
 
 var entry[16]
+var limits[4]
 
 func state_name(state) -> word {
     if state == 1 {
@@ -24,7 +25,8 @@ func state_name(state) -> word {
 func main() {
     puts("pid  state  name\n")
     var pid = 0
-    while pid < 8 {
+    syscall(SYS_RESOURCES, -1, limits)
+    while pid < limits[2] {
         if proc(pid, entry) != 0 {
             putnum(pid)
             puts("    ")

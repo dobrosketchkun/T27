@@ -1,0 +1,25 @@
+var limits[4]
+var usage[4]
+var entry[16]
+func main() {
+    syscall(SYS_RESOURCES, -1, limits)
+    puts("free pages: ") putnum(limits[0])
+    puts("; trytes/page: ") putnum(limits[1])
+    puts("; process slots: ") putnum(limits[2])
+    puts("; descriptors/process: ") putnum(limits[3]) newline()
+    puts("pid  pages  descriptors  parent  state  name\n")
+    var pid = 0
+    while pid < limits[2] {
+        if syscall(SYS_RESOURCES, pid, usage) != 0 {
+            proc(pid, entry)
+            putnum(pid) space()
+            putnum(usage[0]) space()
+            putnum(usage[1]) space()
+            putnum(usage[2]) space()
+            putnum(usage[3]) space()
+            puts(entry + 6) newline()
+        }
+        pid = pid + 1
+    }
+    exit(0)
+}

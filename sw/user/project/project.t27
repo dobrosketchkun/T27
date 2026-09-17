@@ -60,6 +60,7 @@ func show_errors() {
 func build() -> word {
     // Never accept a leftover output from a previous or failed invocation.
     if stat(".next", info) != 0 { require(delete(".next")) }
+    if stat(".next.map", info) != 0 { require(delete(".next.map")) }
     let log = open("build.log", OPEN_WRITE)
     if log < 0 { warn("project: cannot write build.log\n") return 1 }
     let result = start("sh", "sh -e Build", log, log)
@@ -77,6 +78,15 @@ func build() -> word {
     if rename(".next", "app") < 0 || sync() < 0 {
         warn("project: cannot commit build\n")
         return 1
+    }
+    if stat(".next.map", info) > 0 {
+        if rename(".next.map", "app.map") < 0 || sync() < 0 {
+            delete("app.map")
+            warn("project: built app but could not retain its source map\n")
+            return 1
+        }
+    } else {
+        delete("app.map")
     }
     puts("project: built app\n")
     return 0
@@ -137,7 +147,7 @@ func main() {
         require(chdir(argument))
         create("main.t27", "func main() { puts(greeting()) puts(\"\\n\") exit(0) }\n")
         create("helper.t27", "func greeting() -> word { return \"Hello from T27\" }\n")
-        create("Build", "# Produce .next; project build commits it only on success.\ncomp main.t27 helper.t27 /system/urt.t27 .next.tasm\nasm .next.tasm /system/urt.tasm .next\n")
+        create("Build", "# Produce .next; project build commits it only on success.\ncomp main.t27 helper.t27 /system/urt.t27 .next.tasm\nasm --map .next.map .next.tasm /system/urt.tasm .next\n")
         require(sync())
         puts("project: created; cd into it, then project run\n")
         exit(0)

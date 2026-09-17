@@ -156,6 +156,13 @@ func main() {
     if count < first + 2 {
         usage()
     }
+    arg(first, scratch, PATH_WORDS)
+    if at_is(scratch, length_of(scratch), "--map") != 0 {
+        if count < first + 4 { usage() }
+        arg(first + 1, scratch, PATH_WORDS)
+        map_path = lasting_copy(scratch)
+        first = first + 2
+    }
     arg(count - 1, out_path, PATH_WORDS)
 
     origin = PROGRAM_BASE
@@ -193,7 +200,10 @@ func main() {
         k = k + 1
     }
 
+    map_open()
+    if failed != 0 { map_close() exit(1) }
     encode_all()
+    map_close()
     if failed != 0 {
         exit(1)
     }
