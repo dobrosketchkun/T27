@@ -378,3 +378,60 @@ aead opened  67656d696e693a2f2f6578616d706c652e746573742f
 aead refused a changed tag
 """
 exit    = 0
+
+# Rename identities, replacement, ancestry, and parent links.
+[[case]]
+name = "rename safety"
+program = "sw/kernel"
+steps = 150000000
+stdin = """
+echo keepme > /rename-check
+mv /rename-check /rename-check
+mv /rename-check /./rename-check
+cat /rename-check
+mkdir /old
+mkdir /new
+mkdir /old/child
+mv /old /old/child/cycle
+mv /old/child /new/child
+cd /new/child
+cd ..
+pwd
+cd /
+echo obsolete > /target
+mv /rename-check /target
+cat /target
+fsck
+exit
+"""
+stdout = """
+T27. `help` for what there is.
+/ $ echo keepme > /rename-check
+/ $ mv /rename-check /rename-check
+/ $ mv /rename-check /./rename-check
+/ $ cat /rename-check
+keepme
+/ $ mkdir /old
+/ $ mkdir /new
+/ $ mkdir /old/child
+/ $ mv /old /old/child/cycle
+mv: cannot move /old
+[1]
+/ $ mv /old/child /new/child
+/ $ cd /new/child
+/new/child $ cd ..
+/new $ pwd
+/new
+/new $ cd /
+/ $ echo obsolete > /target
+/ $ mv /rename-check /target
+/ $ cat /target
+keepme
+/ $ fsck
+lost       0
+shared     0
+the disk is sound
+/ $ exit
+bye
+"""
+exit = 0

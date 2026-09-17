@@ -1,0 +1,78 @@
+var checks = 0
+func check(ok) {
+    checks = checks + 1
+    if ok == 0 {
+        puts("FAIL editor check ")
+        putnum(checks)
+        puts("\n")
+        exit(1)
+    }
+}
+
+func main() {
+    text = alloc(LINES * COLUMNS * 3)
+    undo_at = alloc(JOURNAL * ENTRY * 3)
+    check(text != 0 && undo_at != 0)
+    clear_document()
+    var i = 0
+    while i < 200 {
+        insert_char(65)
+        i = i + 1
+    }
+    split_line()
+    i = 0
+    while i < 200 {
+        insert_char(66)
+        i = i + 1
+    }
+    forget_edits()
+    edit_begins()
+    join_line(0)
+    check(line_count == 2 && row_len[0] == 200 && row_len[1] == 200)
+    check(undo_count == 0 && document_error != 0)
+    // Delete across full rows, then restore every character with undo.
+    mark_line = 0
+    mark_col = 100
+    caret_line = 1
+    caret_col = 100
+    edit_begins()
+    delete_selection()
+    check(line_count == 1 && row_len[0] == 200)
+    check(undo() == 1)
+    check(line_count == 2 && row_len[0] == 200 && row_len[1] == 200)
+    check(@(line_at(0) + 199 * 3) == 65 && @line_at(1) == 66)
+    check(save("/editor-check") == 0)
+    check(load("/editor-check") == 0)
+    check(line_count == 2 && row_len[0] == 200 && row_len[1] == 200)
+    check(@line_at(0) == 65 && @line_at(1) == 66)
+    // Reject an oversized line without replacing the current document.
+    let fd = open("/too-long", OPEN_WRITE)
+    i = 0
+    while i < CHUNK {
+        chunk[i] = 88
+        i = i + 1
+    }
+    check(write(fd, chunk, CHUNK) == CHUNK)
+    close(fd)
+    check(load("/too-long") < 0)
+    check(line_count == 2 && @line_at(0) == 65)
+    // Fill the disk, then make a little room: opening the temporary succeeds
+    // but writing a multi-sector replacement must fail partway through.
+    let spare = open("/spare", OPEN_WRITE)
+    check(write(spare, chunk, CHUNK) == CHUNK)
+    close(spare)
+    let full = open("/full", OPEN_WRITE)
+    while write(full, chunk, CHUNK) == CHUNK { }
+    close(full)
+    delete("/spare")
+    changed = 1
+    check(save("/editor-check") < 0)
+    check(changed == 1)
+    check(load("/editor-check") == 0)
+    check(line_count == 2 && row_len[0] == 200 && row_len[1] == 200)
+    delete("/full")
+    delete("/too-long")
+    delete("/editor-check")
+    puts("editor checks passed\n")
+    exit(0)
+}

@@ -149,8 +149,7 @@ func held_control() {
     }
     if c == 120 {                       // x
         edit_begins()
-        copy_selection()
-        delete_selection()
+        if copy_selection() >= 0 { delete_selection() }
         after_change()
         return
     }
@@ -263,8 +262,9 @@ func main() {
     page_geometry()
     clear_document()
     if wanted != 0 {
-        ui_copy(path, wanted)
-        load(path)
+        if load(wanted) == 0 {
+            ui_copy(path, wanted)
+        }
     }
     set_title()
     relayout()

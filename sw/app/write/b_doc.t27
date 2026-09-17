@@ -16,10 +16,16 @@ func clear_document() {
     top_shown = 0
     left_col = 0
     changed = 0
+    document_error = 0
     forget_edits()
 }
 
 // ── reading and writing ──────────────────────────────────────────────────
+
+var document_error = 0
+var save_temp[PATH_MAX_WORDS]
+var save_info[DIR_ENTRY_WORDS]
+var undo_block_group = -1
 
 func add_char(c) {
     if line_count > LINES {
@@ -36,63 +42,152 @@ func add_char(c) {
         return
     }
     if row_len[at] >= COLUMNS - 1 {
-        return                         // a line longer than this is truncated
+        document_error = 1
+        return
     }
     @(line_at(at) + row_len[at] * 3) = c
     row_len[at] = row_len[at] + 1
     @(line_at(at) + row_len[at] * 3) = 0
 }
 
+var loaded_lengths[LINES]
 func load(where) -> word {
-    clear_document()
     let fd = open(where, OPEN_READ)
     if fd < 0 {
-        return -1                      // a new file, which is not an error
+        document_error = 1
+        return -1
     }
-    while 1 == 1 {
+    let staged = alloc(LINES * COLUMNS * 3)
+    if staged == 0 {
+        close(fd)
+        document_error = 1
+        return -1
+    }
+    var row = 0
+    var col = 0
+    var bad = 0
+    while bad == 0 {
         let got = read(fd, chunk, CHUNK)
-        if got <= 0 {
-            break
-        }
+        if got < 0 { bad = 1 }
+        if got <= 0 { break }
         var i = 0
         while i < got {
-            add_char(chunk[i])
+            let c = chunk[i]
+            if c == 10 {
+                @(staged + (row * COLUMNS + col) * 3) = 0
+                loaded_lengths[row] = col
+                row = row + 1
+                col = 0
+                if row >= LINES { bad = 1 break }
+            } else {
+                if col >= COLUMNS - 1 || c == 0 { bad = 1 break }
+                @(staged + (row * COLUMNS + col) * 3) = c
+                col = col + 1
+            }
             i = i + 1
         }
     }
     close(fd)
-    // A file that ends in a newline leaves an empty line behind it, which is
-    // not a line somebody wrote.
-    if line_count > 1 {
-        if row_len[line_count - 1] == 0 {
-            line_count = line_count - 1
-        }
+    if bad != 0 {
+        free(staged)
+        document_error = 1
+        return -1
     }
-    changed = 0
+    @(staged + (row * COLUMNS + col) * 3) = 0
+    loaded_lengths[row] = col
+    clear_document()
+    free(text)
+    text = staged
+    line_count = row + 1
+    var j = 0
+    while j < line_count {
+        row_len[j] = loaded_lengths[j]
+        j = j + 1
+    }
+    document_error = 0
     return 0
 }
 
+// A sibling with a short name, separate for each editor process. Never
+// truncate an abandoned temporary file; try another suffix instead.
+func save_sibling(where) -> word {
+    var prefix = 0
+    var i = 0
+    while @(where + i * 3) != 0 {
+        if @(where + i * 3) == PATH_SEPARATOR {
+            prefix = i + 1
+        }
+        i = i + 1
+    }
+    if prefix + 23 >= PATH_MAX_WORDS {
+        return -1
+    }
+    i = 0
+    while i < prefix {
+        save_temp[i] = @(where + i * 3)
+        i = i + 1
+    }
+    save_temp[prefix] = 0
+    ui_append(save_temp, ".save-")
+    ui_number(save_temp, length_of(save_temp), getpid())
+    ui_append(save_temp, "-")
+    let end = length_of(save_temp)
+    var trial = 0
+    while trial < 729 {
+        save_temp[end] = 0
+        ui_number(save_temp, end, trial)
+        if stat(save_temp, save_info) == 0 {
+            return 0
+        }
+        trial = trial + 1
+    }
+    return -1
+}
+
 func save(where) -> word {
-    let fd = open(where, OPEN_WRITE)
+    if save_sibling(where) < 0 {
+        return -1
+    }
+    let fd = open(save_temp, OPEN_WRITE)
     if fd < 0 {
         return -1
     }
     var i = 0
     while i < line_count {
         if row_len[i] > 0 {
-            if write(fd, line_at(i), row_len[i]) < 0 {
+            if write(fd, line_at(i), row_len[i]) != row_len[i] {
                 close(fd)
+                delete(save_temp)
                 return -1
             }
         }
-        chunk[0] = 10
-        if write(fd, chunk, 1) < 0 {
-            close(fd)
-            return -1
+        if i + 1 < line_count {
+            chunk[0] = 10
+            if write(fd, chunk, 1) != 1 {
+                close(fd)
+                delete(save_temp)
+                return -1
+            }
         }
         i = i + 1
     }
-    close(fd)
+    if close(fd) < 0 {
+        delete(save_temp)
+        return -1
+    }
+    if stat(where, save_info) > 0 {
+        if set_mode(save_temp, save_info[DIR_OFF_MODE / 3]) < 0 {
+            delete(save_temp)
+            return -1
+        }
+    }
+    if rename(save_temp, where) < 0 {
+        delete(save_temp)
+        return -1
+    }
+    if sync() < 0 {
+        return -1
+    }
     changed = 0
     return 0
 }
@@ -158,6 +253,7 @@ func order_selection() {
 // pick from a menu, and everything recorded until the next one goes back
 // together.
 func edit_begins() {
+    document_error = 0
     undo_group = undo_group + 1
 }
 
@@ -168,11 +264,14 @@ func remember(kind, l, c, ch) {
     if undo_at == 0 {
         return
     }
+    if undo_block_group == undo_group { return }
     if undo_count >= JOURNAL {
         // Full. Everything is forgotten rather than the oldest quarter of it,
         // because a half-remembered document undoes into a state that never
         // existed, and that is worse than not undoing at all.
         undo_count = 0
+        undo_block_group = undo_group
+        return
     }
     let at = undo_slot(undo_count)
     @at = kind
@@ -186,6 +285,7 @@ func remember(kind, l, c, ch) {
 func forget_edits() {
     undo_count = 0
     undo_group = 0
+    undo_block_group = -1
 }
 
 // ── changing the text ────────────────────────────────────────────────────
@@ -193,6 +293,7 @@ func forget_edits() {
 func insert_char(c) {
     let at = caret_line
     if row_len[at] >= COLUMNS - 1 {
+        document_error = 1
         return
     }
     var i = row_len[at]
@@ -211,6 +312,7 @@ func insert_char(c) {
 // Split the line at the caret, which is what Enter does.
 func split_line() {
     if line_count >= LINES {
+        document_error = 1
         return
     }
     remember(U_SPLIT, caret_line, caret_col, 0)
@@ -252,12 +354,12 @@ func join_line(at) {
     if at + 1 >= line_count {
         return
     }
-    remember(U_JOINED, at, row_len[at], 0)
-    var room = COLUMNS - 1 - row_len[at]
-    var take = row_len[at + 1]
-    if take > room {
-        take = room
+    let take = row_len[at + 1]
+    if row_len[at] + take >= COLUMNS {
+        document_error = 1
+        return
     }
+    remember(U_JOINED, at, row_len[at], 0)
     var i = 0
     while i < take {
         @(line_at(at) + (row_len[at] + i) * 3) = @(line_at(at + 1) + i * 3)
@@ -293,6 +395,10 @@ func delete_back() {
     if caret_line == 0 {
         return
     }
+    if row_len[caret_line - 1] + row_len[caret_line] >= COLUMNS {
+        document_error = 1
+        return
+    }
     caret_line = caret_line - 1
     caret_col = row_len[caret_line]
     join_line(caret_line)
@@ -313,14 +419,34 @@ func delete_selection() {
         return
     }
     order_selection()
+    if from_line != to_line {
+        if from_col + row_len[to_line] - to_col >= COLUMNS {
+            document_error = 1
+            return
+        }
+    }
     caret_line = to_line
     caret_col = to_col
-    while 1 == 1 {
+    var stop = 0
+    if from_line == to_line {
+        stop = from_col
+    }
+    while caret_col > stop {
+        delete_back()
+    }
+    while caret_line > from_line {
+        let last = caret_line
+        caret_line = last - 1
+        caret_col = row_len[caret_line]
+        stop = 0
         if caret_line == from_line {
-            if caret_col <= from_col {
-                break
-            }
+            stop = from_col
         }
+        while caret_col > stop {
+            delete_back()
+        }
+        caret_line = last
+        caret_col = 0
         delete_back()
     }
     drop_mark()

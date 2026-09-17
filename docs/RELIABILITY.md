@@ -7,11 +7,11 @@ implementation and relevant regression checks are complete.
 
 ## 1. Preserve guest files
 
-- [ ] Make rename-to-self a no-op by resolved identity; reject directory cycles.
-- [ ] Make replacement failure preserve both source and destination.
-- [ ] Save editor documents through a temporary sibling; check complete writes.
-- [ ] Reject document capacity overflow without silently losing text; preserve undo.
-- [ ] Cover same-file aliases, replacement, full-disk saves, and editor boundaries.
+- [x] Make rename-to-self a no-op by resolved identity; reject directory cycles.
+- [x] Make replacement allocation failure preserve both source and destination.
+- [x] Save editor documents through a temporary sibling; check complete writes.
+- [x] Reject document capacity overflow without silently losing text; preserve undo.
+- [x] Cover same-file aliases, replacement, full-disk saves, and editor boundaries.
 
 ## 2. Persist the machine safely
 

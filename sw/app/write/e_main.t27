@@ -115,6 +115,10 @@ func after_change() {
 }
 
 func show_where() {
+    if document_error != 0 {
+        say("cannot fit or read text; document kept")
+        return
+    }
     ui_copy(status_text, "line ")
     ui_number(status_text, ui_append(status_text, ""), caret_line + 1)
     ui_append(status_text, ", column ")
@@ -138,8 +142,12 @@ func do_open() {
     if choose_file("open", "") < 0 {
         return
     }
+    if load(scratch) < 0 {
+        say("cannot read file or file exceeds editor limits")
+        present()
+        return
+    }
     ui_copy(path, scratch)
-    load(path)
     top_shown = 0
     left_col = 0
     set_title()
@@ -281,8 +289,7 @@ func chose_from_menu(item) {
         }
         if item == 1 {
             edit_begins()
-            copy_selection()
-            delete_selection()
+            if copy_selection() >= 0 { delete_selection() }
             after_change()
         }
         if item == 2 {
