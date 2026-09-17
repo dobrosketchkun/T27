@@ -163,8 +163,8 @@ rm notes/record
 rm notes/letter
 rmdir notes
 ls notes
-crash
 fsck
+crash
 exit
 """
 stdout  = """
@@ -205,14 +205,14 @@ written with the editor
 / $ ls notes
 ls: notes: no such directory
 [1]
-/ $ crash
-about to touch what is not mine
-kernel: crash died: bad address 1000000 at ...
-[-1]
 / $ fsck
 lost       0
 shared     0
 the disk is sound
+/ $ crash
+about to touch what is not mine
+kernel: crash died: bad address 1000000 at ...
+[-1]
 / $ exit
 bye
 """

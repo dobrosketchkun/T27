@@ -44,7 +44,7 @@ def run():
             proc.stdin.close()  # batch consoles drain stdin before booting
             assert ready.wait(30), b"".join(lines)
             if phase in (6, 9):
-                time.sleep(delay)  # interrupt during repeated atomic host flushes
+                time.sleep(delay)  # interrupt during repeated journal commits
         finally:
             proc.kill()
             proc.wait(timeout=10)
