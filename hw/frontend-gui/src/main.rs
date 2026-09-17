@@ -39,6 +39,7 @@ usage: t27-gui [options]
     --frames <n>          quit after this many turns of the loop
     --screenshot <file>   write the last presented frame as a PPM and quit
     --disk-out <file>     persist the disk on guest sync and on exit
+    --rescue             request the original rescue system from the guest ROM
     --mouse <script>      x,y,buttons[,wheel];... one step a frame, for driving
                           it without a hand. buttons: l, m, r, or - for none
                           (what is typed on the standard input is played the
@@ -57,6 +58,7 @@ usage: t27-gui [options]
 
 #[derive(Default)]
 struct Options {
+    rescue: bool,
     rom: Option<String>,
     disk: Option<String>,
     disk_out: Option<String>,
@@ -90,6 +92,7 @@ fn parse_options() -> Result<Options, String> {
             "--rom" => options.rom = Some(value("--rom")?),
             "--disk" => options.disk = Some(value("--disk")?),
             "--disk-out" => options.disk_out = Some(value("--disk-out")?),
+            "--rescue" => options.rescue = true,
             "--mouse" => options.mouse = Some(value("--mouse")?),
             "--load" => options.load = Some(value("--load")?),
             "--screenshot" => options.screenshot = Some(value("--screenshot")?),
@@ -575,6 +578,7 @@ fn main() -> Result<(), String> {
     };
     if let Some(path) = &options.disk_out { disk.set_backing(0, path); }
     let mut machine = Machine::standard(ram, Box::new(NullConsole), disk);
+    if options.rescue { machine.device_as::<t27_emu::MachineInfo>(9).unwrap().set_rescue(true); }
     if let Some(seconds) = options.time
         && let Some(rtc) = machine.device_as::<Rtc>(t27_core::isa::dev::RTC_SLOT as usize)
     {

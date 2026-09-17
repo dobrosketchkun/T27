@@ -1,0 +1,144 @@
+// Versioned kernels and base applications share the filesystem with user data,
+// but switching the boot selector never moves or replaces user directories.
+var boot_header[SECTOR_WORDS]
+var boot_buffer[SECTOR_WORDS]
+var boot_system_ref = 0
+var boot_selected_kernel = 0
+var boot_rescue = 0
+
+func boot_initialize() {
+    boot_selected_kernel = @BOOT_INFO
+    boot_system_ref = @(BOOT_INFO + 3)
+    boot_rescue = @(BOOT_INFO + 6)
+    if boot_system_ref != 0 {
+        if boot_system_ref < fs_data * DIR_ENTRIES_PER_SECTOR || boot_system_ref >= fs_total * DIR_ENTRIES_PER_SECTOR {
+            boot_system_ref = 0 boot_rescue = 1 return
+        }
+        if @(entry_at(boot_system_ref) + DIR_OFF_KIND) != KIND_DIRECTORY {
+            boot_system_ref = 0 boot_rescue = 1
+        }
+    }
+}
+
+func boot_commit() -> word {
+    // Flush all completed staging work before publishing its selector.
+    if fs_sync() < 0 { return -1 }
+    write_sector(HEADER_SECTOR, boot_header)
+    if fs_io_error != 0 { return -1 }
+    @BLOCK_COMMAND = 2
+    if @BLOCK_STATUS < 0 { fs_io_error = 1 return -1 }
+    return 0
+}
+
+func boot_file_valid(ref, kernel) -> word {
+    if ref < 0 { return 0 }
+    let entry = entry_at(ref)
+    if @(entry + DIR_OFF_KIND) != KIND_FILE { return 0 }
+    let first = @(entry + DIR_OFF_START)
+    let words = @(entry + DIR_OFF_LENGTH)
+    read_sector(first, boot_buffer)
+    if executable_compatible(boot_buffer) == 0 { return 0 }
+    let size = boot_buffer[TEXE_OFF_LENGTH / 3]
+    let start = boot_buffer[TEXE_OFF_ENTRY / 3]
+    if boot_buffer[TEXE_OFF_LOAD / 3] != PROGRAM_BASE || size < 3 || size % 3 != 0 || start % 3 != 0 || start < PROGRAM_BASE || start >= PROGRAM_BASE + size { return 0 }
+    if size > (words - SECTOR_WORDS) * 3 || (chain_length(first) - 1) * SECTOR_TRYTES < size { return 0 }
+    if kernel != 0 && (boot_buffer[TEXE_OFF_VERSION_MINOR / 3] != VERSION_MINOR || size > BOOT_MAX_TRYTES) { return 0 }
+    return fs_io_error == 0
+}
+
+func sys_boot_control(slot, operation, operand, into) -> word {
+    if permitted(slot, AUTH_ADMIN) == 0 { return policy_fail(slot, ERROR_DENIED) }
+    if fs_io_error != 0 { return policy_fail(slot, ERROR_IO) }
+    let root = proc_root[slot]
+    read_sector(HEADER_SECTOR, boot_header)
+    if operation == 0 {
+        user_write(root, operand, boot_header[BOOT_ACTIVE / 3])
+        user_write(root, operand + 3, boot_header[BOOT_PREVIOUS / 3])
+        user_write(root, operand + 6, boot_header[BOOT_CANDIDATE / 3])
+        user_write(root, operand + 9, boot_header[BOOT_STATE / 3])
+        user_write(root, operand + 12, boot_system_ref)
+        user_write(root, operand + 15, boot_rescue)
+        return 0
+    }
+    if operation == 3 {
+        if operand < 0 { return -1 }
+        var sector = boot_selected_kernel
+        read_sector(sector, boot_buffer)
+        let count = 1 + floor_div(boot_buffer[TEXE_OFF_LENGTH / 3] + SECTOR_TRYTES - 1, SECTOR_TRYTES)
+        if operand >= count { return 0 }
+        if sector == 0 { sector = operand }
+        else {
+            var n = 0
+            while n < operand {
+                sector = table_get(sector)
+                if sector < fs_data || sector >= fs_total { return -1 }
+                n = n + 1
+            }
+        }
+        read_sector(sector, boot_buffer)
+        if operand == 0 {
+            var clear = TEXE_HEADER_TRYTES / 3
+            while clear < SECTOR_WORDS { boot_buffer[clear] = 0 clear = clear + 1 }
+        }
+        copy_to_user(root, into, boot_buffer, SECTOR_WORDS)
+        return 1
+    }
+    if operation == 1 {
+        if boot_header[BOOT_STATE / 3] != 0 { return policy_fail(slot, ERROR_INVALID) }
+        copy_in(root, operand, path_buffer, PATH_MAX_WORDS)
+        let directory = path_dir(proc_dir[slot], path_buffer)
+        let versions = path_dir(fs_root, "/systems")
+        if directory < 0 || versions < 0 || directory == versions || beneath(directory, versions) == 0 { return -1 }
+        let kernel = dir_lookup(directory, "kernel")
+        let system = dir_lookup(directory, "system")
+        if boot_file_valid(kernel, 1) == 0 || system < 0 { return policy_fail(slot, ERROR_UNSUPPORTED) }
+        let head = @(entry_at(kernel) + DIR_OFF_START)
+        if @(entry_at(system) + DIR_OFF_KIND) != KIND_DIRECTORY { return -1 }
+        let base = @(entry_at(system) + DIR_OFF_START)
+        if boot_file_valid(dir_lookup(base, "sh"), 0) == 0 { return policy_fail(slot, ERROR_UNSUPPORTED) }
+        var index = 0
+        let capacity = dir_capacity(base)
+        while index < capacity {
+            let member = dir_ref(base, index)
+            if member >= 0 {
+                let item = entry_at(member)
+                if @(item + DIR_OFF_KIND) == KIND_FILE && field(@(item + DIR_OFF_MODE), PERM_EXECUTE, 1) > 0 {
+                    if boot_file_valid(member, 0) == 0 { return policy_fail(slot, ERROR_UNSUPPORTED) }
+                }
+            }
+            index = index + 1
+        }
+        if head == boot_header[BOOT_ACTIVE / 3] || head == boot_header[BOOT_PREVIOUS / 3] && head != 0 { return -1 }
+        boot_header[BOOT_CANDIDATE / 3] = head
+        boot_header[BOOT_CANDIDATE_SYSTEM / 3] = system
+        boot_header[BOOT_STATE / 3] = 1
+        boot_header[BOOT_RESCUE / 3] = 0
+        return boot_commit()
+    }
+    if operation == 2 {
+        if boot_header[BOOT_STATE / 3] != 2 || boot_selected_kernel != boot_header[BOOT_CANDIDATE / 3] || boot_system_ref != boot_header[BOOT_CANDIDATE_SYSTEM / 3] || boot_rescue != 0 { return -1 }
+        boot_header[BOOT_PREVIOUS / 3] = boot_header[BOOT_ACTIVE / 3]
+        boot_header[BOOT_PREVIOUS_SYSTEM / 3] = boot_header[BOOT_ACTIVE_SYSTEM / 3]
+        boot_header[BOOT_ACTIVE / 3] = boot_selected_kernel
+        boot_header[BOOT_ACTIVE_SYSTEM / 3] = boot_system_ref
+    } else {
+        if operation == -1 {
+            if boot_header[BOOT_STATE / 3] == 0 {
+                let old = boot_header[BOOT_ACTIVE / 3]
+                let old_system = boot_header[BOOT_ACTIVE_SYSTEM / 3]
+                boot_header[BOOT_ACTIVE / 3] = boot_header[BOOT_PREVIOUS / 3]
+                boot_header[BOOT_ACTIVE_SYSTEM / 3] = boot_header[BOOT_PREVIOUS_SYSTEM / 3]
+                boot_header[BOOT_PREVIOUS / 3] = old
+                boot_header[BOOT_PREVIOUS_SYSTEM / 3] = old_system
+            }
+        } else {
+            if operation != -2 && operation != -3 { return -1 }
+            if operation == -2 { boot_header[BOOT_RESCUE / 3] = 1 }
+        }
+    }
+    if operation != -2 { boot_header[BOOT_RESCUE / 3] = 0 }
+    boot_header[BOOT_STATE / 3] = 0
+    boot_header[BOOT_CANDIDATE / 3] = 0
+    boot_header[BOOT_CANDIDATE_SYSTEM / 3] = 0
+    return boot_commit()
+}

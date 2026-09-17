@@ -354,6 +354,8 @@ pub mod dev {
     pub const MACHINE_SLOT: i64 = 9;
     /// how many trytes of RAM there are, starting at address 0
     pub const MACHINE_RAM_TRYTES: i64 = -6562;
+    /// boot configuration switch: 1 requests the original rescue kernel/base, 0 normal boot. The guest ROM performs selection; frontends expose --rescue
+    pub const MACHINE_RESCUE: i64 = -6563;
     /// one connection to somewhere else: dial, send bytes, receive bytes, hang up
     pub const MODEM_SLOT: i64 = 11;
     /// where to dial: an IPv4 address as a number, a.b.c.d = ((a*256+b)*256+c)*256+d

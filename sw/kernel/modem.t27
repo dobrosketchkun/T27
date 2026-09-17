@@ -7,15 +7,15 @@
 // program's, in the program's own code -- which is the whole reason the
 // device stops where it does.
 //
-// One connection, and whoever asks for it gets it. Two programs dialling at
-// once would each read the other's bytes; the answer to that is a second
-// modem in a second slot, not an ownership rule invented for the first.
+// One connection belongs to its dialling process until hangup or exit.
+// The syscall dispatcher checks network authority and ownership.
 
 // The staging buffer. A user program's buffer is virtual and the device is
 // given a physical address, so everything is copied through here -- the same
 // bounce a disk read makes, for the same reason.
 const MODEM_CHUNK = 4096
 var modem_staging[MODEM_CHUNK]
+var modem_owner = -1
 
 func sys_modem_dial(address, port) -> word {
     if port < 1 {

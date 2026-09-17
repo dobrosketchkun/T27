@@ -40,6 +40,17 @@ def test_programs_read_back():
     assert tree[mkimage.ADDED][1] == {}
 
 
+def test_host_repacking_refuses_live_guest_boot_selectors():
+    image = bytearray(mkimage.build(_kernel(), []))
+    offset = isa.BOOT_ACTIVE * 2
+    image[offset:offset + 6] = mkimage._words([isa.FIRST_DATA_SECTOR])
+    for operation in (lambda: mkimage.install(bytes(image), "memo", _file("hello"), False),
+                      lambda: mkimage.remove(bytes(image), "memo"),
+                      lambda: mkimage.reinstall(_kernel(), [], bytes(image))):
+        with pytest.raises(mkimage.ImageError, match="guest boot selections"):
+            operation()
+
+
 def test_a_tree_survives_a_round_trip():
     tree = {
         "memo": ("file", _file("written by hand"), False),

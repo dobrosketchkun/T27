@@ -122,6 +122,7 @@ func dir_ref(start, index) -> word {
 }
 
 func dir_lookup(start, name) -> word {
+    if start == fs_root && boot_system_ref > 0 && names_match(name, "system") != 0 { return boot_system_ref }
     let limit = dir_capacity(start)
     var i = 0
     while i < limit {

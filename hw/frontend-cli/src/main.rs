@@ -26,6 +26,7 @@ usage: t27 [options]
     --disk <file>         .timg attached to the block device
     --disk-out <file>     persist the disk on guest sync and on exit
     --block-fault <op:N>  test: fail nth read/write/flush after first successful sync
+    --rescue             request the original rescue system from the guest ROM
     --blank <sectors>     put a blank disk in the second drive
     --blank-out <file>    write that one out when the machine stops
     --time <seconds|now>  what the clock starts at (default 0, the epoch;
@@ -68,6 +69,7 @@ struct Options {
     disk: Option<String>,
     disk_out: Option<String>,
     block_fault: Option<String>,
+    rescue: bool,
     blank: Option<i64>,
     blank_out: Option<String>,
     time: Option<i64>,
@@ -122,6 +124,7 @@ fn parse_options() -> Result<Options, String> {
             "--disk" => options.disk = Some(value("--disk")?),
             "--disk-out" => options.disk_out = Some(value("--disk-out")?),
             "--block-fault" => options.block_fault = Some(value("--block-fault")?),
+            "--rescue" => options.rescue = true,
             "--blank" => {
                 options.blank = Some(
                     value("--blank")?
@@ -225,6 +228,7 @@ fn run() -> Result<ExitCode, String> {
         Box::new(Terminal::new())
     };
     let mut machine = Machine::standard(ram, console, disk);
+    if options.rescue { machine.device_as::<t27_emu::MachineInfo>(9).unwrap().set_rescue(true); }
     // The clock starts where it is told and counts from there with the
     // machine's own time. A test wants the epoch every run; a person wants the
     // date on their files to be today's.

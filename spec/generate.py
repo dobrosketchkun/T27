@@ -1016,6 +1016,8 @@ def gen_python(
     for section, prefix in (("authority", "AUTH"), ("api", "API"), ("error", "ERROR")):
         for key, value in syscalls[section].items():
             emit_sys(f"{prefix}_{key.upper()}", value)
+    for key, value in formats["boot"].items():
+        emit_sys(f"BOOT_{key.upper()}", value)
     out.append("")
 
     out.append("# Disk layout, from spec/filesystem.toml.")

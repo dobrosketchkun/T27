@@ -530,9 +530,9 @@ summary = "write one sector to the second drive. Returns 0, or -1"
 # response, or a certificate from a byte: dialling, protocols and encryption
 # are the program's, in the program's own code.
 #
-# One connection, and whoever asks for it gets it. Two programs dialling at
-# once would each see the other's bytes, which is a reason to give the machine
-# a second modem rather than a reason to invent ownership for the first.
+# One connection, owned by the process that successfully dials it. Other
+# processes cannot inspect, read, write or disconnect it. Hangup and process
+# exit release ownership. All modem calls require network authority.
 
 [[calls]]
 name    = "MODEM_DIAL"
@@ -650,7 +650,7 @@ summary = "query returns rights; reduce irrevocably intersects rights and confin
 [[calls]]
 name = "LIMITS"
 number = 166
-args = "a0 = 0 query or 1 reduce; a1 = three-word buffer [domain mapped-page ceiling, descriptors/process, domain process ceiling]"
+args = "a0 = 0 query ceilings, 1 reduce, 2 query usage; a1 = three-word buffer [domain mapped pages, descriptors/process, domain processes]"
 summary = "query returns ceilings; reduce can only lower positive ceilings, not below current use. Confined descendants share domain page/process ceilings. Returns 0/-1"
 
 [[calls]]
@@ -671,4 +671,10 @@ number = 169
 args = "none"
 summary = "last policy/storage/contract error: 0 none, 1 denied, 2 quota, 3 invalid, 4 I/O, 5 unsupported. Query does not clear; next other syscall clears. Legacy operation-specific return codes remain authoritative"
 
-# Numbers 11..99 and 170.. are unassigned.
+[[calls]]
+name = "BOOT_CONTROL"
+number = 170
+args = "a0 operation: 0 query into a1[6], 1 stage directory a1, 2 confirm, -1 rollback, -2 rescue next boot, -3 resume normal boot; 3 export selected kernel sector a1 to a2[243]"
+summary = "administrator only. Stage requires /systems/name/kernel and /systems/name/system with compatible sh; kernel and base system switch together without moving user data. Query: active, previous, candidate kernel starts, state, selected system reference, rescue flag. Export returns 1 sector, 0 end, -1 failure; other operations 0/-1. Unconfirmed attempted candidate falls back on next boot; original contiguous kernel/system remain rescue. Stage and selector persistence use the atomic-image device contract"
+
+# Numbers 11..99 and 171.. are unassigned.

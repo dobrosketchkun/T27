@@ -610,6 +610,7 @@ impl Device for Block {
 /// whether it answers, and if it does, something has just been destroyed.
 pub struct MachineInfo {
     ram_trytes: i64,
+    rescue: bool,
 }
 
 // ─── entropy ───────────────────────────────────────────────────────────────
@@ -713,8 +714,9 @@ impl Device for Entropy {
 
 impl MachineInfo {
     pub fn new(ram_trytes: i64) -> Self {
-        Self { ram_trytes }
+        Self { ram_trytes, rescue: false }
     }
+    pub fn set_rescue(&mut self, rescue: bool) { self.rescue = rescue; }
 }
 
 impl Device for MachineInfo {
@@ -729,12 +731,18 @@ impl Device for MachineInfo {
     fn read(&mut self, index: i64) -> Option<i64> {
         match index {
             0 => Some(self.ram_trytes),
+            1 => Some(self.rescue as i64),
             _ => None,
         }
     }
 
     fn write(&mut self, _index: i64, _value: i64) -> Option<()> {
         None
+    }
+
+    fn save(&self) -> Vec<i64> { vec![self.ram_trytes, self.rescue as i64] }
+    fn load(&mut self, state: &[i64]) {
+        if state.len() == 2 { self.ram_trytes = state[0]; self.rescue = state[1] != 0; }
     }
 }
 

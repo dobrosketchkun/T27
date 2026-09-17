@@ -20,7 +20,7 @@
 
 [layout]
 sector_words      = 243     # 729 trytes
-sectors           = 19683   # 3^9 sectors: about five million words. The format
+sectors           = 59049   # 3^10: room for rescue, active and staged base systems.
                             # addresses far more -- the superblock says how big
                             # a disk actually is -- and this is the size
                             # mkimage and mkimg build.
@@ -44,7 +44,7 @@ superblock_sector = 1200    # the kernel gets everything below. It grew at E7
                             # sectors now and the boundary has moved twice, so
                             # this one is drawn at three times what it needs.
 table_sector      = 1201
-table_sectors     = 81      # 81 x 243 = 19683 entries, one per sector
+table_sectors     = 243     # 243 x 243 = 59049 entries, one per sector
 first_data_sector = 1500    # room for the table to reach 243 sectors -- a disk
                             # of 3^10 -- without moving anything else
 summary = "kernel from sector 1, superblock at 1200, sector table at 1201, data from 1500"

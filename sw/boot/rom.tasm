@@ -1,95 +1,177 @@
-; rom.tasm — the first code that runs.
-;
-; The emulator places this at address 0 and starts there. Everything it needs
-; to know — device addresses, header offsets, the sector size, the magic — is
-; a symbol from spec/, so the only code that runs before anything else exists
-; spells out no constants of its own.
-;
-; It reads sector 0, checks the magic, and copies whole sectors to wherever the
-; header says the payload belongs. Sector 0 holding the header and nothing else
-; is what keeps this to twenty instructions.
-
-        .org  ROM_BASE
-
-_start: li    s0, header              ; somewhere to put the header sector
-
-        ; ── read the header ──
-        li    t0, HEADER_SECTOR
-        stw   t0, zero, BLOCK_SECTOR
-        stw   s0, zero, BLOCK_ADDRESS
-        li    t0, 1                   ; +1 reads, -1 writes
-        stw   t0, zero, BLOCK_COMMAND
-
-        ; ── is this a T27 executable? ──
-        ;
-        ; The magic is a full 27-trit word and LDI's immediate reaches only
-        ; ±193,710,244, so it comes from memory rather than an instruction.
-        ldw   t1, s0, TEXE_OFF_MAGIC
-        li    t2, magic
-        ldw   t2, t2, 0
-        cmp   t3, t1, t2
-        br3   t3, no_disk, version, no_disk
-
-        ; ── was it built against this exact ISA? ──
-        ;
-        ; Not a compatibility check. Every T27 binary is rebuilt from source on
-        ; every run, so a mismatch means a stale image, and running one under a
-        ; changed opcode table fails thousands of instructions later for no
-        ; visible reason.
+; Boot selection and recovery run on the guest, before trusting a candidate.
+        .org ROM_BASE
+_start: li s0, control
+        li t0, HEADER_SECTOR
+        stw t0, zero, BLOCK_SECTOR
+        stw s0, zero, BLOCK_ADDRESS
+        li t0, 1
+        stw t0, zero, BLOCK_COMMAND
+        ldw t0, zero, BLOCK_STATUS
+        br3 t0, no_disk, choose, no_disk
+choose: li a5, 0
+        ldw t0, zero, MACHINE_RESCUE
+        br3 t0, rescue, stored_rescue, rescue
+stored_rescue:
+        ldw t0, s0, BOOT_RESCUE
+        br3 t0, rescue, state, rescue
+state:  ldw t0, s0, BOOT_STATE
+        addi t1, t0, -1
+        br3 t1, active, candidate, rollback
+rollback:
+        stw zero, s0, BOOT_STATE
+        stw zero, s0, BOOT_CANDIDATE
+        stw zero, s0, BOOT_CANDIDATE_SYSTEM
+        call persist
+        li a5, 1
+active: ldw s7, s0, BOOT_ACTIVE
+        ldw a4, s0, BOOT_ACTIVE_SYSTEM
+        j selected
+candidate:
+        li t0, 2
+        stw t0, s0, BOOT_STATE
+        call persist
+        ldw s7, s0, BOOT_CANDIDATE
+        ldw a4, s0, BOOT_CANDIDATE_SYSTEM
+        j selected
+rescue: li s7, 0
+        li a4, 0
+        li a5, 1
+selected:
+        li t0, BOOT_INFO
+        stw s7, t0, 0
+        stw a4, t0, 3
+        stw a5, t0, 6
+        li s0, header
+        add s4, s7, zero
+        br3 s7, fallback, read_header, chain_header
+chain_header:
+        li t0, FIRST_DATA_SECTOR
+        cmp t1, s7, t0
+        br3 t1, fallback, read_header, check_end
+check_end:
+        ldw t0, zero, BLOCK_SECTOR_COUNT
+        cmp t1, s7, t0
+        br3 t1, read_header, fallback, fallback
+read_header:
+        stw s4, zero, BLOCK_SECTOR
+        stw s0, zero, BLOCK_ADDRESS
+        li t0, 1
+        stw t0, zero, BLOCK_COMMAND
+        ldw t0, zero, BLOCK_STATUS
+        br3 t0, fallback, validate, fallback
+validate:
+        ldw t1, s0, TEXE_OFF_MAGIC
+        li t2, magic
+        ldw t2, t2, 0
+        cmp t3, t1, t2
+        br3 t3, fallback, version, fallback
 version:
-        ldw   t1, s0, TEXE_OFF_VERSION_MAJOR
-        li    t2, VERSION_MAJOR
-        cmp   t3, t1, t2
-        br3   t3, stale, minor, stale
-minor:  ldw   t1, s0, TEXE_OFF_VERSION_MINOR
-        li    t2, VERSION_MINOR
-        cmp   t3, t1, t2
-        br3   t3, stale, found, stale
+        ldw t1, s0, TEXE_OFF_VERSION_MAJOR
+        li t2, VERSION_MAJOR
+        cmp t3, t1, t2
+        br3 t3, fallback, minor, fallback
+minor:  ldw t1, s0, TEXE_OFF_VERSION_MINOR
+        li t2, VERSION_MINOR
+        cmp t3, t1, t2
+        br3 t3, fallback, found, fallback
+found:  ldw s1, s0, TEXE_OFF_LOAD
+        li t0, PROGRAM_BASE
+        cmp t1, s1, t0
+        br3 t1, fallback, length, fallback
+length: ldw s3, s0, TEXE_OFF_LENGTH
+        br3 s3, fallback, fallback, bound
+bound:  li t0, BOOT_MAX_TRYTES
+        cmp t1, s3, t0
+        br3 t1, entry, entry, fallback
+entry:  ldw s2, s0, TEXE_OFF_ENTRY
+        cmp t0, s2, s1
+        br3 t0, fallback, entry_end, entry_end
+entry_end:
+        add t0, s1, s3
+        cmp t1, s2, t0
+        br3 t1, payload, fallback, fallback
+payload:
+        li s5, SECTOR_TRYTES
+        li s6, SECTOR_WORDS
+        br3 s7, fallback, contiguous, next_first
+contiguous:
+        li s4, PAYLOAD_SECTOR
+        j copy
+next_first:
+        call next_sector
+copy:   br3 s3, launch, launch, more
+more:   br3 s4, fallback, fallback, transfer
+transfer:
+        stw s4, zero, BLOCK_SECTOR
+        stw s1, zero, BLOCK_ADDRESS
+        li t0, 1
+        stw t0, zero, BLOCK_COMMAND
+        ldw t0, zero, BLOCK_STATUS
+        br3 t0, fallback, advance, fallback
+advance:
+        add s1, s1, s5
+        sub s3, s3, s5
+        br3 s3, launch, launch, advance_sector
+advance_sector:
+        br3 s7, fallback, linear, chained
+linear: addi s4, s4, 1
+        j copy
+chained:
+        call next_sector
+        j copy
+launch: jr s2, 0
 
-found:  ldw   s1, s0, TEXE_OFF_LOAD   ; where the payload goes
-        ldw   s2, s0, TEXE_OFF_ENTRY  ; where to jump afterwards
-        ldw   s3, s0, TEXE_OFF_LENGTH ; how much of it there is
+; Floor division of a nonnegative sector index. DIV itself rounds to nearest.
+next_sector:
+        div t0, s4, s6
+        rem t1, s4, s6
+        br3 t1, adjust, table, table
+adjust: addi t0, t0, -1
+        add t1, t1, s6
+table:  addi t0, t0, TABLE_SECTOR
+        stw t0, zero, BLOCK_SECTOR
+        li t2, table_buffer
+        stw t2, zero, BLOCK_ADDRESS
+        li t3, 1
+        stw t3, zero, BLOCK_COMMAND
+        ldw t3, zero, BLOCK_STATUS
+        br3 t3, fallback, link, fallback
+link:   li t3, TRYTES_PER_WORD
+        mul t1, t1, t3
+        add t2, t2, t1
+        ldw s4, t2, 0
+        jr ra, 0
 
-        li    s4, PAYLOAD_SECTOR      ; the next sector to fetch
-        li    s5, SECTOR_TRYTES
+persist:
+        li t0, HEADER_SECTOR
+        stw t0, zero, BLOCK_SECTOR
+        stw s0, zero, BLOCK_ADDRESS
+        li t0, -1
+        stw t0, zero, BLOCK_COMMAND
+        ldw t0, zero, BLOCK_STATUS
+        br3 t0, no_disk, flush, no_disk
+flush:  li t0, 2
+        stw t0, zero, BLOCK_COMMAND
+        ldw t0, zero, BLOCK_STATUS
+        br3 t0, no_disk, persisted, no_disk
+persisted:
+        jr ra, 0
 
-        ; ── copy sectors until the length runs out ──
-copy:   br3   s3, launch, launch, more
-more:   stw   s4, zero, BLOCK_SECTOR
-        stw   s1, zero, BLOCK_ADDRESS
-        li    t0, 1
-        stw   t0, zero, BLOCK_COMMAND
-        add   s1, s1, s5
-        addi  s4, s4, 1
-        sub   s3, s3, s5
-        j     copy
-
-launch: jr    s2, 0
-
-        ; ── nothing bootable ──
+fallback:
+        br3 s7, rescue, no_disk, rescue
 no_disk:
-        li    a0, message
-        j     complain
-
-stale:  li    a0, stale_message
-        j     complain
-
+        li a0, message
 complain:
-        ldw   t0, a0, 0
-        br3   t0, stop, stop, emit
-emit:   stw   t0, zero, SERIAL_DATA
-        addi  a0, a0, 3
-        j     complain
-stop:   li    t0, 1                   ; a boot that printed a complaint failed
-        stw   t0, zero, HOST_EXIT
+        ldw t0, a0, 0
+        br3 t0, stop, stop, emit
+emit:   stw t0, zero, SERIAL_DATA
+        addi a0, a0, 3
+        j complain
+stop:   li t0, 1
+        stw t0, zero, HOST_EXIT
         halt
-
-message:
-        .string "no bootable disk\n"
-
-stale_message:
-        .string "stale image: rebuild it\n"
-
-magic:  .word TEXE_MAGIC
-
-header: .space 243                    ; one sector, 729 trytes
+message: .string "no bootable compatible system; use a matching rescue image\n"
+magic: .word TEXE_MAGIC
+control: .space 243
+header: .space 243
+table_buffer: .space 243

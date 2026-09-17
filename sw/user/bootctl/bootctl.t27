@@ -1,0 +1,91 @@
+// Prepare copies using ordinary guest file I/O. The kernel only publishes and
+// inspects boot selectors; it does not implement this tool's copy workflow.
+var action[24]
+var version[24]
+var directory[PATH_MAX_WORDS]
+var source[PATH_MAX_WORDS]
+var destination[PATH_MAX_WORDS]
+var system_path[PATH_MAX_WORDS]
+var record[DIR_ENTRY_WORDS]
+var sector[SECTOR_WORDS]
+var status[6]
+func need(result) {
+    if result < 0 {
+        let reason = syscall(SYS_ERROR)
+        warn("bootctl: operation failed; error ") putnum(reason) newline()
+        exit(1)
+    }
+}
+func join(into, prefix, leaf) {
+    copy_line(into, prefix, PATH_MAX_WORDS)
+    need(file_append(into, "/")) need(file_append(into, leaf))
+}
+func named_directory() {
+    if arg(2, version, 24) < 1 || version[0] == 46 { warn("bootctl: name a version\n") exit(1) }
+    var p = version
+    while @p != 0 {
+        let c = @p
+        if !((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 45 || c == 95 || c == 46) { warn("bootctl: invalid version name\n") exit(1) }
+        p = p + 3
+    }
+    join(directory, "/systems", version)
+}
+func prepare() {
+    named_directory()
+    if stat("/systems", record) == 0 { need(mkdir("/systems")) }
+    if stat(directory, record) != 0 { warn("bootctl: version already exists\n") exit(1) }
+    need(mkdir(directory))
+    join(destination, directory, "kernel")
+    let fd = open(destination, OPEN_WRITE) need(fd)
+    var index = 0
+    while 1 {
+        let got = syscall(SYS_BOOT_CONTROL, 3, index, sector)
+        need(got)
+        if got == 0 { break }
+        if write(fd, sector, SECTOR_WORDS) != SECTOR_WORDS { warn("bootctl: kernel copy failed\n") exit(1) }
+        index = index + 1
+    }
+    need(close(fd)) need(set_mode(destination, (1 << PERM_READ) + (1 << PERM_WRITE) + (1 << PERM_EXECUTE)))
+    join(system_path, directory, "system") need(mkdir(system_path))
+    let listing = open("/system", OPEN_READ) need(listing)
+    while read_entry(listing, record) != 0 {
+        if is_self_or_parent(record) == 0 {
+            if record[DIR_OFF_KIND / 3] != KIND_FILE { warn("bootctl: base must contain regular files\n") exit(1) }
+            join(source, "/system", record)
+            join(destination, system_path, record)
+            need(file_copy(source, destination))
+        }
+    }
+    need(close(listing)) need(sync())
+    puts("bootctl: prepared ") puts(directory) puts("; replace kernel/base files, then stage\n")
+}
+func main() {
+    arg(1, action, 24)
+    if same_line(action, "prepare") { prepare() exit(0) }
+    if same_line(action, "stage") {
+        named_directory() need(syscall(SYS_BOOT_CONTROL, 1, directory))
+        puts("bootctl: candidate staged; reboot, verify, then bootctl confirm\n") exit(0)
+    }
+    if same_line(action, "confirm") {
+        need(syscall(SYS_BOOT_CONTROL, 2)) puts("bootctl: candidate confirmed\n") exit(0)
+    }
+    if same_line(action, "rollback") {
+        need(syscall(SYS_BOOT_CONTROL, -1)) puts("bootctl: rollback selected for next boot\n") exit(0)
+    }
+    if same_line(action, "rescue") {
+        need(syscall(SYS_BOOT_CONTROL, -2)) puts("bootctl: original rescue system selected for next boot\n") exit(0)
+    }
+    if same_line(action, "resume") {
+        need(syscall(SYS_BOOT_CONTROL, -3)) puts("bootctl: normal boot restored\n") exit(0)
+    }
+    if same_line(action, "status") {
+        need(syscall(SYS_BOOT_CONTROL, 0, status))
+        puts("active ") putnum(status[0]) puts(" previous ") putnum(status[1])
+        puts(" candidate ") putnum(status[2]) puts(" state ") putnum(status[3])
+        puts(" system ") putnum(status[4]) puts(" rescue ") putnum(status[5]) newline()
+        exit(0)
+    }
+    warn("usage: bootctl prepare/stage <version> | status/confirm/rollback/rescue/resume\n") exit(1)
+}
+
+

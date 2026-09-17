@@ -4,13 +4,13 @@
 
 Kernel from sector 1, superblock at 1200, sector table at 1201, data from 1500.
 
-A disk is 19683 sectors of 243 words.
+A disk is 59049 sectors of 243 words.
 
 | | sector |
 |---|---|
 | kernel | 1 |
 | superblock | 1200 |
-| sector table | 1201, for 81 |
+| sector table | 1201, for 243 |
 | first data sector | 1500 |
 
 Only the superblock's sector is fixed by the kernel. Everything else is read

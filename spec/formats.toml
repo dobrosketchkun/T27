@@ -3,18 +3,9 @@
 # Frozen at the end of E2.
 
 [versioning]
-# Every .texe records the ISA version it was built against, and the machine
-# loads it only if that version is exactly its own.
-#
-# Not a compatibility mechanism — there is nothing to be compatible with. Every
-# line of guest code lives in this repository and is rebuilt from source on
-# every run, so an image built against a different version is not an old
-# program, it is a stale artifact. Refusing it prevents the worst debugging
-# session this project can produce: a stale binary executing under a changed
-# opcode table, failing thousands of instructions later for no visible reason.
-#
-# An exact match also fails on changes a looser rule would wave through, which
-# is the right trade when rebuilding costs a second.
+# Boot kernels and snapshots remain tied to the current machine contract.
+# User applications have a separately versioned ABI and an explicit supported
+# ISA interval. Compatibility is promised only within those declared bounds.
 rule = "boot kernels and snapshots require the current ISA version; user executables support ISA major 2, minors 3 through the current minor, independently of the application ABI. ABI major 1 supports required minor 0 or 1. Legacy zero ABI fields mean ABI 1.0 with no required features. Future ABI minors, other majors and unknown required features are rejected before allocation"
 minimum_minor = 3
 
@@ -104,6 +95,25 @@ program_base  = 19683
 # them. The kernel reserves 729 words (2187 trytes) for the command line.
 args_base     = 9843
 summary       = "ROM at 0, guest programs from 3^9 upward, arguments below the image at 9843"
+
+[boot]
+# Primary header sector words after the nine-word executable header.
+# Zero active selects the original contiguous rescue kernel and /system.
+# Other kernels are ordinary sector-chained files on the same filesystem.
+active = 27
+previous = 30
+candidate = 33
+state = 36
+active_system = 39
+previous_system = 42
+candidate_system = 45
+rescue = 48
+info = 9000
+# BOOT_INFO words: selected kernel start (0 original), system directory entry
+# reference (0 original), rescue flag. Never part of a user address space.
+max_trytes = 874071
+# State 0 confirmed; 1 candidate pending; 2 attempt durably recorded. On a
+# subsequent boot state 2 falls back to active. Confirmation is a guest action.
 
 
 # ─── .tfont — a bitmap font ────────────────────────────────────────────────

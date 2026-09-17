@@ -232,6 +232,11 @@ func sys_net_info(slot, into) -> word {
 }
 
 func sys_net_open(slot, port) -> word {
+    if domain[slot] > 0 {
+        var free = 0 var index = 0
+        while index < NET_SOCKETS { if sock_port[index] == 0 { free = free + 1 } index = index + 1 }
+        if free <= 1 { return policy_fail(slot, ERROR_QUOTA) }
+    }
     if net_have == 0 {
         return -1
     }

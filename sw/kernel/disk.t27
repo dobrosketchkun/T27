@@ -86,6 +86,7 @@ var fs_root = 0                        // first sector of the root directory
 var fs_total = 0
 var fs_hint = 0                        // where to start looking for a free one
 var fs_was = 0                         // how the disk was left last time
+var fs_available = -1
 
 var super_buffer[243]
 var table_buffer[243]
@@ -119,12 +120,20 @@ func table_get(sector) -> word {
 
 func table_set(sector, value) {
     table_page(sector)
-    table_buffer[floor_rem(sector, SECTOR_WORDS)] = value
+    let index = floor_rem(sector, SECTOR_WORDS)
+    if fs_available >= 0 && sector >= fs_data {
+        if table_buffer[index] == TABLE_FREE && value != TABLE_FREE { fs_available = fs_available - 1 }
+        if table_buffer[index] != TABLE_FREE && value == TABLE_FREE { fs_available = fs_available + 1 }
+    }
+    table_buffer[index] = value
     table_dirty = 1
 }
 
 // A free sector, marked as the end of a chain. Returns -1 if the disk is full.
 func alloc_sector() -> word {
+    // Leave one maximum-size editor document plus directory headroom for the
+    // trusted session to save or repair even after an application fills its disk.
+    if domain[current] > 0 && fs_available <= 2214 { policy_error[current] = ERROR_QUOTA return -1 }
     var tries = 0
     var sector = fs_hint
     while tries < fs_total {
@@ -223,8 +232,10 @@ func mount() -> word {
     fs_table = super_buffer[SUPER_OFF_TABLE / 3]
     fs_data = super_buffer[SUPER_OFF_DATA / 3]
     fs_root = super_buffer[SUPER_OFF_ROOT / 3]
+    if fs_total > SECTORS || fs_total > @BLOCK_SECTOR_COUNT || fs_total <= fs_data || fs_table <= SUPERBLOCK_SECTOR || fs_data < fs_table + floor_div(fs_total + SECTOR_WORDS - 1, SECTOR_WORDS) || fs_root < fs_data || fs_root >= fs_total { return -1 }
     fs_hint = fs_data
     table_at = -1
+    fs_available = free_sectors()
 
     // How it was left goes in a variable rather than the return value:
     // STATE_DIRTY is -1 and so was "this is not our disk", so a disk that

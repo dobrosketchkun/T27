@@ -431,6 +431,16 @@ def is_program(data: bytes) -> bool:
     return _word_at(data, isa.TEXE_OFF_MAGIC // isa.TRYTES_PER_WORD) == isa.TEXE_MAGIC
 
 
+def _require_unselected(image: bytes) -> None:
+    # Repacking relocates every chain and directory reference. Never silently
+    # discard a live guest boot selection while changing an unrelated file.
+    selectors = (isa.BOOT_ACTIVE, isa.BOOT_PREVIOUS, isa.BOOT_CANDIDATE,
+                 isa.BOOT_STATE, isa.BOOT_ACTIVE_SYSTEM, isa.BOOT_PREVIOUS_SYSTEM,
+                 isa.BOOT_CANDIDATE_SYSTEM, isa.BOOT_RESCUE)
+    if any(_word_at(image, offset // isa.TRYTES_PER_WORD) != 0 for offset in selectors):
+        raise ImageError("image has guest boot selections; use guest file/package tools or rebuild into a separate image")
+
+
 def install(old: bytes, name: str, data: bytes, runnable: bool) -> bytes:
     """One file added to a disk, in the directory for added things.
 
@@ -438,6 +448,7 @@ def install(old: bytes, name: str, data: bytes, runnable: bool) -> bytes:
     what the build owns and leaves this alone, so a program installed once is
     installed until somebody removes it.
     """
+    _require_unselected(old)
     if not name or chr(isa.PATH_SEPARATOR) in name:
         raise ImageError(f"{name!r} is not a name")
     if len(name) > isa.DIR_NAME_WORDS:
@@ -453,6 +464,7 @@ def install(old: bytes, name: str, data: bytes, runnable: bool) -> bytes:
 
 def remove(old: bytes, name: str) -> bytes:
     """The other half of install, so that installing one is not a one-way door."""
+    _require_unselected(old)
     reader = _Reader(old)
     tree = reader.tree()
     where = tree.get(ADDED)
@@ -503,6 +515,7 @@ def reinstall(
 
     Everything anybody wrote stays.
     """
+    _require_unselected(old)
     return build_tree(
         kernel, _system_tree(programs, files, _keep_written(_Reader(old).tree()))
     )

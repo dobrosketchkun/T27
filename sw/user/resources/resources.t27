@@ -1,12 +1,18 @@
 var limits[4]
 var usage[4]
 var entry[16]
+var ceilings[3]
+var consumed[3]
 func main() {
     syscall(SYS_RESOURCES, -1, limits)
     puts("free pages: ") putnum(limits[0])
     puts("; trytes/page: ") putnum(limits[1])
     puts("; process slots: ") putnum(limits[2])
     puts("; descriptors/process: ") putnum(limits[3]) newline()
+    syscall(SYS_LIMITS, 0, ceilings) syscall(SYS_LIMITS, 2, consumed)
+    puts("domain pages ") putnum(consumed[0]) putc(47) putnum(ceilings[0])
+    puts("; own descriptors ") putnum(consumed[1]) putc(47) putnum(ceilings[1])
+    puts("; domain processes ") putnum(consumed[2]) putc(47) putnum(ceilings[2]) newline()
     puts("pid  pages  descriptors  parent  state  name\n")
     var pid = 0
     while pid < limits[2] {

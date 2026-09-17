@@ -1,16 +1,36 @@
 var scope[PATH_MAX_WORDS]
 var program[PATH_MAX_WORDS]
 var ceilings[3]
+var option[24]
+var inherited[3]
 func main() {
-    if arg(1, scope, PATH_MAX_WORDS) < 0 || arg(2, program, PATH_MAX_WORDS) < 0 {
-        warn("usage: sandbox <directory> <program> [arguments]\n") exit(1)
+    var index = 1
+    var rights = AUTH_SANDBOX
+    syscall(SYS_LIMITS, 0, inherited)
+    ceilings[0] = 486 ceilings[1] = 9 ceilings[2] = 6
+    var i = 0
+    while i < 3 { if inherited[i] < ceilings[i] { ceilings[i] = inherited[i] } i = i + 1 }
+    arg(index, option, 24)
+    if same_line(option, "--network") {
+        rights = rights + (1 << AUTH_NETWORK) index = index + 1
+        arg(index, option, 24)
+    }
+    if same_line(option, "--limits") {
+        i = 0
+        while i < 3 {
+            if arg(index + i + 1, option, 24) < 0 { warn("sandbox: expected pages descriptors processes\n") exit(1) }
+            ceilings[i] = number_of(option) i = i + 1
+        }
+        index = index + 4
+    }
+    if arg(index, scope, PATH_MAX_WORDS) < 0 || arg(index + 1, program, PATH_MAX_WORDS) < 0 {
+        warn("usage: sandbox [--network] [--limits pages fds processes] <directory> <program> [arguments]\n") exit(1)
     }
     // The command spelling is retained, including quoting and empty arguments.
-    let command = arg_tail(2)
-    if syscall(SYS_AUTHORITY, 1, AUTH_SANDBOX, scope) < 0 {
+    let command = arg_tail(index + 1)
+    if syscall(SYS_AUTHORITY, 1, rights, scope) < 0 {
         warn("sandbox: cannot confine to that directory\n") exit(1)
     }
-    ceilings[0] = 486 ceilings[1] = 9 ceilings[2] = 6
     if syscall(SYS_LIMITS, 1, ceilings) < 0 { warn("sandbox: cannot set limits\n") exit(1) }
     let child = spawn(program, command, -1, -1, -1)
     if child < 0 { warn("sandbox: launch refused\n") exit(1) }

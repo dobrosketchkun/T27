@@ -79,6 +79,7 @@ owning 729 tryte addresses.
 | net | 10 | `HARDWARE_HI` | `-7301` | r | high word of this link's own address |
 | net | 10 | `DROPPED` | `-7302` | r | frames lost since the machine started, in either direction |
 | machine | 9 | `RAM_TRYTES` | `-6562` | r | how many trytes of RAM there are, starting at address 0 |
+| machine | 9 | `RESCUE` | `-6563` | r | boot configuration switch: 1 requests the original rescue kernel/base, 0 normal boot. The guest ROM performs selection; frontends expose --rescue |
 | modem | 11 | `ADDRESS` | `-8020` | rw | where to dial: an IPv4 address as a number, a.b.c.d = ((a*256+b)*256+c)*256+d |
 | modem | 11 | `PORT` | `-8021` | rw | which port to dial, 1 to 65535 |
 | modem | 11 | `COMMAND` | `-8022` | w | +1 dial ADDRESS:PORT, -1 hang up, +2 send LENGTH bytes from BUFFER, +3 receive up to LENGTH bytes into BUFFER, 0 does nothing |

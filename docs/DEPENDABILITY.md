@@ -41,4 +41,33 @@ agreement; finish with the full suite and byte-identical guest reproduction.
 
 ## Results
 
-Implementation and verification pending.
+- Authority/quota regression passed: directory escape and privilege escalation
+  refused, parent termination denied, read-only descriptors cannot truncate,
+  raw disk/network/repair calls denied, descriptor/page/process limits enforced,
+  inherited domain limits retained, and trailing free heap pages returned.
+- Deterministic read/write/flush failures passed: error reaches the guest,
+  further filesystem operations stop, shutdown cannot overwrite the committed
+  image, and reboot retains the acknowledged old data with a sound filesystem.
+- Previous implicit/explicit ABI probes run. Future ISA/ABI majors/minors and
+  unknown required features are rejected with a specific launch diagnostic.
+  Package/workstation install, upgrade, rollback and removal workflow passed.
+- Guest boot update tests passed: prepare/stage, switch kernel and base together,
+  confirm, explicit rollback, non-booting-candidate fallback, rescue copy/check,
+  and rejection of interrupted preparation. User documents survive each case.
+- Broader reliability, mixed-workload and final reproduction verification pending.
+
+## Implemented update layout
+
+`/systems/<version>/kernel` and `/systems/<version>/system` contain one version.
+Header-sector selectors publish the kernel chain and base-directory reference
+together. The ROM loads the selected chain; the kernel resolves `/system` to
+the selected base. User directories, `/apps` and `/packages` remain in place.
+The original contiguous kernel and original `/system` form the rescue baseline.
+The default disk now has 59,049 sectors, with the already-reserved table space
+expanded to 243 sectors; the filesystem format and data start do not change.
+
+An attempted candidate is recorded durably before entry. An unconfirmed attempt
+falls back on the next boot; it is not a runtime watchdog. Administrators must
+verify the candidate and explicitly confirm it. Versions are not automatically
+deleted. The trusted administrator can still damage system data; confinement
+protects against restricted applications, not against privileged maintenance.

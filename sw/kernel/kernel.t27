@@ -107,6 +107,9 @@ func alloc_page() -> word {
 // E7 learned this once already, about a program image that assumed the pages
 // under it were a run. It was true until the first process exited.
 func reserve_pages(pages) -> word {
+    if current >= 0 && current < NPROC && domain[current] > 0 && free_page_count() < pages + 30 {
+        policy_error[current] = ERROR_QUOTA return -1
+    }
     if next_page + pages > last_page + 1 {
         return -1
     }
@@ -864,6 +867,7 @@ func kill_tree(slot) {
 // until somebody collects the status, which is what makes wait() work.
 func finish(slot, status) {
     if proc_state[slot] == FREE || proc_state[slot] == FINISHED { return }
+    if modem_owner == slot { sys_modem_hangup() modem_owner = -1 }
     var traced = 0
     while traced < NPROC {
         if traced != slot && debug_owner[traced] == slot && proc_parent[traced] == slot {
@@ -1551,6 +1555,11 @@ func sys_sbrk(slot, trytes) -> word {
 
 func sys_spawn(slot, path, command, in, out, err) -> word {
     if domain_usage(slot, 0) >= limit_processes[slot] { return policy_fail(slot, ERROR_QUOTA) }
+    if domain[slot] > 0 {
+        var free_slots = 0 var index = 0
+        while index < NPROC { if proc_state[index] == FREE { free_slots = free_slots + 1 } index = index + 1 }
+        if free_slots <= 3 { return policy_fail(slot, ERROR_QUOTA) }
+    }
     let root = proc_root[slot]
     copy_in(root, path, spawn_name, PATH_MAX_WORDS)
     var ref = path_lookup(proc_dir[slot], spawn_name)
@@ -1960,9 +1969,18 @@ func handle_syscall(slot, number) {
     if authority_check(slot, number, a0, a1) == 0 {
         saved[base + SLOT_A0] = policy_fail(slot, ERROR_DENIED) return
     }
+    if number >= SYS_MODEM_DIAL && number <= SYS_MODEM_HANGUP {
+        if modem_owner >= 0 && modem_owner != slot {
+            saved[base + SLOT_A0] = policy_fail(slot, ERROR_DENIED) return
+        }
+        if modem_owner < 0 && number != SYS_MODEM_DIAL && number != SYS_MODEM_STATE {
+            saved[base + SLOT_A0] = policy_fail(slot, ERROR_DENIED) return
+        }
+    }
     if number == SYS_AUTHORITY { saved[base + SLOT_A0] = sys_authority(slot, a0, a1, a2) return }
     if number == SYS_LIMITS { saved[base + SLOT_A0] = sys_limits(slot, a0, a1) return }
     if number == SYS_HEAP_TRIM { saved[base + SLOT_A0] = sys_heap_trim(slot, a0) return }
+    if number == SYS_BOOT_CONTROL { saved[base + SLOT_A0] = sys_boot_control(slot, a0, a1, a2) return }
     if number == SYS_API {
         user_write(proc_root[slot], a0, API_MAJOR) user_write(proc_root[slot], a0 + 3, API_MINOR)
         user_write(proc_root[slot], a0 + 6, API_FEATURES) saved[base + SLOT_A0] = 0 return
@@ -2291,6 +2309,7 @@ func handle_syscall(slot, number) {
     }
     if number == SYS_MODEM_DIAL {
         saved[base + SLOT_A0] = sys_modem_dial(a0, a1)
+        if saved[base + SLOT_A0] == 0 { modem_owner = slot }
         return
     }
     if number == SYS_MODEM_STATE {
@@ -2307,6 +2326,7 @@ func handle_syscall(slot, number) {
     }
     if number == SYS_MODEM_HANGUP {
         saved[base + SLOT_A0] = sys_modem_hangup()
+        modem_owner = -1
         return
     }
     if number == SYS_RANDOM {
@@ -2533,6 +2553,7 @@ func kernel_main() {
         console_write("kernel: this disk is not one of ours\n")
         return
     }
+    boot_initialize()
 
     // A wire if one is plugged in. There is always a link device; whether
     // anything is on the other end is the front end's business, and a machine
@@ -2582,7 +2603,11 @@ func kernel_main() {
     // Down the search path, like anything else: a shell somebody installed
     // replaces ours, which is the difference between a system you can change
     // and a system that happens to be written in a language you have.
-    let ref = spawn_search(first_program)
+    var ref = spawn_search(first_program)
+    if boot_rescue != 0 {
+        console_write("rescue: use fsck, cp and bootctl status/rollback/resume\n")
+        ref = search_dir("system", first_program)
+    }
     if ref < 0 {
         console_write("kernel: no sh on the disk\n")
         return
@@ -2607,7 +2632,7 @@ func kernel_main() {
     // knows there is a screen. What it starts is an ordinary program, and if it
     // is not on the disk the machine still comes up with a shell in a window --
     // which is what a session failing should look like.
-    if graphical != 0 {
+    if graphical != 0 && boot_rescue == 0 {
         let session = spawn_search(desktop_program)
         if session >= 0 {
             let running = load_program(session, desktop_program, -1)

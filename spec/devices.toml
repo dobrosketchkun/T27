@@ -811,6 +811,14 @@ summary = "what this machine is, for an OS that has to fit itself into it"
   access  = "r"
   summary = "how many trytes of RAM there are, starting at address 0"
 
+  [[devices.registers]]
+  name    = "RESCUE"
+  index   = 1
+  address = -6563
+  width   = "word"
+  access  = "r"
+  summary = "boot configuration switch: 1 requests the original rescue kernel/base, 0 normal boot. The guest ROM performs selection; frontends expose --rescue"
+
 
 # ─── slot 11: modem ────────────────────────────────────────────────────────
 #

@@ -40,6 +40,7 @@ var scan_path[243]
 var prune_version[24]
 var run_scope[PATH_MAX_WORDS]
 var run_limits[3]
+var inherited_limits[3]
 
 // Refuse a transition that would break another active package's direct
 // dependency. This checks installed metadata without changing this archive's
@@ -430,6 +431,12 @@ func main() {
         }
         need(syscall(SYS_AUTHORITY, 1, AUTH_SANDBOX, run_scope))
         run_limits[0] = 486 run_limits[1] = 9 run_limits[2] = 6
+        need(syscall(SYS_LIMITS, 0, inherited_limits))
+        var limit_index = 0
+        while limit_index < 3 {
+            if inherited_limits[limit_index] < run_limits[limit_index] { run_limits[limit_index] = inherited_limits[limit_index] }
+            limit_index = limit_index + 1
+        }
         need(syscall(SYS_LIMITS, 1, run_limits))
         let pid = spawn(path, argument, -1, -1, -1)
         need(pid) exit(wait(pid))

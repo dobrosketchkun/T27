@@ -272,15 +272,17 @@ fn valid_device(slot: i64, state: &[i64], shape: &[i64]) -> bool {
     use isa::dev;
     let boolean = |v: i64| (0..=1).contains(&v);
     if slot == dev::BLOCK_SLOT {
-        if state.len() < 8 || state[0] <= 0 || state[0] > isa::format::SECTOR_TRYTES
+        if state.len() < 12 || state[0] <= 0 || state[0] > isa::format::SECTOR_TRYTES
             || !boolean(state[4]) || !boolean(state[5]) || !boolean(state[6])
-            || state[7] < 0 || state[7] as u64 > (state.len() - 8) as u64 {
+            || state[7] < 0 || state[7] as u64 > (state.len() - 12) as u64
+            || !(-1..=2).contains(&state[8]) || state[9] < 0
+            || !boolean(state[10]) || !boolean(state[11]) {
             return false;
         }
         let first = state[7] as usize;
         return first.is_multiple_of(state[0] as usize)
-            && (state.len() - 8 - first).is_multiple_of(state[0] as usize)
-            && state[8..].iter().all(|v| (TRYTE_MIN..=TRYTE_MAX).contains(v))
+            && (state.len() - 12 - first).is_multiple_of(state[0] as usize)
+            && state[12..].iter().all(|v| (TRYTE_MIN..=TRYTE_MAX).contains(v))
             && state[1..4].iter().all(|v| (WORD_MIN..=WORD_MAX).contains(v));
     }
     if state.len() != shape.len() { return false; }
@@ -296,6 +298,7 @@ fn valid_device(slot: i64, state: &[i64], shape: &[i64]) -> bool {
         dev::NET_SLOT => state.len() == 8 && state[0] == shape[0] && boolean(state[6])
             && state.iter().all(|v| (WORD_MIN..=WORD_MAX).contains(v)),
         dev::RTC_SLOT => state.len() == 2,
+        dev::MACHINE_SLOT => state.len() == 2 && state[0] == shape[0] && boolean(state[1]),
         _ => state.iter().all(|v| (WORD_MIN..=WORD_MAX).contains(v)),
     }
 }

@@ -1,8 +1,9 @@
 # Building and shipping guest applications
 
-These are the implemented workstation contracts for ISA 2.3. The machine is a
-development system with local, trusted software. Package files are unsigned;
-the package manager is not a security boundary or a general dependency solver.
+These are the implemented workstation contracts for ISA 2.4 and application
+ABI 1.1. The machine is a development system with kernel-enforced application
+confinement. Package files remain unsigned; installation is a trusted operation,
+and dependency management uses exact direct versions.
 
 ## A project, entirely in the guest
 
@@ -128,7 +129,7 @@ the full process table. Process names in kernel diagnostics remain abbreviated.
   name an aligned entry point within that payload. The kernel rejects violations
   before allocation. The package manager independently checks its `app` payload.
 - Arguments occupy the ABI's 729-word area below the program entry. `arg()` and
-  `arg_tail()` read it. The present shell splits on spaces and does not quote.
+  `arg_tail()` read it. The shell preserves quoted words and escaped characters.
 - Descriptors 0, 1 and 2 are input, output and diagnostics. `spawn()` inherits them
   unless explicitly redirected. `wait()` returns child status; zero is success.
 - `read()` returns a word count, zero at EOF or a negative error. `write()` can
@@ -214,10 +215,12 @@ dependencies. Interrupted installs can leave an unactivated version or staging
 directory; the old active version remains usable. Such remnants consume space
 and can be removed deliberately before retrying the same version.
 
-`run` preserves the caller's working directory for user data and gives the
+`run` confines the application to the caller's working directory for user data
+(or `/data/<package>` when launched from `/`) and gives the
 application its installed absolute path as argument zero, followed by any
 arguments after the package name. Bundled resources live beside that executable.
-Installed version directories are immutable by convention, not access control.
+Installed versions are read-only to confined applications. The trusted
+administrator can still modify them.
 
 Removal deactivates the package and retains its versions for recovery; rollback
 can undo removal. It does not delete project or user data. There is no automatic
@@ -247,12 +250,86 @@ volatile. Frame inspection is bounded and stops on invalid links; hand-written
 assembly and damaged stacks may yield incomplete traces. Return addresses point
 after a call; subtract one instruction (three trytes) for call-site lookup.
 
-**Package archives:** six header words `2`, `file_count`, `name_length`,
-`version_length`, `sdk_major`, `sdk_minor`; then name and version characters;
-then a dependency count. SDK versions must match the system's ISA/API epoch
-before extraction; executable headers are independently checked.
+**Package archives:** six header words `3`, `file_count`, `name_length`,
+`version_length`, `abi_major`, `abi_minor`; then name and version characters;
+then a dependency count. ABI major 1, minors 0 and 1 are supported; executable
+headers are independently checked. Legacy format 2 archives with ISA major 2,
+minors 3 through the current minor remain accepted.
 Each dependency has two length words followed by its name and version. Each file
 has `name_length`, `content_word_count`, `mode`, then name and contents. No padding
 or trailing data is permitted. Structural validation and executable-header
 checks do not authenticate contents or detect every possible payload corruption.
 The installed `.deps` file uses the same dependency-count/record encoding.
+
+## Application authority and resource limits
+
+`pkg run` removes administrative, raw-device and network rights before launch.
+For other executables, use:
+
+```
+sandbox /hello /hello/app
+sandbox --network --limits 486 9 6 /hello /hello/app
+resources
+```
+
+The three ceilings are mapped pages shared by the launch and its descendants,
+descriptors per process, and process slots shared by that group. Defaults are
+486 pages, nine descriptors and six processes, clamped to inherited ceilings.
+Rights and ceilings can only decrease. Directory checks follow canonical parent
+relationships, so `..` cannot escape the selected scope. `/system`, `/apps`,
+`/packages` and `/systems` remain readable for code and bundled resources.
+Explicitly inherited descriptors delegate access even outside the scope.
+Direct shell launches retain the shell's authority; use the restricted launch
+paths for applications that should not administer the machine.
+
+Restricted processes cannot kill unrelated processes, access raw disks, repair
+the filesystem, inspect crash reports, access the global clipboard or control
+another process's windows. Network access requires an explicit grant; modem
+connections have a single process owner. Restricted groups leave reserved
+physical pages, process/stream/window/socket slots and 2,214 disk sectors for
+the trusted session. This is reserved recovery capacity, not a disk quota per
+application. `heap_trim()` returns complete trailing free heap pages; it does
+not compact live allocations or reclaim interior holes.
+
+`SYS_API` reports ABI major/minor and feature bits. Executable header words
+6–8 declare required ABI major, minor and features. Zero fields mean ABI 1.0
+with no required features; supported user executables use ISA 2.3 or 2.4.
+New incompatible requirements fail before process allocation. `SYS_ERROR`
+reports denial, quota, invalid argument, I/O or unsupported-contract details for
+the preceding syscall; the next ordinary syscall clears that value.
+
+## System updates and rescue
+
+```
+bootctl prepare next
+# Copy the new guest-built kernel and base programs into /systems/next.
+bootctl stage next
+# Exit and restart the backed image; inspect and exercise the candidate.
+bootctl status
+bootctl confirm
+```
+
+Preparation clones the running kernel and `/system` into
+`/systems/<version>/kernel` and `/systems/<version>/system`. Replace the files
+there before staging an actual update. Staging checks the kernel and all
+runnable base files, then durably publishes their selectors together. User
+data, installed packages and `/apps` stay in place. Keep the original base
+intact: it is the independent recovery system. There is no automatic deletion
+of version directories.
+
+The ROM records an attempt before entering the candidate. If it is not
+confirmed, the following boot falls back to the known-good selection in rescue
+mode. A hanging candidate requires a restart; there is no runtime watchdog.
+`bootctl rollback` selects the preceding confirmed version for the next boot.
+`bootctl rescue` requests the original system, without the desktop panel;
+`bootctl resume` clears that request. In rescue, use `fsck`, `cp` and `bootctl`
+to inspect, save data and choose a working version. CLI and GUI `--rescue`
+bypass even a broken confirmed kernel without depending on that kernel to run
+a recovery command.
+
+Durable selection requires a backed drive, just like durable file saves.
+Host image repacking refuses images with live boot selectors because repacking
+relocates their sector references. Use guest tools for maintenance, or build a
+separate image. Storage errors poison the current filesystem session: further
+filesystem operations fail and shutdown refuses to export its uncommitted
+working image. Restart from the last successful whole-image commit.

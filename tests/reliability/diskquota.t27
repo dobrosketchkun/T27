@@ -1,0 +1,39 @@
+var role[24]
+var reserve_buffer[243]
+var before[2]
+var after[2]
+func verify(ok) {
+    if ok == 0 { puts("FAIL disk reserve\n") exit(1) }
+}
+func main() {
+    arg(1, role, 24)
+    if role[0] == 102 {
+        verify(syscall(SYS_AUTHORITY, 1, AUTH_SANDBOX, "/scope") == 0)
+        let flood = open("/scope/full", OPEN_WRITE)
+        verify(flood >= 0)
+        var sectors = 0
+        while sectors < SECTORS && write(flood, reserve_buffer, 243) == 243 { sectors = sectors + 1 }
+        verify(syscall(SYS_ERROR) == ERROR_QUOTA)
+        verify(sectors > 0 && sectors < SECTORS)
+        verify(close(flood) == 0)
+        exit(0)
+    }
+    verify(mkdir("/scope") == 0)
+    disk_space(before)
+    let child = spawn("guest-check", "guest-check flood", -1, -1, -1)
+    verify(child >= 0 && wait(child) == 0)
+    disk_space(after)
+    verify(after[1] >= 2214 && after[1] <= 2215)
+    let content = try_alloc(2187 * SECTOR_TRYTES)
+    verify(content != 0)
+    @content = 777
+    verify(file_save("/saved", content, 2187 * SECTOR_WORDS) == 0)
+    let saved = open("/saved", OPEN_READ)
+    verify(saved >= 0 && read(saved, reserve_buffer, 1) == 1 && reserve_buffer[0] == 777)
+    close(saved) free(content)
+    verify(delete("/scope/full") == 0 && delete("/saved") == 0)
+    disk_space(after)
+    verify(after[1] == before[1])
+    puts("disk reserve checks passed\n")
+    exit(0)
+}
