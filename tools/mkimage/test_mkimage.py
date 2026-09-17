@@ -106,7 +106,8 @@ def test_reinstall_keeps_what_was_written_and_replaces_what_was_built():
     first = mkimage.build_tree(
         _kernel(),
         {
-            "ls": ("file", _kernel(10), True),
+            mkimage.SYSTEM: ("dir", {"ls": ("file", _kernel(10), True)}),
+            "mine": ("file", _kernel(10), True),
             "memo": ("file", _file("mine"), False),
             "notes": ("dir", {"deep": ("file", _file("also mine"), False)}),
         },
@@ -116,14 +117,12 @@ def test_reinstall_keeps_what_was_written_and_replaces_what_was_built():
         _kernel(60), [("ls", _kernel(20)), ("wc", _kernel(20))], first
     )
     tree = mkimage.read_tree(after)
-    assert sorted(tree) == sorted([mkimage.ADDED, mkimage.SYSTEM, "memo", "notes"])
+    assert sorted(tree) == sorted([mkimage.ADDED, mkimage.SYSTEM, "mine", "memo", "notes"])
     assert tree["memo"][1].startswith(_file("mine"))
     assert tree["notes"][1]["deep"][1].startswith(_file("also mine"))
-    # A disk written before the build had a directory of its own has the build's
-    # programs loose in the root; they are stale, and there is now somewhere for
-    # them to be.
+    assert tree["mine"] == mkimage.read_tree(first)["mine"]
     assert sorted(tree[mkimage.SYSTEM][1]) == ["ls", "wc"]
-    assert len(tree[mkimage.SYSTEM][1]["ls"][1]) > len(mkimage.read_tree(first)["ls"][1])
+    assert len(tree[mkimage.SYSTEM][1]["ls"][1]) > len(mkimage.read_tree(first)[mkimage.SYSTEM][1]["ls"][1])
 
 
 def test_an_installed_program_survives_a_rebuild():

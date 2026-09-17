@@ -505,13 +505,7 @@ def _keep_written(tree: dict) -> dict:
     Everything else stays -- including programs, which used not to be true and
     is the entire point of being able to install one.
     """
-    out = {name: node for name, node in tree.items() if name != SYSTEM}
-    if SYSTEM not in tree:
-        # A disk from before the system had a directory of its own, whose root
-        # is full of the build's programs. They are stale by definition and
-        # there is now somewhere better for them to be.
-        out = {name: node for name, node in out.items() if node[0] == "dir" or not node[2]}
-    return out
+    return {name: node for name, node in tree.items() if name != SYSTEM}
 
 
 def reinstall(

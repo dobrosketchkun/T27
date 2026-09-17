@@ -567,8 +567,8 @@ def cmd_boot(argv: list[str]) -> int:
                 kernel_texe, user_programs(), disk.read_bytes(), system_files()
             )
         except mkimage.ImageError as error:
-            print(f"do.py: {disk.name} cannot be read ({error}); starting fresh")
-            image = built.read_bytes()
+            print(f"do.py: {disk.name} cannot be used ({error}); use --fresh to rebuild it")
+            return 1
         disk.write_bytes(image)
 
     args[args.index("--disk") + 1] = str(disk)
@@ -2002,14 +2002,6 @@ def cmd_install(argv: list[str]) -> int:
             assemble("sw/kernel")
         disk.parent.mkdir(parents=True, exist_ok=True)
         disk.write_bytes(built.read_bytes())
-
-    # A disk written before the build had a directory of its own has no system
-    # on it, and installing into one would produce a disk that mounts and then
-    # will not start. `boot` puts the system back, so say so rather than
-    # quietly making a disk that cannot boot.
-    if mkimage.SYSTEM not in mkimage.read_tree(disk.read_bytes()):
-        print(f"  {disk.name} has no system on it; run `do.py boot` once to put one there")
-        return 1
 
     try:
         if "--list" in argv:
