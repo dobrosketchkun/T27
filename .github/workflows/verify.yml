@@ -1,0 +1,51 @@
+name: Verify T27
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * 1'
+jobs:
+  fast:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - uses: dtolnay/rust-toolchain@stable
+      - run: python -m pip install pytest pillow
+      - run: python do.py test fast
+  system:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libxkbcommon-dev libwayland-dev
+      - run: python -m pip install pytest pillow
+      - name: Integration on changes, full verification weekly and on demand
+        shell: bash
+        run: |
+          group=integration
+          if [[ "${{ github.event_name }}" == schedule || "${{ github.event_name }}" == workflow_dispatch ]]; then group=full; fi
+          xvfb-run -a python -u do.py test "$group"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: failure-evidence
+          path: |
+            build/*.out
+            build/*.log
+            build/*.ppm

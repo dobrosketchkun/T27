@@ -643,8 +643,8 @@ def cmd_wasm(argv: list[str]) -> int:
     print(f"  {web.relative_to(ROOT).as_posix()}/ — serve it and open index.html")
 
     if not shutil.which("node"):
-        print("  node is not on PATH, so the module was built but not run")
-        return 0
+        print("  FAIL node is not on PATH; WASM execution was not verified")
+        return 1
 
     # Compiling for wasm32 is not evidence that it works. Run it.
     return subprocess.call(
@@ -691,9 +691,13 @@ def cmd_conformance(argv: list[str]) -> int:
     cargo_build_fast()
     failures = 0
     executed: dict[str, int] = {}
+    images: dict[str, list[str]] = {}
     for case in load_toml(manifest)["case"]:
         name = case["name"]
-        args = emulator_args(case["program"])
+        target = case["program"]
+        if target not in images:
+            images[target] = emulator_args(target)
+        args = list(images[target])
         # A case that drives the whole system does tens of millions of
         # instructions -- booting alone is about a million -- so it says how
         # long it needs rather than sharing one budget with `hello`.
@@ -1055,6 +1059,8 @@ def _gemini_capsule(page: str) -> tuple[int, list]:
                 with context.wrap_socket(raw, server_side=True) as tls:
                     tls.recv(2048)
                     tls.sendall(page.encode("utf-8"))
+            except ssl.SSLError as error:
+                print(f"       TLS test server: {error}", flush=True)
             except Exception:
                 pass
 
@@ -1710,8 +1716,7 @@ def cmd_rebuild(argv: list[str]) -> int:
     Every program and the kernel, compiled and assembled on the guest and laid
     onto a blank disk by `mkimg`. Then that disk is booted and used. Minutes,
     not seconds -- it is nine hundred thousand words of source through a
-    compiler running on a ternary machine -- so it is a command rather than a
-    stage of `do.py test`.
+    compiler running on a ternary machine. It is included in full verification.
 
     What it needs from the host is the sources and nothing else: no compiler,
     no assembler, no image builder. The disk it starts from carries the
@@ -1723,7 +1728,9 @@ def cmd_rebuild(argv: list[str]) -> int:
 
     from tas.generated import isa  # noqa: PLC0415
 
-    build_texe("sw/kernel")
+    reference, _ = assemble("sw/kernel")
+    reference_bytes = reference.read_bytes()
+    (BUILD / "rebuild-reference.timg").write_bytes(reference_bytes)
     tools = ["sh", "comp", "asm", "mkimg", "rm", "ls"]
     for helper in tools:
         build_texe(str(USER / helper))
@@ -1772,6 +1779,7 @@ def cmd_rebuild(argv: list[str]) -> int:
     rom = build_rom()
     emulator = BUILD / "rust" / "release" / ("t27.exe" if os.name == "nt" else "t27")
     out = BUILD / "rebuilt.timg"
+    out.unlink(missing_ok=True)
     print(f"  {len(made)} images to build, from {len(seen)} files of source")
     started = time.time()
     said = subprocess.run(
@@ -1794,21 +1802,24 @@ def cmd_rebuild(argv: list[str]) -> int:
     # disk. It was not, once -- every data file came out marked runnable,
     # because a permission is a trit and the code asked whether it was not
     # zero. The disk booted perfectly well either way.
-    ours = BUILD / "kernel.timg"
-    if ours.exists() and ours.read_bytes() == out.read_bytes():
+    if said.returncode or trouble or not out.exists():
+        print("  FAIL guest rebuild did not complete")
+        return 1
+    if reference_bytes == out.read_bytes():
         print(f"  ok   what it built is what this build produced"
-              f" — {ours.stat().st_size} bytes, identical")
+              f" — {len(reference_bytes)} bytes, identical")
     else:
-        print("  --   what it built differs from build/kernel.timg"
-              " (rebuild that first to compare)")
+        print("  FAIL guest disk differs from fresh build/rebuild-reference.timg")
+        return 1
 
     # And now the only question worth asking about a disk: does it work?
-    check = subprocess.run(
+    booted = subprocess.run(
         [str(emulator), "--rom", str(rom), "--disk", str(out), "--max-steps", "0"],
         input=b"ls /system\necho the system this machine built\n",
         capture_output=True, timeout=600,
-    ).stdout.decode(errors="replace")
-    if "the system this machine built" in check.split("echo", 1)[-1] and "comp" in check:
+    )
+    check = booted.stdout.decode(errors="replace")
+    if booted.returncode == 0 and "the system this machine built" in check.split("echo", 1)[-1] and "comp" in check:
         print(f"  ok   the system it built boots and runs \u2014 {out}")
         return 0
     print("  FAIL what it built did not come up")
@@ -1817,51 +1828,55 @@ def cmd_rebuild(argv: list[str]) -> int:
 
 
 def cmd_test(argv: list[str]) -> int:
-    """Spec check, Rust and Python unit tests, then conformance."""
-    stages = []
-
-    print("spec")
-    stages.append(("spec", cmd_check([])))
-
-    if shutil.which("cargo"):
-        print("\nrust")
-        stages.append(("rust", cargo("test", "--quiet")))
-
-    print("\npython")
-    stages.append(
-        (
-            "python",
-            subprocess.call(
-                [sys.executable, "-m", "pytest", "-q", "--no-header", "tas", "tcomp", "mkimage"],
-                cwd=ROOT / "tools",
-            ),
-        )
-    )
-
-    print("\nconformance")
-    stages.append(("conformance", cmd_conformance([])))
-
-    print("\nscreen")
-    stages.append(("screen", cmd_screen([])))
-
-    print("\nnetwork")
-    stages.append(("network", cmd_network([])))
-
-    print("\nassembler")
-    stages.append(("assembler", cmd_assembler([])))
-
-    print("\ncompiler")
-    stages.append(("compiler", cmd_compiler([])))
-
-    print("\nself-hosting")
-    stages.append(("self-hosting", cmd_selfhost([])))
-
-    print("\nimages")
-    stages.append(("images", cmd_image([])))
-
-    failed = [name for name, rc in stages if rc]
-    print("\nFAILED: " + ", ".join(failed) if failed else "\nok")
-    return 1 if failed else 0
+    """test [fast|integration|full]: cumulative verification; default full."""
+    group = argv[0] if argv else "full"
+    if len(argv) > 1 or group not in ("fast", "integration", "full"):
+        print("usage: do.py test [fast|integration|full]")
+        return 2
+    stages = [
+        ("spec", lambda: cmd_check([])),
+        ("rust", lambda: cargo("test", "--quiet", "--locked")),
+        ("python", lambda: subprocess.call(
+            [sys.executable, "-m", "pytest", "-q", "--no-header", "tas", "tcomp", "mkimage"],
+            cwd=ROOT / "tools")),
+    ]
+    integration = [
+        ("conformance", lambda: cmd_conformance([])),
+        ("screen", lambda: cmd_screen([])),
+        ("network", lambda: cmd_network([])),
+        ("guest reliability", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/run.py")], cwd=ROOT)),
+        ("RSA vectors", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/rsa.py")], cwd=ROOT)),
+        ("compiler semantics", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/semantics.py")], cwd=ROOT)),
+        ("assembler", lambda: cmd_assembler([])),
+        ("compiler", lambda: cmd_compiler([])),
+        ("images", lambda: cmd_image([])),
+    ]
+    full = [
+        ("WASM execution", lambda: cmd_wasm([])),
+        ("self-hosting", lambda: cmd_selfhost([])),
+        ("system reproduction", lambda: cmd_rebuild([])),
+    ]
+    if group != "fast": stages += integration
+    if group == "full": stages += full
+    skipped = ([name for name, _ in integration] if group == "fast" else [])
+    if group != "full": skipped += [name for name, _ in full]
+    failures = []
+    for name, run in stages:
+        print(f"\n{name}", flush=True)
+        started = time.monotonic()
+        try:
+            rc = run()
+        except (Exception, SystemExit) as error:
+            print(f"  FAIL {name}: {error}")
+            rc = 1
+        print(f"  {name}: {time.monotonic() - started:.1f}s", flush=True)
+        if rc: failures.append(name)
+    if skipped: print("\nNot requested: " + ", ".join(skipped))
+    print("\nFAILED: " + ", ".join(failures) if failures else f"\nok ({group})")
+    return int(bool(failures))
 
 
 def cmd_fuzz(argv: list[str]) -> int:
