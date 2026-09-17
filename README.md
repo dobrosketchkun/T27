@@ -60,6 +60,8 @@ resumable filesystem checks, source-level debugging, journal recovery and
 verified release bundles are tracked in [docs/DAILY_USE.md](docs/DAILY_USE.md).
 `do.py soak` checks repeated guest work and editor responsiveness for one host
 wall hour, including reboot verification after every batch.
+Only current contracts are supported. Rebuild obsolete disks, executables,
+packages and snapshots rather than retaining migration or compatibility modes.
 
 ## Running it
 

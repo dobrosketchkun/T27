@@ -63,7 +63,7 @@ Completed increments (the larger acceptance criteria above remain open):
   focused guest regression verified cancellation preserves an existing destination.
 - ABI 1.2 resumable filesystem checking and orphan repair, used by `fsck`;
   focused guest regression verified cancellation, mutation invalidation, policy
-  enforcement and agreement with the legacy checker. Repair refuses structural
+  enforcement and agreement with the synchronous checker. Repair refuses structural
   conflicts and reclaims at most one allocation-table page per advance.
   Real editor input under concurrent checking and disk writes completed within
   188 emulated ms in the focused test (250 ms acceptance limit). This is a
@@ -80,14 +80,16 @@ Completed increments (the larger acceptance criteria above remain open):
   tests passed. Obsolete-format migration and pinned historical installation
   fixtures have been removed: only current-format releases are supported.
 - Journal version 2 checks record data, home addresses and the committed count.
-  The prior run passed 28 save cuts, eight repeated-recovery cuts and six corruptions.
-  Current-format-only storage is being rechecked. Small paired save: 24,786 additional physical bytes
+  The current-format run passed 28 save cuts, eight repeated-recovery cuts,
+  six corruptions and three obsolete/missing-format rejection cases.
+  Small paired save: 24,786 additional physical bytes
   on an 86,093,442-byte disk. Sector persistence is the tested failure unit.
-- Fast suite passed: generated contracts, Rust tests and 89 Python tests.
+- Fast suite passed: 14 generated contracts, 97 Rust tests (one opt-in fuzz test
+  ignored) and 93 Python tests.
 - Full-kernel compilation exposed retained compiler-pool buffers and the image
   builder's 64-file ceiling. The compiler now reclaims superseded arrays and
   parsed tokens, grows output more gradually, and matches host output for all
-  8,644 kernel source lines within the existing memory ceiling. The image
+  8,614 kernel source lines within the existing memory ceiling. The image
   builder accepts up to 243 files. Full-system reproduction is being rechecked.
 
 ## Current-format-only policy

@@ -296,8 +296,8 @@ count. The runtime's `puts()` and `warn()` finish partial writes.
 not compact live allocations or reclaim interior holes.
 
 `SYS_API` reports ABI major/minor and feature bits. Executable header words
-6–8 declare required ABI major, minor and features. Zero fields mean ABI 1.0
-with no required features; supported user executables use ISA 2.3 or 2.4.
+6–8 declare required ABI major, minor and features. Executables must match the
+current ISA and ABI versions. Rebuild programs and packages after contract changes.
 New incompatible requirements fail before process allocation. `SYS_ERROR`
 reports denial, quota, invalid argument, I/O or unsupported-contract details for
 the preceding syscall; the next ordinary syscall clears that value.
