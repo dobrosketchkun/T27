@@ -1,5 +1,9 @@
 # OS maturity implementation plan
 
+This is the historical record of the preceding milestone. Current authority,
+heap reclamation, package ABI and recovery contracts are documented in
+[DEPENDABILITY.md](DEPENDABILITY.md) and [APPLICATIONS.md](APPLICATIONS.md).
+
 This follows the completed workstation milestone. All six workstreams below
 are authorized; an unchecked item remains outstanding until implementation and
 executable verification are recorded here. Commit tested increments.

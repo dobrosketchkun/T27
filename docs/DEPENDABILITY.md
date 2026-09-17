@@ -1,31 +1,32 @@
 # Dependable application platform
 
-This milestone implements the five follow-on maturity areas. User authorization
-covers the complete plan; commit tested increments. Unchecked items are not done.
+This milestone implements the five follow-on maturity areas. All five are
+complete, with tested increments committed and final integrated verification
+recorded below.
 
 ## Work and acceptance
 
-1. [ ] Application authority: inherited rights that can only be reduced,
+1. [x] Application authority: inherited rights that can only be reduced,
    filesystem confinement resolved through directories, protected process
    control and raw/network operations, and a restricted guest launcher.
    Hostile guest tests must fail to escape, kill unrelated processes, or regain
    authority. Explicitly inherited descriptors are delegated objects.
-2. [ ] Resource isolation: per-process limits/accounting, inherited ceilings,
+2. [x] Resource isolation: per-process limits/accounting, inherited ceilings,
    heap page return, reserved kernel headroom, useful guest diagnostics, and
    bounded work in syscall paths. Exhaustion must leave a responsive survivor
    able to save; repeated runs must restore resources.
-3. [ ] Storage guarantees: retain atomic whole-image persistence as the virtual
+3. [x] Storage guarantees: retain atomic whole-image persistence as the virtual
    device contract, propagate I/O failures, refuse unsafe continued mutation,
    and inject deterministic read/write/flush failures. Recovery tests must
    distinguish acknowledged durable saves from uncommitted working state.
    Independent persistent sector writes and their required guest journal are
    outside this device model, not claimed as implemented durability.
-4. [ ] System update/recovery: stage kernel and base applications separately
+4. [x] System update/recovery: stage kernel and base applications separately
    from user data, preserve a known-good boot, record attempts before entering
    a candidate, and provide guest confirmation/rollback and rescue access.
    Interrupted staging and a non-booting candidate must preserve user files
    and permit recovery on reboot without host filesystem repair.
-5. [ ] Evolving application contracts: separate executable ISA compatibility
+5. [x] Evolving application contracts: separate executable ISA compatibility
    from syscall ABI requirements, expose feature discovery and error details,
    validate package requirements, and test a prior supported ABI plus rejection
    of future/incompatible requirements. This explicitly supersedes the older
@@ -45,6 +46,7 @@ agreement; finish with the full suite and byte-identical guest reproduction.
   refused, parent termination denied, read-only descriptors cannot truncate,
   raw disk/network/repair calls denied, descriptor/page/process limits enforced,
   inherited domain limits retained, and trailing free heap pages returned.
+  Restricted stdout/stderr finish short writes without truncating long text.
 - Deterministic read/write/flush failures passed: error reaches the guest,
   further filesystem operations stop, shutdown cannot overwrite the committed
   image, and reboot retains the acknowledged old data with a sound filesystem.
@@ -61,8 +63,35 @@ agreement; finish with the full suite and byte-identical guest reproduction.
 - All 27 mixed cycles passed under a non-yielding CPU load, with quota failures,
   deliberate faults, datagrams, durable document saves and package upgrade/rollback.
   Free memory returned to baseline; reboot preserved the document and valid package.
-  Worst cycle: 1,243 milliseconds of emulated time (10-second acceptance bound).
-- Fast suite passed (89 Python tests); full integration and reproduction pending.
+  Worst final cycle: 1,242 milliseconds of emulated time (10-second acceptance bound).
+- Free-space accounting is cached and initialized lazily; filesystem checks scan
+  allocation tables by page. Boot responsiveness and the original graphical
+  instruction budgets pass without raising their limits.
+
+## Final validation
+
+The final `do.py test full` run on Windows reports `ok (full)` in
+`build/dependability-final.log`:
+
+- 14 generated files current; 95 Rust tests passed (one existing soak ignored),
+  and 89 Python tests passed.
+- All 13 instruction conformance cases, 41 graphical cases and five network
+  scenarios passed.
+- Guest reliability, nine RSA vectors, 49 semantic results on both compilers,
+  workstation/package workflows, shell, crash reports, graphical cancellation
+  and recovery under CPU pressure, filesystem repair, all three storage faults,
+  ABI compatibility, system updates, 27 mixed cycles and 14 power-cut trials passed.
+- Guest assembler/compiler comparisons, image construction, WASM execution and
+  byte-identical compiler self-hosting passed.
+- Full guest reproduction built 50 images from 131 source files, executed
+  19,385,511,285 instructions in 418 seconds, produced an identical
+  86,093,442-byte disk and successfully booted it.
+
+Earlier logs record intermediate failures and are diagnostic history, not final
+evidence. They exposed startup/checker scan overhead, changed directory listings,
+an interrupted-staging test assumption, and partial-write handling in the text
+runtime. These were corrected before the final complete run. Remote CI and
+other host platforms were not run for this milestone.
 
 ## Implemented update layout
 

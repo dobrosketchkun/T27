@@ -1871,8 +1871,8 @@ happen -- and that now exists.
 ## What happens next
 
 The desktop, network stack, and self-hosting toolchain are implemented. The
-active plan is [DEPENDABILITY.md](DEPENDABILITY.md): application authority,
-resource isolation, storage failures, system rollback/rescue and ABI evolution.
+latest completed milestone is [DEPENDABILITY.md](DEPENDABILITY.md): application
+authority, resource isolation, storage failures, system rollback/rescue and ABI evolution.
 The epoch notes above and [RELIABILITY.md](RELIABILITY.md) remain the development
 history.
 
