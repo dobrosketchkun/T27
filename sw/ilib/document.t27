@@ -1,0 +1,47 @@
+module document
+
+// One selected document per application lifetime. Paths are display identities;
+// all access outside the application's scope goes through the bound broker.
+var server = 0
+var path[PATH_MAX_WORDS]
+var serial = 0
+var received_fd = -1
+
+func request(operation, words, descriptor) -> word {
+    document::serial = document::serial + 1
+    let tag = document::serial
+    var payload[2]
+    payload[0] = operation payload[1] = words
+    if ipc_send(document::server, tag, payload, 2, descriptor) < 0 { return -1 }
+    var interests[4]
+    interests[0] = WAIT_MESSAGES
+    interests[2] = WAIT_PEER interests[3] = document::server
+    var reply[IPC_HEADER_WORDS + IPC_PAYLOAD_WORDS]
+    let deadline = ticks() + 30000
+    while ticks() < deadline {
+        let ready = wait_set(interests, 2, 1000)
+        if ready < 0 || ready == 2 { break }
+        if ready == 1 && ipc_receive(reply) == 1 {
+            if reply[0] == document::server && reply[4] == tag && reply[5] == 1 {
+                document::received_fd = reply[6]
+                return reply[7]
+            }
+            if reply[6] >= 0 { close(reply[6]) }
+        }
+    }
+    ipc_cancel(document::server, tag)
+    return -1
+}
+
+func bind(endpoint, name) -> word {
+    document::server = endpoint
+    copy_line(document::path, name, PATH_MAX_WORDS)
+    document::received_fd = -1
+    if document::request(1, 0, -1) < 0 { document::server = 0 return -1 }
+    return document::received_fd
+}
+
+func commit(descriptor, words) -> word {
+    document::received_fd = -1
+    return document::request(2, words, descriptor)
+}

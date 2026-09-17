@@ -54,6 +54,10 @@ var loaded_lengths[LINES]
 var load_text = 0
 func load(where) -> word {
     let fd = open(where, OPEN_READ)
+    return load_descriptor(fd)
+}
+
+func load_descriptor(fd) -> word {
     if fd < 0 {
         document_error = 1
         return -1
@@ -146,6 +150,9 @@ func save_sibling(where) -> word {
 }
 
 func save(where) -> word {
+    if document::server > 0 && ui_same(where, document::path) {
+        return save_delegated()
+    }
     if save_sibling(where) < 0 {
         return -1
     }
@@ -191,6 +198,33 @@ func save(where) -> word {
     }
     changed = 0
     return 0
+}
+
+func save_delegated() -> word {
+    if save_sibling(".document") < 0 { return -1 }
+    let output = open(save_temp, OPEN_WRITE)
+    if output < 0 { return -1 }
+    var words = 0
+    var i = 0
+    var bad = 0
+    while i < line_count {
+        if write(output, line_at(i), row_len[i]) != row_len[i] { bad = 1 break }
+        words = words + row_len[i]
+        if i + 1 < line_count {
+            if write(output, "\n", 1) != 1 { bad = 1 break }
+            words = words + 1
+        }
+        i = i + 1
+    }
+    if close(output) < 0 { bad = 1 }
+    var result = -1
+    if bad == 0 {
+        let input = open(save_temp, OPEN_READ)
+        if input >= 0 { result = document::commit(input, words) close(input) }
+    }
+    delete(save_temp)
+    if result == 0 { changed = 0 }
+    return result
 }
 
 // ── the selection ────────────────────────────────────────────────────────

@@ -1,0 +1,40 @@
+func document_need(ok) {
+    if ok == 0 { warn("FAIL delegated document\n") exit(1) }
+}
+
+func main() {
+    var option[32]
+    var selected_path[PATH_MAX_WORDS]
+    if arg(1, option, 32) >= 0 {
+        document_need(same_line(option, "--document"))
+        document_need(arg(2, option, 32) > 0)
+        let endpoint = number_of(option)
+        document_need(arg(3, selected_path, PATH_MAX_WORDS) > 0)
+        document_need(open(selected_path, OPEN_READ) < 0)
+        document_need(open("/broker-sibling", OPEN_READ) < 0)
+        text = alloc(LINES * COLUMNS * 3)
+        undo_at = alloc(JOURNAL * ENTRY * 3)
+        document_need(load_descriptor(document::bind(endpoint, selected_path)) == 0)
+        document_need(row_len[0] == 8 && @line_at(0) == 111)
+        insert_char(88)
+        document_need(save(selected_path) == 0 && changed == 0)
+        document_need(open(selected_path, OPEN_READ) < 0)
+        exit(0)
+    }
+    document_need(file_save("/broker-source", "original", 8) == 0)
+    document_need(file_save("/broker-sibling", "untouched", 9) == 0)
+    let broker = spawn("/system/docopen", "docopen /system/guest-check /broker-source", -1, -1, -1)
+    document_need(broker >= 0 && wait(broker) == 0)
+    let source_fd = open("/broker-source", OPEN_READ)
+    var contents[12]
+    document_need(source_fd >= 0 && read(source_fd, contents, 12) == 9)
+    document_need(same_line(contents, "Xoriginal"))
+    close(source_fd)
+    let sibling = open("/broker-sibling", OPEN_READ)
+    contents[9] = 0
+    document_need(sibling >= 0 && read(sibling, contents, 12) == 9)
+    document_need(same_line(contents, "untouched"))
+    close(sibling)
+    puts("delegated document checks passed\n")
+    exit(0)
+}

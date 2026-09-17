@@ -252,9 +252,13 @@ func main() {
     var wanted = startup_path
     startup_path[0] = 0
     var requested_line = 1
+    var broker = 0
     if arg(1, scratch, PATH_MAX_WORDS) >= 0 {
         if ui_same(scratch, "--line") != 0 {
             if arg(2, scratch, PATH_MAX_WORDS) >= 0 { requested_line = number_of(scratch) }
+            if arg(3, startup_path, PATH_MAX_WORDS) < 0 { startup_path[0] = 0 }
+        } else if ui_same(scratch, "--document") {
+            if arg(2, scratch, PATH_MAX_WORDS) >= 0 { broker = number_of(scratch) }
             if arg(3, startup_path, PATH_MAX_WORDS) < 0 { startup_path[0] = 0 }
         } else { arg(1, startup_path, PATH_MAX_WORDS) }
     }
@@ -274,7 +278,11 @@ func main() {
     lay_out()
     page_geometry()
     clear_document()
-    if wanted != 0 {
+    if broker > 0 {
+        let delegated = document::bind(broker, wanted)
+        if load_descriptor(delegated) < 0 { warn("write: delegated document failed\n") exit(1) }
+        ui_copy(path, wanted)
+    } else if wanted != 0 {
         // A missing file is a new named document; an unreadable existing file
         // must not become the destination of the empty document.
         if stat(wanted, save_info) == 0 {

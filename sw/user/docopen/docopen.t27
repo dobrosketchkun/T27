@@ -1,0 +1,94 @@
+// A document broker owns one selected path. The application runs in its private
+// scope; requests can supply content, never a replacement destination path.
+var selected[PATH_MAX_WORDS]
+var application[PATH_MAX_WORDS]
+var command[729]
+var endpoint_text[32]
+var message[IPC_HEADER_WORDS + IPC_PAYLOAD_WORDS]
+var details[DIR_ENTRY_WORDS]
+var measures[4]
+var recipient = 0
+var launcher = -1
+
+func broker_fail() { warn("docopen: cannot open delegated document\n") exit(1) }
+
+func append_command(text) {
+    let at = length_of(command)
+    copy_line(command + at * 3, text, 729 - at)
+}
+
+func replace_content(input, words) -> word {
+    if words < 0 || words > 10000000 { return -1 }
+    if stat(selected, details) <= 0 { return -1 }
+    let mode = details[DIR_OFF_MODE / 3]
+    if (mode >> PERM_WRITE) % 3 != 1 { return -1 }
+    if file_sibling(selected) < 0 { return -1 }
+    let output = open(file_temp, OPEN_WRITE)
+    if output < 0 { return -1 }
+    var left = words
+    var buffer[243]
+    var interest[2]
+    interest[0] = WAIT_READ interest[1] = input
+    var bad = 0
+    while left > 0 {
+        if wait_set(interest, 1, 30000) != 1 { bad = 1 break }
+        var count = left
+        if count > 243 { count = 243 }
+        let got = read(input, buffer, count)
+        if got <= 0 || write(output, buffer, got) != got { bad = 1 break }
+        left = left - got
+        yield()
+    }
+    if close(output) < 0 { bad = 1 }
+    if bad != 0 { delete(file_temp) return -1 }
+    return file_commit(selected, mode)
+}
+
+func handle_request() {
+    if message[5] != 2 { if message[6] >= 0 { close(message[6]) } return }
+    if recipient == 0 {
+        // The policy launcher's direct child is the app we started. Kernel
+        // credentials prevent a different process from posing as that child.
+        if syscall(SYS_RESOURCES, message[1], measures) != 1 || measures[2] != launcher {
+            if message[6] >= 0 { close(message[6]) } return
+        }
+        recipient = message[0]
+    }
+    if message[0] != recipient { if message[6] >= 0 { close(message[6]) } return }
+    var result[1]
+    result[0] = -1
+    var give = -1
+    if message[7] == 1 && message[6] == -1 {
+        give = open(selected, OPEN_READ)
+        if give >= 0 { result[0] = 0 }
+    }
+    if message[7] == 2 && message[6] >= 0 {
+        result[0] = replace_content(message[6], message[8])
+    }
+    if message[6] >= 0 { close(message[6]) }
+    ipc_send(recipient, message[4], result, 1, give)
+    if give >= 0 { close(give) }
+}
+
+func main() {
+    if arg(1, application, PATH_MAX_WORDS) < 0 || arg(2, selected, PATH_MAX_WORDS) < 0 { broker_fail() }
+    if stat(selected, details) <= 0 || details[DIR_OFF_KIND / 3] != KIND_FILE { broker_fail() }
+    copy_line(command, "runapp ", 729)
+    if quote_word(command, application, 729) < 0 { broker_fail() }
+    append_command(" --document ")
+    file_number(endpoint_text, ipc_endpoint(-1))
+    append_command(endpoint_text)
+    append_command(" ")
+    if quote_word(command, selected, 729) < 0 { broker_fail() }
+    launcher = spawn("/system/runapp", command, -1, -1, -1)
+    if launcher < 0 { broker_fail() }
+    var interests[4]
+    interests[0] = WAIT_CHILD interests[1] = launcher
+    interests[2] = WAIT_MESSAGES
+    while 1 {
+        let ready = wait_set(interests, 2, -1)
+        if ready == 1 { exit(wait(launcher)) }
+        if ready < 0 { broker_fail() }
+        if ipc_receive(message) == 1 { handle_request() }
+    }
+}

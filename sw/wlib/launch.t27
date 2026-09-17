@@ -12,6 +12,13 @@ func ui_launch(program, scope, document) -> word {
             ui_copy(ui_launch_path, "/system/") ui_append(ui_launch_path, program)
         }
     }
+    if document != 0 && ui_same(ui_launch_path, "/system/write") {
+        ui_copy(ui_launch_command, "docopen ")
+        if quote_word(ui_launch_command, ui_launch_path, 243) < 0 { return -1 }
+        ui_append(ui_launch_command, " ")
+        if quote_word(ui_launch_command, document, 243) < 0 { return -1 }
+        return spawn("/system/docopen", ui_launch_command, -1, -1, -1)
+    }
     ui_copy(ui_launch_command, "runapp ")
     if scope != 0 {
         ui_append(ui_launch_command, "--scope ")

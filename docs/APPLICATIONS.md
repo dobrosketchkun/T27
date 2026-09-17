@@ -365,3 +365,12 @@ sector-failure model. A small save writes only changed sectors after the initial
 backing checkpoint. Ordinary `fsck` and `fsck repair` advance incrementally;
 another writer invalidates their scan and requires a retry. Repair refuses
 structural conflicts and can safely leave a reclaimed prefix if cancelled.
+
+### Selected-document delegation
+
+Files opens text documents through `docopen`. This guest broker retains the
+selected path and launches Write in its private workspace. The editor receives
+a read descriptor through credentialed IPC; saving sends a content descriptor
+back for an atomic replacement of that same path. The application cannot choose
+a different broker destination or open neighboring files. Save As remains
+subject to its own filesystem scope. The SDK client is `sw/ilib/document.t27`.

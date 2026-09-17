@@ -21,7 +21,7 @@ paths. Commit tested increments and record actual evidence here.
    multiple independently owned modem connections, with close/exit cleanup.
    Demonstrate concurrent applications and independent network clients without
    obtaining broader authority or leaking resources.
-3. [ ] Application cooperation: local request/reply IPC with descriptor
+3. [x] Application cooperation: local request/reply IPC with descriptor
    delegation and peer identity; unified readiness waiting for descriptors,
    messages, timers and child completion. Handle full queues, cancellation,
    disconnects and process exit. Demonstrate a restricted application using a
@@ -98,3 +98,7 @@ Implementation is in progress. Unchecked items remain outstanding.
   request/reply credentials, timers, pipe data/EOF, child completion, stale
   endpoints and attachments discarded on process exit. Free pages return to
   baseline (`build/platform-ipc.log`). Application integration remains pending.
+
+- Files launches Write through a path-bound document broker. The real editor
+  regression loads and saves a delegated document while direct access to that
+  path and its sibling remains denied (`build/platform-documents.log`).
