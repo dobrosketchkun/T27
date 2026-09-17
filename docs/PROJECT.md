@@ -6,7 +6,8 @@ operating system.
 **Status:** The machine, graphical OS, applications, networking, and guest
 toolchain are implemented. Reliability fixes are recorded in [RELIABILITY.md](RELIABILITY.md).
 The guest workstation is implemented; its record is in [WORKSTATION.md](WORKSTATION.md).
-The current maturity work and validation are tracked in [MATURITY.md](MATURITY.md).
+The completed maturity work is tracked in [MATURITY.md](MATURITY.md).
+The active dependability milestone is [DEPENDABILITY.md](DEPENDABILITY.md).
 **Started:** 2026-08-27
 **See also:** `LAYOUT.md` — repository structure and the hw/tools independence
 rule. `ROADMAP.md` — the epoch plan and what each one freezes.
