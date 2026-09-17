@@ -53,8 +53,16 @@ agreement; finish with the full suite and byte-identical guest reproduction.
   Package/workstation install, upgrade, rollback and removal workflow passed.
 - Guest boot update tests passed: prepare/stage, switch kernel and base together,
   confirm, explicit rollback, non-booting-candidate fallback, rescue copy/check,
-  and rejection of interrupted preparation. User documents survive each case.
-- Broader reliability, mixed-workload and final reproduction verification pending.
+  independent rescue past a broken confirmed kernel, and rejection of interrupted
+  preparation. User documents survive each case.
+- Disk exhaustion regression passed: a confined writer stops at reserved capacity;
+  the trusted survivor saves a maximum-size editor document, and deletion restores
+  the original free-sector count.
+- All 27 mixed cycles passed under a non-yielding CPU load, with quota failures,
+  deliberate faults, datagrams, durable document saves and package upgrade/rollback.
+  Free memory returned to baseline; reboot preserved the document and valid package.
+  Worst cycle: 1,243 milliseconds of emulated time (10-second acceptance bound).
+- Fast suite passed (89 Python tests); full integration and reproduction pending.
 
 ## Implemented update layout
 

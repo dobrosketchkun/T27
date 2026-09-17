@@ -1,0 +1,90 @@
+var role[24]
+var numbers[4]
+var quota[3]
+var link[5]
+var peer[3]
+var sender[3]
+var packet[3]
+var received[3]
+var document[243]
+var manifest[243]
+var iteration = 0
+var hog = -1
+var check_number = 0
+func verify(ok) {
+    check_number = check_number + 1
+    if ok == 0 {
+        puts("FAIL mixed workload cycle ") putnum(iteration)
+        puts(" check ") putnum(check_number) newline()
+        if hog >= 0 { kill(hog) wait(hog) }
+        exit(1)
+    }
+}
+func command(line) {
+    let child = spawn("pkg", line, -1, -1, -1)
+    verify(child >= 0 && wait(child) == 0)
+}
+func main() {
+    arg(1, role, 24)
+    if role[0] == 112 { puts("package healthy\n") exit(0) }
+    if role[0] == 115 {
+        var busy = 0
+        while 1 { busy = busy + 1 }
+    }
+    if role[0] == 119 || role[0] == 102 {
+        verify(syscall(SYS_AUTHORITY, 1, AUTH_SANDBOX, "/scope") == 0)
+        syscall(SYS_RESOURCES, getpid(), numbers)
+        quota[0] = numbers[0] + 9 quota[1] = 5 quota[2] = 2
+        verify(syscall(SYS_LIMITS, 1, quota) == 0)
+        verify(try_alloc(PAGE_TRYTES * 30) == 0)
+        let memory = try_alloc(PAGE_TRYTES * 3)
+        verify(memory != 0) @memory = 777
+        let one_fd = open("document", OPEN_READ)
+        let two_fd = open("document", OPEN_READ)
+        verify(one_fd >= 0 && two_fd >= 0 && open("document", OPEN_READ) < 0)
+        if role[0] == 102 { @(-1) = 0 }
+        close(one_fd) close(two_fd) free(memory) heap_trim()
+        exit(0)
+    }
+    verify(mkdir("/scope") == 0 && chdir("/scope") == 0)
+    verify(file_copy("/system/guest-check", "app") == 0)
+    verify(net_info(link) == 1)
+    let socket = net_open(1234)
+    verify(socket >= 0)
+    peer[0] = link[1] peer[1] = link[2] peer[2] = 1234
+    syscall(SYS_RESOURCES, -1, numbers)
+    let baseline = numbers[0]
+    hog = spawn("guest-check", "guest-check spin", -1, -1, -1)
+    verify(hog >= 0)
+    var worst = 0
+    while iteration < MIXED_CYCLES {
+        let started = syscall(SYS_TICKS)
+        copy_line(document, "cycle ", 243) file_number(document, iteration)
+        verify(file_save("document", document, length_of(document)) == 0)
+        let worker = spawn("guest-check", "guest-check worker", -1, -1, -1)
+        verify(worker >= 0 && wait(worker) == 0)
+        let fault = spawn("guest-check", "guest-check fault", -1, -1, -1)
+        verify(fault >= 0 && wait(fault) == -1)
+        packet[0] = iteration packet[1] = 729 packet[2] = -243
+        verify(net_send(socket, peer, packet, 3) == 3)
+        verify(net_recv(socket, sender, received, 3, 1000) == 3)
+        verify(received[0] == iteration && received[1] == 729 && received[2] == -243)
+        copy_line(manifest, "stress ", 243) file_number(manifest, iteration)
+        file_append(manifest, "\nfile app\n")
+        verify(file_save("Package", manifest, length_of(manifest)) == 0)
+        command("pkg pack /scope/stress.pkg")
+        command("pkg install /scope/stress.pkg")
+        command("pkg run stress package-run")
+        if iteration > 0 { command("pkg rollback stress") }
+        let elapsed = syscall(SYS_TICKS) - started
+        if elapsed > worst { worst = elapsed }
+        verify(elapsed < 10000)
+        iteration = iteration + 1
+    }
+    verify(kill(hog) == 0 && wait(hog) == -1)
+    syscall(SYS_RESOURCES, -1, numbers)
+    verify(numbers[0] == baseline)
+    close(socket)
+    puts("mixed checks passed; worst cycle milliseconds ") putnum(worst) newline()
+    exit(0)
+}

@@ -237,7 +237,8 @@ t27-copy --who                           which machines answer
 python do.py package
 ```
 
-writes `build/package/t27/` and a `.zip` beside it — about 29 MB, of which nearly all is the disk:
+writes `build/package/t27/` and a `.zip` beside it. The uncompressed disk is
+86,093,442 bytes; archive size depends on its contents:
 
 ```
 t27-gui.exe          the machine, with a screen
@@ -285,3 +286,17 @@ guest debugging. Hardware contracts include a trap-entry temporary, user
 single-stepping and modifiers captured with each queued keyboard event.
 Maturity verification also exercises shell syntax/environment, crash reports,
 terminal cancellation, editor recovery and safe filesystem repair.
+
+ISA 2.4 adds separately versioned application ABI requirements, boot selectors
+and an independent rescue switch. Both native frontends accept `--rescue` to
+boot the original kernel/base without entering the selected candidate or
+confirmed version. Use an existing backed image directly with the frontend for
+guest updates; host install/remove/rebuild operations refuse images with live
+boot selectors because repacking would invalidate their sector references.
+
+The CLI's `--block-fault read:N`, `write:N` or `flush:N` injects a single failure
+on the Nth matching primary-drive command after the first successful flush.
+This deterministic test facility does not alter the atomic whole-image flush
+contract. The integration suite checks all three failures, ABI compatibility,
+update/recovery and a 27-cycle mixed workload. Set `T27_MIXED_CYCLES` to 1–729
+for a different soak length. Fixture output is retained in `build/*-output.log`.

@@ -28,9 +28,13 @@ def run():
     # recovery files. Control+B is the serial-script equivalent of Ctrl+Tab.
     recovered = do.BUILD / "editor-buffers-after.timg"
     shot = do.BUILD / "editor-buffers.ppm"
-    script = "write\n" + "\x1b" * 80 + "first\x0esecond\x02"
+    tas = do.tas_module()
+    asm, memory = tas.assemble_sources([("pressure.tasm", "_start: j _start\n")], origin=tas.generated.isa.PROGRAM_BASE)
+    pressured = do.BUILD / "editor-pressure.timg"
+    pressured.write_bytes(mkimage.install(disk.read_bytes(), "pressure", tas.to_texe(memory, asm.entry()), True))
+    script = "pressure &\nwrite\n" + "\x1b" * 80 + "first\x0esecond\x02"
     result = subprocess.run([str(do.FAST_GUI), "--rom", str(do.build_rom()),
-        "--disk", str(disk), "--disk-out", str(recovered), "--frames", "400", "--mouse", "",
+        "--disk", str(pressured), "--disk-out", str(recovered), "--frames", "600", "--mouse", "",
         "--screenshot", str(shot)], input=script.encode(), capture_output=True, timeout=180)
     assert result.returncode == 0, result.stderr.decode(errors="replace")
     from tfont.reader import read
@@ -45,7 +49,7 @@ def run():
     second = next(name for name in recovery if do._guest_text(recovery, name) == "second")
     output, _ = do._guest_run(recovered.read_bytes(), f"cat /recovery/{second}\nexit\n", "editor-recovery-reboot")
     assert "second" in output, output
-    print("ok: graphical buffer switch preserves text; unsaved checkpoint survives reboot")
+    print("ok: graphical buffers stay responsive under CPU pressure; unsaved checkpoints survive reboot")
     return 0
 
 

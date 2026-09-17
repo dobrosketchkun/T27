@@ -1871,12 +1871,13 @@ happen -- and that now exists.
 ## What happens next
 
 The desktop, network stack, and self-hosting toolchain are implemented. The
-active plan is [RELIABILITY.md](RELIABILITY.md): data-preserving operations,
-durable disk saves, authenticated TLS, malformed-input checks, and mandatory
-full-system reproduction. The epoch notes above remain the development history.
+active plan is [DEPENDABILITY.md](DEPENDABILITY.md): application authority,
+resource isolation, storage failures, system rollback/rescue and ABI evolution.
+The epoch notes above and [RELIABILITY.md](RELIABILITY.md) remain the development
+history.
 
 ## Guest workstation milestone
 
-The next development milestone and acceptance tests are tracked in
+The completed guest development milestone and acceptance tests are tracked in
 [WORKSTATION.md](WORKSTATION.md); guest usage and application contracts are in
 [APPLICATIONS.md](APPLICATIONS.md). Reliability history remains in RELIABILITY.md.

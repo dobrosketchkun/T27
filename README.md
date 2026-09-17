@@ -51,6 +51,10 @@ contracts and current limits are in [docs/APPLICATIONS.md](docs/APPLICATIONS.md)
 Guest instruction debugging, recoverable editor buffers, coordinated saves,
 shell environments and package lifecycle work are tracked in
 [docs/MATURITY.md](docs/MATURITY.md).
+Application confinement and quotas, explicit storage-failure handling,
+versioned system updates with rescue boot, and ABI compatibility are covered in
+[docs/DEPENDABILITY.md](docs/DEPENDABILITY.md). Use `sandbox` or `pkg run` for
+restricted launches and `bootctl` for guest system updates.
 
 ## Running it
 
@@ -82,7 +86,8 @@ t27     --rom rom.bin --disk disk.timg                        # on a terminal
 |---|---|
 | [docs/PROJECT.md](docs/PROJECT.md) | what is being built, and the decisions that are not up for revisiting |
 | [docs/WORKSTATION.md](docs/WORKSTATION.md) | the guest development milestone and its validation |
-| [docs/RELIABILITY.md](docs/RELIABILITY.md) | the active improvement plan, checks, and measured limitations |
+| [docs/DEPENDABILITY.md](docs/DEPENDABILITY.md) | the application isolation and recovery milestone |
+| [docs/RELIABILITY.md](docs/RELIABILITY.md) | earlier reliability work, checks, and measured limitations |
 | [docs/LAYOUT.md](docs/LAYOUT.md) | the four zones of the repository and the rule that keeps them apart |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | the plan, epoch by epoch, and what each one turned out to teach |
 | [docs/USING.md](docs/USING.md) | the system itself: the shell, the programs, the keys |

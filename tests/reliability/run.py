@@ -8,7 +8,7 @@ sys.path.insert(0, str(ROOT))
 import do
 
 
-def guest_test(target, original_main, fixture_name, success, extra="", ram=None):
+def guest_test(target, original_main, fixture_name, success, extra="", ram=None, persist=False, programs=(), emulator_args=(), timeout=180, max_steps=2000000000):
     do.require_conda_env()
     tas = do.tas_module()
     compiler = do.tcomp_module()
@@ -33,14 +33,19 @@ def guest_test(target, original_main, fixture_name, success, extra="", ram=None)
     import mkimage
     _, kernel, _ = do.build_texe("sw/kernel")
     _, shell, _ = do.build_texe("sw/user/sh")
+    additional = [(name, do.build_texe("sw/user/" + name)[1]) for name in programs]
     image.write_bytes(mkimage.build(kernel, [("sh", shell),
-        ("guest-check", tas.to_texe(memory, asm.entry()))], []))
-    result = subprocess.run(
-        [str(do.FAST_CLI), "--rom", str(do.build_rom()), "--disk", str(image),
-         "--max-steps", "2000000000"] + (["--ram", str(ram)] if ram else []), input=b"guest-check\nexit\n",
-        capture_output=True, timeout=180,
-    )
-    output = result.stdout.decode(errors="replace")
+        ("guest-check", tas.to_texe(memory, asm.entry()))] + additional, []))
+    output_path = do.BUILD / (fixture_name + "-output.log")
+    with output_path.open("wb") as output_file:
+        result = subprocess.run(
+            [str(do.FAST_CLI), "--rom", str(do.build_rom()), "--disk", str(image),
+             "--max-steps", str(max_steps)] + (["--ram", str(ram)] if ram else [])
+             + (["--disk-out", str(do.BUILD / (fixture_name + "-after.timg"))] if persist else [])
+             + list(emulator_args), input=b"guest-check\nexit\n",
+            stdout=output_file, stderr=subprocess.PIPE, timeout=timeout,
+        )
+    output = output_path.read_text(errors="replace")
     print(output)
     if result.returncode or success not in output or "FAIL" in output:
         print(result.stderr.decode(errors="replace"))
@@ -69,6 +74,7 @@ if __name__ == "__main__":
         or guest_test("sw/user/cp", "cp.t27", "files", "file checks passed")
         or guest_test("sw/user/cp", "cp.t27", "replace", "replacement checks passed")
         or guest_test("sw/user/cp", "cp.t27", "authority", "authority and quota checks passed")
+        or guest_test("sw/user/cp", "cp.t27", "diskquota", "disk reserve checks passed")
         or guest_test("sw/user/grow", "grow.t27", "memory", "memory checks passed")
         or guest_test("sw/user/grow", "grow.t27", "arguments", "argument checks passed")
         or guest_test("sw/user/debug", "debug.t27", "debug", "debugger checks passed")
