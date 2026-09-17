@@ -592,4 +592,10 @@ number  = 160
 args    = "a0 = report age (0 newest, up to 8), a1 = 64-word buffer"
 summary = "copy a retained crash: version, sequence, pid, cause, value, 27 saved registers (slot zero is PC), frame count, 16 return addresses, 12 name characters, three reserved words. Returns 1, or 0 absent. Reports survive process reaping, not reboot"
 
-# Numbers 11..99 and 161.. are unassigned.
+[[calls]]
+name    = "ENVIRONMENT"
+number  = 161
+args    = "a0 = 0 get, 1 set, -1 unset; a1 = name; a2 = value/buffer; a3 = get buffer words"
+summary = "nine inherited variables per process, names up to 23 ASCII identifier characters, values up to 56 characters. Get returns length or -1 absent; set/unset return 0; -2 invalid, full or short buffer. Children receive independent copies"
+
+# Numbers 11..99 and 162.. are unassigned.

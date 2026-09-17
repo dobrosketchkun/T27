@@ -9,7 +9,8 @@ import do
 
 def run():
     do.require_conda_env()
-    image = do._guest_disk(["sh", "echo", "cat", "cp", "mkdir"], [])
+    image = do._guest_disk(["sh", "echo", "cat", "cp", "mkdir"], [
+        ("environment", 'echo "$GREETING" > /inherited\nset GREETING child\necho "$GREETING" > /child-value\n')])
     script = r'''echo "two words" > "/quoted file"
 cat "/quoted file"
 echo 'literal | < > &' | cat
@@ -20,13 +21,24 @@ echo > "/middle redirect" "after redirect"
 cat "/middle redirect"
 echo "unfinished
 echo survived
+set GREETING "hello | world"
+sh -e /apps/environment
+echo "$GREETING" > /parent-value
+echo '$GREETING' > /literal-variable
+missing-program
+echo $? > /last-status
+unset GREETING
+echo "$GREETING" > /unset-value
 exit
 '''
     output, tree = do._guest_run(image, script, "shell-quoting")
     for text in ["two words", "literal | < > &", "escaped space", "after redirect", "unfinished quote or escape", "survived"]:
         assert text in output, output
     import mkimage
-    for name, expected in [("quoted file", "two words\n"), ("copy file", "two words\n"), ("middle redirect", "after redirect\n")]:
+    for name, expected in [("quoted file", "two words\n"), ("copy file", "two words\n"), ("middle redirect", "after redirect\n"),
+                           ("inherited", "hello | world\n"), ("parent-value", "hello | world\n"),
+                           ("child-value", "child\n"), ("literal-variable", "$GREETING\n"),
+                           ("last-status", "1\n"), ("unset-value", "\n")]:
         data = tree[name][1]
         actual = "".join(chr(mkimage._word_at(data, i)) for i in range(len(data)//6))
         assert actual == expected, (name, actual)

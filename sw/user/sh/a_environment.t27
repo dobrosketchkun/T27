@@ -1,0 +1,83 @@
+var expanded[729]
+var expand_used = 0
+var environment_name[24]
+var environment_value[81]
+
+func expand_char(c) -> word {
+    if expand_used >= 728 { return -1 }
+    expanded[expand_used] = c expand_used = expand_used + 1
+    return 0
+}
+
+func environment_builtin(command, remove) {
+    if word_of(command, 1, environment_name, 24) < 0 {
+        warn("sh: name an environment variable\n") last_status = 1 return
+    }
+    if remove != 0 {
+        last_status = syscall(SYS_ENVIRONMENT, -1, environment_name)
+    } else {
+        if word_of(command, 2, environment_value, 57) < 0 || word_of(command, 3, token, 64) != -1 {
+            warn("usage: set NAME value (up to 56 characters)\n") last_status = 1 return
+        }
+        last_status = syscall(SYS_ENVIRONMENT, 1, environment_name, environment_value)
+    }
+    if last_status != 0 { warn("sh: invalid environment name or environment full\n") last_status = 1 }
+}
+
+func expand_environment() -> word {
+    expand_used = 0
+    var at = 0
+    var quote = 0
+    while input[at] != 0 {
+        let c = input[at]
+        if c == 92 && quote != 39 {
+            if expand_char(c) < 0 { return -1 }
+            at = at + 1
+            if input[at] == 0 { return -1 }
+            if expand_char(input[at]) < 0 { return -1 }
+            at = at + 1
+            continue
+        }
+        if c == 36 && quote != 39 {
+            var count = 0
+            var end = at + 1
+            if input[end] == 63 {
+                line_length = 0 emit_number(last_status) line[line_length] = 0
+                var copied = 0
+                while copied <= line_length { environment_value[copied] = line[copied] copied = copied + 1 }
+                end = end + 1
+            } else {
+                while 1 {
+                    let ch = input[end]
+                    if ch != 95 && (ch < 65 || ch > 90) && (ch < 97 || ch > 122) && (ch < 48 || ch > 57) { break }
+                    if count >= 23 { return -1 }
+                    environment_name[count] = ch count = count + 1 end = end + 1
+                }
+                if count == 0 { if expand_char(c) < 0 { return -1 } at = at + 1 continue }
+                environment_name[count] = 0
+                let result = syscall(SYS_ENVIRONMENT, 0, environment_name, environment_value, 81)
+                if result == -1 { environment_value[0] = 0 }
+                else { if result < 0 { return -1 } }
+            }
+            if quote == 0 && environment_value[0] == 0 {
+                if expand_char(34) < 0 || expand_char(34) < 0 { return -1 }
+            }
+            var i = 0
+            while environment_value[i] != 0 {
+                // Values remain one literal argument and cannot inject operators.
+                if expand_char(92) < 0 || expand_char(environment_value[i]) < 0 { return -1 }
+                i = i + 1
+            }
+            at = end
+            continue
+        }
+        if c == quote { quote = 0 }
+        else { if quote == 0 && (c == 34 || c == 39) { quote = c } }
+        if expand_char(c) < 0 { return -1 }
+        at = at + 1
+    }
+    expanded[expand_used] = 0
+    var j = 0
+    while j <= expand_used { input[j] = expanded[j] j = j + 1 }
+    return 0
+}

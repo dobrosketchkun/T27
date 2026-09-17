@@ -9,7 +9,6 @@
 // what a descriptor means in io.t27. This file is what is left: who is
 // running, what happens when they trap, and what each call does.
 
-const NPROC = 27
 const REGS  = 27
 
 const FREE       = 0
@@ -770,6 +769,7 @@ func load_program(ref, name) -> word {
     proc_waitmode[slot] = 0
     draw_choice[slot] = -1
     fd_clear(slot)
+    clear_words(environments + slot * ENV_WORDS * 3, ENV_WORDS)
 
     var r = 0
     while r < REGS {
@@ -1524,6 +1524,7 @@ func sys_spawn(slot, path, command, in, out, err) -> word {
     }
     proc_dir[child] = proc_dir[slot]
     proc_parent[child] = slot
+    copy_words(environments + child * ENV_WORDS * 3, environments + slot * ENV_WORDS * 3, ENV_WORDS)
     fd_hand_over(child, slot, in, out, err)
     // The command line lands on the child's second page, which no program of a
     // sane size reaches into.
@@ -2201,6 +2202,10 @@ func handle_syscall(slot, number) {
     }
     if number == SYS_CRASH_REPORT {
         saved[base + SLOT_A0] = sys_crash_report(slot, a0, a1)
+        return
+    }
+    if number == SYS_ENVIRONMENT {
+        saved[base + SLOT_A0] = sys_environment(slot, a0, a1, a2, a3)
         return
     }
     if number == SYS_MODEM_DIAL {

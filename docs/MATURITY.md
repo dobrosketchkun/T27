@@ -90,3 +90,18 @@ retention of recent complete undo groups. Existing document reliability passes.
 Full graphical and integration validation is in progress. Recovery does not
 retain original pathnames or undo history, and only checkpoints completed before
 an interruption are durable.
+
+Package lifecycle increment: archive format 2 declares the SDK/API major/minor
+version; mismatches fail before extraction. Active reverse dependencies block
+incompatible activation/removal. pkg check validates an active executable and
+dependencies; pkg prune removes an explicitly named obsolete version while
+protecting current/previous. The workstation scenario verifies these paths.
+
+Shell environment increment: nine inherited variables per process, independent
+child copies, set/unset, $NAME and $? expansion. Expansion remains literal and
+cannot inject shell operators; single quotes suppress it. Guest inheritance,
+parent isolation, unset and status tests pass.
+
+Validation note: build/maturity-full.log contains an intermediate broad run.
+Its later stages mixed cached generated contracts with subsequent syscall edits
+and are not final evidence. Repeat the broad run with final contracts fixed.

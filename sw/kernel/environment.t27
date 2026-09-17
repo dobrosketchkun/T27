@@ -1,0 +1,53 @@
+const ENV_WORDS = 729
+var environments[NPROC * ENV_WORDS]
+var env_name[24]
+var env_value[57]
+
+func env_length(text) -> word {
+    var n = 0
+    while @(text + n * 3) != 0 { n = n + 1 }
+    return n
+}
+
+func sys_environment(slot, operation, name, value, limit) -> word {
+    if operation != 0 && operation != 1 && operation != -1 { return -2 }
+    let root = proc_root[slot]
+    copy_in(root, name, env_name, 24)
+    if env_name[0] == 0 || env_length(env_name) == 23 && user_word(root, name + 23 * 3) != 0 { return -2 }
+    var n = 0
+    while env_name[n] != 0 {
+        let c = env_name[n]
+        if c != 95 && (c < 65 || c > 90) && (c < 97 || c > 122) && (n == 0 || c < 48 || c > 57) { return -2 }
+        n = n + 1
+    }
+    let base = environments + slot * ENV_WORDS * 3
+    var found = -1
+    var empty = -1
+    var i = 0
+    while i < 9 {
+        let entry = base + i * 81 * 3
+        if @entry == 0 { empty = i }
+        else { if names_match(entry, env_name) != 0 { found = i } }
+        i = i + 1
+    }
+    if operation == -1 {
+        if found >= 0 { @(base + found * 81 * 3) = 0 }
+        return 0
+    }
+    if operation == 0 {
+        if found < 0 { return -1 }
+        let from = base + (found * 81 + 24) * 3
+        let size = env_length(from)
+        if limit <= size { return -2 }
+        copy_to_user(root, value, from, size + 1)
+        return size
+    }
+    copy_in(root, value, env_value, 57)
+    if env_length(env_value) == 56 && user_word(root, value + 56 * 3) != 0 { return -2 }
+    if found < 0 { found = empty }
+    if found < 0 { return -2 }
+    let into = base + found * 81 * 3
+    copy_words(into, env_name, 24)
+    copy_words(into + 24 * 3, env_value, 57)
+    return 0
+}
