@@ -79,7 +79,7 @@ func open_url(url) {
     let trust = tofu_check(gem_host, tls_cert, tls_cert_bytes)
     if trust == TOFU_STORAGE {
         gem_done()
-        say_status("cannot read or save /known-hosts")
+        say_status("cannot read or save certificate pins")
         return
     }
     if trust == TOFU_CHANGED {
@@ -91,7 +91,7 @@ func open_url(url) {
         line_add(LINE_HEAD1, status_text, text_bytes(status_text), -1)
         text_copy(status_text, "Nothing was loaded. If the capsule really did change its key,")
         line_add(LINE_TEXT, status_text, text_bytes(status_text), -1)
-        text_copy(status_text, "delete its line from /known-hosts and try again.")
+        text_copy(status_text, "review its entry in known-hosts before trying again.")
         line_add(LINE_TEXT, status_text, text_bytes(status_text), -1)
         draw_page()
         say_status("refused: the certificate changed")

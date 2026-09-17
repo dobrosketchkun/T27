@@ -46,6 +46,19 @@ func main() {
     }
     check(undo_count > JOURNAL - 4)
     check(undo() == 1 && row_len[0] == 0)
+    // Confined editing checkpoints and reloads inside its workspace.
+    check(mkdir("/workspace") == 0)
+    check(chdir("/workspace") == 0)
+    check(syscall(SYS_AUTHORITY, 1, AUTH_SANDBOX, "/workspace") == 0)
+    @recovery_path() = 0
+    clear_document()
+    edit_begins() insert_char(90)
+    check(buffer_checkpoint() == 0)
+    ui_copy(saved_recovery, recovery_path())
+    check(@saved_recovery == 46)
+    clear_document()
+    check(load(saved_recovery) == 0 && @text == 90)
+    check(open("/system/forbidden", OPEN_WRITE) < 0)
     puts("buffer checks passed\n")
     exit(0)
 }

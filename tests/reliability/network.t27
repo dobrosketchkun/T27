@@ -61,6 +61,20 @@ func main() {
     check(tls_accept_handshake(HS_FINISHED) < 0)
     tls_body_bytes = 36
     check(tls_accept_handshake(HS_FINISHED) == 0)
+    // Restricted writes may stop at a sector boundary. A long host record must
+    // still persist completely in the application's own directory.
+    check(mkdir("/pins") == 0)
+    check(chdir("/pins") == 0)
+    check(syscall(SYS_AUTHORITY, 1, AUTH_SANDBOX, "/pins") == 0)
+    i = 0
+    while i < 250 { known_scratch[i] = 97 i = i + 1 }
+    known_scratch[250] = 0
+    tofu_fingerprint(tls_cert, tls_cert_bytes, tofu_now)
+    check(tofu_remember(known_scratch, tofu_now) == 0)
+    // Lookup uses known_scratch as its input buffer, so retain the host elsewhere.
+    text_copy(tofu_new_line, known_scratch)
+    check(tofu_lookup(tofu_new_line) == 1)
+    check(same_line(known_file, "known-hosts"))
     puts("network checks passed\n")
     exit(0)
 }

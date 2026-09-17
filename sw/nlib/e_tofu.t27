@@ -28,6 +28,11 @@ const TOFU_CHANGED = -1                 // seen before, and different
 const TOFU_STORAGE = -2                 // malformed or unavailable trust store
 var known_stat[DIR_ENTRY_WORDS]
 
+func tofu_store() {
+    // Restricted clients keep their pins inside the launcher's data directory.
+    if syscall(SYS_AUTHORITY, 0) % 3 != 1 { text_copy(known_file, "known-hosts") }
+}
+
 var tofu_hexits = "0123456789abcdef"
 
 func tofu_fingerprint(cert, cert_bytes, into) {
@@ -45,6 +50,7 @@ func tofu_fingerprint(cert, cert_bytes, into) {
 // What the file says about this host, into `known_hex`. +1 if it had
 // something to say.
 func tofu_lookup(host) -> word {
+    tofu_store()
     let fd = open(known_file, OPEN_READ)
     if fd < 0 {
         if stat(known_file, known_stat) != 0 { return -1 }
@@ -120,6 +126,7 @@ func tofu_line_is(host) -> word {
 var tofu_new_line[400]
 
 func tofu_remember(host, fingerprint) -> word {
+    tofu_store()
     if text_bytes(host) > 320 { return -1 }
     text_copy(tofu_new_line, host)
     text_add(tofu_new_line, " ")
@@ -130,7 +137,12 @@ func tofu_remember(host, fingerprint) -> word {
         return -1
     }
     let wanted = text_bytes(tofu_new_line)
-    let wrote = write(fd, tofu_new_line, wanted)
+    var wrote = 0
+    while wrote < wanted {
+        let count = write(fd, tofu_new_line + wrote * 3, wanted - wrote)
+        if count <= 0 { close(fd) return -1 }
+        wrote = wrote + count
+    }
     let closed = close(fd)
     if wrote != wanted || closed < 0 { return -1 }
     return sync()

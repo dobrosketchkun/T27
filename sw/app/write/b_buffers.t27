@@ -14,14 +14,17 @@ func recovery_path() -> word { return recovery_paths + active_buffer * PATH_MAX_
 
 func buffer_checkpoint() -> word {
     if changed == 0 || recovery_dirty[active_buffer] == 0 { return 0 }
-    if stat("/recovery", recovery_info) == 0 {
-        if mkdir("/recovery") < 0 { return -1 }
+    var directory = "/recovery"
+    if syscall(SYS_AUTHORITY, 0) % 3 != 1 { directory = ".recovery" }
+    if stat(directory, recovery_info) == 0 {
+        if mkdir(directory) < 0 { return -1 }
     }
     let name = recovery_path()
     if @name == 0 {
         var trial = 0
         while trial < 729 {
-            ui_copy(name, "/recovery/write-")
+            ui_copy(name, directory)
+            ui_append(name, "/write-")
             ui_number(name, length_of(name), getpid())
             ui_append(name, "-")
             ui_number(name, length_of(name), trial)
