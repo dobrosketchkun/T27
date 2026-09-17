@@ -201,6 +201,7 @@ func label_room_for(count) {
     if count <= label_room {
         return
     }
+    free(label_word)
     label_word = alloc(count * 3)
     label_room = count
 }
@@ -274,6 +275,7 @@ func relax_round() -> word {
         index = index + 1 + jumps_written()
         i = i + 1
     }
+    free(old_start) free(old_len)
     return changed
 }
 

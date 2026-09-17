@@ -17,8 +17,10 @@
 
 // ── growable pools ───────────────────────────────────────────────────────
 //
-// Nothing here is freed. A compiler reads a file, writes a file and exits,
-// which is the one shape of program a bump allocator is exactly right for.
+// Pools use indices so replaced backing arrays can be returned to the heap.
+// Token arrays are released after parsing; branch-relaxation rounds release
+// their superseded line tables. Large units must fit without retaining every
+// previous capacity of every pool until process exit.
 
 const NODE_SLOTS = 8                    // a..h; `branch` needs seven
 

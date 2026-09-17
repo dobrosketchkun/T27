@@ -122,6 +122,7 @@ func text_room_for(more) {
         @(fresh + i * 3) = @(text + i * 3)
         i = i + 1
     }
+    free(text)
     text = fresh
     text_room = bigger
 }
@@ -183,7 +184,7 @@ func out_room_for(more) {
     if out_used + more <= out_room {
         return
     }
-    var bigger = out_room * 2
+    var bigger = out_room + divide(out_room, 2)
     if bigger < out_used + more {
         bigger = out_used + more
     }
@@ -196,6 +197,7 @@ func out_room_for(more) {
         @(fresh + i * 3) = @(out_chars + i * 3)
         i = i + 1
     }
+    free(out_chars)
     out_chars = fresh
     out_room = bigger
 }
@@ -219,6 +221,7 @@ func line_room_for(more) {
         @(lengths + i * 3) = @(line_len + i * 3)
         i = i + 1
     }
+    free(line_start) free(line_len)
     line_start = starts
     line_len = lengths
     line_room = bigger
@@ -308,6 +311,7 @@ func dline_room_for(more) {
         @(lengths + i * 3) = @(dline_len + i * 3)
         i = i + 1
     }
+    free(dline_start) free(dline_len)
     dline_start = starts
     dline_len = lengths
     dline_room = bigger

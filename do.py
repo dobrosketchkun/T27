@@ -1515,6 +1515,7 @@ def _guest_run(image: bytes, script: str, name: str) -> tuple[str, dict]:
         input=script.encode(), capture_output=True, timeout=7200,
     )
     (BUILD / f"{name}.stats").write_text(said.stderr.decode(errors="replace"), encoding="utf-8")
+    (BUILD / f"{name}.out").write_text(said.stdout.decode(errors="replace"), encoding="utf-8")
     if said.returncode:
         raise RuntimeError(f"guest emulator failed; see build/{name}.stats")
     return said.stdout.decode(errors="replace"), mkimage.read_tree(after.read_bytes())
@@ -1571,7 +1572,7 @@ def cmd_compiler(argv: list[str]) -> int:
                 print(f"       line {i + 1}\n         host  {x!r}\n         guest {y!r}")
                 break
         for line in said.splitlines():
-            if line.startswith("comp:"):
+            if line.startswith(("comp:", "kernel:", "out of memory")):
                 print(f"       {line}")
     return 1 if failures else 0
 
@@ -1816,6 +1817,8 @@ def cmd_rebuild(argv: list[str]) -> int:
         input=("\n".join(script) + "\n").encode(), capture_output=True, timeout=14400,
     )
     spoke = said.stdout.decode(errors="replace")
+    (BUILD / "rebuild.out").write_text(spoke, encoding="utf-8")
+    (BUILD / "rebuild.stats").write_text(said.stderr.decode(errors="replace"), encoding="utf-8")
     trouble = [l for l in spoke.splitlines() if l.startswith(("comp:", "asm:", "mkimg:", "rm:"))]
     for line in trouble[:10]:
         print(f"       {line}")
@@ -1918,7 +1921,7 @@ def cmd_test(argv: list[str]) -> int:
         ("power interruption", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/powercut.py")], cwd=ROOT)),
         ("assembler", lambda: cmd_assembler([])),
-        ("compiler", lambda: cmd_compiler([])),
+        ("compiler", lambda: cmd_compiler(["sw/user/cat", "sw/kernel"])),
         ("images", lambda: cmd_image([])),
     ]
     full = [

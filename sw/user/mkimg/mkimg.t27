@@ -16,7 +16,7 @@
 // directory and everything under it. tools/mkimage lays out the same bytes
 // from the other side, and `do.py image` compares them.
 
-const MAX_FILES = 64
+const MAX_FILES = 243
 const PATH_WORDS = 240
 const NAME_WORDS = 24                  // DIR_NAME_WORDS, as an array size
 

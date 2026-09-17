@@ -145,6 +145,7 @@ func str_room_for(more) {
         @(fresh + i * 3) = @(str_pool + i * 3)
         i = i + 1
     }
+    free(str_pool)
     str_pool = fresh
     str_room = bigger
 }
@@ -275,6 +276,8 @@ func token_room_for(more) {
         @(files + i * 3) = @(tk_file + i * 3)
         i = i + 1
     }
+    free(tk_kind) free(tk_at) free(tk_len)
+    free(tk_value) free(tk_line) free(tk_file)
     tk_kind = kinds
     tk_at = ats
     tk_len = lens

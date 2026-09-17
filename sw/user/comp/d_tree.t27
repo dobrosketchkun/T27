@@ -69,6 +69,7 @@ func node_room_for(more) {
         @(slots + i * 3) = @(nd_slot + i * 3)
         i = i + 1
     }
+    free(nd_kind) free(nd_line) free(nd_where) free(nd_slot)
     nd_kind = kinds
     nd_line = lines
     nd_where = wheres
@@ -134,6 +135,7 @@ func list_room_for(more) {
         @(fresh + i * 3) = @(list_pool + i * 3)
         i = i + 1
     }
+    free(list_pool)
     list_pool = fresh
     list_room = bigger
 }
@@ -184,6 +186,7 @@ func init_room_for(more) {
         @(fresh + i * 3) = @(init_pool + i * 3)
         i = i + 1
     }
+    free(init_pool)
     init_pool = fresh
     init_room = bigger
 }
@@ -351,6 +354,7 @@ func sym_room_for(more) {
         @(fresh + i * 3) = @(syms + i * 3)
         i = i + 1
     }
+    free(syms)
     syms = fresh
     sym_room = bigger
 }

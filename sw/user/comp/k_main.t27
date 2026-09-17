@@ -240,6 +240,12 @@ func main() {
     }
     let declarations = made_start
     let how_many = made_count
+    // The syntax tree stores source locations and values independently of the
+    // token arrays. Return them before allocating generated assembly.
+    free(tk_kind) free(tk_at) free(tk_len)
+    free(tk_value) free(tk_line) free(tk_file)
+    tk_kind = 0 tk_at = 0 tk_len = 0 tk_value = 0 tk_line = 0 tk_file = 0
+    token_count = 0 token_room = 0
     collect_declarations(declarations, how_many)
     generate(declarations, how_many)
     if failed != 0 {
