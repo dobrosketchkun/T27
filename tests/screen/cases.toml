@@ -335,8 +335,8 @@ size   = [20, 4]
 screen = """
 ask
 asm
+bootctl
 browse
-cat
 """
 
 # The same launcher, after the machine has copied a program onto its own disk.
@@ -413,10 +413,10 @@ window = 2
 offset = [246, 42]
 size   = [8, 4]
 screen = """
-ps
 pwd
 resolver
 resource
+rm
 """
 # `files <dir>` starts there, which the argument reader promised in a comment
 # long before anything read it.
@@ -438,8 +438,8 @@ size   = [8, 4]
 screen = """
 ask
 asm
+bootctl
 browse
-cat
 """
 # E10's demo, and the reason the epoch exists. A file is written from a
 # terminal, opened in a window, changed there, saved, and read back in the
@@ -621,12 +621,12 @@ busiest = 30000
 screen  = """
 ask
 
+bootctl
 browse
 cat
 chat
 clear
 comp
-cp
 """
 
 # What is running, in a window. The same call `ps` makes from a terminal --
@@ -771,7 +771,7 @@ size   = [12, 3]
 screen = """
 ask
 asm
-browse
+bootctl
 """
 
 # The right button, which every other system spends on a menu and this one did
@@ -802,9 +802,9 @@ type   = "launcher &\n"
 at     = [124, 176]
 size   = [10, 4]
 screen = """
-resources
 rm
 rmdir
+sandbox
 seam
 """
 

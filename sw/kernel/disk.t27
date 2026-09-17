@@ -133,7 +133,7 @@ func table_set(sector, value) {
 func alloc_sector() -> word {
     // Leave one maximum-size editor document plus directory headroom for the
     // trusted session to save or repair even after an application fills its disk.
-    if domain[current] > 0 && fs_available <= 2214 { policy_error[current] = ERROR_QUOTA return -1 }
+    if domain[current] > 0 && free_sectors() <= 2214 { policy_error[current] = ERROR_QUOTA return -1 }
     var tries = 0
     var sector = fs_hint
     while tries < fs_total {
@@ -235,7 +235,7 @@ func mount() -> word {
     if fs_total > SECTORS || fs_total > @BLOCK_SECTOR_COUNT || fs_total <= fs_data || fs_table <= SUPERBLOCK_SECTOR || fs_data < fs_table + floor_div(fs_total + SECTOR_WORDS - 1, SECTOR_WORDS) || fs_root < fs_data || fs_root >= fs_total { return -1 }
     fs_hint = fs_data
     table_at = -1
-    fs_available = free_sectors()
+    fs_available = -1
 
     // How it was left goes in a variable rather than the return value:
     // STATE_DIRTY is -1 and so was "this is not our disk", so a disk that
@@ -313,14 +313,19 @@ func mark_chain(start, into) -> word {
 func check_free() -> word {
     var sector = fs_data
     var lost = 0
+    var free = 0
     while sector < fs_total {
-        if table_get(sector) != TABLE_FREE {
-            if mark[sector] == 0 {
-                lost = lost + 1
+        table_page(sector)
+        var index = floor_rem(sector, SECTOR_WORDS)
+        while index < SECTOR_WORDS && sector < fs_total {
+            if table_buffer[index] == TABLE_FREE { free = free + 1 }
+            else {
+                if mark[sector] == 0 { lost = lost + 1 }
             }
+            index = index + 1 sector = sector + 1
         }
-        sector = sector + 1
     }
+    fs_available = free
     return lost
 }
 
@@ -328,25 +333,32 @@ func reclaim_lost() -> word {
     var sector = fs_data
     var freed = 0
     while sector < fs_total {
-        if table_get(sector) != TABLE_FREE {
-            if mark[sector] == 0 {
-                table_set(sector, TABLE_FREE)
-                freed = freed + 1
+        table_page(sector)
+        var index = floor_rem(sector, SECTOR_WORDS)
+        while index < SECTOR_WORDS && sector < fs_total {
+            if table_buffer[index] != TABLE_FREE && mark[sector] == 0 {
+                table_set(sector, TABLE_FREE) freed = freed + 1
             }
+            index = index + 1 sector = sector + 1
         }
-        sector = sector + 1
     }
     return freed
 }
 
 func free_sectors() -> word {
+    if fs_available >= 0 { return fs_available }
+    // Count lazily, then table_set maintains the total. Scan each cached table
+    // page directly instead of resolving its address once for every sector.
     var sector = fs_data
     var free = 0
     while sector < fs_total {
-        if table_get(sector) == TABLE_FREE {
-            free = free + 1
+        table_page(sector)
+        var index = floor_rem(sector, SECTOR_WORDS)
+        while index < SECTOR_WORDS && sector < fs_total {
+            if table_buffer[index] == TABLE_FREE { free = free + 1 }
+            index = index + 1 sector = sector + 1
         }
-        sector = sector + 1
     }
+    fs_available = free
     return free
 }

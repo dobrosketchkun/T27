@@ -448,11 +448,7 @@ func mark_tree(start) -> word {
 }
 
 func check_disk(repair) -> word {
-    var i = 0
-    while i < fs_total {
-        mark[i] = 0
-        i = i + 1
-    }
+    clear_words(mark, fs_total)
     let shared = mark_tree(fs_root)
     var lost = check_free()
     if repair != 0 && shared == 0 {
