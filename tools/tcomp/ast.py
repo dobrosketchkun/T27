@@ -17,6 +17,7 @@ class Node:
     # through every constructor, so that a `.line` directive can name the real
     # source even when several files are compiled as one unit.
     file: str = ""
+    record_type: str = ""
 
 
 # ─── expressions ───────────────────────────────────────────────────────────
@@ -186,3 +187,9 @@ class Extern(Node):
 @dataclass
 class Program(Node):
     declarations: list = field(default_factory=list)
+
+
+@dataclass
+class Record(Node):
+    name: str = ""
+    members: list = field(default_factory=list)

@@ -23,7 +23,10 @@ const KW_POS      = 14
 const KW_WORD     = 15
 const KW_ASM      = 16
 const KW_EXTERN   = 17
-const KW_LAST     = 17
+const KW_RECORD   = 18
+const KW_SIZEOF   = 19
+const KW_MODULE   = 20
+const KW_LAST     = 20
 
 // Operators, longest first, so `<<` is never read as two `<`. The order of
 // these numbers is the order they are tried in.
@@ -56,16 +59,17 @@ const OP_COMMA    = 26
 const OP_SEMI     = 27
 const OP_COLON    = 28
 const OP_AT       = 29
-const OP_PUNCT    = 29                  // the last one that is punctuation
+const OP_DOT      = 30
+const OP_PUNCT    = 30                  // the last one that is punctuation
 
 // Tritwise operators are words rather than symbols: there is no traditional
 // spelling to borrow, and invented punctuation would read worse than the name.
-const OP_MIN      = 30
-const OP_MAX      = 31
-const OP_CONS     = 32
-const OP_ANY      = 33
-const OP_TMUL     = 34
-const OP_LAST     = 34
+const OP_MIN      = 31
+const OP_MAX      = 32
+const OP_CONS     = 33
+const OP_ANY      = 34
+const OP_TMUL     = 35
+const OP_LAST     = 35
 
 func keyword_text(code) -> word {
     if code == KW_FUNC     { return "func" }
@@ -85,6 +89,9 @@ func keyword_text(code) -> word {
     if code == KW_WORD     { return "word" }
     if code == KW_ASM      { return "asm" }
     if code == KW_EXTERN   { return "extern" }
+    if code == KW_RECORD   { return "record" }
+    if code == KW_SIZEOF   { return "sizeof" }
+    if code == KW_MODULE   { return "module" }
     return 0
 }
 
@@ -118,6 +125,7 @@ func op_text(code) -> word {
     if code == OP_SEMI     { return ";" }
     if code == OP_COLON    { return ":" }
     if code == OP_AT       { return "@" }
+    if code == OP_DOT      { return "." }
     if code == OP_MIN      { return "min" }
     if code == OP_MAX      { return "max" }
     if code == OP_CONS     { return "consensus" }

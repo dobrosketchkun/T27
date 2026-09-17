@@ -89,6 +89,18 @@ Only at the top level. Functions do not nest.
 | `var s = "text"` | a string, with its zero |
 | `func f(a, b) -> word { }` | at most six parameters, per `spec/abi.toml` |
 | `extern func f` / `extern var v` | a name defined in hand-written assembly |
+| `record Pair { left, right }` | a contiguous layout of named word fields |
+| `var p:Pair` / `var rows[9]:Pair` | zero-filled record storage, global or local |
+| `func f(p:Pair)` / `let p:Pair = address` | a pointer with a declared record layout |
+
+Records and typed globals must be declared before field access uses them;
+layouts are shared across source files in compilation order. `p.left` accesses
+a field, `rows[i].right` indexes by the record stride, and `sizeof(Pair)` is
+the number of **words** in its layout (multiply by three for an address stride).
+Fields currently hold words, including pointers; nested layouts and record
+values passed or returned by copy are not supported. Typed pointer declarations
+are explicit assertions about the pointed-to layout, not memory-safety checks.
+Unknown types, unknown fields, empty layouts and duplicate fields are rejected.
 
 **Global initialisers are constant expressions, not code.** `var x = f()` is an
 error; anything computed belongs in a function. A constant expression is
@@ -103,6 +115,15 @@ the one place the language is inconsistent about this.)
 Names are visible across the whole unit and functions may be called before they
 are declared, so nothing needs forward declaration. `extern` is only for names
 that live in assembly.
+
+A file may begin with `module name` (optionally followed by a semicolon). All
+its top-level declarations belong to that namespace. Refer to members explicitly
+as `name::member`, including from within the module; locals remain unqualified.
+Several files may share a module, and separate modules may reuse member names.
+Record type annotations may abbreviate a layout from their own module. A module
+does not load files: the compilation source list, or the guest build manifest,
+still supplies dependencies. All members are public. Namespaces use dotted
+assembly labels, so assembly references must use `name.member`.
 
 ---
 
@@ -352,12 +373,11 @@ place to look for a worked example of anything here.
 
 Deliberately, and worth knowing before writing rather than after:
 
-- No records, structs or unions. A thing with fields is parallel arrays or a
-  stride and named offsets — §13.
+- No nested records, unions, or record values copied by assignment.
 - No function pointers. A call names a function at compile time. Dispatch is a
   number and an `if`, or a table of numbers.
-- No modules, no imports, no visibility: one unit, all names.
-- No floating point, no unsigned, no casts, no `sizeof`.
+- No import statements or private module members.
+- No floating point or unsigned arithmetic. `sizeof` accepts record layouts only.
 - No block scoping, no shadowing, no re-declaration.
 - No compound assignment, no increment, no conditional expression, no
   assignment inside an expression.
@@ -365,19 +385,20 @@ Deliberately, and worth knowing before writing rather than after:
 - No string type beyond a zero-terminated array of words, and no operator that
   works on one.
 - No varargs.
-- Nothing checks that a function marked `-> word` returns anything, or that a
-  function without it does not: the annotation is for the reader, and a call
-  yields whatever is in `a0`.
+- Return statements must match the function's result annotation, and a void
+  function cannot be used as a value. Exhaustive control-flow return analysis
+  is not performed; assembly bodies and fallthrough remain the author's responsibility.
 
-Argument counts *are* checked, `let` really is fixed, and assigning to an array
-name is refused.
+Argument counts, duplicate top-level declarations, local-name capacity and
+frame size are checked. `let` is fixed, and assigning to an array name is refused.
 
 ---
 
-## 13. Writing without records
+## 13. Explicit layouts
 
-There are no structures, so a thing with several fields is written one of two
-ways, and both are everywhere in `sw/`.
+Existing code also uses the following two representations. Named records are
+available for new ordinary data structures; explicit offsets remain appropriate
+for layouts defined by the hardware and file-format specifications.
 
 **A column per field**, when the count is fixed and small. The kernel's process
 table is twelve parallel arrays and an index:

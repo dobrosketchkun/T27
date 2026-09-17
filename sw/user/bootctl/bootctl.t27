@@ -6,7 +6,7 @@ var directory[PATH_MAX_WORDS]
 var source[PATH_MAX_WORDS]
 var destination[PATH_MAX_WORDS]
 var system_path[PATH_MAX_WORDS]
-var record[DIR_ENTRY_WORDS]
+var entry[DIR_ENTRY_WORDS]
 var sector[SECTOR_WORDS]
 var status[6]
 var health_report[6]
@@ -57,8 +57,8 @@ func named_directory() {
 }
 func prepare() {
     named_directory()
-    if stat("/systems", record) == 0 { need(mkdir("/systems")) }
-    if stat(directory, record) != 0 { warn("bootctl: version already exists\n") exit(1) }
+    if stat("/systems", entry) == 0 { need(mkdir("/systems")) }
+    if stat(directory, entry) != 0 { warn("bootctl: version already exists\n") exit(1) }
     need(mkdir(directory))
     join(destination, directory, "kernel")
     let fd = open(destination, OPEN_WRITE) need(fd)
@@ -73,11 +73,11 @@ func prepare() {
     need(close(fd)) need(set_mode(destination, (1 << PERM_READ) + (1 << PERM_WRITE) + (1 << PERM_EXECUTE)))
     join(system_path, directory, "system") need(mkdir(system_path))
     let listing = open("/system", OPEN_READ) need(listing)
-    while read_entry(listing, record) != 0 {
-        if is_self_or_parent(record) == 0 {
-            if record[DIR_OFF_KIND / 3] != KIND_FILE { warn("bootctl: base must contain regular files\n") exit(1) }
-            join(source, "/system", record)
-            join(destination, system_path, record)
+    while read_entry(listing, entry) != 0 {
+        if is_self_or_parent(entry) == 0 {
+            if entry[DIR_OFF_KIND / 3] != KIND_FILE { warn("bootctl: base must contain regular files\n") exit(1) }
+            join(source, "/system", entry)
+            join(destination, system_path, entry)
             need(file_copy(source, destination))
         }
     }

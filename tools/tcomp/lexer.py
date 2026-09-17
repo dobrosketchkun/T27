@@ -29,6 +29,9 @@ KEYWORDS = {
     "word",
     "asm",
     "extern",
+    "record",
+    "sizeof",
+    "module",
 }
 
 # Longest first, so `<<` is not read as two `<`.
@@ -62,6 +65,7 @@ OPERATORS = [
     ";",
     ":",
     "@",
+    ".",
 ]
 
 # Tritwise operators are words rather than symbols: there is no traditional

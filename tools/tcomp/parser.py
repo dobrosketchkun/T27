@@ -25,11 +25,16 @@ class ParseError(Exception):
 
 class Parser:
     def __init__(
-        self, source: str, filename: str = "<input>", constants: dict | None = None
+        self, source: str, filename: str = "<input>", constants: dict | None = None,
+        records=None, bindings=None,
     ) -> None:
         self.filename = filename
         self.tokens: list[Token] = tokenize(source, filename)
         self.at = 0
+        self.namespace = ""
+        self.records = {} if records is None else records
+        self.bindings = {} if bindings is None else bindings
+        self.local_types = {}
         # Named constants usable in array sizes, which must be known during
         # parsing. Declared-before-use, which is all a size needs -- and
         # shared across the files of a unit, because everything else in the
@@ -70,17 +75,53 @@ class Parser:
     def expect_name(self) -> Token:
         if self.token.kind != "name":
             raise ParseError(self.where(), f"expected a name, found {self.token.text or 'end'}")
-        return self.advance()
+        token = self.advance()
+        name = token.text
+        while self.looking_at(":") and self.tokens[self.at + 1].text == ":":
+            self.advance()
+            self.advance()
+            if self.token.kind != "name":
+                raise ParseError(self.where(), "expected a qualified name")
+            name += "." + self.advance().text
+        return Token(token.kind, name, token.value, token.line, token.column)
+
+    def declaration_name(self):
+        name = self.expect_name().text
+        if "." in name:
+            raise ParseError(self.where(), "declarations require an unqualified name")
+        return self.namespace + name
 
     # ─── program ───────────────────────────────────────────────────────────
 
     def parse(self) -> ast.Program:
         declarations = []
+        if self.accept("module"):
+            self.namespace = self.expect_name().text + "."
+            self.accept(";")
         while self.token.kind != "eof":
             declarations.append(self.declaration())
         return ast.Program(declarations=declarations)
 
     def declaration(self):
+        if self.looking_at("record"):
+            line = self.advance().line
+            name = self.declaration_name()
+            if name in self.records:
+                raise ParseError(self.where(), "duplicate record")
+            self.expect("{")
+            members = []
+            while not self.looking_at("}"):
+                member = self.expect_name().text
+                if member in members:
+                    raise ParseError(self.where(), "duplicate record field")
+                members.append(member)
+                if not self.accept(","):
+                    break
+            self.expect("}")
+            if not members:
+                raise ParseError(self.where(), "record must have fields")
+            self.records[name] = members
+            return ast.Record(name=name, members=members, line=line)
         if self.looking_at("func"):
             return self.function()
         if self.looking_at("var"):
@@ -92,12 +133,14 @@ class Parser:
         raise ParseError(self.where(), f"expected a declaration, found {self.token.text or 'end'}")
 
     def function(self) -> ast.Func:
+        self.local_types = {}
         line = self.expect("func").line
-        name = self.expect_name().text
+        name = self.declaration_name()
         self.expect("(")
         params = []
         while not self.looking_at(")"):
             param = self.expect_name()
+            self.local_types[param.text] = self.type_annotation()
             params.append(ast.Param(name=param.text, line=param.line))
             if not self.accept(","):
                 break
@@ -105,15 +148,46 @@ class Parser:
         returns = self.accept("->") is not None
         if returns:
             self.expect("word")
-        return ast.Func(name=name, params=params, body=self.block(), returns=returns, line=line)
+        body = self.block()
+        self.local_types = {}
+        return ast.Func(name=name, params=params, body=body, returns=returns, line=line)
+
+    def type_annotation(self):
+        if not self.accept(":"):
+            return ""
+        name = self.expect_name().text
+        if self.namespace + name in self.records:
+            name = self.namespace + name
+        if name not in self.records:
+            raise ParseError(self.where(), "unknown record type")
+        return name
+
+    def record_size(self):
+        self.expect("sizeof")
+        self.expect("(")
+        name = self.expect_name().text
+        self.expect(")")
+        if self.namespace + name in self.records:
+            name = self.namespace + name
+        if name not in self.records:
+            raise ParseError(self.where(), "unknown record type")
+        return len(self.records[name])
 
     def global_variable(self) -> ast.Global:
         line = self.expect("var").line
-        name = self.expect_name().text
+        name = self.declaration_name()
         size, initial = 1, []
         if self.accept("["):
             size = self.constant_expression()
             self.expect("]")
+        record_type = self.type_annotation()
+        self.bindings[name] = record_type
+        if record_type:
+            if size < 1:
+                raise ParseError(self.where(), "record array size must be positive")
+            size *= len(self.records[record_type])
+            if self.looking_at("="):
+                raise ParseError(self.where(), "record storage does not accept an initializer")
         if self.accept("="):
             if self.token.kind == "string":
                 text = self.advance().value
@@ -128,11 +202,11 @@ class Parser:
                 size = max(size, len(initial))
             else:
                 initial = [self.constant_expression()]
-        return ast.Global(name=name, size=size, initial=initial, line=line)
+        return ast.Global(name=name, size=size, initial=initial, line=line, record_type=record_type)
 
     def constant(self) -> ast.Const:
         line = self.expect("const").line
-        name = self.expect_name().text
+        name = self.declaration_name()
         self.expect("=")
         value = self.constant_expression()
         self.constants[name] = value
@@ -143,7 +217,7 @@ class Parser:
         is_function = self.accept("func") is not None
         if not is_function:
             self.expect("var")
-        return ast.Extern(name=self.expect_name().text, is_function=is_function, line=line)
+        return ast.Extern(name=self.declaration_name(), is_function=is_function, line=line)
 
     def constant_expression(self) -> int:
         """Literals, named constants, and simple arithmetic on them.
@@ -156,10 +230,14 @@ class Parser:
 
         def operand() -> int:
             token = self.token
+            if self.looking_at("sizeof"):
+                return self.record_size()
             if token.kind == "number":
                 return self.advance().value
-            if token.kind == "name" and token.text in self.constants:
-                return self.constants[self.advance().text]
+            if token.kind == "name":
+                name = self.expect_name().text
+                if name in self.constants:
+                    return self.constants[name]
             raise ParseError(self.where(), f"expected a constant, found {token.text or 'end'}")
 
         def product() -> int:
@@ -196,15 +274,24 @@ class Parser:
         if self.looking_at("let", "var"):
             mutable = self.advance().text == "var"
             name = self.expect_name().text
+            size = 0
             if self.accept("["):
                 size = self.constant_expression()
                 self.expect("]")
                 if not mutable or size < 1 or size > 88560:
                     raise ParseError(self.where(), "local arrays require var and 1..88560 words")
+            record_type = self.type_annotation()
+            if record_type and (size or not self.looking_at("=")):
+                if not mutable:
+                    raise ParseError(self.where(), "record storage requires var")
+                size = (size or 1) * len(self.records[record_type])
+            if size:
+                self.local_types[name] = record_type
                 self.accept(";")
                 return ast.Let(name=name, mutable=True, size=size, line=token.line)
             self.expect("=")
             value = self.expression()
+            self.local_types[name] = record_type
             self.accept(";")
             return ast.Let(name=name, value=value, mutable=mutable, line=token.line)
 
@@ -329,12 +416,25 @@ class Parser:
                 token = self.advance()
                 offset = self.expression()
                 self.expect("]")
-                node = ast.Index(base=node, offset=offset, line=token.line)
+                if node.record_type:
+                    width = len(self.records[node.record_type]) * 3
+                    step = ast.Binary(op="*", left=offset, right=ast.Number(value=width, line=token.line), line=token.line)
+                    node = ast.Binary(op="+", left=node, right=step, line=token.line, record_type=node.record_type)
+                else:
+                    node = ast.Index(base=node, offset=offset, line=token.line)
+            elif self.accept("."):
+                field = self.expect_name()
+                members = self.records.get(node.record_type, [])
+                if field.text not in members:
+                    raise ParseError(self.where(field), "unknown record field or untyped base")
+                node = ast.Index(base=node, offset=ast.Number(value=members.index(field.text), line=field.line), line=field.line)
             else:
                 return node
 
     def primary(self):
         token = self.token
+        if self.looking_at("sizeof"):
+            return ast.Number(value=self.record_size(), line=token.line)
         if token.kind == "number":
             self.advance()
             return ast.Number(value=token.value, line=token.line)
@@ -342,7 +442,7 @@ class Parser:
             self.advance()
             return ast.StringLit(value=token.value, line=token.line)
         if token.kind == "name":
-            self.advance()
+            token = self.expect_name()
             if self.looking_at("("):
                 self.advance()
                 args = []
@@ -352,7 +452,8 @@ class Parser:
                         break
                 self.expect(")")
                 return ast.Call(callee=token.text, args=args, line=token.line)
-            return ast.Name(name=token.text, line=token.line)
+            return ast.Name(name=token.text, line=token.line,
+                            record_type=self.local_types.get(token.text, self.bindings.get(token.text, "")))
         if self.looking_at("("):
             self.advance()
             inner = self.expression()
@@ -372,7 +473,8 @@ def stamp(node, filename: str) -> None:
             stamp(item, filename)
 
 
-def parse(source: str, filename: str = "<input>", constants: dict | None = None) -> ast.Program:
-    tree = Parser(source, filename, constants).parse()
+def parse(source: str, filename: str = "<input>", constants: dict | None = None,
+          records=None, bindings=None) -> ast.Program:
+    tree = Parser(source, filename, constants, records, bindings).parse()
     stamp(tree, filename)
     return tree

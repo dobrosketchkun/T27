@@ -396,6 +396,8 @@ func sym_add(a, n, what, value) {
     @sym_field(i, SYM_KIND) = what
     @sym_field(i, SYM_VALUE) = value
     @sym_field(i, SYM_NEXT) = bucket[b]
+    @sym_field(i, SYM_DECL) = 0
+    @sym_field(i, SYM_RESULT) = 0
     bucket[b] = i + 1
     sym_count = i + 1
 }

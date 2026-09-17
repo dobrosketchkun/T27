@@ -80,7 +80,7 @@ func into(n, register) {
         }
         if sort == SYM_GLOBAL {
             emit_load_name(register, slot(n, 0), slot(n, 1))
-            if sym_value(slot(n, 0), slot(n, 1)) <= 1 {
+            if sym_value(slot(n, 0), slot(n, 1)) == 1 {
                 emit_offset("ldw", register, register, 0)
             }
             return
@@ -199,6 +199,9 @@ func gen_statement(n) {
         return
     }
     if what == N_RETURN {
+        if (slot(n, 0) != 0) != (slot(this_func, 6) != 0) {
+            gen_error(n, "return does not match function result") return
+        }
         if slot(n, 0) != 0 {
             gen_expression(slot(n, 0))
         }
@@ -238,7 +241,9 @@ func gen_statement(n) {
         return
     }
     if what == N_EXPR {
+        discarded_call = slot(n, 0)
         gen_expression(slot(n, 0))
+        discarded_call = 0
         return
     }
     if what == N_ASM {
@@ -307,7 +312,7 @@ func gen_assignment(n) {
         }
         if which < 0 {
             if sort == SYM_GLOBAL {
-                if sym_value(slot(target, 0), slot(target, 1)) > 1 {
+                if sym_value(slot(target, 0), slot(target, 1)) != 1 {
                     gen_error(n, "that is an array; assign to an element")
                     return
                 }
@@ -625,6 +630,12 @@ func gen_expression(n) {
         return
     }
     if what == N_CALL {
+        let symbol = sym_find(slot(n, 0), slot(n, 1))
+        if symbol >= 0 && n != discarded_call {
+            if @sym_field(symbol, SYM_KIND) == SYM_FUNC && @sym_field(symbol, SYM_RESULT) == 0 {
+                gen_error(n, "void function used as a value") return
+            }
+        }
         gen_call(n)
         return
     }
@@ -690,7 +701,7 @@ func gen_name(n) {
     if sort == SYM_GLOBAL {
         // An array names its address, not its first element. A scalar names
         // its value. The same rule C settled on, for the same reason.
-        if sym_value(slot(n, 0), slot(n, 1)) > 1 {
+        if sym_value(slot(n, 0), slot(n, 1)) != 1 {
             emit_load_name(R_A0, slot(n, 0), slot(n, 1))
         } else {
             emit_load_name(R_T0, slot(n, 0), slot(n, 1))

@@ -311,6 +311,9 @@ func count_in_list(start, count) -> word {
 // splitting. A repeat is always a mistake -- there is no block scoping, so
 // two `var`s of one name would share a slot and miscompile in silence.
 func allocate_local(p, n, node) -> word {
+    if local_count >= MAX_LOCALS {
+        gen_error(node, "at most 256 local names") return 0
+    }
     if local_find(p, n) >= 0 {
         gen_error(node, "that name is already a local in this function")
         return 0

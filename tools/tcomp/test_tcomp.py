@@ -40,6 +40,41 @@ def test_local_arrays_cannot_overflow_frame_immediates():
         compile_ok("func main() { var a[88560] var b = 1 }")
 
 
+@pytest.mark.parametrize("source", [
+    "record R {}", "record R { x, x }", "record R { x } record R { y }",
+    "var p:Missing", "record R { x } func main() { var p:R p.y = 1 }",
+    "record R { x } func main() { let p = 0 p.x = 1 }",
+    "record R { x } var p:R = 2",
+])
+def test_invalid_records(source):
+    with pytest.raises(ParseError):
+        compile_ok(source)
+
+
+def test_record_layout_shared_across_source_files():
+    compile_sources([("a", "record R { x, y }"),
+                     ("b", "func f(p:R) -> word { return p.y }"),
+                     ("c", "func main() { var p:R p.y = 7 f(p) }")])
+
+
+def test_namespaces_separate_members_and_constants():
+    compile_sources([
+        ("a", "module a const N = 3 func f() -> word { return a::N }"),
+        ("b", "module b const N = 4 func f() -> word { return b::N }"),
+        ("c", "var buffer[a::N + b::N] func main() { buffer[0] = a::f() + b::f() }"),
+    ])
+
+
+@pytest.mark.parametrize("source", [
+    "var x var x", "const X = 1 const X = 2", "var x func x() {}",
+    "func main() { return 1 }", "func f() -> word { return; }",
+    "func f() {} func main() { let x = f() }",
+])
+def test_declaration_and_result_checks(source):
+    with pytest.raises(CompileError):
+        compile_ok(source)
+
+
 # ─── lexer ─────────────────────────────────────────────────────────────────
 
 

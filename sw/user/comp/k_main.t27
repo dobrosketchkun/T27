@@ -36,6 +36,7 @@ func load_spec_names() {
     while i < @spec_symbols {
         let name = @(spec_symbol_name + i * 3)
         sym_add(name, length_of(name), SYM_CONST, @(spec_symbol_value + i * 3))
+        @sym_field(sym_find(name, length_of(name)), SYM_DECL) = 1
         i = i + 1
     }
 }
@@ -51,13 +52,16 @@ func collect_declarations(start, count) {
             sym_add(slot(n, 0), slot(n, 1), SYM_CONST, slot(n, 2))
         }
         if what == N_GLOBAL {
-            sym_add(slot(n, 0), slot(n, 1), SYM_GLOBAL, slot(n, 2))
+            var size = slot(n, 2)
+            if slot(n, 5) != 0 { size = 0 - size }
+            sym_add(slot(n, 0), slot(n, 1), SYM_GLOBAL, size)
         }
         if what == N_EXTERN {
             sym_add(slot(n, 0), slot(n, 1), SYM_EXTERN, slot(n, 2))
         }
         if what == N_FUNC {
             sym_add(slot(n, 0), slot(n, 1), SYM_FUNC, slot(n, 3))
+            @sym_field(sym_find(slot(n, 0), slot(n, 1)), SYM_RESULT) = slot(n, 6)
         }
         i = i + 1
     }

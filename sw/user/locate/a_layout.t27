@@ -1,0 +1,4 @@
+module sourcemap
+
+// The five native words preceding the variable-length names in a map entry.
+record Entry { first, limit, line, source_words, symbol_words }

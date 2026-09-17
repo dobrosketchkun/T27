@@ -1,0 +1,54 @@
+// Namespace declarations are file-scoped. Qualified references are explicit,
+// including inside the defining module; assembly labels use a dot separator.
+var file_namespace[MAX_FILES]
+var file_started[MAX_FILES]
+
+func qualify_token(name, prefix) {
+    let size = length_of_token(prefix) + 1 + length_of_token(name)
+    let joined = alloc((size + 1) * 3)
+    var i = 0
+    while i < length_of_token(prefix) {
+        @(joined + i * 3) = @(text_of(prefix) + i * 3)
+        i = i + 1
+    }
+    @(joined + i * 3) = 46
+    i = i + 1
+    var j = 0
+    while j < length_of_token(name) {
+        @(joined + i * 3) = @(text_of(name) + j * 3)
+        i = i + 1 j = j + 1
+    }
+    @(joined + i * 3) = 0
+    @(tk_at + name * 3) = joined
+    @(tk_len + name * 3) = size
+}
+
+func declaration_name() -> word {
+    let name = expect_name()
+    if failed != 0 { return name }
+    var i = 0
+    while i < length_of_token(name) {
+        if @(text_of(name) + i * 3) == 46 {
+            parse_error(name, "declarations require an unqualified name") return name
+        }
+        i = i + 1
+    }
+    let prefix = file_namespace[@(tk_file + name * 3)]
+    if prefix > 0 { qualify_token(name, prefix - 1) }
+    return name
+}
+
+func find_record_type(name) -> word {
+    // A type annotation may abbreviate a layout from its own module.
+    let prefix = file_namespace[@(tk_file + name * 3)]
+    if prefix > 0 {
+        let original_at = text_of(name)
+        let original_len = length_of_token(name)
+        qualify_token(name, prefix - 1)
+        let own = type_find(record_types, name)
+        if own != 0 { return own }
+        @(tk_at + name * 3) = original_at
+        @(tk_len + name * 3) = original_len
+    }
+    return type_find(record_types, name)
+}

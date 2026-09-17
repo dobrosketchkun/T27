@@ -11,7 +11,7 @@ paths. Commit tested increments and record actual evidence here.
 
 ## Implementation sequence and acceptance
 
-1. [ ] Language and SDK: records with named fields, module namespaces, local
+1. [x] Language and SDK: records with named fields, module namespaces, local
    arrays, and stronger declaration/return/access checks in both independent
    compilers. Exercise recursion and separate modules, reject invalid programs,
    use the features in real platform code, and retain self-hosting and exact
@@ -67,3 +67,12 @@ Implementation is in progress. Unchecked items remain outstanding.
   initialized arrays (`build/platform-semantics.log`).
 - The guest rebuilt its compiler to the identical 384,912-byte executable
   (`build/platform-selfhost.log`).
+- Records and file namespaces are implemented in both compilers. `locate`
+  uses a namespaced source-map record instead of numeric field indexes.
+  Duplicate declarations, invalid return statements and use of void results
+  are rejected; documented limits include unchecked pointer casts and no
+  exhaustive return-path analysis.
+- The expanded semantic oracle passes 57 independent results on each compiler,
+  exact assembly comparison and 16 guest rejection cases. All existing guest
+  programs compile with the stricter checks. Self-hosting reproduces the
+  396,576-byte compiler exactly (`build/platform-selfhost.log`).

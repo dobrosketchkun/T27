@@ -40,7 +40,11 @@ def cases(seed=2701, count=48):
 def run():
     do.require_conda_env()
     expressions = cases()
-    source = '''func combine(a, b) -> word { return a * 3 + b }
+    source = '''record Pair { left, right }
+record Single { value }
+var global_record:Single
+func total(p:Pair) -> word { return p.left + p.right }
+func combine(a, b) -> word { return a * 3 + b }
 func recursive(n) -> word {
     var before = 13
     var a[3]
@@ -56,7 +60,20 @@ func main() {
     for expression, _ in expressions:
         source += f'puts("result ") putnum({expression}) puts("\\n")\n'
     # Address-taken locals, nested calls, branches, and loop-carried state.
-    source += '''puts("result ") putnum(recursive(5)) puts("\\n")
+    source += '''puts("result ") putnum(calc::sum(3) + other::sum(3)) puts("\\n")
+var counter:calc::Counter
+counter.value = 5
+puts("result ") putnum(calc::read(counter) + sizeof(calc::Counter)) puts("\\n")
+var pairs[3]:Pair
+pairs[1].left = 17
+pairs[1].right = 25
+global_record.value = total(pairs[1])
+puts("result ") putnum(global_record.value) puts("\\n")
+let alias:Pair = pairs[1]
+alias.right = 2
+puts("result ") putnum(total(alias) + sizeof(Pair)) puts("\\n")
+puts("result ") putnum(pairs[0].left + pairs[2].right) puts("\\n")
+puts("result ") putnum(recursive(5)) puts("\\n")
 var single[1]
 single[0] = 41
 puts("result ") putnum(@single + 1) puts("\\n")
@@ -80,22 +97,52 @@ puts("result ") putnum(sum) puts("\\n")
 exit(0)
 }
 '''
-    expected = [str(value) for _, value in expressions] + ["225", "42", "0", "187"]
+    expected = [str(value) for _, value in expressions] + ["26", "6", "42", "21", "0", "225", "42", "0", "187"]
     runtime = (ROOT / "sw/ulib/urt.t27").read_text(encoding="utf-8")
     storage = (ROOT / "sw/ulib/urt.tasm").read_text(encoding="utf-8")
-    pairs = [("/apps/oracle.t27", source), ("/apps/rt.t27", runtime)]
+    modules = [("/apps/calc.t27", '''module calc
+const BASE = 10
+record Counter { value }
+func read(p:Counter) -> word { return p.value }
+func sum(n) -> word { if n == 0 { return calc::BASE } return n + calc::sum(n - 1) }
+'''), ("/apps/other.t27", '''module other
+const BASE = 7
+func sum(n) -> word { return n + other::BASE }
+''')]
+    pairs = modules + [("/apps/oracle.t27", source), ("/apps/rt.t27", runtime)]
+    invalid = [
+        "func main() { var a[0] }",
+        "func main() { var a[1] a = 2 }",
+        "func main() { var a[88560] var b = 1 }",
+        "record R {}", "record R { x, x }",
+        "record R { x } record R { y }", "var p:Missing",
+        "record R { x } func main() { var p:R p.y = 1 }",
+        "record R { x } func main() { let p = 0 p.x = 1 }",
+        "record R { x } var p:R = 2",
+        "var x var x", "const X = 1 const X = 2", "var x func x() {}",
+        "func main() { return 1 }", "func f() -> word { return; }",
+        "func f() {} func main() { let x = f() }",
+    ]
     image = do._guest_disk(["sh", "comp", "asm"],
-                           [("oracle.t27", source), ("rt.t27", runtime), ("rt.tasm", storage)])
+                           [("oracle.t27", source), ("rt.t27", runtime), ("rt.tasm", storage)]
+                           + [(name[6:], text) for name, text in modules]
+                           + [(f"bad{i}.t27", text) for i, text in enumerate(invalid)])
     tas = do.tas_module()
     asm, memory = tas.assemble_sources([
         ("oracle.tasm", do.tcomp_module().compile_sources(pairs)), ("rt.tasm", storage)],
         origin=tas.generated.isa.PROGRAM_BASE)
     import mkimage
     image = mkimage.install(image, "host-oracle", tas.to_texe(memory, asm.entry()), True)
-    script = ("comp /apps/oracle.t27 /apps/rt.t27 oracle.tasm\n"
+    script = "".join(f"comp /apps/bad{i}.t27 bad{i}.tasm\n" for i in range(len(invalid)))
+    script += ("comp /apps/calc.t27 /apps/other.t27 /apps/oracle.t27 /apps/rt.t27 oracle.tasm\n"
               "asm oracle.tasm /apps/rt.tasm guest-oracle\n"
               "host-oracle\nguest-oracle\nexit\n")
     output, tree = do._guest_run(image, script, "semantic-oracle")
+    for i in range(len(invalid)):
+        if f"comp: /apps/bad{i}.t27:" not in output:
+            print(f"FAIL guest compiler did not reject invalid program {i}")
+            print(output[-3000:])
+            return 1
     if do._guest_text(tree, "oracle.tasm") != do.tcomp_module().compile_sources(pairs):
         print("FAIL host/guest assembly differs for semantic oracle")
         return 1
@@ -105,7 +152,8 @@ exit(0)
         print("FAIL independent compiler oracle; see build/semantic-oracle.out")
         print(output[-2000:])
         return 1
-    print(f"ok: {len(expected)} independent results on both compilers (seed 2701)")
+    print(f"ok: {len(expected)} independent results on both compilers (seed 2701), "
+          f"{len(invalid)} guest rejection cases")
     return 0
 
 

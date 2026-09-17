@@ -1,7 +1,7 @@
 // Resolve an instruction address with a guest-produced version-2 source map.
 var path[243]
 var argument[64]
-var record[5]
+var entry:sourcemap::Entry
 var source[243]
 var found_source[243]
 var symbol[243]
@@ -21,29 +21,29 @@ func main() {
     if wanted < 0 { bad() }
     let fd = open(path, OPEN_READ)
     if fd < 0 { warn("locate: cannot read map\n") exit(1) }
-    if read(fd, record, 1) != 1 || record[0] != 2 { bad() }
+    if read(fd, entry, 1) != 1 || entry.first != 2 { bad() }
     var found = 0
     var found_line = 0
     while 1 == 1 {
-        let n = read(fd, record, 5)
+        let n = read(fd, entry, 5)
         if n == 0 { break }
         if n != 5 { bad() }
-        if record[0] < 0 || record[1] <= record[0] || record[2] < 1 || record[3] < 1 || record[3] > 242 { bad() }
-        if read(fd, source, record[3]) != record[3] { bad() }
-        source[record[3]] = 0
-        if record[4] < 0 || record[4] > 242 { bad() }
-        if record[4] > 0 {
-            if read(fd, symbol, record[4]) != record[4] { bad() }
+        if entry.first < 0 || entry.limit <= entry.first || entry.line < 1 || entry.source_words < 1 || entry.source_words > 242 { bad() }
+        if read(fd, source, entry.source_words) != entry.source_words { bad() }
+        source[entry.source_words] = 0
+        if entry.symbol_words < 0 || entry.symbol_words > 242 { bad() }
+        if entry.symbol_words > 0 {
+            if read(fd, symbol, entry.symbol_words) != entry.symbol_words { bad() }
         }
-        symbol[record[4]] = 0
-        if wanted >= record[0] && wanted < record[1] {
+        symbol[entry.symbol_words] = 0
+        if wanted >= entry.first && wanted < entry.limit {
             if found != 0 { bad() }
             found = 1
-            found_line = record[2]
+            found_line = entry.line
             var i = 0
-            while i <= record[3] { found_source[i] = source[i] i = i + 1 }
+            while i <= entry.source_words { found_source[i] = source[i] i = i + 1 }
             i = 0
-            while i <= record[4] { found_symbol[i] = symbol[i] i = i + 1 }
+            while i <= entry.symbol_words { found_symbol[i] = symbol[i] i = i + 1 }
         }
     }
     close(fd)

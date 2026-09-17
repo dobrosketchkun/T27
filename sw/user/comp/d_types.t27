@@ -1,0 +1,95 @@
+// Record layouts are parser-owned. Expressions are lowered to native word
+// indexing before register planning, independently of the host compiler.
+const N_RECORD = 26
+var record_types = 0
+var global_types = 0
+var function_types = 0
+
+func type_find(list, name) -> word {
+    var p = list
+    while p != 0 {
+        if same_text(@(p + 3), @(p + 6), text_of(name), length_of_token(name)) != 0 {
+            return p
+        }
+        p = @p
+    }
+    return 0
+}
+
+func type_bind(name, layout, local) {
+    if layout == 0 && type_find(global_types, name) == 0 { return }
+    let p = alloc(12)
+    @(p + 3) = text_of(name)
+    @(p + 6) = length_of_token(name)
+    @(p + 9) = layout
+    if local != 0 { @p = function_types function_types = p }
+    else { @p = global_types global_types = p }
+}
+
+func type_of_name(name) -> word {
+    var p = type_find(function_types, name)
+    if p == 0 { p = type_find(global_types, name) }
+    if p == 0 { return 0 }
+    return @(p + 9)
+}
+
+func types_end_function() {
+    while function_types != 0 {
+        let p = function_types
+        function_types = @p
+        free(p)
+    }
+}
+
+func type_annotation() -> word {
+    if accept_op(OP_COLON) == 0 { return 0 }
+    let name = expect_name()
+    if failed != 0 { return 0 }
+    let layout = find_record_type(name)
+    if layout == 0 { parse_error(name, "unknown record type") }
+    return layout
+}
+
+func record_size() -> word {
+    expect_key(KW_SIZEOF)
+    expect_op(OP_LPAREN)
+    let name = expect_name()
+    expect_op(OP_RPAREN)
+    if failed != 0 { return 0 }
+    let layout = find_record_type(name)
+    if layout == 0 { parse_error(name, "unknown record type") return 0 }
+    return @(layout + 12)
+}
+
+func record_declaration() -> word {
+    let here = expect_key(KW_RECORD)
+    let name = declaration_name()
+    if failed != 0 { return 0 }
+    if type_find(record_types, name) != 0 { parse_error(name, "duplicate record") return 0 }
+    let layout = alloc(15)
+    @layout = record_types
+    @(layout + 3) = text_of(name)
+    @(layout + 6) = length_of_token(name)
+    @(layout + 9) = 0
+    @(layout + 12) = 0
+    expect_op(OP_LBRACE)
+    while looking_at_op(OP_RBRACE) == 0 {
+        let name_field = expect_name()
+        if failed != 0 { return 0 }
+        if type_find(@(layout + 9), name_field) != 0 {
+            parse_error(name_field, "duplicate layout field") return 0
+        }
+        let field = alloc(12)
+        @field = @(layout + 9)
+        @(field + 3) = text_of(name_field)
+        @(field + 6) = length_of_token(name_field)
+        @(field + 9) = @(layout + 12)
+        @(layout + 9) = field
+        @(layout + 12) = @(layout + 12) + 1
+        if accept_op(OP_COMMA) == 0 { break }
+    }
+    expect_op(OP_RBRACE)
+    if @(layout + 12) == 0 { parse_error(here, "record must have fields") return 0 }
+    record_types = layout
+    return new_node(N_RECORD, @(tk_line + here * 3), @(tk_file + here * 3))
+}

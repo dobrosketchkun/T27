@@ -110,7 +110,10 @@ const SYM_LEN    = 1
 const SYM_KIND   = 2
 const SYM_VALUE  = 3                    // value, size, or parameter count
 const SYM_NEXT   = 4
-const SYM_FIELDS = 5
+const SYM_DECL   = 5
+const SYM_RESULT = 6
+const SYM_FIELDS = 7
+var discarded_call = 0
 
 var syms = 0
 var sym_count = 0

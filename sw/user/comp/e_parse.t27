@@ -108,7 +108,16 @@ func expect_name() -> word {
         expected("a name")
         return -1
     }
-    return advance()
+    var name = advance()
+    while looking_at_op(OP_COLON) != 0 && kind_of(at + 1) == TOK_OP && value_of(at + 1) == OP_COLON {
+        advance() advance()
+        if kind_of(at) != TOK_NAME { expected("a qualified name") return name }
+        let next = advance()
+        qualify_token(next, name)
+        @(tk_at + name * 3) = text_of(next)
+        @(tk_len + name * 3) = length_of_token(next)
+    }
+    return name
 }
 
 // ── declarations ─────────────────────────────────────────────────────────
@@ -116,9 +125,30 @@ func expect_name() -> word {
 func parse_program() {
     let mark = stack_at
     while kind_of(at) != TOK_EOF {
+        let source_file = @(tk_file + at * 3)
+        if file_started[source_file] == 0 && accept_key(KW_MODULE) != 0 {
+            file_namespace[source_file] = expect_name() + 1
+            accept_op(OP_SEMI)
+            file_started[source_file] = 1
+            if failed != 0 { return }
+            continue
+        }
+        file_started[source_file] = 1
         let one = declaration()
         if failed != 0 {
             return
+        }
+        if kind(one) != N_RECORD {
+            var symbol = sym_find(slot(one, 0), slot(one, 1))
+            if symbol >= 0 {
+                if @sym_field(symbol, SYM_DECL) != 0 {
+                    gen_error(one, "duplicate declaration") return
+                }
+            } else {
+                sym_add(slot(one, 0), slot(one, 1), 0, 0)
+                symbol = sym_find(slot(one, 0), slot(one, 1))
+            }
+            @sym_field(symbol, SYM_DECL) = 1
         }
         push_item(one)
     }
@@ -127,6 +157,7 @@ func parse_program() {
 }
 
 func declaration() -> word {
+    if looking_at_key(KW_RECORD) != 0 { return record_declaration() }
     if looking_at_key(KW_FUNC) != 0 {
         return function()
     }
@@ -145,7 +176,7 @@ func declaration() -> word {
 
 func function() -> word {
     let word_at = expect_key(KW_FUNC)
-    let name = expect_name()
+    let name = declaration_name()
     if failed != 0 {
         return 0
     }
@@ -162,6 +193,7 @@ func function() -> word {
         let param = new_node(N_PARAM, @(tk_line + p * 3), @(tk_file + p * 3))
         set_slot(param, 0, text_of(p))
         set_slot(param, 1, length_of_token(p))
+        type_bind(p, type_annotation(), 1)
         push_item(param)
         if accept_op(OP_COMMA) == 0 {
             break
@@ -178,12 +210,13 @@ func function() -> word {
     block()
     set_slot(n, 4, made_start)
     set_slot(n, 5, made_count)
+    types_end_function()
     return n
 }
 
 func global_variable() -> word {
     let word_at = expect_key(KW_VAR)
-    let name = expect_name()
+    let name = declaration_name()
     if failed != 0 {
         return 0
     }
@@ -196,6 +229,16 @@ func global_variable() -> word {
         expect_op(OP_RSQUARE)
     }
     var count = 0
+    let layout = type_annotation()
+    type_bind(name, layout, 0)
+    if layout != 0 {
+        if size < 1 { parse_error(name, "record array size must be positive") return 0 }
+        size = size * @(layout + 12)
+        set_slot(n, 5, 1)
+        if looking_at_op(OP_ASSIGN) != 0 {
+            parse_error(name, "record storage does not accept an initializer") return 0
+        }
+    }
     let where = init_count
     if accept_op(OP_ASSIGN) != 0 {
         if kind_of(at) == TOK_STRING {
@@ -234,7 +277,7 @@ func global_variable() -> word {
 
 func constant() -> word {
     let word_at = expect_key(KW_CONST)
-    let name = expect_name()
+    let name = declaration_name()
     if failed != 0 {
         return 0
     }
@@ -255,7 +298,7 @@ func extern_declaration() -> word {
         is_function = 0
         expect_key(KW_VAR)
     }
-    let name = expect_name()
+    let name = declaration_name()
     if failed != 0 {
         return 0
     }
@@ -304,13 +347,14 @@ func constant_product() -> word {
 }
 
 func constant_operand() -> word {
+    if looking_at_key(KW_SIZEOF) != 0 { return record_size() }
     if kind_of(at) == TOK_NUMBER {
         return value_of(advance())
     }
     if kind_of(at) == TOK_NAME {
-        if sym_kind(text_of(at), length_of_token(at)) == SYM_CONST {
-            let v = sym_value(text_of(at), length_of_token(at))
-            advance()
+        let name = expect_name()
+        if sym_kind(text_of(name), length_of_token(name)) == SYM_CONST {
+            let v = sym_value(text_of(name), length_of_token(name))
             return v
         }
     }
@@ -451,13 +495,25 @@ func let_statement(mutable) -> word {
     let n = new_node(N_LET, @(tk_line + here * 3), @(tk_file + here * 3))
     set_slot(n, 0, text_of(name))
     set_slot(n, 1, length_of_token(name))
+    var size = 0
     if accept_op(OP_LSQUARE) != 0 {
-        let size = constant_expression()
+        size = constant_expression()
         expect_op(OP_RSQUARE)
         if mutable == 0 || size < 1 || size > 88560 {
             parse_error(here, "local arrays require var and 1..88560 words")
             return 0
         }
+    }
+    let layout = type_annotation()
+    if layout != 0 {
+        if size > 0 || looking_at_op(OP_ASSIGN) == 0 {
+            if mutable == 0 { parse_error(name, "record storage requires var") return 0 }
+            if size == 0 { size = 1 }
+            size = size * @(layout + 12)
+        }
+    }
+    if size > 0 {
+        type_bind(name, layout, 1)
         set_slot(n, 4, size)
         set_slot(n, 3, 1)
         accept_op(OP_SEMI)
@@ -465,6 +521,7 @@ func let_statement(mutable) -> word {
     }
     expect_op(OP_ASSIGN)
     set_slot(n, 2, expression(0))
+    type_bind(name, layout, 1)
     set_slot(n, 3, mutable)
     accept_op(OP_SEMI)
     return n
@@ -686,13 +743,42 @@ func unary() -> word {
 
 func postfix() -> word {
     var node = primary()
-    while looking_at_op(OP_LSQUARE) != 0 {
-        let here = advance()
-        let n = new_node(N_INDEX, @(tk_line + here * 3), @(tk_file + here * 3))
-        set_slot(n, 0, node)
-        set_slot(n, 1, expression(0))
-        expect_op(OP_RSQUARE)
-        node = n
+    while failed == 0 {
+        let here = at
+        let line = @(tk_line + here * 3)
+        let where = @(tk_file + here * 3)
+        if accept_op(OP_LSQUARE) != 0 {
+            let offset = expression(0)
+            expect_op(OP_RSQUARE)
+            let layout = slot(node, 7)
+            if layout != 0 {
+                let width = new_node(N_NUMBER, line, where)
+                set_slot(width, 0, @(layout + 12) * 3)
+                let step = new_node(N_BINARY, line, where)
+                set_slot(step, 0, OP_STAR) set_slot(step, 1, offset) set_slot(step, 2, width)
+                let plus = new_node(N_BINARY, line, where)
+                set_slot(plus, 0, OP_PLUS) set_slot(plus, 1, node) set_slot(plus, 2, step)
+                set_slot(plus, 7, layout)
+                node = plus
+            } else {
+                let index = new_node(N_INDEX, line, where)
+                set_slot(index, 0, node) set_slot(index, 1, offset)
+                node = index
+            }
+        } else {
+            if accept_op(OP_DOT) == 0 { return node }
+            let field = expect_name()
+            if failed != 0 { return 0 }
+            let type = slot(node, 7)
+            var member = 0
+            if type != 0 { member = type_find(@(type + 9), field) }
+            if member == 0 { parse_error(field, "unknown record field or untyped base") return 0 }
+            let number = new_node(N_NUMBER, @(tk_line + field * 3), where)
+            set_slot(number, 0, @(member + 9))
+            let access = new_node(N_INDEX, @(tk_line + field * 3), where)
+            set_slot(access, 0, node) set_slot(access, 1, number)
+            node = access
+        }
     }
     return node
 }
@@ -701,6 +787,11 @@ func primary() -> word {
     let here = at
     let line = @(tk_line + here * 3)
     let where = @(tk_file + here * 3)
+    if looking_at_key(KW_SIZEOF) != 0 {
+        let size_node = new_node(N_NUMBER, line, where)
+        set_slot(size_node, 0, record_size())
+        return size_node
+    }
     if kind_of(at) == TOK_NUMBER {
         advance()
         let number = new_node(N_NUMBER, line, where)
@@ -714,7 +805,7 @@ func primary() -> word {
         return literal
     }
     if kind_of(at) == TOK_NAME {
-        advance()
+        expect_name()
         if looking_at_op(OP_LPAREN) != 0 {
             advance()
             let called = new_node(N_CALL, line, where)
@@ -738,6 +829,7 @@ func primary() -> word {
         let named = new_node(N_NAME, line, where)
         set_slot(named, 0, text_of(here))
         set_slot(named, 1, length_of_token(here))
+        set_slot(named, 7, type_of_name(here))
         return named
     }
     if looking_at_op(OP_LPAREN) != 0 {
