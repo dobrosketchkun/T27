@@ -1,0 +1,340 @@
+// Local, versioned packages. Activation changes only a small pointer file.
+const PACKAGE_FILES = 27
+const PACKAGE_DEPS = 9
+var names[PACKAGE_FILES * 24]
+var deps[PACKAGE_DEPS * 24]
+var versions[PACKAGE_DEPS * 24]
+var files = 0
+var dependencies = 0
+var package[24]
+var version[24]
+var action[64]
+var argument[243]
+var path[243]
+var base[243]
+var stage[243]
+var target[243]
+var current[24]
+var previous[24]
+var manifest_line[243]
+var first[64]
+var second[64]
+var third[64]
+var header[5]
+var executable[9]
+var about[DIR_ENTRY_WORDS]
+var buffer[243]
+var single[2]
+var input_fd = -1
+var output_fd = -1
+var data_fd = -1
+var unpack_mode = 0
+var restore_path[243]
+var archive_temp[243]
+
+func slot(at, index) -> word { return at + index * 24 * 3 }
+func equal(a, b) -> word {
+    var i = 0
+    while @(a + i * 3) == @(b + i * 3) {
+        if @(a + i * 3) == 0 { return 1 }
+        i = i + 1
+    }
+    return 0
+}
+func copy(into, from) { @into = 0 if file_append(into, from) < 0 { fail("path too long") } }
+func join(into, left, right) {
+    copy(into, left)
+    if file_append(into, "/") < 0 || file_append(into, right) < 0 { fail("path too long") }
+}
+func valid(name) -> word {
+    let n = length_of(name)
+    if n < 1 || n >= 24 || @name == 46 { return 0 }
+    var i = 0
+    while i < n {
+        let c = @(name + i * 3)
+        if c != 45 && c != 46 && c != 95 && (c < 48 || c > 57) && (c < 65 || c > 90) && (c < 97 || c > 122) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+func fail(message) {
+    warn("pkg: ") warn(message) warn("\n")
+    if input_fd >= 0 { close(input_fd) }
+    if output_fd >= 0 { close(output_fd) }
+    if data_fd >= 0 { close(data_fd) }
+    if archive_temp[0] != 0 { delete(archive_temp) }
+    if stage[0] != 0 {
+        var i = 0
+        while i < files {
+            let name = slot(names, i)
+            if valid(name) != 0 { join(path, stage, name) delete(path) }
+            i = i + 1
+        }
+        join(path, stage, ".deps") delete(path)
+        rmdir(stage)
+    }
+    exit(1)
+}
+func need(result) { if result < 0 { fail("file operation failed") } }
+func put(fd, data, n) { if write(fd, data, n) != n { fail("short write; check free space") } }
+func take(fd, data, n) { if read(fd, data, n) != n { fail("truncated package or metadata") } }
+func directory(where) {
+    if stat(where, about) == 0 { need(mkdir(where)) }
+    if stat(where, about) == 0 || about[DIR_OFF_KIND / 3] != 2 { fail("expected directory") }
+}
+func pointer(where, into) -> word {
+    let fd = open(where, OPEN_READ)
+    if fd < 0 { @into = 0 return 0 }
+    let n = read(fd, into, 24)
+    close(fd)
+    if n < 1 || n >= 24 { fail("invalid version pointer") }
+    @(into + n * 3) = 0
+    if valid(into) == 0 { fail("invalid version pointer") }
+    return 1
+}
+func check_deps() {
+    var i = 0
+    while i < dependencies {
+        if equal(package, slot(deps, i)) != 0 { fail("self dependency") }
+        join(path, "/packages", slot(deps, i))
+        file_append(path, "/current")
+        if pointer(path, current) == 0 || equal(current, slot(versions, i)) == 0 { fail("required dependency version is not active") }
+        i = i + 1
+    }
+}
+func manifest() {
+    input_fd = open("Package", OPEN_READ)
+    if input_fd < 0 { fail("cannot read Package manifest") }
+    var number = 0
+    while 1 == 1 {
+        var n = 0
+        var got = 0
+        while 1 == 1 {
+            got = read(input_fd, single, 1)
+            if got < 0 { fail("manifest read failed") }
+            if got == 0 || single[0] == 10 { break }
+            if single[0] != 13 {
+                if n >= 242 || single[0] == 0 { fail("invalid manifest manifest_line") }
+                manifest_line[n] = single[0] n = n + 1
+            }
+        }
+        manifest_line[n] = 0
+        if n == 0 && got == 0 { break }
+        if n != 0 && manifest_line[0] != 35 {
+            if word_of(manifest_line, 0, first, 64) < 0 || word_of(manifest_line, 1, second, 64) < 0 { fail("manifest needs two fields") }
+            if number == 0 {
+                if valid(first) == 0 || valid(second) == 0 || word_of(manifest_line, 2, third, 64) >= 0 { fail("invalid name/version") }
+                copy(package, first) copy(version, second)
+                if equal(version, "current") != 0 || equal(version, "previous") != 0 { fail("reserved version") }
+            } else if equal(first, "file") != 0 {
+                if files >= PACKAGE_FILES || valid(second) == 0 || word_of(manifest_line, 2, third, 64) >= 0 { fail("invalid file entry") }
+                var i = 0
+                while i < files { if equal(second, slot(names, i)) != 0 { fail("duplicate file") } i = i + 1 }
+                copy(slot(names, files), second) files = files + 1
+            } else if equal(first, "requires") != 0 {
+                if dependencies >= PACKAGE_DEPS || valid(second) == 0 || word_of(manifest_line, 2, third, 64) < 0 || valid(third) == 0 { fail("invalid dependency") }
+                if word_of(manifest_line, 3, first, 64) >= 0 { fail("extra dependency fields") }
+                copy(slot(deps, dependencies), second) copy(slot(versions, dependencies), third)
+                dependencies = dependencies + 1
+            } else { fail("unknown manifest directive") }
+            number = number + 1
+        }
+        if got == 0 { break }
+    }
+    close(input_fd) input_fd = -1
+    if number == 0 || files == 0 { fail("empty manifest") }
+}
+func write_deps(fd) {
+    header[0] = dependencies
+    put(fd, header, 1)
+    var i = 0
+    while i < dependencies {
+        let name = slot(deps, i)
+        let revision = slot(versions, i)
+        header[0] = length_of(name) header[1] = length_of(revision)
+        put(fd, header, 2) put(fd, name, header[0]) put(fd, revision, header[1])
+        i = i + 1
+    }
+}
+func read_deps(fd) {
+    take(fd, header, 1)
+    dependencies = header[0]
+    if dependencies < 0 || dependencies > PACKAGE_DEPS { fail("invalid dependency count") }
+    var i = 0
+    while i < dependencies {
+        take(fd, header, 2)
+        if header[0] < 1 || header[0] >= 24 || header[1] < 1 || header[1] >= 24 { fail("invalid dependency name") }
+        let name = slot(deps, i)
+        let revision = slot(versions, i)
+        take(fd, name, header[0]) @(name + header[0] * 3) = 0
+        take(fd, revision, header[1]) @(revision + header[1] * 3) = 0
+        if valid(name) == 0 || valid(revision) == 0 { fail("invalid dependency") }
+        i = i + 1
+    }
+}
+func pack() {
+    manifest()
+    var existing = -1
+    if stat(argument, about) != 0 { existing = about[DIR_OFF_START / 3] }
+    if file_sibling(argument) < 0 { fail("cannot stage archive") }
+    copy(archive_temp, file_temp)
+    output_fd = open(file_temp, OPEN_WRITE) need(output_fd)
+    header[0] = 1 header[1] = files header[2] = length_of(package) header[3] = length_of(version)
+    put(output_fd, header, 4) put(output_fd, package, header[2]) put(output_fd, version, header[3])
+    write_deps(output_fd)
+    var i = 0
+    var has_app = 0
+    while i < files {
+        let name = slot(names, i)
+        if stat(name, about) == 0 || about[DIR_OFF_KIND / 3] != 1 { fail("missing package file") }
+        if about[DIR_OFF_START / 3] == existing { fail("archive would replace one of its input files") }
+        let size = about[DIR_OFF_LENGTH / 3]
+        if equal(name, "app") != 0 { has_app = 1 }
+        header[0] = length_of(name) header[1] = size header[2] = about[DIR_OFF_MODE / 3]
+        put(output_fd, header, 3) put(output_fd, name, header[0])
+        data_fd = open(name, OPEN_READ) need(data_fd)
+        var left = size
+        while left > 0 {
+            var n = left
+            if n > 243 { n = 243 }
+            take(data_fd, buffer, n) put(output_fd, buffer, n)
+            left = left - n
+        }
+        close(data_fd) data_fd = -1
+        i = i + 1
+    }
+    if has_app == 0 { fail("manifest must include file app") }
+    need(close(output_fd)) output_fd = -1
+    need(file_commit(argument, 0))
+    archive_temp[0] = 0
+    puts("pkg: exported ") puts(argument) newline()
+}
+func validate_app(where, size, mode) {
+    if mode < 5 || mode > 13 || size < SECTOR_TRYTES / TRYTES_PER_WORD { fail("app is not executable") }
+    data_fd = open(where, OPEN_READ) need(data_fd)
+    take(data_fd, executable, TEXE_HEADER_TRYTES / TRYTES_PER_WORD)
+    close(data_fd) data_fd = -1
+    let load = executable[TEXE_OFF_LOAD / TRYTES_PER_WORD]
+    let entry = executable[TEXE_OFF_ENTRY / TRYTES_PER_WORD]
+    let size_trytes = executable[TEXE_OFF_LENGTH / TRYTES_PER_WORD]
+    if executable[TEXE_OFF_MAGIC / TRYTES_PER_WORD] != TEXE_MAGIC || executable[TEXE_OFF_VERSION_MAJOR / TRYTES_PER_WORD] != VERSION_MAJOR || executable[TEXE_OFF_VERSION_MINOR / TRYTES_PER_WORD] != VERSION_MINOR { fail("invalid or stale executable") }
+    if load != PROGRAM_BASE || size_trytes < TRYTES_PER_WORD || size_trytes % TRYTES_PER_WORD != 0 || size_trytes > size * TRYTES_PER_WORD - SECTOR_TRYTES || entry < load || entry >= load + size_trytes || entry % TRYTES_PER_WORD != 0 { fail("invalid executable bounds") }
+}
+func install() {
+    input_fd = open(argument, OPEN_READ) need(input_fd)
+    take(input_fd, header, 4)
+    if header[0] != 1 || header[1] < 1 || header[1] > PACKAGE_FILES || header[2] < 1 || header[2] >= 24 || header[3] < 1 || header[3] >= 24 { fail("invalid package header") }
+    let count = header[1]
+    take(input_fd, package, header[2]) package[header[2]] = 0
+    take(input_fd, version, header[3]) version[header[3]] = 0
+    if valid(package) == 0 || valid(version) == 0 { fail("invalid package identity") }
+    if equal(version, "current") != 0 || equal(version, "previous") != 0 { fail("reserved version") }
+    read_deps(input_fd)
+    if unpack_mode == 0 { check_deps() }
+    directory("/packages")
+    if unpack_mode != 0 {
+        copy(target, restore_path)
+    } else {
+        join(base, "/packages", package) directory(base)
+        join(target, base, version)
+    }
+    if stat(target, about) != 0 { fail("version already exists; use a new version") }
+    if file_sibling("/packages/staging") < 0 { fail("cannot stage installation") }
+    copy(stage, file_temp) need(mkdir(stage))
+    var has_app = 0
+    while files < count {
+        take(input_fd, header, 3)
+        if header[0] < 1 || header[0] >= 24 || header[1] < 0 || header[1] > 10000000 || header[2] < -13 || header[2] > 13 { fail("invalid file header") }
+        let size = header[1]
+        let mode = header[2]
+        let name = slot(names, files)
+        take(input_fd, name, header[0]) @(name + header[0] * 3) = 0
+        if valid(name) == 0 { fail("unsafe file name") }
+        var i = 0
+        while i < files { if equal(name, slot(names, i)) != 0 { fail("duplicate file") } i = i + 1 }
+        files = files + 1
+        join(path, stage, name)
+        output_fd = open(path, OPEN_WRITE) need(output_fd)
+        var left = size
+        while left > 0 {
+            var n = left
+            if n > 243 { n = 243 }
+            take(input_fd, buffer, n) put(output_fd, buffer, n)
+            left = left - n
+        }
+        need(close(output_fd)) output_fd = -1
+        need(set_mode(path, mode))
+        if equal(name, "app") != 0 {
+            validate_app(path, size, mode)
+            has_app = 1
+        }
+    }
+    if has_app == 0 || read(input_fd, buffer, 1) != 0 { fail("missing app or trailing archive data") }
+    close(input_fd) input_fd = -1
+    join(path, stage, ".deps")
+    output_fd = open(path, OPEN_WRITE) need(output_fd)
+    write_deps(output_fd)
+    need(close(output_fd)) output_fd = -1
+    need(rename(stage, target)) stage[0] = 0
+    need(sync())
+    if unpack_mode != 0 { puts("pkg: restored project files\n") return }
+    join(path, base, "current")
+    if pointer(path, previous) != 0 {
+        join(path, base, "previous")
+        need(file_save(path, previous, length_of(previous)))
+    }
+    join(path, base, "current")
+    need(file_save(path, version, length_of(version)))
+    puts("pkg: activated ") puts(package) space() puts(version) newline()
+}
+func installed_deps() {
+    join(path, target, ".deps")
+    input_fd = open(path, OPEN_READ) need(input_fd)
+    read_deps(input_fd)
+    if read(input_fd, buffer, 1) != 0 { fail("invalid dependency metadata") }
+    close(input_fd) input_fd = -1
+    check_deps()
+}
+func main() {
+    if arg(1, action, 64) < 0 || arg(2, argument, 243) < 0 {
+        warn("usage: pkg pack/install <archive> | unpack <archive> <new-directory> | run/info/rollback/remove <name>\n") exit(1)
+    }
+    if equal(action, "pack") != 0 { pack() exit(0) }
+    if equal(action, "install") != 0 { install() exit(0) }
+    if equal(action, "unpack") != 0 {
+        if arg(3, restore_path, 243) < 0 { fail("name a new restore directory") }
+        unpack_mode = 1 install() exit(0)
+    }
+    if valid(argument) == 0 { fail("invalid package name") }
+    copy(package, argument) join(base, "/packages", package)
+    if equal(action, "rollback") != 0 {
+        join(path, base, "previous")
+        if pointer(path, version) == 0 { fail("no previous version") }
+        join(target, base, version) installed_deps()
+        join(path, base, "current")
+        need(file_save(path, version, length_of(version)))
+        puts("pkg: rolled back to ") puts(version) newline() exit(0)
+    }
+    join(path, base, "current")
+    if pointer(path, version) == 0 { fail("package is not installed") }
+    if equal(action, "remove") != 0 {
+        join(path, base, "previous") need(file_save(path, version, length_of(version)))
+        join(path, base, "current") need(delete(path)) need(sync())
+        puts("pkg: removed; versions retained for recovery\n") exit(0)
+    }
+    if equal(action, "info") != 0 { puts(package) space() puts(version) newline() exit(0) }
+    if equal(action, "run") != 0 {
+        join(target, base, version) installed_deps()
+        // Keep the caller's working directory for user data. argv[0] names
+        // the installed executable, so resources can be located beside it.
+        join(path, target, "app")
+        copy(argument, path)
+        let tail = arg_tail(3)
+        if @tail != 0 {
+            if file_append(argument, " ") < 0 || file_append(argument, tail) < 0 { fail("arguments too long") }
+        }
+        let pid = spawn(path, argument, -1, -1, -1)
+        need(pid) exit(wait(pid))
+    }
+    fail("unknown command")
+}

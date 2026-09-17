@@ -675,6 +675,19 @@ func load_program(ref, name) -> word {
     let load = sector_buffer[TEXE_OFF_LOAD / 3]
     let start = sector_buffer[TEXE_OFF_ENTRY / 3]
     let length = sector_buffer[TEXE_OFF_LENGTH / 3]
+    // Refuse malformed or stale artifacts before allocating or copying pages.
+    if sector_buffer[TEXE_OFF_VERSION_MAJOR / 3] != VERSION_MAJOR || sector_buffer[TEXE_OFF_VERSION_MINOR / 3] != VERSION_MINOR {
+        return -1
+    }
+    if load != PROGRAM_BASE || length < TRYTES_PER_WORD || length % TRYTES_PER_WORD != 0 {
+        return -1
+    }
+    if start < load || start >= load + length || start % TRYTES_PER_WORD != 0 {
+        return -1
+    }
+    if @(listing + DIR_OFF_LENGTH) < SECTOR_WORDS || length > @(listing + DIR_OFF_LENGTH) * TRYTES_PER_WORD - SECTOR_TRYTES {
+        return -1
+    }
 
     let root = alloc_page()
     if root < 0 {

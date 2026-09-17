@@ -148,6 +148,7 @@ func main() {
         create("main.t27", "func main() { puts(greeting()) puts(\"\\n\") exit(0) }\n")
         create("helper.t27", "func greeting() -> word { return \"Hello from T27\" }\n")
         create("Build", "# Produce .next; project build commits it only on success.\ncomp main.t27 helper.t27 /system/urt.t27 .next.tasm\nasm --map .next.map .next.tasm /system/urt.tasm .next\n")
+        create("Package", "example 1\nfile app\nfile app.map\nfile main.t27\nfile helper.t27\nfile Build\nfile Package\n")
         require(sync())
         puts("project: created; cd into it, then project run\n")
         exit(0)
@@ -158,12 +159,18 @@ func main() {
         exit(start("./app", "app", -1, -1))
     }
     if same(action, "errors") != 0 { show_errors() exit(0) }
+    if same(action, "export") != 0 {
+        if arg(2, argument, 243) < 0 { warn("project: name an archive\n") exit(1) }
+        if build() != 0 { exit(1) }
+        command[0] = 0 append("pkg pack ") append(argument)
+        exit(start("pkg", command, -1, -1))
+    }
     if same(action, "fix") != 0 { exit(fix()) }
     if same(action, "edit") != 0 {
         if arg(2, argument, 243) < 0 { warn("project: name a source file\n") exit(1) }
         if arg(3, action, 64) < 0 { action[0] = 49 action[1] = 0 }
         exit(edit(argument, action))
     }
-    puts("project new <directory> | build | run | errors | fix | edit <file> [line]\n")
+    puts("project new <directory> | build | run | export <archive> | errors | fix | edit <file> [line]\n")
     exit(1)
 }

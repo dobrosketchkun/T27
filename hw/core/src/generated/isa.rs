@@ -3,7 +3,7 @@
 #![allow(dead_code)]
 
 pub const ARCHITECTURE: &str = "T27";
-pub const ISA_VERSION: &str = "2.1.0";
+pub const ISA_VERSION: &str = "2.2.0";
 
 pub const TRITS_PER_TRYTE: u32 = 9;
 pub const TRITS_PER_WORD: u32 = 27;
@@ -545,7 +545,7 @@ pub fn cause_name(code: i64) -> &'static str {
 /// File formats and the memory map. See spec/formats.toml.
 pub mod format {
     pub const VERSION_MAJOR: i64 = 2;
-    pub const VERSION_MINOR: i64 = 1;
+    pub const VERSION_MINOR: i64 = 2;
 
     /// 21309111129 spells the architecture name as three trytes.
     pub const TEXE_MAGIC: i64 = 21309111129;

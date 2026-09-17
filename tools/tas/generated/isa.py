@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 ARCHITECTURE = "T27"
-ISA_VERSION = "2.1.0"
+ISA_VERSION = "2.2.0"
 
 TRITS_PER_TRYTE = 9
 TRITS_PER_WORD = 27
@@ -197,7 +197,7 @@ CAUSE_PRIVILEGE_FAULT = 7
 
 # File formats and the memory map, from spec/formats.toml.
 VERSION_MAJOR = 2
-VERSION_MINOR = 1
+VERSION_MINOR = 2
 TEXE_MAGIC = 21309111129
 TEXE_HEADER_WORDS = 9
 TEXE_HEADER_TRYTES = 27
