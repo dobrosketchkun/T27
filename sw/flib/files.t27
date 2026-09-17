@@ -1,0 +1,98 @@
+// Checked replacement shared by guest tools. All file sizes are words.
+var file_temp[243]
+var file_info[DIR_ENTRY_WORDS]
+var file_buffer[243]
+
+func file_append(into, from) -> word {
+    var n = length_of(into)
+    var i = 0
+    while @(from + i * 3) != 0 {
+        if n >= 242 { return -1 }
+        @(into + n * 3) = @(from + i * 3)
+        n = n + 1
+        i = i + 1
+    }
+    @(into + n * 3) = 0
+    return 0
+}
+
+func file_number(into, n) {
+    var value = n
+    var at = 16
+    while 1 == 1 {
+        var digit = value % 10
+        value = value / 10
+        if digit < 0 { digit = digit + 10 value = value - 1 }
+        at = at - 1
+        digits[at] = digit + 48
+        if value == 0 { break }
+    }
+    digits[16] = 0
+    file_append(into, digits + at * 3)
+}
+
+func file_sibling(path) -> word {
+    var at = 0
+    var prefix = 0
+    while @(path + at * 3) != 0 {
+        if @(path + at * 3) == PATH_SEPARATOR { prefix = at + 1 }
+        at = at + 1
+    }
+    if prefix > 210 { return -1 }
+    at = 0
+    while at < prefix { file_temp[at] = @(path + at * 3) at = at + 1 }
+    file_temp[at] = 0
+    file_append(file_temp, ".pending-")
+    file_number(file_temp, getpid())
+    file_append(file_temp, "-")
+    let end = length_of(file_temp)
+    var trial = 0
+    while trial < 729 {
+        file_temp[end] = 0
+        file_number(file_temp, trial)
+        if stat(file_temp, file_info) == 0 { return 0 }
+        trial = trial + 1
+    }
+    return -1
+}
+
+func file_commit(path, mode) -> word {
+    if set_mode(file_temp, mode) < 0 || rename(file_temp, path) < 0 {
+        delete(file_temp)
+        return -1
+    }
+    return sync()
+}
+
+func file_save(path, data, count) -> word {
+    var mode = (1 << PERM_READ) + (1 << PERM_WRITE)
+    if stat(path, file_info) > 0 { mode = file_info[DIR_OFF_MODE / 3] }
+    if file_sibling(path) < 0 { return -1 }
+    let fd = open(file_temp, OPEN_WRITE)
+    if fd < 0 { return -1 }
+    let wrote = write(fd, data, count)
+    let closed = close(fd)
+    if wrote != count || closed < 0 { delete(file_temp) return -1 }
+    return file_commit(path, mode)
+}
+
+func file_copy(from, into) -> word {
+    if stat(from, file_info) <= 0 || file_info[DIR_OFF_KIND / 3] != 1 { return -1 }
+    let mode = file_info[DIR_OFF_MODE / 3]
+    let input = open(from, OPEN_READ)
+    if input < 0 { return -1 }
+    if file_sibling(into) < 0 { close(input) return -1 }
+    let output = open(file_temp, OPEN_WRITE)
+    if output < 0 { close(input) return -1 }
+    var bad = 0
+    while 1 == 1 {
+        let n = read(input, file_buffer, 243)
+        if n < 0 { bad = 1 break }
+        if n == 0 { break }
+        if write(output, file_buffer, n) != n { bad = 1 break }
+    }
+    if close(input) < 0 { bad = 1 }
+    if close(output) < 0 { bad = 1 }
+    if bad != 0 { delete(file_temp) return -1 }
+    return file_commit(into, mode)
+}

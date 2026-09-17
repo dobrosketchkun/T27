@@ -64,4 +64,4 @@ def network():
 
 
 if __name__ == "__main__":
-    raise SystemExit(editor() or network())
+    raise SystemExit(editor() or network() or guest_test("sw/user/cp", "cp.t27", "files", "file checks passed"))

@@ -33,6 +33,9 @@ func reindex() {
             if count < MAX_LINES {
                 starts[count] = i
                 count = count + 1
+            } else {
+                warn("ed: too many lines; use write\n")
+                exit(1)
             }
             at_start = 0
         }
@@ -88,6 +91,7 @@ func close_gap(at, n) {
 
 // Put one line, with its newline, in front of whatever is at `at`.
 func insert_line(at, from, n) -> word {
+    if count >= MAX_LINES { warn("ed: no room for another line\n") return 0 }
     if open_gap(at, n + 1) == 0 {
         warn("ed: no room\n")
         return 0
@@ -135,39 +139,27 @@ func load() {
     while n > 0 {
         var i = 0
         while i < n {
-            if length < MAX_TEXT {
-                text[length] = chunk[i]
-                length = length + 1
+            if length >= MAX_TEXT {
+                close(fd)
+                warn("ed: file too large; use write\n")
+                exit(1)
             }
+            text[length] = chunk[i]
+            length = length + 1
             i = i + 1
         }
         n = read(fd, chunk, 243)
     }
     close(fd)
+    if n < 0 { warn("ed: read failed\n") exit(1) }
 }
 
-// Written in place: opened without truncating, written from the start, then
-// cut to the new length. A file is never momentarily empty, which matters when
-// the thing that stops the machine is not you.
+// Replace through a checked sibling and flush before reporting success.
 func save() -> word {
-    let fd = open(path, OPEN_APPEND)
-    if fd < 0 {
-        warn("ed: cannot write ")
-        warn(path)
-        warn("\n")
+    if file_save(path, text, length) < 0 {
+        warn("ed: save failed; document remains modified\n")
         return 0
     }
-    if seek(fd, 0, SEEK_START) < 0 {
-        close(fd)
-        return 0
-    }
-    if write(fd, text, length) != length {
-        warn("ed: the disk is full\n")
-        close(fd)
-        return 0
-    }
-    truncate(fd, length)
-    close(fd)
     changed = 0
     return 1
 }
@@ -225,7 +217,7 @@ func main() {
         puts(": ")
         let n = readline(command, 243)
         if n < 0 {
-            save()
+            if save() == 0 { exit(1) }
             exit(0)
         }
         if n > 0 {

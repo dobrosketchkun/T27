@@ -1,0 +1,36 @@
+var which[16]
+var phase = 0
+func checkpoint(at) {
+    if phase == at {
+        puts("POWER-CUT-READY\n")
+        while 1 == 1 { yield() }
+    }
+}
+func checked(n) {
+    if n < 0 { warn("FAIL power-cut setup\n") exit(1) }
+}
+func main() {
+    arg(1, which, 16)
+    phase = number_of(which)
+    let original = open("/document", OPEN_WRITE)
+    checked(original)
+    if write(original, "old\n", 4) != 4 { exit(1) }
+    checked(close(original))
+    checked(sync())
+    let fd = open("/pending", OPEN_WRITE)
+    checked(fd)
+    checkpoint(1)
+    if write(fd, "new\n", 4) != 4 { exit(1) }
+    checkpoint(2)
+    checked(close(fd))
+    checkpoint(3)
+    checked(rename("/pending", "/document"))
+    checkpoint(4)
+    if phase == 6 {
+        puts("POWER-CUT-READY\n")
+        while 1 == 1 { checked(sync()) }
+    }
+    checked(sync())
+    checkpoint(5)
+    exit(1)
+}

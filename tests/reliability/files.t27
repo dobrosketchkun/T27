@@ -1,0 +1,25 @@
+var check_buffer[243]
+func check(ok) {
+    if ok == 0 { puts("FAIL checked file replacement\n") exit(1) }
+}
+func main() {
+    check(file_save("/original", "old\n", 4) == 0)
+    check(file_copy("/original", "/original") == 0)
+    check(file_copy("/original", "/copy") == 0)
+    check(mkdir("/directory") == 0)
+    check(file_copy("/directory", "/copy") < 0)
+    check(file_save("/directory", "bad", 3) < 0)
+    let full = open("/full", OPEN_WRITE)
+    check(full >= 0)
+    while write(full, check_buffer, 243) == 243 { }
+    close(full)
+    check(file_save("/original", "new\n", 4) < 0)
+    check(file_copy("/copy", "/original") < 0)
+    let fd = open("/original", OPEN_READ)
+    check(fd >= 0)
+    check(read(fd, check_buffer, 243) == 4)
+    close(fd)
+    check(check_buffer[0] == 111 && check_buffer[1] == 108 && check_buffer[2] == 100)
+    puts("file checks passed\n")
+    exit(0)
+}

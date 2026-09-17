@@ -14,36 +14,9 @@ func main() {
         warn("cp: to what?\n")
         exit(1)
     }
-    let from = open(source, OPEN_READ)
-    if from < 0 {
-        warn("cp: ")
-        warn(source)
-        warn(": no such file\n")
+    if file_copy(source, target) < 0 {
+        warn("cp: copy failed; check paths and free space\n")
         exit(1)
-    }
-    let to = open(target, OPEN_WRITE)
-    if to < 0 {
-        warn("cp: cannot write ")
-        warn(target)
-        warn("\n")
-        exit(1)
-    }
-    var n = read(from, chunk, 243)
-    while n > 0 {
-        if write(to, chunk, n) != n {
-            warn("cp: the disk is full\n")
-            close(from)
-            close(to)
-            exit(1)
-        }
-        n = read(from, chunk, 243)
-    }
-    close(from)
-    close(to)
-    // The copy of a program is a program. Without this a system cannot add
-    // one to itself: the bytes arrive and nothing will run them.
-    if stat(source, about) != 0 {
-        set_mode(target, about[DIR_OFF_MODE / 3])
     }
     exit(0)
 }
