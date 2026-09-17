@@ -1,0 +1,159 @@
+// A small development workspace, made from the existing guest tools.
+var action[64]
+var argument[243]
+var command[729]
+var info[DIR_ENTRY_WORDS]
+var chunk[243]
+var diagnostic[729]
+
+func same(a, b) -> word {
+    var i = 0
+    while @(a + i * 3) == @(b + i * 3) {
+        if @(a + i * 3) == 0 { return 1 }
+        i = i + 1
+    }
+    return 0
+}
+
+func append(s) {
+    var n = length_of(command)
+    var i = 0
+    while @(s + i * 3) != 0 {
+        if n >= 728 { warn("project: command too long\n") exit(1) }
+        command[n] = @(s + i * 3)
+        n = n + 1
+        i = i + 1
+    }
+    command[n] = 0
+}
+
+func require(result) {
+    if result < 0 { warn("project: file operation failed\n") exit(1) }
+}
+
+func create(path, content) {
+    if stat(path, info) != 0 { warn("project: refusing to overwrite a file\n") exit(1) }
+    let fd = open(path, OPEN_WRITE)
+    require(fd)
+    let n = length_of(content)
+    if write(fd, content, n) != n { close(fd) warn("project: disk full\n") exit(1) }
+    require(close(fd))
+}
+
+func start(program, text, out, err) -> word {
+    let pid = spawn(program, text, -1, out, err)
+    if pid < 0 { warn("project: cannot start tool\n") return 1 }
+    return wait(pid)
+}
+
+func show_errors() {
+    let fd = open("build.log", OPEN_READ)
+    if fd < 0 { warn("project: no build log\n") return }
+    while 1 == 1 {
+        let n = read(fd, chunk, 243)
+        if n <= 0 { break }
+        if write(FD_STDOUT, chunk, n) != n { break }
+    }
+    close(fd)
+}
+
+func build() -> word {
+    // Never accept a leftover output from a previous or failed invocation.
+    if stat(".next", info) != 0 { require(delete(".next")) }
+    let log = open("build.log", OPEN_WRITE)
+    if log < 0 { warn("project: cannot write build.log\n") return 1 }
+    let result = start("sh", "sh -e Build", log, log)
+    let closed = close(log)
+    if result != 0 || closed < 0 {
+        delete(".next")
+        show_errors()
+        warn("project: build failed; app was preserved\n")
+        return 1
+    }
+    if stat(".next", info) <= 0 {
+        warn("project: Build did not produce .next\n")
+        return 1
+    }
+    if rename(".next", "app") < 0 || sync() < 0 {
+        warn("project: cannot commit build\n")
+        return 1
+    }
+    puts("project: built app\n")
+    return 0
+}
+
+func edit(path, line) -> word {
+    command[0] = 0
+    append("write --line ")
+    append(line)
+    append(" ")
+    append(path)
+    return start("write", command, -1, -1)
+}
+
+func fix() -> word {
+    let fd = open("build.log", OPEN_READ)
+    if fd < 0 { warn("project: no build log\n") return 1 }
+    var n = 0
+    while 1 == 1 {
+        let got = read(fd, chunk, 1)
+        if got <= 0 { break }
+        if chunk[0] == 10 {
+            diagnostic[n] = 0
+            // Compiler diagnostics are comp: path:line: message.
+            if diagnostic[0] == 99 && diagnostic[1] == 111 && diagnostic[2] == 109 && diagnostic[3] == 112 && diagnostic[4] == 58 && diagnostic[5] == 32 {
+                var at = 6
+                while at < n && diagnostic[at] != 58 { at = at + 1 }
+                if at < n {
+                    diagnostic[at] = 0
+                    let line = at + 1
+                    at = line
+                    while at < n && diagnostic[at] >= 48 && diagnostic[at] <= 57 { at = at + 1 }
+                    if at > line && diagnostic[at] == 58 {
+                        diagnostic[at] = 0
+                        close(fd)
+                        return edit(diagnostic + 18, diagnostic + line * 3)
+                    }
+                }
+            }
+            n = 0
+        } else {
+            if n >= 728 { close(fd) warn("project: diagnostic too long\n") return 1 }
+            diagnostic[n] = chunk[0]
+            n = n + 1
+        }
+    }
+    close(fd)
+    warn("project: no source location in build.log; use project errors\n")
+    return 1
+}
+
+func main() {
+    if arg(1, action, 64) < 0 { action[0] = 0 }
+    if same(action, "new") != 0 {
+        if arg(2, argument, 243) < 0 { warn("project: name the new directory\n") exit(1) }
+        if stat(argument, info) != 0 { warn("project: destination exists\n") exit(1) }
+        require(mkdir(argument))
+        require(chdir(argument))
+        create("main.t27", "func main() { puts(greeting()) puts(\"\\n\") exit(0) }\n")
+        create("helper.t27", "func greeting() -> word { return \"Hello from T27\" }\n")
+        create("Build", "# Produce .next; project build commits it only on success.\ncomp main.t27 helper.t27 /system/urt.t27 .next.tasm\nasm .next.tasm /system/urt.tasm .next\n")
+        require(sync())
+        puts("project: created; cd into it, then project run\n")
+        exit(0)
+    }
+    if same(action, "build") != 0 { exit(build()) }
+    if same(action, "run") != 0 {
+        if build() != 0 { exit(1) }
+        exit(start("./app", "app", -1, -1))
+    }
+    if same(action, "errors") != 0 { show_errors() exit(0) }
+    if same(action, "fix") != 0 { exit(fix()) }
+    if same(action, "edit") != 0 {
+        if arg(2, argument, 243) < 0 { warn("project: name a source file\n") exit(1) }
+        if arg(3, action, 64) < 0 { action[0] = 49 action[1] = 0 }
+        exit(edit(argument, action))
+    }
+    puts("project new <directory> | build | run | errors | fix | edit <file> [line]\n")
+    exit(1)
+}

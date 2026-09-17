@@ -26,6 +26,11 @@ var ends[2]
 var pids[9]
 var npids = 0
 var here[243]
+var last_status = 0
+var stage_failed = 0
+var script_path[243]
+var script_char[2]
+var script_mode = 0
 
 func streq(a, b) -> word {
     var i = 0
@@ -164,6 +169,7 @@ func do_cd(command) {
         return
     }
     if chdir(token) < 0 {
+        last_status = 1
         warn("cd: ")
         warn(token)
         warn(": no such directory\n")
@@ -193,7 +199,7 @@ func builtin(command) -> word {
     if streq(token, "exit") != 0 {
         puts("bye\n")
         sync()
-        exit(0)
+        exit(last_status)
     }
     if streq(token, "help") != 0 {
         help()
@@ -218,6 +224,12 @@ func builtin(command) -> word {
 // a writer.
 
 func start_stage(text, feed, last) -> word {
+    stage_failed = 1
+    if npids >= 9 {
+        if feed >= 0 { close(feed) }
+        warn("sh: too many pipeline stages\n")
+        return -1
+    }
     take_redirects(text)
     if word_of(text, 0, token, 64) < 0 {
         return -1
@@ -266,6 +278,7 @@ func start_stage(text, feed, last) -> word {
             if in >= 0 {
                 close(in)
             }
+            if out >= 0 { close(out) close(keep) }
             return -1
         }
         if out >= 0 {
@@ -296,10 +309,12 @@ func start_stage(text, feed, last) -> word {
         }
         return -1
     }
+    stage_failed = 0
     return keep
 }
 
 func run(command, background) {
+    last_status = 0
     npids = 0
     var p = command
     var feed = -1
@@ -323,6 +338,10 @@ func run(command, background) {
             last = 0
         }
         feed = start_stage(stage, feed, last)
+        if stage_failed != 0 {
+            last_status = 1
+            break
+        }
         if feed < 0 {
             if last == 0 {
                 return                 // a stage failed; the rest cannot run
@@ -349,14 +368,76 @@ func run(command, background) {
     var k = 0
     var status = 0
     while k < npids {
-        status = wait(pids[k])
+        let result = wait(pids[k])
+        if result != 0 { status = result }
         k = k + 1
     }
     if status != 0 {
+        last_status = status
         puts("[")
         putnum(status)
         puts("]\n")
     }
+}
+
+// Scripts have their own descriptor: child programs inherit the caller's
+// standard input, never the next lines of the build script.
+func script_line(fd) -> word {
+    var used = 0
+    while 1 == 1 {
+        let n = read(fd, script_char, 1)
+        if n < 0 { return -2 }
+        if n == 0 {
+            if used == 0 { return -1 }
+            break
+        }
+        if script_char[0] == 10 { break }
+        if script_char[0] != 13 {
+            if used >= LINE_WORDS - 1 { return -2 }
+            input[used] = script_char[0]
+            used = used + 1
+        }
+    }
+    input[used] = 0
+    return used
+}
+
+func execute_line() {
+    var p = input
+    while @p == 32 || @p == 9 { p = p + 3 }
+    if @p == 0 || @p == 35 { last_status = 0 return }
+    let background = take_background(input)
+    if script_mode != 0 && background != 0 {
+        warn("sh: background commands are not allowed in fail-fast scripts\n")
+        last_status = 1
+        return
+    }
+    last_status = 0
+    if builtin(input) == 0 { run(input, background) }
+}
+
+func script_main() {
+    script_mode = 1
+    let fd = open(script_path, OPEN_READ)
+    if fd < 0 { warn("sh: cannot read script\n") exit(1) }
+    var line = 0
+    while 1 == 1 {
+        let n = script_line(fd)
+        if n == -1 { break }
+        line = line + 1
+        if n < -1 { warn("sh: script read error or line too long\n") close(fd) exit(1) }
+        execute_line()
+        if last_status != 0 {
+            warn("sh: script failed: ")
+            warn(script_path)
+            warn("\n")
+            close(fd)
+            exit(last_status)
+        }
+    }
+    close(fd)
+    if sync() < 0 { exit(1) }
+    exit(0)
 }
 
 // ── background jobs ──────────────────────────────────────────────────────
@@ -416,6 +497,14 @@ func prompt() {
 }
 
 func main() {
+    if arg(1, token, 64) >= 0 {
+        if streq(token, "-e") != 0 {
+            if arg(2, script_path, 243) < 0 { warn("usage: sh -e <script>\n") exit(1) }
+            script_main()
+        }
+        warn("usage: sh [-e <script>]\n")
+        exit(1)
+    }
     puts("T27. `help` for what there is.\n")
     while 1 == 1 {
         reap()

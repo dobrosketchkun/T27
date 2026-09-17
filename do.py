@@ -362,6 +362,12 @@ def system_files() -> list[tuple[str, bytes]]:
     that data lives in files.
     """
     out = []
+    # Source shipped with the guest SDK, consumed by the guest compiler.
+    sys.path.insert(0, str(ROOT / "tools"))
+    import mkimage
+    for source in sorted(ULIB.glob("urt.*")):
+        out.append((source.name, mkimage._words(
+            [ord(c) for c in source.read_text(encoding="utf-8")])))
     # Pictures, as they are. Nothing converts them: the machine reads the PNG
     # that any other computer would read, which is the whole reason there is a
     # decoder in sw/app/view.
