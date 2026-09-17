@@ -251,8 +251,8 @@ func pack() {
     if file_sibling(argument) < 0 { fail("cannot stage archive") }
     copy(archive_temp, file_temp)
     output_fd = open(file_temp, OPEN_WRITE) need(output_fd)
-    header[0] = 2 header[1] = files header[2] = length_of(package) header[3] = length_of(version)
-    header[4] = VERSION_MAJOR header[5] = VERSION_MINOR
+    header[0] = 3 header[1] = files header[2] = length_of(package) header[3] = length_of(version)
+    header[4] = API_MAJOR header[5] = API_MINOR
     put(output_fd, header, 6) put(output_fd, package, header[2]) put(output_fd, version, header[3])
     write_deps(output_fd)
     var i = 0
@@ -290,14 +290,18 @@ func validate_app(where, size, mode) {
     let load = executable[TEXE_OFF_LOAD / TRYTES_PER_WORD]
     let entry = executable[TEXE_OFF_ENTRY / TRYTES_PER_WORD]
     let size_trytes = executable[TEXE_OFF_LENGTH / TRYTES_PER_WORD]
-    if executable[TEXE_OFF_MAGIC / TRYTES_PER_WORD] != TEXE_MAGIC || executable[TEXE_OFF_VERSION_MAJOR / TRYTES_PER_WORD] != VERSION_MAJOR || executable[TEXE_OFF_VERSION_MINOR / TRYTES_PER_WORD] != VERSION_MINOR { fail("invalid or stale executable") }
+    if executable_compatible(executable) == 0 { fail("unsupported executable ISA, ABI or required feature") }
     if load != PROGRAM_BASE || size_trytes < TRYTES_PER_WORD || size_trytes % TRYTES_PER_WORD != 0 || size_trytes > size * TRYTES_PER_WORD - SECTOR_TRYTES || entry < load || entry >= load + size_trytes || entry % TRYTES_PER_WORD != 0 { fail("invalid executable bounds") }
 }
 func install() {
     input_fd = open(argument, OPEN_READ) need(input_fd)
     take(input_fd, header, 6)
-    if header[0] != 2 || header[1] < 1 || header[1] > PACKAGE_FILES || header[2] < 1 || header[2] >= 24 || header[3] < 1 || header[3] >= 24 { fail("invalid package header") }
-    if header[4] != VERSION_MAJOR || header[5] != VERSION_MINOR { fail("package SDK/API version does not match this system") }
+    if (header[0] != 2 && header[0] != 3) || header[1] < 1 || header[1] > PACKAGE_FILES || header[2] < 1 || header[2] >= 24 || header[3] < 1 || header[3] >= 24 { fail("invalid package header") }
+    if header[0] == 2 {
+        if header[4] != VERSION_MAJOR || header[5] < ISA_MIN_MINOR || header[5] > VERSION_MINOR { fail("unsupported legacy package ISA") }
+    } else {
+        if header[4] != API_MAJOR || header[5] < 0 || header[5] > API_MINOR { fail("unsupported package ABI requirement") }
+    }
     let count = header[1]
     take(input_fd, package, header[2]) package[header[2]] = 0
     take(input_fd, version, header[3]) version[header[3]] = 0

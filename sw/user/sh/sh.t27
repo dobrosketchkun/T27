@@ -276,8 +276,19 @@ func start_stage(text, feed, last) -> word {
 
     let pid = spawn(token, text, in, out, -1)
     if pid < 0 {
+        let reason = syscall(SYS_ERROR)
         warn(token)
-        warn(": no such program\n")
+        if reason == ERROR_UNSUPPORTED { warn(": unsupported ISA, ABI or required feature\n") }
+        else {
+            if reason == ERROR_QUOTA { warn(": resource quota exhausted\n") }
+            else {
+                if reason == ERROR_DENIED { warn(": authority denied\n") }
+                else {
+                    if reason == ERROR_IO { warn(": filesystem I/O failed; reboot to recover\n") }
+                    else { warn(": no such program\n") }
+                }
+            }
+        }
     } else {
         if npids < 9 {
             pids[npids] = pid

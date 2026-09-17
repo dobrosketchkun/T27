@@ -69,6 +69,8 @@ def to_texe(memory: dict[int, int], entry: int) -> bytes:
     put("LOAD", load)
     put("ENTRY", entry)
     put("LENGTH", len(payload))
+    put("ABI_MAJOR", isa.API_MAJOR)
+    put("ABI_MINOR", isa.API_MINOR)
     return _pack(header) + _pack(payload)
 
 

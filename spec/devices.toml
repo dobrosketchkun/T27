@@ -164,7 +164,7 @@ summary = "disk images, addressed in fixed-size sectors"
   address = -1463
   width   = "word"
   access  = "w"
-  summary = "+1 reads into RAM, -1 writes out of it, +2 flushes the selected drive to its backing store, 0 does nothing; volatile drives flush in memory only"
+  summary = "+1 reads into RAM, -1 writes out of it, +2 atomically commits the entire selected drive image to its backing store, 0 does nothing. Reads/writes modify volatile working state; only successful flush acknowledges durability. Failed flush may leave old or new committed state; no partial committed image. Drives without backing remain volatile. Failed transfers report negative STATUS and must not be consumed as valid data"
 
   [[devices.registers]]
   name    = "STATUS"

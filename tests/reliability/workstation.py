@@ -103,7 +103,7 @@ exit
     payload_words = [mkimage._word_at(payload, i) for i in range(len(payload)//6)]
     def archive(entries, deps=(), name="example", version="3"):
         isa = do.tas_module().generated.isa
-        words = [2, len(entries), len(name), len(version), isa.VERSION_MAJOR, isa.VERSION_MINOR,
+        words = [3, len(entries), len(name), len(version), isa.API_MAJOR, isa.API_MINOR,
                  *map(ord, name), *map(ord, version), len(deps)]
         for name, version in deps:
             words += [len(name), len(version), *map(ord, name), *map(ord, version)]

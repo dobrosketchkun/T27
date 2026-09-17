@@ -1,0 +1,20 @@
+var data[4]
+func checked(result) {
+    if result >= 0 { return }
+    if syscall(SYS_ERROR) != ERROR_IO { puts("FAIL unexpected error\n") exit(1) }
+    if open("/unsafe", OPEN_WRITE) >= 0 || sync() >= 0 { puts("FAIL continued mutation\n") exit(1) }
+    puts("I/O failure contained\n")
+    exit(0)
+}
+func main() {
+    let first = open("/durable", OPEN_WRITE)
+    checked(first) checked(write(first, "old", 3)) checked(close(first))
+    checked(sync())
+    // The deterministic device fault is now armed, after a durable baseline.
+    let reader = open("/durable", OPEN_READ)
+    checked(reader) checked(read(reader, data, 3)) checked(close(reader))
+    let writer = open("/durable", OPEN_WRITE)
+    checked(writer) checked(write(writer, "new", 3)) checked(close(writer))
+    checked(sync())
+    puts("FAIL no injected failure\n") exit(1)
+}

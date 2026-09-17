@@ -370,6 +370,10 @@ impl Device for Timer {
 /// is real, so guest code written against it will still work if a later device
 /// takes time.
 pub struct Block {
+    fault_command: i64,
+    fault_remaining: i64,
+    fault_armed: bool,
+    io_failed: bool,
     #[cfg(not(target_arch = "wasm32"))]
     backing: [Option<std::path::PathBuf>; 2],
     /// One per drive. A machine that makes a disk needs somewhere to put it,
@@ -390,6 +394,10 @@ impl Block {
     pub fn new(image: Vec<i16>, sector_trytes: i64) -> Self {
         Self {
             drives: vec![image, Vec::new()],
+            fault_command: 0,
+            fault_remaining: 0,
+            fault_armed: false,
+            io_failed: false,
             #[cfg(not(target_arch = "wasm32"))]
             backing: [None, None],
             drive: 0,
@@ -406,6 +414,16 @@ impl Block {
     pub fn empty() -> Self {
         Self::new(Vec::new(), t27_core::isa::format::SECTOR_TRYTES)
     }
+
+    /// Test-only fault injection: fail the nth matching command after the
+    /// first successful flush. The failed operation performs no transfer.
+    pub fn inject_fault(&mut self, command: i64, nth: i64) {
+        self.fault_command = command;
+        self.fault_remaining = nth;
+        self.fault_armed = false;
+    }
+
+    pub fn io_failed(&self) -> bool { self.io_failed }
 
     #[cfg(not(target_arch = "wasm32"))]
     pub fn set_backing(&mut self, drive: usize, path: impl Into<std::path::PathBuf>) {
@@ -472,8 +490,20 @@ impl Device for Block {
             2 => self.sector = value,
             3 => self.address = value,
             4 => {
+                self.transfer = None;
+                if self.drive == 0 && self.fault_armed && value == self.fault_command && self.fault_remaining > 0 {
+                    self.fault_remaining -= 1;
+                    if self.fault_remaining == 0 {
+                        self.status = -1;
+                        self.io_failed = true;
+                        self.pending = true;
+                        return Some(());
+                    }
+                }
                 if value == 2 {
                     self.status = if self.flush().is_ok() { 0 } else { -1 };
+                    if self.status < 0 { self.io_failed = true; }
+                    if self.drive == 0 && self.status == 0 { self.fault_armed = true; }
                     self.pending = true;
                     return Some(());
                 }
@@ -484,6 +514,7 @@ impl Device for Block {
                 }
                 if self.sector < 0 || self.sector >= self.sector_count() {
                     self.status = -1;
+                    self.io_failed = true;
                     self.pending = true;
                     return Some(());
                 }
@@ -525,6 +556,7 @@ impl Device for Block {
             self.drives[drive][start..start + data.len()].copy_from_slice(data);
         } else {
             self.status = -1;
+            self.io_failed = true;
         }
     }
 
@@ -540,6 +572,10 @@ impl Device for Block {
             self.pending as i64,
             self.drive,
             self.drives[0].len() as i64,
+            self.fault_command,
+            self.fault_remaining,
+            self.fault_armed as i64,
+            self.io_failed as i64,
         ];
         state.extend(self.drives[0].iter().map(|&t| t as i64));
         state.extend(self.drives[1].iter().map(|&t| t as i64));
@@ -547,7 +583,7 @@ impl Device for Block {
     }
 
     fn load(&mut self, state: &[i64]) {
-        if state.len() < 8 {
+        if state.len() < 12 {
             return;
         }
         self.sector_trytes = state[0];
@@ -557,9 +593,13 @@ impl Device for Block {
         self.irq_enable = state[4] != 0;
         self.pending = state[5] != 0;
         self.drive = state[6];
-        let first = (state[7] as usize).min(state.len() - 8);
-        self.drives[0] = state[8..8 + first].iter().map(|&v| v as i16).collect();
-        self.drives[1] = state[8 + first..].iter().map(|&v| v as i16).collect();
+        self.fault_command = state[8];
+        self.fault_remaining = state[9];
+        self.fault_armed = state[10] != 0;
+        self.io_failed = state[11] != 0;
+        let first = (state[7] as usize).min(state.len() - 12);
+        self.drives[0] = state[12..12 + first].iter().map(|&v| v as i16).collect();
+        self.drives[1] = state[12 + first..].iter().map(|&v| v as i16).collect();
     }
 }
 

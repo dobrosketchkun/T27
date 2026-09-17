@@ -366,6 +366,11 @@ impl App {
         if let Some(path) = self.disk_out.clone()
             && let Some(block) = self.machine.device_as::<Block>(2)
         {
+            if block.io_failed() {
+                self.output_error = Some("disk I/O failed; preserving last committed backing image".into());
+                event_loop.exit();
+                return;
+            }
             let mut bytes = Vec::with_capacity(block.image().len() * 2);
             for tryte in block.image() {
                 bytes.extend_from_slice(&tryte.to_le_bytes());

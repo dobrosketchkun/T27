@@ -1,0 +1,12 @@
+// Shared guest contract validation. Header points to kernel/user-local words.
+func executable_compatible(header) -> word {
+    if @header != TEXE_MAGIC { return 0 }
+    if @(header + TEXE_OFF_VERSION_MAJOR) != VERSION_MAJOR { return 0 }
+    let cpu = @(header + TEXE_OFF_VERSION_MINOR)
+    if cpu < ISA_MIN_MINOR || cpu > VERSION_MINOR { return 0 }
+    let major = @(header + TEXE_OFF_ABI_MAJOR)
+    let minor = @(header + TEXE_OFF_ABI_MINOR)
+    let features = @(header + TEXE_OFF_FEATURES)
+    if major == 0 { return minor == 0 && features == 0 }
+    return major == API_MAJOR && minor >= 0 && minor <= API_MINOR && features >= 0 && features <= API_FEATURES
+}

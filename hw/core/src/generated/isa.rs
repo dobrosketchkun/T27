@@ -3,7 +3,7 @@
 #![allow(dead_code)]
 
 pub const ARCHITECTURE: &str = "T27";
-pub const ISA_VERSION: &str = "2.3.0";
+pub const ISA_VERSION: &str = "2.4.0";
 
 pub const TRITS_PER_TRYTE: u32 = 9;
 pub const TRITS_PER_WORD: u32 = 27;
@@ -230,7 +230,7 @@ pub mod dev {
     pub const BLOCK_SECTOR: i64 = -1461;
     /// RAM address to transfer to or from
     pub const BLOCK_ADDRESS: i64 = -1462;
-    /// +1 reads into RAM, -1 writes out of it, +2 flushes the selected drive to its backing store, 0 does nothing; volatile drives flush in memory only
+    /// +1 reads into RAM, -1 writes out of it, +2 atomically commits the entire selected drive image to its backing store, 0 does nothing. Reads/writes modify volatile working state; only successful flush acknowledges durability. Failed flush may leave old or new committed state; no partial committed image. Drives without backing remain volatile. Failed transfers report negative STATUS and must not be consumed as valid data
     pub const BLOCK_COMMAND: i64 = -1463;
     /// 0 idle, +1 busy, -1 the last command failed
     pub const BLOCK_STATUS: i64 = -1464;
@@ -552,7 +552,7 @@ pub fn cause_name(code: i64) -> &'static str {
 /// File formats and the memory map. See spec/formats.toml.
 pub mod format {
     pub const VERSION_MAJOR: i64 = 2;
-    pub const VERSION_MINOR: i64 = 3;
+    pub const VERSION_MINOR: i64 = 4;
 
     /// 21309111129 spells the architecture name as three trytes.
     pub const TEXE_MAGIC: i64 = 21309111129;
@@ -573,12 +573,12 @@ pub mod format {
         pub const ENTRY: usize = 4;
         /// payload length in trytes
         pub const LENGTH: usize = 5;
-        /// reserved — zero
-        pub const RESERVED_6: usize = 6;
-        /// reserved — zero
-        pub const RESERVED_7: usize = 7;
-        /// reserved — zero
-        pub const RESERVED_8: usize = 8;
+        /// required application ABI major; zero with zero remaining ABI fields denotes legacy ABI 1.0
+        pub const ABI_MAJOR: usize = 6;
+        /// minimum application ABI minor within the required major
+        pub const ABI_MINOR: usize = 7;
+        /// required application feature mask; zero requests no optional features
+        pub const FEATURES: usize = 8;
     }
 
     pub const SECTOR_TRYTES: i64 = 729;

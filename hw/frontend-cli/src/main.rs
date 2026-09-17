@@ -25,6 +25,7 @@ usage: t27 [options]
     --rom <file>          boot ROM, loaded at address 0 and started there
     --disk <file>         .timg attached to the block device
     --disk-out <file>     persist the disk on guest sync and on exit
+    --block-fault <op:N>  test: fail nth read/write/flush after first successful sync
     --blank <sectors>     put a blank disk in the second drive
     --blank-out <file>    write that one out when the machine stops
     --time <seconds|now>  what the clock starts at (default 0, the epoch;
@@ -66,6 +67,7 @@ struct Options {
     rom: Option<String>,
     disk: Option<String>,
     disk_out: Option<String>,
+    block_fault: Option<String>,
     blank: Option<i64>,
     blank_out: Option<String>,
     time: Option<i64>,
@@ -119,6 +121,7 @@ fn parse_options() -> Result<Options, String> {
             "--rom" => options.rom = Some(value("--rom")?),
             "--disk" => options.disk = Some(value("--disk")?),
             "--disk-out" => options.disk_out = Some(value("--disk-out")?),
+            "--block-fault" => options.block_fault = Some(value("--block-fault")?),
             "--blank" => {
                 options.blank = Some(
                     value("--blank")?
@@ -205,6 +208,13 @@ fn run() -> Result<ExitCode, String> {
         disk.load_second(vec![0; (sectors * isa::format::SECTOR_TRYTES) as usize]);
     }
     if let Some(path) = &options.disk_out { disk.set_backing(0, path); }
+    if let Some(fault) = &options.block_fault {
+        let (kind, nth) = fault.split_once(':').ok_or("--block-fault needs read|write|flush:N")?;
+        let command = match kind { "read" => 1, "write" => -1, "flush" => 2, _ => return Err("invalid block fault kind".into()) };
+        let nth: i64 = nth.parse().map_err(|_| "invalid block fault count")?;
+        if nth < 1 { return Err("block fault count must be positive".into()); }
+        disk.inject_fault(command, nth);
+    }
     if let Some(path) = &options.blank_out { disk.set_backing(1, path); }
 
     let console: Box<dyn Console> = if options.debug {
@@ -341,6 +351,7 @@ fn run() -> Result<ExitCode, String> {
     if let Some(path) = &options.disk_out {
         match machine.device_as::<Block>(2) {
             Some(block) => {
+                if block.io_failed() { return Err("disk I/O failed; preserving last committed backing image".into()); }
                 let mut bytes = Vec::with_capacity(block.image().len() * 2);
                 for tryte in block.image() {
                     bytes.extend_from_slice(&tryte.to_le_bytes());

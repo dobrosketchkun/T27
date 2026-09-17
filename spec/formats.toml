@@ -15,7 +15,8 @@
 #
 # An exact match also fails on changes a looser rule would wave through, which
 # is the right trade when rebuilding costs a second.
-rule = "the version must match exactly"
+rule = "boot kernels and snapshots require the current ISA version; user executables support ISA major 2, minors 3 through the current minor, independently of the application ABI. ABI major 1 supports required minor 0 or 1. Legacy zero ABI fields mean ABI 1.0 with no required features. Future ABI minors, other majors and unknown required features are rejected before allocation"
+minimum_minor = 3
 
 
 # ─── .texe — a linked executable ───────────────────────────────────────────
@@ -60,19 +61,19 @@ word    = 5
 summary = "payload length in trytes"
 
 [[texe.fields]]
-name    = "RESERVED_6"
+name    = "ABI_MAJOR"
 word    = 6
-summary = "reserved — zero"
+summary = "required application ABI major; zero with zero remaining ABI fields denotes legacy ABI 1.0"
 
 [[texe.fields]]
-name    = "RESERVED_7"
+name    = "ABI_MINOR"
 word    = 7
-summary = "reserved — zero"
+summary = "minimum application ABI minor within the required major"
 
 [[texe.fields]]
-name    = "RESERVED_8"
+name    = "FEATURES"
 word    = 8
-summary = "reserved — zero"
+summary = "required application feature mask; zero requests no optional features"
 
 
 # ─── .timg — a bootable disk image ─────────────────────────────────────────

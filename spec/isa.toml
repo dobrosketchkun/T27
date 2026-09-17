@@ -9,7 +9,7 @@
 
 [meta]
 architecture = "T27"
-version      = "2.3.0"
+version      = "2.4.0"
 status       = "frozen"
 # 2.1.0 moves process arguments below program images and adds block flush.
 # 2.2.0 adds process resource reporting and enforces executable load contracts.

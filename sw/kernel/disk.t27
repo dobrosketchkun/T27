@@ -6,16 +6,21 @@
 // bitmap beside it and no end marker carved out of the range of real sector
 // numbers.
 
+var fs_io_error = 0
 func read_sector(sector, into) {
+    if fs_io_error != 0 { clear_words(into, SECTOR_WORDS) return }
     @BLOCK_SECTOR = sector
     @BLOCK_ADDRESS = into
     @BLOCK_COMMAND = 1                 // +1 reads, -1 writes
+    if @BLOCK_STATUS < 0 { fs_io_error = 1 clear_words(into, SECTOR_WORDS) }
 }
 
 func write_sector(sector, from) {
+    if fs_io_error != 0 { return }
     @BLOCK_SECTOR = sector
     @BLOCK_ADDRESS = from
     @BLOCK_COMMAND = -1
+    if @BLOCK_STATUS < 0 { fs_io_error = 1 }
 }
 
 // ── the second drive ─────────────────────────────────────────────────────
@@ -207,6 +212,7 @@ func super_write(state) {
 
 func mount() -> word {
     super_read()
+    if fs_io_error != 0 { return -1 }
     if super_buffer[SUPER_OFF_MAGIC / 3] != SUPER_MAGIC {
         return -1
     }
@@ -232,6 +238,7 @@ func mount() -> word {
 
 // Everything buffered goes to the disk, and the disk says so.
 func fs_sync() -> word {
+    if fs_io_error != 0 { return -1 }
     var s = 0
     while s < NSTREAM {
         if stream_kind[s] == STREAM_FILE { stream_finish_file(s) }
@@ -240,10 +247,20 @@ func fs_sync() -> word {
     dir_flush()
     table_flush()
     super_write(STATE_CLEAN)
+    if fs_io_error != 0 { return -1 }
     @BLOCK_COMMAND = 2
     if @BLOCK_STATUS < 0 {
-        super_write(STATE_DIRTY)
+        fs_io_error = 1
         return -1
+    }
+    return 0
+}
+
+func storage_call(slot, number, a0) -> word {
+    if number == SYS_OPEN || number == SYS_DELETE || number == SYS_RENAME || number == SYS_MKDIR || number == SYS_RMDIR || number == SYS_STAT || number == SYS_CHDIR || number == SYS_MODE || number == SYS_REPLACE_FILES || number == SYS_SYNC || number == SYS_CHECK || number == SYS_SPACE || number == SYS_SPAWN || number == SYS_DEBUG && a0 == 0 { return 1 }
+    if number == SYS_READ || number == SYS_WRITE || number == SYS_TRUNCATE || number == SYS_SEEK || number == SYS_CLOSE {
+        let s = fd_stream(slot, a0)
+        if s >= 0 && stream_kind[s] == STREAM_FILE { return 1 }
     }
     return 0
 }

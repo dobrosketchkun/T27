@@ -83,6 +83,9 @@ func write_texe(path) -> word {
     header[TEXE_OFF_LOAD / TRYTES_PER_WORD] = low
     header[TEXE_OFF_ENTRY / TRYTES_PER_WORD] = entry_at
     header[TEXE_OFF_LENGTH / TRYTES_PER_WORD] = out_count * TRYTES_PER_WORD
+    header[TEXE_OFF_ABI_MAJOR / TRYTES_PER_WORD] = API_MAJOR
+    header[TEXE_OFF_ABI_MINOR / TRYTES_PER_WORD] = API_MINOR
+    header[TEXE_OFF_FEATURES / TRYTES_PER_WORD] = 0
     if put(fd, header, TEXE_HEADER_TRYTES / TRYTES_PER_WORD) < 0 {
         close(fd)
         return -1

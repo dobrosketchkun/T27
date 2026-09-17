@@ -38,6 +38,23 @@ pub fn atomic_write(path: impl AsRef<Path>, bytes: &[u8]) -> io::Result<()> {
 mod tests {
     use super::*;
     #[test]
+    fn injected_transfer_failure_replays_and_never_supplies_stale_data() {
+        use crate::devices::{Block, Device};
+        use t27_core::isa::format::SECTOR_TRYTES;
+        let mut block = Block::new(vec![7; SECTOR_TRYTES as usize], SECTOR_TRYTES);
+        block.inject_fault(1, 1);
+        block.write(4, 2).unwrap();
+        let saved = block.save();
+        for _ in 0..2 {
+            block.write(4, 1).unwrap();
+            assert_eq!(block.read(5), Some(-1));
+            assert!(block.take_transfer().is_none());
+            assert!(block.io_failed());
+            block.load(&saved);
+            assert!(!block.io_failed());
+        }
+    }
+    #[test]
     fn replaces_existing_images_and_preserves_them_on_failure() {
         let dir = std::env::temp_dir().join(format!("t27-storage-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();

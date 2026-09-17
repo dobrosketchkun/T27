@@ -2,7 +2,7 @@
 
 # T27 Instruction Set
 
-**Version 2.3.0 — frozen.**
+**Version 2.4.0 — frozen.**
 
 | | |
 |---|---|
