@@ -1225,6 +1225,9 @@ func sys_rename(slot, from, to) -> word {
         return -1
     }
     let source_dir = walk_dir
+    if names_match(walk_name, ".") != 0 || names_match(walk_name, "..") != 0 {
+        return -1
+    }
     name_copy(rename_name, walk_name)
     let source = dir_lookup(source_dir, rename_name)
     if source < 0 {
@@ -1239,23 +1242,82 @@ func sys_rename(slot, from, to) -> word {
         return -1
     }
     let target_dir = walk_dir
+    if names_match(walk_name, ".") != 0 || names_match(walk_name, "..") != 0 {
+        return -1
+    }
     let existing = dir_lookup(target_dir, walk_name)
-    if existing >= 0 {
-        let entry = entry_at(existing)
-        if @(entry + DIR_OFF_KIND) != KIND_FILE {
+    if existing == source {
+        return 0
+    }
+    let is_dir = rename_entry[DIR_OFF_KIND / 3] == KIND_DIRECTORY
+    let head = rename_entry[DIR_OFF_START / 3]
+    var parent_ref = -1
+    if is_dir {
+        // Walking upward also catches aliases such as a/child/../child.
+        var ancestor = target_dir
+        var steps = 0
+        while 1 == 1 {
+            if ancestor == head || steps >= fs_total {
+                return -1
+            }
+            if ancestor == fs_root {
+                break
+            }
+            ancestor = dir_parent(ancestor)
+            steps = steps + 1
+        }
+        parent_ref = dir_lookup(head, "..")
+        if parent_ref < 0 {
             return -1
         }
-        free_chain(@(entry + DIR_OFF_START))
-        dir_release(existing)
     }
-    let fresh = dir_claim(target_dir)
+    var old_head = 0
+    var fresh = existing
+    if existing >= 0 {
+        let entry = entry_at(existing)
+        if @(entry + DIR_OFF_KIND) != KIND_FILE || is_dir {
+            return -1
+        }
+        old_head = @(entry + DIR_OFF_START)
+        // Replacing an open destination would leave its buffered writers
+        // pointing at the replacement. Refuse until it has been closed.
+        var opened = 0
+        while opened < NSTREAM {
+            if stream_kind[opened] == STREAM_FILE && stream_entry[opened] == existing {
+                return -1
+            }
+            opened = opened + 1
+        }
+    } else {
+        if source_dir == target_dir {
+            fresh = source
+        } else {
+            fresh = dir_claim(target_dir)
+        }
+    }
     if fresh < 0 {
         return -1
     }
     copy_words(entry_at(fresh), rename_entry, DIR_ENTRY_WORDS)
     name_copy(entry_at(fresh), walk_name)
     dir_dirty = 1
-    dir_release(source)
+    if fresh != source {
+        dir_release(source)
+    }
+    if parent_ref >= 0 {
+        @(entry_at(parent_ref) + DIR_OFF_START) = target_dir
+        dir_dirty = 1
+    }
+    var s = 0
+    while s < NSTREAM {
+        if stream_kind[s] == STREAM_FILE && stream_entry[s] == source {
+            stream_entry[s] = fresh
+        }
+        s = s + 1
+    }
+    if old_head > 0 {
+        free_chain(old_head)
+    }
     dir_flush()
     table_flush()
     return 0
