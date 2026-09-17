@@ -40,11 +40,36 @@ def cases(seed=2701, count=48):
 def run():
     do.require_conda_env()
     expressions = cases()
-    source = "func combine(a, b) -> word { return a * 3 + b }\nfunc main() {\n"
+    source = '''func combine(a, b) -> word { return a * 3 + b }
+func recursive(n) -> word {
+    var before = 13
+    var a[3]
+    var after = 17
+    a[0] = n
+    a[2] = n * 2
+    if n == 0 { return before + after + a[1] }
+    let child = recursive(n - 1)
+    return before + after + a[0] + a[1] + a[2] + child
+}
+func main() {
+'''
     for expression, _ in expressions:
         source += f'puts("result ") putnum({expression}) puts("\\n")\n'
     # Address-taken locals, nested calls, branches, and loop-carried state.
-    source += '''var sum = 0
+    source += '''puts("result ") putnum(recursive(5)) puts("\\n")
+var single[1]
+single[0] = 41
+puts("result ") putnum(@single + 1) puts("\\n")
+var repeated = 0
+var round = 0
+while round < 3 {
+    var scratch[3]
+    repeated = repeated + scratch[2]
+    scratch[2] = 99
+    round = round + 1
+}
+puts("result ") putnum(repeated) puts("\\n")
+var sum = 0
 var i = -9
 let p = &sum
 while i <= 9 {
@@ -55,7 +80,7 @@ puts("result ") putnum(sum) puts("\\n")
 exit(0)
 }
 '''
-    expected = [str(value) for _, value in expressions] + ["187"]
+    expected = [str(value) for _, value in expressions] + ["225", "42", "0", "187"]
     runtime = (ROOT / "sw/ulib/urt.t27").read_text(encoding="utf-8")
     storage = (ROOT / "sw/ulib/urt.tasm").read_text(encoding="utf-8")
     pairs = [("/apps/oracle.t27", source), ("/apps/rt.t27", runtime)]
@@ -70,7 +95,10 @@ exit(0)
     script = ("comp /apps/oracle.t27 /apps/rt.t27 oracle.tasm\n"
               "asm oracle.tasm /apps/rt.tasm guest-oracle\n"
               "host-oracle\nguest-oracle\nexit\n")
-    output, _ = do._guest_run(image, script, "semantic-oracle")
+    output, tree = do._guest_run(image, script, "semantic-oracle")
+    if do._guest_text(tree, "oracle.tasm") != do.tcomp_module().compile_sources(pairs):
+        print("FAIL host/guest assembly differs for semantic oracle")
+        return 1
     (do.BUILD / "semantic-oracle.out").write_text(output, encoding="utf-8")
     got = re.findall(r"^result (-?\d+)\s*$", output, re.M)
     if got != expected * 2:

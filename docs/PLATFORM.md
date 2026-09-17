@@ -57,4 +57,13 @@ to exercise and expose the approved platform capabilities.
 
 ## Evidence
 
-Implementation has not yet been completed. Unchecked items remain outstanding.
+Implementation is in progress. Unchecked items remain outstanding.
+
+- Local arrays are implemented independently in both compilers, with frame-size
+  checks and zero initialization at each declaration. Runtime character I/O and
+  number formatting, shell diagnostics, and file-number formatting use them.
+- 40 host compiler tests pass. The semantic oracle produces identical assembly
+  and 52 expected results on each compiler, including recursive and repeatedly
+  initialized arrays (`build/platform-semantics.log`).
+- The guest rebuilt its compiler to the identical 384,912-byte executable
+  (`build/platform-selfhost.log`).

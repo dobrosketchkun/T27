@@ -426,6 +426,7 @@ func execute_line() {
 }
 
 func script_main() {
+    var digits[17]
     script_mode = 1
     let fd = open(script_path, OPEN_READ)
     if fd < 0 { warn("sh: cannot read script\n") exit(1) }

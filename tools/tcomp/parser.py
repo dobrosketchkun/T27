@@ -196,6 +196,13 @@ class Parser:
         if self.looking_at("let", "var"):
             mutable = self.advance().text == "var"
             name = self.expect_name().text
+            if self.accept("["):
+                size = self.constant_expression()
+                self.expect("]")
+                if not mutable or size < 1 or size > 88560:
+                    raise ParseError(self.where(), "local arrays require var and 1..88560 words")
+                self.accept(";")
+                return ast.Let(name=name, mutable=True, size=size, line=token.line)
             self.expect("=")
             value = self.expression()
             self.accept(";")

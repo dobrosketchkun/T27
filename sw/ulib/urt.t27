@@ -10,8 +10,6 @@ extern var heap_end
 
 var heap_ready = 0
 var heap_free = 0
-var digits[17]
-var one[2]
 
 // Everything a program prints goes to descriptor 1, which may be the console,
 // a file, or a pipe into another program. Nothing here knows which, and that
@@ -40,6 +38,7 @@ func length_of(s) -> word {
 }
 
 func putc(c) {
+    var one[1]
     one[0] = c
     write(FD_STDOUT, one, 1)
 }
@@ -76,6 +75,7 @@ func space() {
 // The same borrow the kernel's version needs: REM is centred, so a digit can
 // come out negative and the quotient one too large.
 func putnum(n) {
+    var digits[17]
     var v = n
     branch v {
         zero: {
@@ -244,6 +244,7 @@ func emit_text(s) {
 }
 
 func emit_number(n) {
+    var digits[17]
     var v = n
     branch v {
         zero: {
@@ -289,6 +290,7 @@ func flush() {
 const INPUT_ENDED = -100
 
 func getchar() -> word {
+    var one[1]
     if read(FD_STDIN, one, 1) <= 0 {
         return INPUT_ENDED
     }

@@ -145,8 +145,13 @@ Semicolons are accepted and never required. Newlines mean nothing to the
 parser; two statements may share a line. Conditions take no parentheses and
 bodies take mandatory braces.
 
-**There is no local array.** `var a[4]` inside a function is a parse error: a
-frame slot holds a word. Use a global, or `alloc`.
+**Local arrays live in the current stack frame.** `var a[4]` reserves four
+words and zeroes them whenever execution reaches the declaration. Each recursive
+call has separate storage. Sizes are positive compile-time constants; total
+frame storage including saved registers is limited to 88,560 words. The process
+stack limit still applies. An array name (including `[1]`) evaluates to its
+address; assign to its elements, not its name. Its address must not outlive the
+call. Local arrays do not accept an initializer; use element assignments.
 
 **Assignment is a statement, not an expression.** `a = b = c` does not parse,
 and neither does `if (x = f())`. There is no `+=`, no `++`, and no `?:`.
@@ -349,7 +354,6 @@ Deliberately, and worth knowing before writing rather than after:
 
 - No records, structs or unions. A thing with fields is parallel arrays or a
   stride and named offsets — §13.
-- No local arrays; no stack-allocated anything but words.
 - No function pointers. A call names a function at compile time. Dispatch is a
   number and an `if`, or a table of numbers.
 - No modules, no imports, no visibility: one unit, all names.

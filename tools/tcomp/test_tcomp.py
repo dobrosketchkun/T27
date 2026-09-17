@@ -24,6 +24,22 @@ def compile_ok(source: str) -> str:
     return compile_source(source, "<test>")
 
 
+@pytest.mark.parametrize("declaration", ["var a[0]", "var a[-1]", "let a[3]", "var a[88561]"])
+def test_invalid_local_array(declaration):
+    with pytest.raises(ParseError, match="local arrays"):
+        compile_ok(f"func main() {{ {declaration} }}")
+
+
+def test_local_array_address_cannot_be_reassigned():
+    with pytest.raises(CompileError, match="array"):
+        compile_ok("func main() { var a[1] a = 2 }")
+
+
+def test_local_arrays_cannot_overflow_frame_immediates():
+    with pytest.raises(CompileError, match="frame"):
+        compile_ok("func main() { var a[88560] var b = 1 }")
+
+
 # ─── lexer ─────────────────────────────────────────────────────────────────
 
 

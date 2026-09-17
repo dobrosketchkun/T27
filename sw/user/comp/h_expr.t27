@@ -68,7 +68,9 @@ func into(n, register) {
         }
         let which = local_find(slot(n, 0), slot(n, 1))
         if which >= 0 {
-            emit_offset("ldw", register, R_FP, local_offset[which])
+            if local_array[which] != 0 {
+                emit_offset("addi", register, R_FP, local_offset[which])
+            } else { emit_offset("ldw", register, R_FP, local_offset[which]) }
             return
         }
         let sort = sym_kind(slot(n, 0), slot(n, 1))
@@ -161,6 +163,23 @@ func gen_statement(n) {
     at_node(n)
     let what = kind(n)
     if what == N_LET {
+        if slot(n, 4) > 0 {
+            let array_offset = allocate_local(slot(n, 0), slot(n, 1), n)
+            local_array[local_count - 1] = 1
+            let top = new_label(H_L)
+            let end = new_label(H_L)
+            emit_offset("addi", R_T0, R_FP, array_offset)
+            emit_number_op("li", R_T1, slot(n, 4))
+            emit_number_op("li", R_A0, 0)
+            emit_label(top)
+            emit_offset("stw", R_A0, R_T0, 0)
+            emit_offset("addi", R_T0, R_T0, 3)
+            emit_offset("addi", R_T1, R_T1, -1)
+            op_line("br3") put_text("t1, ") put_label(end)
+            put_text(", ") put_label(end) put_text(", ") put_label(top) end_line()
+            emit_label(end)
+            return
+        }
         gen_expression(slot(n, 2))
         let offset = allocate_local(slot(n, 0), slot(n, 1), n)
         if slot(n, 3) != 0 {
@@ -282,6 +301,10 @@ func gen_assignment(n) {
     if kind(target) == N_NAME {
         let sort = sym_kind(slot(target, 0), slot(target, 1))
         let which = local_find(slot(target, 0), slot(target, 1))
+        if which >= 0 && local_array[which] != 0 {
+            gen_error(n, "that is an array; assign to an element")
+            return
+        }
         if which < 0 {
             if sort == SYM_GLOBAL {
                 if sym_value(slot(target, 0), slot(target, 1)) > 1 {
@@ -654,7 +677,9 @@ func gen_name(n) {
     }
     let which = local_find(slot(n, 0), slot(n, 1))
     if which >= 0 {
-        emit_offset("ldw", R_A0, R_FP, local_offset[which])
+        if local_array[which] != 0 {
+            emit_offset("addi", R_A0, R_FP, local_offset[which])
+        } else { emit_offset("ldw", R_A0, R_FP, local_offset[which]) }
         return
     }
     let sort = sym_kind(slot(n, 0), slot(n, 1))

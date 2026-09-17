@@ -278,6 +278,8 @@ class Generator:
         if isinstance(node, ast.AddressOf):
             if isinstance(node.target, ast.Name):
                 found.add(node.target.name)
+        if isinstance(node, ast.Let) and node.size:
+            found.add(node.name)
         for value in vars(node).values() if hasattr(node, "__dict__") else []:
             if isinstance(value, ast.Node):
                 self.addressed_names(value, found)
@@ -353,11 +355,15 @@ class Generator:
             raise CompileError(self.where(node), "at most six parameters (spec/abi.toml)")
         self.current = node
         self.locals = {}
+        self.local_arrays = set()
+        self.local_words = 0
         self.mutable = set()
         self.plan_registers(node)
 
         slots = self.count_locals(node)
         used = [r for r in self.SAVED_REGISTERS if r in self.in_register.values()]
+        if slots + len(used) > 88560:
+            raise CompileError(self.where(node), "local frame exceeds 88560 words")
         self.at(node)
         self.emit_label(node.name)
         self.emit("addi  sp, sp, -6")
@@ -415,7 +421,7 @@ class Generator:
         if isinstance(node, ast.Func):
             return len(node.params) + sum(self.count_locals(s) for s in node.body)
         if isinstance(node, ast.Let):
-            return 1
+            return node.size or 1
         if isinstance(node, ast.If):
             return sum(self.count_locals(s) for s in node.then + node.otherwise)
         if isinstance(node, ast.While):
@@ -426,7 +432,7 @@ class Generator:
             return sum(self.count_locals(s) for s in node.negative + node.zero + node.positive)
         return 0
 
-    def allocate(self, name: str, node=None) -> int:
+    def allocate(self, name: str, node=None, size=1) -> int:
         # A second `var` of the same name in one function used to overwrite the
         # entry without growing the frame, so the *next* variable declared got
         # the same offset and the two shared a slot. It miscompiled silently.
@@ -436,7 +442,8 @@ class Generator:
                 self.where(node) if node is not None else self.filename,
                 f"{name} is already a local in this function",
             )
-        offset = -WORD * (len(self.locals) + 1)
+        self.local_words += size
+        offset = -WORD * self.local_words
         self.locals[name] = offset
         return offset
 
@@ -446,6 +453,20 @@ class Generator:
         self.at(node)
         match node:
             case ast.Let():
+                if node.size:
+                    offset = self.allocate(node.name, node, node.size)
+                    self.local_arrays.add(node.name)
+                    top, end = self.label(), self.label()
+                    self.emit(f"addi  t0, fp, {offset}")
+                    self.emit(f"li    t1, {node.size}")
+                    self.emit("li    a0, 0")
+                    self.emit_label(top)
+                    self.emit("stw   a0, t0, 0")
+                    self.emit("addi  t0, t0, 3")
+                    self.emit("addi  t1, t1, -1")
+                    self.emit(f"br3   t1, {end}, {end}, {top}")
+                    self.emit_label(end)
+                    return
                 self.expression(node.value)
                 offset = self.allocate(node.name, node)
                 if node.mutable:
@@ -505,7 +526,7 @@ class Generator:
             # Without that test, a function with a local called `digits` was
             # told it could not assign to the runtime's array of that name --
             # which the compiler on the machine had right and this one did not.
-            if target.name not in self.locals and self.globals.get(target.name, 1) > 1:
+            if target.name in self.local_arrays or (target.name not in self.locals and self.globals.get(target.name, 1) > 1):
                 raise CompileError(
                     self.where(node), f"{target.name} is an array; assign to an element"
                 )
@@ -777,7 +798,8 @@ class Generator:
                 if node.name in self.in_register:
                     self.emit(f"mov   {register}, {self.in_register[node.name]}")
                 elif node.name in self.locals:
-                    self.emit(f"ldw   {register}, fp, {self.locals[node.name]}")
+                    op = "addi " if node.name in self.local_arrays else "ldw  "
+                    self.emit(f"{op} {register}, fp, {self.locals[node.name]}")
                 elif node.name in self.consts:
                     self.emit(f"li    {register}, {self.consts[node.name]}")
                 elif node.name in self.globals:
@@ -833,7 +855,8 @@ class Generator:
         if node.name in self.in_register:
             self.emit(f"mov   a0, {self.in_register[node.name]}")
         elif node.name in self.locals:
-            self.emit(f"ldw   a0, fp, {self.locals[node.name]}")
+            op = "addi " if node.name in self.local_arrays else "ldw  "
+            self.emit(f"{op} a0, fp, {self.locals[node.name]}")
         elif node.name in self.consts:
             self.load_constant(self.consts[node.name])
         elif node.name in self.globals:

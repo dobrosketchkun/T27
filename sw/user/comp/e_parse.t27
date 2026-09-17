@@ -448,10 +448,22 @@ func let_statement(mutable) -> word {
     if failed != 0 {
         return 0
     }
-    expect_op(OP_ASSIGN)
     let n = new_node(N_LET, @(tk_line + here * 3), @(tk_file + here * 3))
     set_slot(n, 0, text_of(name))
     set_slot(n, 1, length_of_token(name))
+    if accept_op(OP_LSQUARE) != 0 {
+        let size = constant_expression()
+        expect_op(OP_RSQUARE)
+        if mutable == 0 || size < 1 || size > 88560 {
+            parse_error(here, "local arrays require var and 1..88560 words")
+            return 0
+        }
+        set_slot(n, 4, size)
+        set_slot(n, 3, 1)
+        accept_op(OP_SEMI)
+        return n
+    }
+    expect_op(OP_ASSIGN)
     set_slot(n, 2, expression(0))
     set_slot(n, 3, mutable)
     accept_op(OP_SEMI)

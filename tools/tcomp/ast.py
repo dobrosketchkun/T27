@@ -80,6 +80,7 @@ class Let(Node):
     name: str = ""
     value: Node | None = None
     mutable: bool = False
+    size: int = 0  # zero is scalar; positive is stack array, including [1]
 
 
 @dataclass

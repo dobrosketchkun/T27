@@ -19,6 +19,7 @@ func file_append(into, from) -> word {
 }
 
 func file_number(into, n) {
+    var digits[17]
     var value = n
     var at = 16
     while 1 == 1 {

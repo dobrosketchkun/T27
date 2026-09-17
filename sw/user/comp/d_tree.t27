@@ -438,6 +438,7 @@ func local_add(a, n, offset) -> word {
     local_offset[local_count] = offset
     local_reg[local_count] = -1
     local_mutable[local_count] = 0
+    local_array[local_count] = 0
     local_count = local_count + 1
     return local_count - 1
 }

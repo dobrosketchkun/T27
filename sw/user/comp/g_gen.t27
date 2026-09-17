@@ -112,6 +112,9 @@ func walk_taken(n) {
     if n == 0 {
         return
     }
+    if kind(n) == N_LET && slot(n, 4) > 0 {
+        note_taken(slot(n, 0), slot(n, 1))
+    }
     if kind(n) == N_ADDR {
         if kind(slot(n, 0)) == N_NAME {
             note_taken(slot(slot(n, 0), 0), slot(slot(n, 0), 1))
@@ -273,6 +276,7 @@ func count_locals(n) -> word {
         return total
     }
     if what == N_LET {
+        if slot(n, 4) > 0 { return slot(n, 4) }
         return 1
     }
     if what == N_IF {
@@ -311,7 +315,10 @@ func allocate_local(p, n, node) -> word {
         gen_error(node, "that name is already a local in this function")
         return 0
     }
-    let offset = 0 - 3 * (local_count + 1)
+    var size = 1
+    if kind(node) == N_LET && slot(node, 4) > 0 { size = slot(node, 4) }
+    local_words = local_words + size
+    let offset = 0 - 3 * local_words
     local_add(p, n, offset)
     return offset
 }
@@ -323,8 +330,13 @@ func gen_function(n) {
     }
     this_func = n
     local_count = 0
+    local_words = 0
     plan_registers(n)
     frame_slots = count_locals(n)
+    if frame_slots + reg_count > 88560 {
+        gen_error(n, "local frame exceeds 88560 words")
+        return
+    }
 
     at_node(n)
     emit_label_span(slot(n, 0), slot(n, 1))
