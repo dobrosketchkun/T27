@@ -95,6 +95,8 @@ exit
     assert "pkg: activated example 2" in output and "pkg: rolled back to 1" in output, output
     assert "Version two" in output and "pkg: removed" in output, output
     assert tree["packages"][1]["example"][1]["current"][1] == mkimage._words([49]), tree["packages"]
+    assert "Version two" in do._guest_text(tree["work"][1], "helper.t27")
+    assert "Hello from T27" in do._guest_text(tree["restored"][1], "helper.t27")
     # Corruption must never activate a partially extracted or unsafe package.
     disk = (do.BUILD / "workstation-reboot-after.timg").read_bytes()
     payload = tree["work"][1]["app"][1]

@@ -848,3 +848,15 @@ screen = """
 one
 Xtwo
 """
+
+[[case]]
+name = "project opens compiler diagnostic"
+frames = 900
+mouse = ""
+type = "project new /demo\ncd /demo\necho func main() { let value = } > main.t27\nproject build\nproject fix\n"
+window = 2
+offset = [14, 38]
+size = [13, 1]
+screen = """
+func main() {
+"""
