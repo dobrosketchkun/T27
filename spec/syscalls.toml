@@ -71,7 +71,7 @@ summary = "which process this is"
 name    = "SBRK"
 number  = 4
 args    = "a0 = trytes"
-summary = "grow the data area; returns the old break, or -1 if it cannot"
+summary = "grow data up to address 14348907; nonpositive size queries the break. Returns old break, or -1 with mappings unchanged on failure"
 
 [[calls]]
 name    = "READ"
@@ -89,7 +89,7 @@ summary = "start a program; -1 for a descriptor means give it this one. Returns 
 name    = "WAIT"
 number  = 7
 args    = "a0 = pid"
-summary = "block until that process ends; returns its exit status"
+summary = "block until a direct child ends and reap it; returns its exit status, or -1 for self, non-child or missing process"
 
 [[calls]]
 name    = "KILL"

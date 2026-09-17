@@ -1,0 +1,42 @@
+var blocks[81]
+func require(ok) {
+    if ok == 0 { puts("FAIL memory reuse\n") exit(1) }
+}
+func main() {
+    require(try_alloc(-1) == 0)
+    require(try_alloc(14348908) == 0)
+    free(0)
+    var cycle = 0
+    var stable = 0
+    while cycle < 300 {
+        var i = 0
+        while i < 81 {
+            blocks[i] = try_alloc(501 + i * 3)
+            require(blocks[i] != 0)
+            @blocks[i] = i + cycle
+            @(blocks[i] + 498 + i * 3) = 1000 + i
+            i = i + 1
+        }
+        i = 0
+        while i < 81 {
+            require(@blocks[i] == i + cycle)
+            require(@(blocks[i] + 498 + i * 3) == 1000 + i)
+            i = i + 1
+        }
+        // Alternate release order exercises coalescing on both sides.
+        i = 0
+        while i < 81 { free(blocks[i]) i = i + 2 }
+        i = 79
+        while i > 0 { free(blocks[i]) i = i - 2 }
+        if cycle == 0 { stable = syscall(SYS_SBRK, 0) }
+        require(syscall(SYS_SBRK, 0) == stable)
+        cycle = cycle + 1
+    }
+    // The released runs must coalesce into a larger allocation, not grow.
+    let large = try_alloc(49000)
+    require(large != 0)
+    require(syscall(SYS_SBRK, 0) == stable)
+    free(large)
+    puts("memory checks passed\n")
+    exit(0)
+}

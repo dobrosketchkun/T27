@@ -841,6 +841,7 @@ func kill_tree(slot) {
 // A process ends here whether it asked to or not. The slot stays FINISHED
 // until somebody collects the status, which is what makes wait() work.
 func finish(slot, status) {
+    if proc_state[slot] == FREE || proc_state[slot] == FINISHED { return }
     // Its windows go with it. A rectangle whose owner has gone is a rectangle
     // nobody can ever draw in again.
     if graphical != 0 {
@@ -855,6 +856,17 @@ func finish(slot, status) {
     proc_state[slot] = FINISHED
     proc_status[slot] = status
     live = live - 1
+    // Orphans have no waiter. Do not leave their slots permanently occupied,
+    // or let a future process reusing this slot inherit unrelated children.
+    var child = 0
+    while child < NPROC {
+        if child != slot && proc_parent[child] == slot {
+            proc_parent[child] = -1
+            if proc_state[child] == FINISHED { proc_state[child] = FREE }
+        }
+        child = child + 1
+    }
+    if proc_parent[slot] < 0 { proc_state[slot] = FREE }
 }
 
 // A process that died says where, because "bad address" without one is a
@@ -1429,13 +1441,39 @@ func search_dir(where, name) -> word {
 // spec/syscalls.toml and never implemented, because until something needed to
 // hold a picture whose size it could not know, nothing needed it.
 //
-// Nothing gives memory back. A program that has finished gives all of it back
-// at once, which is the only moment this system has ever needed.
+// Remove a heap mapping and prune empty page tables after a failed growth.
+func table_empty(table) -> word {
+    var i = 0
+    while i < PAGE_ENTRIES {
+        if @(table + i * 3) != 0 { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+func undo_heap_page(root, virtual) {
+    let top = entry_slot(root, field(virtual, 2 * PAGE_INDEX_TRITS, PAGE_INDEX_TRITS))
+    if @top == 0 { return }
+    let middle = (@top >> PTE_PPN) * PAGE_TRYTES
+    let mid = entry_slot(middle, field(virtual, PAGE_INDEX_TRITS, PAGE_INDEX_TRITS))
+    if @mid != 0 {
+        let leaves = (@mid >> PTE_PPN) * PAGE_TRYTES
+        let leaf = entry_slot(leaves, field(virtual, 0, PAGE_INDEX_TRITS))
+        if @leaf != 0 { free_page(@leaf >> PTE_PPN) @leaf = 0 }
+        if table_empty(leaves) != 0 { free_page(page_of(leaves)) @mid = 0 }
+    }
+    if table_empty(middle) != 0 { free_page(page_of(middle)) @top = 0 }
+}
+
+// Failed growth restores the original mappings and break. Released user
+// allocations remain reusable within the process until its address space exits.
 func sys_sbrk(slot, trytes) -> word {
     let old = proc_break[slot]
     if trytes <= 0 {
         return old
     }
+    // Bound the user heap well below the balanced address wrap point.
+    if trytes > 14348907 || old > 14348907 - trytes { return -1 }
     let want = old + trytes
     let root = proc_root[slot]
     var page = proc_break_page[slot]
@@ -1443,15 +1481,20 @@ func sys_sbrk(slot, trytes) -> word {
     while page <= needed {
         let fresh = alloc_page()
         if fresh < 0 {
-            // Whatever was mapped stays mapped and the break does not move, so
-            // a refused request leaves the program exactly as it was.
-            proc_break_page[slot] = page
+            while page > proc_break_page[slot] {
+                page = page - 1
+                undo_heap_page(root, page)
+            }
             return -1
         }
         clear_page(fresh)
         if map_page(root, page, fresh) < 0 {
             free_page(fresh)
-            proc_break_page[slot] = page
+            undo_heap_page(root, page)
+            while page > proc_break_page[slot] {
+                page = page - 1
+                undo_heap_page(root, page)
+            }
             return -1
         }
         page = page + 1
@@ -1912,6 +1955,10 @@ func handle_syscall(slot, number) {
             saved[base + SLOT_A0] = -1
             return
         }
+        if a0 == slot || proc_parent[a0] != slot {
+            saved[base + SLOT_A0] = -1
+            return
+        }
         if proc_state[a0] == FINISHED {
             saved[base + SLOT_A0] = proc_status[a0]
             proc_state[a0] = FREE
@@ -1933,7 +1980,7 @@ func handle_syscall(slot, number) {
             saved[base + SLOT_A0] = -1
             return
         }
-        if proc_state[a0] == FREE {
+        if proc_state[a0] == FREE || proc_state[a0] == FINISHED {
             saved[base + SLOT_A0] = -1
             return
         }

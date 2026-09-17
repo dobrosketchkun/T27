@@ -8,8 +8,8 @@
 extern var heap_start
 extern var heap_end
 
-var heap_next = 0
-var heap_limit = 0
+var heap_ready = 0
+var heap_free = 0
 var digits[17]
 var one[2]
 
@@ -96,43 +96,86 @@ func yield() {
     syscall(SYS_YIELD)
 }
 
-// A bump allocator, and nothing gives anything back. That is not a
-// simplification waiting to be fixed: the programs here that allocate at all
-// need their memory once and then exit, and a free list would be code with no
-// caller.
-//
-// What it will do is ask for more. The room the linker leaves runs out --
-// which used to be the end of the program, printed as "out of memory" -- so
-// past that it grows the data area a page at a time. Whole pages, because a
-// program allocating in small pieces should not make a system call for each.
-func alloc(trytes) -> word {
-    if heap_next == 0 {
-        heap_next = heap_start
-        heap_limit = heap_end
+// Free blocks carry size (including header) and next address. Allocated
+// blocks retain size and a -1 marker. The address-ordered list coalesces
+// neighbors; pages stay mapped until process exit, but allocations reuse them.
+func free(p) {
+    if p == 0 { return }
+    let block = p - 6
+    if @(block + 3) != -1 { return }
+    var previous = 0
+    var next = heap_free
+    while next != 0 && next < block {
+        previous = next
+        next = @(next + 3)
     }
+    @(block + 3) = next
+    if next != 0 && block + @block == next {
+        @block = @block + @next
+        @(block + 3) = @(next + 3)
+    }
+    if previous == 0 { heap_free = block }
+    else {
+        @(previous + 3) = block
+        if previous + @previous == block {
+            @previous = @previous + @block
+            @(previous + 3) = @(block + 3)
+        }
+    }
+}
+
+// Returns zero on invalid size or exhaustion, leaving existing blocks intact.
+// Sizes are trytes, rounded upward to a word. alloc keeps its fatal interface.
+func try_alloc(trytes) -> word {
+    if trytes < 0 || trytes > 14348907 { return 0 }
     var n = trytes
-    if n < 3 {
-        n = 3
+    if n < 3 { n = 3 }
+    while n % 3 != 0 { n = n + 1 }
+    n = n + 6
+    if heap_ready == 0 {
+        heap_ready = 1
+        @heap_start = heap_end - heap_start
+        @(heap_start + 3) = -1
+        free(heap_start + 6)
     }
-    if heap_next + n > heap_limit {
+    while 1 {
+        var previous = 0
+        var block = heap_free
+        while block != 0 {
+            let size = @block
+            if size >= n {
+                var next = @(block + 3)
+                if size - n >= 9 {
+                    next = block + n
+                    @next = size - n
+                    @(next + 3) = @(block + 3)
+                    @block = n
+                }
+                if previous == 0 { heap_free = next }
+                else { @(previous + 3) = next }
+                @(block + 3) = -1
+                return block + 6
+            }
+            previous = block
+            block = @(block + 3)
+        }
         var want = n
-        if want < PAGE_TRYTES {
-            want = PAGE_TRYTES
-        }
+        if want < PAGE_TRYTES { want = PAGE_TRYTES }
         let got = syscall(SYS_SBRK, want)
-        if got < 0 {
-            puts("out of memory")
-            putc(10)
-            exit(1)
-        }
-        // What was left of the old run is abandoned. It is at most one
-        // allocation's worth, once, and keeping it would mean two runs to
-        // choose between on every call.
-        heap_next = got
-        heap_limit = got + want
+        if got < 0 { return 0 }
+        @got = want
+        @(got + 3) = -1
+        free(got + 6)
     }
-    let p = heap_next
-    heap_next = p + n
+    return 0
+}
+
+func alloc(trytes) -> word {
+    let p = try_alloc(trytes)
+    if p == 0 {
+        warn("out of memory\n")
+        exit(1)
+    }
     return p
 }
 
@@ -144,8 +187,6 @@ func heap_room() -> word {
     return 14348907
 }
 
-func free(p) {
-}
 
 // ── building a whole line before writing it ──────────────────────────────
 //

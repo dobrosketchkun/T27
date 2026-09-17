@@ -39,6 +39,16 @@ executable verification are recorded here. Commit tested increments.
 
 ## Progress
 
-Planning: repository and prior workstation validation reviewed. Start with
-user allocation, whose free() is currently empty, then kernel cleanup and
-exhaustion. Later workstreams remain pending.
+Implemented reusable, splitting/coalescing user allocation and try_alloc(),
+which returns zero on invalid size or exhaustion. free(0) is harmless; other
+pointers must come from allocation. Pages remain mapped for reuse until exit.
+Kernel failed heap growth now rolls back pages and empty tables; repeated kill
+does not corrupt the live count, wait is restricted to direct children, and
+orphan completion releases its process slot.
+
+Targeted guest verification passes: 300 varied-size allocation/free cycles
+without heap growth, 120 spawn/kill/reap cycles with files open, 60 orphan
+cycles, fault cleanup, pipe reuse, and failed physical allocation with limited
+RAM restoring the free-page count. The broader lifecycle workstream remains
+open for process-slot/descriptor exhaustion, graphical/network cleanup and
+integrated sustained-operation coverage. Later workstreams remain pending.

@@ -11,10 +11,10 @@ Arguments in `a0..a5`, result in `a0`.
 | `WRITE` | 1 | a0 = descriptor, a1 = buffer, a2 = words | write words; returns how many. Blocks only on a full pipe |
 | `YIELD` | 2 | none | give up the rest of this time slice |
 | `GETPID` | 3 | none | which process this is |
-| `SBRK` | 4 | a0 = trytes | grow the data area; returns the old break, or -1 if it cannot |
+| `SBRK` | 4 | a0 = trytes | grow data up to address 14348907; nonpositive size queries the break. Returns old break, or -1 with mappings unchanged on failure |
 | `READ` | 5 | a0 = descriptor, a1 = buffer, a2 = words | read up to that many words; returns how many, and 0 at the end |
 | `SPAWN` | 6 | a0 = path, a1 = command line, a2/a3/a4 = the child's 0, 1 and 2 | start a program; -1 for a descriptor means give it this one. Returns its pid, or -1 |
-| `WAIT` | 7 | a0 = pid | block until that process ends; returns its exit status |
+| `WAIT` | 7 | a0 = pid | block until a direct child ends and reap it; returns its exit status, or -1 for self, non-child or missing process |
 | `KILL` | 8 | a0 = pid | end that process; returns 0, or -1 if there is no such process |
 | `NOW` | 9 | a0 = a buffer of two words | seconds since 1970, low word then high. Returns 0 |
 | `PROC` | 10 | a0 = pid, a1 = a buffer of at least 14 words | what that process is: state, status, then its name; returns 1, or 0 if the slot is free |

@@ -8,7 +8,7 @@ sys.path.insert(0, str(ROOT))
 import do
 
 
-def guest_test(target, original_main, fixture_name, success, extra=""):
+def guest_test(target, original_main, fixture_name, success, extra="", ram=None):
     do.require_conda_env()
     tas = do.tas_module()
     compiler = do.tcomp_module()
@@ -37,7 +37,7 @@ def guest_test(target, original_main, fixture_name, success, extra=""):
         ("guest-check", tas.to_texe(memory, asm.entry()))], []))
     result = subprocess.run(
         [str(do.FAST_CLI), "--rom", str(do.build_rom()), "--disk", str(image),
-         "--max-steps", "2000000000"], input=b"guest-check\nexit\n",
+         "--max-steps", "2000000000"] + (["--ram", str(ram)] if ram else []), input=b"guest-check\nexit\n",
         capture_output=True, timeout=180,
     )
     output = result.stdout.decode(errors="replace")
@@ -64,4 +64,7 @@ def network():
 
 
 if __name__ == "__main__":
-    raise SystemExit(editor() or network() or guest_test("sw/user/cp", "cp.t27", "files", "file checks passed"))
+    raise SystemExit(editor() or network()
+        or guest_test("sw/user/cp", "cp.t27", "files", "file checks passed")
+        or guest_test("sw/user/grow", "grow.t27", "memory", "memory checks passed")
+        or guest_test("sw/user/grow", "grow.t27", "lifecycle", "lifecycle checks passed", ram=4782969))
