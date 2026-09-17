@@ -21,7 +21,9 @@ def run():
     import mkimage
     image = mkimage.install(image, "powercut", tas.to_texe(memory, asm.entry()), True)
     rom = do.build_rom()
-    cuts = [(phase, 0) for phase in range(1, 6)] + [(6, delay) for delay in (0.001, 0.03, 0.1, 0.2)]
+    cuts = ([(phase, 0) for phase in range(1, 6)]
+            + [(6, delay) for delay in (0.001, 0.03, 0.1, 0.2)]
+            + [(7, 0), (8, 0)] + [(9, delay) for delay in (0.001, 0.03, 0.1)])
     for phase, delay in cuts:
         label = f"{phase}-{int(delay * 1000)}"
         disk = do.BUILD / f"powercut-{label}.timg"
@@ -41,7 +43,7 @@ def run():
             proc.stdin.flush()
             proc.stdin.close()  # batch consoles drain stdin before booting
             assert ready.wait(30), b"".join(lines)
-            if phase == 6:
+            if phase in (6, 9):
                 time.sleep(delay)  # interrupt during repeated atomic host flushes
         finally:
             proc.kill()
@@ -57,8 +59,12 @@ def run():
         assert "the disk is sound" in output, output
         actual = mkimage.read_tree(disk.read_bytes())["document"][1]
         values = "".join(chr(mkimage._word_at(actual, i)) for i in range(len(actual)//6))
-        allowed = {"new\n"} if phase == 5 else {"old\n", "new\n"} if phase == 6 else {"old\n"}
+        allowed = {"new\n"} if phase in (5, 8) else {"old\n", "new\n"} if phase in (6, 9) else {"old\n"}
         assert values in allowed, (phase, values)
+        if phase >= 7:
+            map_data = mkimage.read_tree(disk.read_bytes())["map"][1]
+            map_value = "".join(chr(mkimage._word_at(map_data, i)) for i in range(len(map_data)//6))
+            assert map_value == values, (phase, values, map_value)
         print(f"ok: power cut {label}, recovered {values.strip()}", flush=True)
     return 0
 

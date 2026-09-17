@@ -72,3 +72,4 @@ Arguments in `a0..a5`, result in `a0`.
 | `MODEM_HANGUP` | 156 | none | hang up. Returns 0 |
 | `RANDOM` | 157 | none | a word, uniform across every value a word can hold |
 | `RESOURCES` | 158 | a0 = pid or -1 for system totals, a1 = four-word buffer | pid: mapped program/heap pages, open descriptors, parent pid, state; -1: free physical pages, page size in trytes, process slots, descriptors per process. Returns 1, or 0 for a missing pid |
+| `REPLACE_FILES` | 159 | a0 = array of source/destination path pointer pairs, a1 = count (1..9) | validate then rename closed regular sibling files as one batch and sync. All source/destination names must be distinct. Returns 0 committed, -1 validation failure with no replacements, -2 sync failure with replacements visible but durability unknown |

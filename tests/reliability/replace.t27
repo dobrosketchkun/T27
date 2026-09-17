@@ -1,0 +1,44 @@
+var pairs[4]
+var value[2]
+func require(ok) {
+    if ok == 0 { puts("FAIL coordinated replacement\n") exit(1) }
+}
+func content(path, expected) {
+    let fd = open(path, OPEN_READ)
+    require(fd >= 0)
+    require(read(fd, value, 2) == 1)
+    require(value[0] == expected)
+    require(close(fd) == 0)
+}
+func main() {
+    require(file_save("/app", "a", 1) == 0)
+    require(file_save("/map", "b", 1) == 0)
+    require(file_save("/next", "c", 1) == 0)
+    pairs[0] = "/next" pairs[1] = "/app"
+    pairs[2] = "/missing" pairs[3] = "/map"
+    require(syscall(SYS_REPLACE_FILES, pairs, 2) == -1)
+    content("/app", 97) content("/map", 98) content("/next", 99)
+    require(file_save("/nextmap", "d", 1) == 0)
+    pairs[2] = "/nextmap"
+    let held = open("/map", OPEN_READ)
+    require(held >= 0)
+    require(syscall(SYS_REPLACE_FILES, pairs, 2) == -1)
+    require(close(held) == 0)
+    content("/app", 97) content("/map", 98)
+    pairs[3] = "/app"
+    require(syscall(SYS_REPLACE_FILES, pairs, 2) == -1)
+    pairs[3] = "/next"
+    require(syscall(SYS_REPLACE_FILES, pairs, 2) == -1)
+    pairs[3] = "/map"
+    require(syscall(SYS_REPLACE_FILES, pairs, 2) == 0)
+    content("/app", 99) content("/map", 100)
+    require(open("/next", OPEN_READ) == -1)
+    require(open("/nextmap", OPEN_READ) == -1)
+    // Absent destinations reuse source entries without allocation.
+    pairs[0] = "/app" pairs[1] = "/newapp"
+    pairs[2] = "/map" pairs[3] = "/newmap"
+    require(syscall(SYS_REPLACE_FILES, pairs, 2) == 0)
+    content("/newapp", 99) content("/newmap", 100)
+    puts("replacement checks passed\n")
+    exit(0)
+}

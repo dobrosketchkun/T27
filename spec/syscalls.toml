@@ -580,4 +580,10 @@ number  = 158
 args    = "a0 = pid or -1 for system totals, a1 = four-word buffer"
 summary = "pid: mapped program/heap pages, open descriptors, parent pid, state; -1: free physical pages, page size in trytes, process slots, descriptors per process. Returns 1, or 0 for a missing pid"
 
-# Numbers 11..99 and 159.. are unassigned.
+[[calls]]
+name    = "REPLACE_FILES"
+number  = 159
+args    = "a0 = array of source/destination path pointer pairs, a1 = count (1..9)"
+summary = "validate then rename closed regular sibling files as one batch and sync. All source/destination names must be distinct. Returns 0 committed, -1 validation failure with no replacements, -2 sync failure with replacements visible but durability unknown"
+
+# Numbers 11..99 and 160.. are unassigned.

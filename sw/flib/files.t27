@@ -2,6 +2,8 @@
 var file_temp[243]
 var file_info[DIR_ENTRY_WORDS]
 var file_buffer[243]
+var file_first_temp[243]
+var file_pairs[4]
 
 func file_append(into, from) -> word {
     var n = length_of(into)
@@ -74,6 +76,31 @@ func file_save(path, data, count) -> word {
     let closed = close(fd)
     if wrote != count || closed < 0 { delete(file_temp) return -1 }
     return file_commit(path, mode)
+}
+
+// Stage two complete sibling replacements, then activate them together.
+func file_save_pair(first, first_data, first_count, second, second_data, second_count) -> word {
+    if file_sibling(first) < 0 { return -1 }
+    file_first_temp[0] = 0
+    if file_append(file_first_temp, file_temp) < 0 { return -1 }
+    let a = open(file_first_temp, OPEN_WRITE)
+    if a < 0 { return -1 }
+    let wrote_a = write(a, first_data, first_count)
+    let closed_a = close(a)
+    if wrote_a != first_count || closed_a < 0 { delete(file_first_temp) return -1 }
+    if file_sibling(second) < 0 { delete(file_first_temp) return -1 }
+    let b = open(file_temp, OPEN_WRITE)
+    if b < 0 { delete(file_first_temp) return -1 }
+    let wrote_b = write(b, second_data, second_count)
+    let closed_b = close(b)
+    if wrote_b != second_count || closed_b < 0 {
+        delete(file_first_temp) delete(file_temp) return -1
+    }
+    file_pairs[0] = file_first_temp file_pairs[1] = first
+    file_pairs[2] = file_temp file_pairs[3] = second
+    let result = syscall(SYS_REPLACE_FILES, file_pairs, 2)
+    if result < 0 { delete(file_first_temp) delete(file_temp) }
+    return result
 }
 
 func file_copy(from, into) -> word {

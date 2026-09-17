@@ -31,6 +31,7 @@ var data_fd = -1
 var unpack_mode = 0
 var restore_path[243]
 var archive_temp[243]
+var previous_path[243]
 
 func slot(at, index) -> word { return at + index * 24 * 3 }
 func equal(a, b) -> word {
@@ -87,6 +88,7 @@ func pointer(where, into) -> word {
     if fd < 0 { @into = 0 return 0 }
     let n = read(fd, into, 24)
     close(fd)
+    if n == 0 { @into = 0 return 0 }
     if n < 1 || n >= 24 { fail("invalid version pointer") }
     @(into + n * 3) = 0
     if valid(into) == 0 { fail("invalid version pointer") }
@@ -279,12 +281,9 @@ func install() {
     need(sync())
     if unpack_mode != 0 { puts("pkg: restored project files\n") return }
     join(path, base, "current")
-    if pointer(path, previous) != 0 {
-        join(path, base, "previous")
-        need(file_save(path, previous, length_of(previous)))
-    }
-    join(path, base, "current")
-    need(file_save(path, version, length_of(version)))
+    pointer(path, previous)
+    join(previous_path, base, "previous")
+    need(file_save_pair(path, version, length_of(version), previous_path, previous, length_of(previous)))
     puts("pkg: activated ") puts(package) space() puts(version) newline()
 }
 func installed_deps() {
@@ -312,14 +311,16 @@ func main() {
         if pointer(path, version) == 0 { fail("no previous version") }
         join(target, base, version) installed_deps()
         join(path, base, "current")
-        need(file_save(path, version, length_of(version)))
+        pointer(path, previous)
+        join(previous_path, base, "previous")
+        need(file_save_pair(path, version, length_of(version), previous_path, previous, length_of(previous)))
         puts("pkg: rolled back to ") puts(version) newline() exit(0)
     }
     join(path, base, "current")
     if pointer(path, version) == 0 { fail("package is not installed") }
     if equal(action, "remove") != 0 {
-        join(path, base, "previous") need(file_save(path, version, length_of(version)))
-        join(path, base, "current") need(delete(path)) need(sync())
+        join(previous_path, base, "previous")
+        need(file_save_pair(path, "", 0, previous_path, version, length_of(version)))
         puts("pkg: removed; versions retained for recovery\n") exit(0)
     }
     if equal(action, "info") != 0 { puts(package) space() puts(version) newline() exit(0) }

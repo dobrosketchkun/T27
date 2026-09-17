@@ -5,6 +5,7 @@ var command[729]
 var info[DIR_ENTRY_WORDS]
 var chunk[243]
 var diagnostic[729]
+var replacements[4]
 
 func same(a, b) -> word {
     var i = 0
@@ -75,18 +76,15 @@ func build() -> word {
         warn("project: Build did not produce .next\n")
         return 1
     }
-    if rename(".next", "app") < 0 || sync() < 0 {
-        warn("project: cannot commit build\n")
+    if stat(".next.map", info) <= 0 {
+        warn("project: Build did not produce .next.map; app was preserved\n")
         return 1
     }
-    if stat(".next.map", info) > 0 {
-        if rename(".next.map", "app.map") < 0 || sync() < 0 {
-            delete("app.map")
-            warn("project: built app but could not retain its source map\n")
-            return 1
-        }
-    } else {
-        delete("app.map")
+    replacements[0] = ".next" replacements[1] = "app"
+    replacements[2] = ".next.map" replacements[3] = "app.map"
+    if syscall(SYS_REPLACE_FILES, replacements, 2) < 0 {
+        warn("project: cannot commit build\n")
+        return 1
     }
     puts("project: built app\n")
     return 0

@@ -66,5 +66,6 @@ def network():
 if __name__ == "__main__":
     raise SystemExit(editor() or network()
         or guest_test("sw/user/cp", "cp.t27", "files", "file checks passed")
+        or guest_test("sw/user/cp", "cp.t27", "replace", "replacement checks passed")
         or guest_test("sw/user/grow", "grow.t27", "memory", "memory checks passed")
         or guest_test("sw/user/grow", "grow.t27", "lifecycle", "lifecycle checks passed", ram=4782969))

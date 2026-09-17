@@ -1,6 +1,6 @@
 # Building and shipping guest applications
 
-These are the implemented workstation contracts for ISA 2.2. The machine is a
+These are the implemented workstation contracts for ISA 2.3. The machine is a
 development system with local, trusted software. Package files are unsigned;
 the package manager is not a security boundary or a general dependency solver.
 
@@ -37,10 +37,22 @@ has succeeded. Compiler or assembler errors leave the old `app` intact. A failed
 build does not run the old executable automatically; `./app` runs it explicitly.
 `project run` first builds, then returns the application's exit status.
 
-The default build also produces `.next.map`, committed as `app.map`. Executable
-and map are separate files, not one atomic transaction: after an interruption
-between their commits, rebuild before using the map. If retaining the map fails
-during an ordinary build, the tool removes the old map and reports failure.
+Build scripts must also produce `.next.map`. The executable and map are
+validated and replaced together by REPLACE_FILES, then synced once. Missing
+outputs, open targets, and invalid paths leave both old files intact. An abrupt
+termination of a backed emulator recovers the complete old or new pair.
+
+REPLACE_FILES accepts up to nine closed regular-file sibling replacements.
+Names across a batch must be distinct. Validation failure returns -1 without
+replacement; -2 means sync failed after replacement, so callers must report
+uncertain durability. It is not a general directory transaction. The shared
+file_save_pair routine stages two text files and uses this operation.
+
+User allocation supports try_alloc(trytes), returning zero on exhaustion or
+invalid size, and alloc(trytes), which exits on failure. free() coalesces released
+blocks for reuse; free(0) is harmless. Other pointers must be live allocations.
+Freed pages remain mapped until process exit. Failed kernel heap growth restores
+the original mappings and break.
 
 ## Scripts and diagnostics
 

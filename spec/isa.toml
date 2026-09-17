@@ -9,10 +9,11 @@
 
 [meta]
 architecture = "T27"
-version      = "2.2.0"
+version      = "2.3.0"
 status       = "frozen"
 # 2.1.0 moves process arguments below program images and adds block flush.
 # 2.2.0 adds process resource reporting and enforces executable load contracts.
+# 2.3.0 adds coordinated file replacement and child-owned process waiting.
 # The version also identifies these shared contracts, rejecting stale images.
 # 2.0.0 (E4) adds privilege and paging. The major number went up because no
 # instruction was added but two changed meaning: RDSYS and WRSYS now fault in

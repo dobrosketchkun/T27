@@ -2194,6 +2194,10 @@ func handle_syscall(slot, number) {
         saved[base + SLOT_A0] = sys_sbrk(slot, a0)
         return
     }
+    if number == SYS_REPLACE_FILES {
+        saved[base + SLOT_A0] = sys_replace_files(slot, a0, a1)
+        return
+    }
     if number == SYS_MODEM_DIAL {
         saved[base + SLOT_A0] = sys_modem_dial(a0, a1)
         return

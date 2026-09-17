@@ -1,5 +1,12 @@
 var which[16]
 var phase = 0
+var pair[4]
+func make(path, text) {
+    let fd = open(path, OPEN_WRITE)
+    checked(fd)
+    if write(fd, text, 4) != 4 { exit(1) }
+    checked(close(fd))
+}
 func checkpoint(at) {
     if phase == at {
         puts("POWER-CUT-READY\n")
@@ -17,6 +24,19 @@ func main() {
     if write(original, "old\n", 4) != 4 { exit(1) }
     checked(close(original))
     checked(sync())
+    if phase >= 7 {
+        make("/map", "old\n")
+        checked(sync())
+        make("/next", "new\n")
+        make("/nextmap", "new\n")
+        pair[0] = "/next" pair[1] = "/document"
+        pair[2] = "/nextmap" pair[3] = "/map"
+        checkpoint(7)
+        if phase == 9 { puts("POWER-CUT-READY\n") }
+        checked(syscall(SYS_REPLACE_FILES, pair, 2))
+        checkpoint(8)
+        while 1 { yield() }
+    }
     let fd = open("/pending", OPEN_WRITE)
     checked(fd)
     checkpoint(1)

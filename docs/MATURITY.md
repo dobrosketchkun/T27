@@ -52,3 +52,16 @@ cycles, fault cleanup, pipe reuse, and failed physical allocation with limited
 RAM restoring the free-page count. The broader lifecycle workstream remains
 open for process-slot/descriptor exhaustion, graphical/network cleanup and
 integrated sustained-operation coverage. Later workstreams remain pending.
+
+Coordinated replacement is implemented as REPLACE_FILES (ISA 2.3). It preflights
+up to nine distinct regular-file sibling replacements without allocation, then
+commits them and syncs. Project executable/maps and package current/previous
+pointers now use it. Package removal stores an empty current pointer; rollback
+swaps current and previous. Broader recovery tooling remains outstanding.
+
+Validation: guest replacement tests cover missing inputs, held destinations,
+overlapping names, existing and absent destinations. The workstation workflow
+passes (cold build 153,830,408 instructions). Fourteen power-cut trials pass,
+including cuts before/after the pair commit and timed cuts during it; both files
+always agree, and guest fsck reports sound disks. Timed pair cuts observed the
+old pair; the post-commit checkpoint observed the new pair.
