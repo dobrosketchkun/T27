@@ -5,12 +5,20 @@ var baseline[4]
 var ceiling[3]
 var info[DIR_ENTRY_WORDS]
 var checks = 0
+var long_output[487]
 func check(ok) {
     checks = checks + 1
     if ok == 0 { puts("FAIL authority/resource isolation ") putnum(checks) newline() exit(1) }
 }
 func main() {
     arg(1, role, 24)
+    if @role == 116 {
+        check(syscall(SYS_AUTHORITY, 1, AUTH_SANDBOX, "/scope") == 0)
+        var character = 0
+        while character < 486 { long_output[character] = 120 character = character + 1 }
+        puts(long_output) warn(long_output)
+        exit(0)
+    }
     if @role == 103 {
         check(syscall(SYS_AUTHORITY, 0) == AUTH_SANDBOX)
         check(syscall(SYS_AUTHORITY, 1, AUTH_ALL, "/scope") < 0)
@@ -66,6 +74,12 @@ func main() {
     let confined = spawn("guest-check", "guest-check child 1", -1, -1, -1)
     check(confined >= 0 && wait(confined) == 0)
     check(stat("/scope/good", info) == 1)
+    let output = open("/scope/long-output", OPEN_WRITE)
+    check(output >= 0)
+    let printer = spawn("guest-check", "guest-check text", -1, output, output)
+    check(printer >= 0 && wait(printer) == 0)
+    check(close(output) == 0 && stat("/scope/long-output", info) == 1)
+    check(info[DIR_OFF_LENGTH / 3] == 972)
     puts("authority and quota checks passed\n")
     exit(0)
 }
