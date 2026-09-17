@@ -29,6 +29,10 @@ scope falls back to private storage. The launcher creates private directories
 before dropping authority, then applies ceilings before spawning. Arguments
 retain their original quoting. The launcher waits and returns the child status.
 
+Network authority also permits read access to the exact root `/resolver` file,
+so confined applications use the administrator's network configuration. It does
+not permit writing that file or reading other files in the root directory.
+
 Only an exact `/system/name` path may use `trusted`. Its protected system
 manifest explicitly identifies desktop administration tools. Trusted launches
 retain inherited rights and limits; no elevation occurs. A same-named `/apps`

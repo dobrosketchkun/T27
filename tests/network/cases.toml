@@ -139,6 +139,8 @@ It answered over TLS the machine did itself.
 [[case]]
 kind    = "browse"
 name    = "a capsule in a window"
+persist = true
+private_pins = true
 name_to_resolve = "capsule.test"
 frames  = 2000
 seconds = 400

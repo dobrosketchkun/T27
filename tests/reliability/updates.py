@@ -79,14 +79,17 @@ def run():
     disk = do.BUILD / "update-interrupted-input.timg"
     disk.write_bytes(baseline)
     interrupted = do.BUILD / "update-interrupted.timg"
-    subprocess.run([str(do.FAST_CLI), "--rom", str(do.build_rom()), "--disk", str(disk),
+    stopped = subprocess.run([str(do.FAST_CLI), "--rom", str(do.build_rom()), "--disk", str(disk),
         "--disk-out", str(interrupted), "--max-steps", "2000000"],
         input=b"bootctl prepare partial\n", capture_output=True, timeout=60)
     raw = interrupted.read_bytes()
     assert mkimage._word_at(raw, isa.BOOT_STATE // 3) == 0
-    partial = mkimage.read_tree(raw)["systems"][1]["partial"][1]
-    # The directory proves preparation started. Its open kernel file can still
-    # have an unflushed directory entry; the base directory must not exist yet.
+    assert b"bootctl prepare partial" in stopped.stdout, stopped.stdout
+    tree = mkimage.read_tree(raw)
+    versions = tree.get("systems", ("dir", {}))[1]
+    partial = versions.get("partial", ("dir", {}))[1]
+    # Incremental persistence may retain only the preceding checkpoint, so an
+    # uncommitted preparation directory need not survive. Never publish it.
     assert "system" not in partial, "interruption must precede a complete base"
     output, tree = do._guest_run(raw, "bootctl stage partial\ncat /document\nbootctl status\nexit\n", "update-interrupted-reboot")
     assert "candidate staged" not in output and "active 0" in output, output

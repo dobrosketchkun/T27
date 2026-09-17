@@ -12,6 +12,14 @@ func check(ok) {
 }
 func main() {
     arg(1, role, 24)
+    if @role == 110 {
+        check(syscall(SYS_AUTHORITY, 1, AUTH_SANDBOX + (1 << AUTH_NETWORK), "/scope") == 0)
+        let resolver_read = open("/resolver", OPEN_READ)
+        check(resolver_read >= 0) close(resolver_read)
+        check(open("/resolver", OPEN_WRITE) < 0 && open("/outside", OPEN_READ) < 0)
+        check(open("/", OPEN_READ) < 0)
+        exit(0)
+    }
     if @role == 116 {
         check(syscall(SYS_AUTHORITY, 1, AUTH_SANDBOX, "/scope") == 0)
         var character = 0
@@ -71,6 +79,10 @@ func main() {
     check(mkdir("/scope") == 0)
     let fd = open("/outside", OPEN_WRITE)
     check(fd >= 0) close(fd)
+    let resolver = open("/resolver", OPEN_WRITE)
+    check(resolver >= 0 && write(resolver, "127.0.0.1", 9) == 9) close(resolver)
+    let networked = spawn("guest-check", "guest-check network", -1, -1, -1)
+    check(networked >= 0 && wait(networked) == 0)
     let confined = spawn("guest-check", "guest-check child 1", -1, -1, -1)
     check(confined >= 0 && wait(confined) == 0)
     check(stat("/scope/good", info) == 1)

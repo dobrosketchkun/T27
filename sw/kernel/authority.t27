@@ -48,6 +48,12 @@ func path_allowed(slot, address, writing) -> word {
     if path_parent(proc_dir[slot], authority_path) < 0 { return 0 }
     var dir = walk_dir
     let ref = dir_lookup(dir, walk_name)
+    // Network-capable applications need the administrator's resolver setting.
+    // Resolve the exact root file; this grants neither directory enumeration
+    // nor writes, and does not expose other files next to it.
+    if writing == 0 && permitted(slot, AUTH_NETWORK) && dir == fs_root && ref >= 0 {
+        if names_match(walk_name, "resolver") && @(entry_at(ref) + DIR_OFF_KIND) == KIND_FILE { return 1 }
+    }
     // Check directory targets themselves as well as their containing directory.
     // This closes root/.. aliases and prevents renaming protected trees.
     if ref >= 0 && @(entry_at(ref) + DIR_OFF_KIND) == KIND_DIRECTORY {
