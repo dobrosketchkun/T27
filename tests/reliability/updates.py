@@ -78,6 +78,10 @@ def run():
         input=b"bootctl prepare partial\n", capture_output=True, timeout=60)
     raw = interrupted.read_bytes()
     assert mkimage._word_at(raw, isa.BOOT_STATE // 3) == 0
+    partial = mkimage.read_tree(raw)["systems"][1]["partial"][1]
+    # The directory proves preparation started. Its open kernel file can still
+    # have an unflushed directory entry; the base directory must not exist yet.
+    assert "system" not in partial, "interruption must precede a complete base"
     output, tree = do._guest_run(raw, "bootctl stage partial\ncat /document\nbootctl status\nexit\n", "update-interrupted-reboot")
     assert "candidate staged" not in output and "active 0" in output, output
     assert do._guest_text(tree, "document") == "preserved\n"
