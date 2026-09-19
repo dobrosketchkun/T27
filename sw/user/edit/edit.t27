@@ -19,8 +19,10 @@ func edit_splice(at, removed, inserted, count, remember) -> word {
             while k < EDIT_UNDOS { undo_at[k - 1] = undo_at[k] undo_removed[k - 1] = undo_removed[k] undo_count[k - 1] = undo_count[k] undo_inserted[k - 1] = undo_inserted[k] k = k + 1 }
             undo_size = undo_size - 1
         }
+        let saved = try_alloc((removed + 1) * 3)
+        if saved == 0 { edit_notice("Not enough memory for undo; edit was not applied") return 0 }
         undo_at[undo_size] = at undo_count[undo_size] = removed undo_inserted[undo_size] = count
-        undo_removed[undo_size] = alloc((removed + 1) * 3)
+        undo_removed[undo_size] = saved
         var j = 0 while j < removed { @(undo_removed[undo_size] + j * 3) = @(edit_text + (at + j) * 3) j = j + 1 }
         undo_size = undo_size + 1
     }
@@ -48,8 +50,10 @@ func edit_insert(text, count) { let low = edit_low() edit_splice(low, edit_high(
 func edit_copy(cut) {
     let low = edit_low() let count = edit_high() - low
     if count == 0 { edit_notice("Ctrl+B marks a selection; move to extend it") return }
+    let copied = try_alloc(count * 3)
+    if copied == 0 { edit_notice("Not enough memory to copy; selection was kept") return }
     if edit_clip != 0 { free(edit_clip) }
-    edit_clip = alloc(count * 3) edit_clip_size = count
+    edit_clip = copied edit_clip_size = count
     var i = 0 while i < count { @(edit_clip + i * 3) = @(edit_text + (low + i) * 3) i = i + 1 }
     if cut { edit_splice(low, count, 0, 0, 1) } else { edit_mark = -1 }
     edit_notice("Selection copied; Ctrl+Y pastes")

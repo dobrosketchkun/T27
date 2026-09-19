@@ -2,8 +2,10 @@ var role[24]
 var reserve_buffer[243]
 var before[2]
 var after[2]
+var reserve_checks = 0
 func verify(ok) {
-    if ok == 0 { puts("FAIL disk reserve\n") exit(1) }
+    reserve_checks = reserve_checks + 1
+    if ok == 0 { puts("FAIL disk reserve ") putnum(reserve_checks) puts("\n") exit(1) }
 }
 func main() {
     arg(1, role, 24)
@@ -19,6 +21,11 @@ func main() {
         exit(0)
     }
     verify(mkdir("/scope") == 0)
+    // Reserve a root directory slot before measuring free data sectors. Shell
+    // history adds /settings; growing the root table is retained directory
+    // capacity, not a leaked file sector.
+    let slot = open("/saved", OPEN_WRITE)
+    verify(slot >= 0 && close(slot) == 0 && delete("/saved") == 0)
     disk_space(before)
     let child = spawn("guest-check", "guest-check flood", -1, -1, -1)
     verify(child >= 0 && wait(child) == 0)

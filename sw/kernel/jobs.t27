@@ -22,6 +22,12 @@ func cancel_group(group) {
 }
 
 func console_interrupt(con) {
+    // Discard keys queued for the cancelled foreground program. They must not
+    // become a command in the shell which regains this terminal.
+    if con >= 0 {
+        con_key_head[con] = 0 con_key_count[con] = 0
+        if select_con == con { paste_next = clip_length }
+    }
     var group = serial_group
     if con >= 0 { group = console_group[con] }
     cancel_group(group)
@@ -36,7 +42,8 @@ func sys_job_group(slot, operation) -> word {
     if operation == -1 {
         if proc_group[slot] == 0 {
             if con == -1 && serial_group == spawn_group[slot] { serial_group = 0 }
-            if con >= 0 && console_group[con] == spawn_group[slot] { console_group[con] = 0 con_application[con] = 0 con_inverse[con] = 0 }
+            if con >= 0 && console_group[con] == spawn_group[slot] { console_group[con] = 0 con_inverse[con] = 0
+                if con_application[con] { con_application[con] = 0 con_clear(con) } }
         }
         spawn_group[slot] = 0
         return 0

@@ -39,7 +39,7 @@ func walk(path, depth) {
     let child = alloc(PATH_MAX_WORDS * 3)
     var fd = open(path, OPEN_READ)
     if fd < 0 { failed = 1 return }
-    while read_entry(fd, entry) != 0 {
+    while path_entry(fd, entry) != 0 {
         if is_self_or_parent(entry) == 0 {
             let size = length_of(path)
             let leaf = length_of(entry)

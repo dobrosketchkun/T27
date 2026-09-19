@@ -1890,3 +1890,11 @@ history.
 The completed guest development milestone and acceptance tests are tracked in
 [WORKSTATION.md](WORKSTATION.md); guest usage and application contracts are in
 [APPLICATIONS.md](APPLICATIONS.md). Reliability history remains in RELIABILITY.md.
+
+## Terminal maturity milestone
+
+The three-stage terminal implementation is tracked in
+[TERMINAL_MATURITY.md](TERMINAL_MATURITY.md). It adds checked command contracts,
+text pipelines, full-screen terminal editing, directory/backup workflows and
+shell automation. [TERMINAL.md](TERMINAL.md) documents the implemented commands,
+syntax and limits. The application contract is now ABI 1.6.

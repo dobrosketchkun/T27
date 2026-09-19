@@ -140,8 +140,10 @@ func take_redirects(text) {
 
 func do_cd(command) {
     last_status = 0
-    if word_of(command, 1, token, PATH_MAX_WORDS) < 0 {
-        chdir("/")
+    let parsed = word_of(command, 1, token, PATH_MAX_WORDS)
+    if parsed == -2 { warn("cd: path too long or malformed\n") last_status = 2 return }
+    if parsed == -1 {
+        if chdir("/") < 0 { last_status = 2 }
         return
     }
     if chdir(token) < 0 {
@@ -428,7 +430,7 @@ func execute_simple() {
         last_status = 1
         return
     }
-    word_of(input, 0, token, PATH_MAX_WORDS)
+    if word_of(input, 0, token, PATH_MAX_WORDS) == -2 { warn("sh: program path too long\n") last_status = 2 return }
     let local = streq(token, "cd") || streq(token, "set") || streq(token, "unset") || streq(token, "exit") || streq(token, "help") || streq(token, "kill") || streq(token, "jobs") || streq(token, "wait") || streq(token, "true") || streq(token, "false")
     if local && (background != 0 || @operator_at(input, 60, 62) != 0 || @operator_at(input, 124, 124) != 0) {
         warn("sh: builtins cannot be piped, redirected or backgrounded\n") last_status = 2 return

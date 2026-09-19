@@ -49,8 +49,17 @@ self-hosting validation. Status below records evidence, not intended capability.
   tests pass. Graphical checks caught and fixed Ctrl-letter and paging-key delivery.
 - Script tests cover nested if/for/while, positional arguments and guarded failures.
 - ABI 1.6 identifies the extended terminal contract; obsolete binaries are rebuilt.
-- Remaining validation: expanded edge cases, existing regression suites and the
-  complete host/guest self-hosted build. See TERMINAL.md for explicit limits.
+- Expanded edge cases pass: 30-level directory trees, archive traversal rejection,
+  final partial lines, embedded NUL rejection, read/write failures, dollar-bearing
+  completion names, retained completed-job statuses and editor memory exhaustion.
+- Conformance and desktop screen checks pass; desktop idle remains about 2401
+  instructions/frame. ABI rejection and guest reliability checks pass.
+- Ctrl+C clears queued application input and restores a usable terminal after an
+  interrupted full-screen application. Graphical tests cover this and pager keys.
+- Full reproduction uncovered a settings-directory/output-name collision. The
+  guest build now runs fail-fast in /build; final reproduction is in progress.
+- Remaining validation: the complete host/guest self-hosted build. See TERMINAL.md
+  for explicit bounds and unsupported suspend/resume.
 - Foreground transfer and suspend/resume were assessed: the current kernel only
   supports cancellation. This implementation provides jobs/wait with retained
   statuses; it does not claim suspend/resume.

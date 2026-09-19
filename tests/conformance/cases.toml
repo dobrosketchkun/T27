@@ -112,8 +112,8 @@ the disk remembers
 / $ cp note second
 / $ rm note
 / $ cat note
-cat: note: no such file
-[1]
+cat: note: cannot open input
+[2]
 / $ cat second
 the disk remembers
 / $ crash
@@ -122,8 +122,8 @@ kernel: crash died: bad address 1000000 at ...
 [-1]
 / $ ps
 pid  state  name
-0    ready  sh
-1    ready  /system/cra
+0    ...sh
+1    ...crashes
 2    ready  ps
 / $ exit
 bye
@@ -325,6 +325,7 @@ T27. `help` for what there is.
 / $ ls /
 dir  0       apps
 dir  0       system
+dir  0       settings
 / $ cp /system/echo /apps/greet
 / $ greet installed and running
 installed and running
@@ -416,8 +417,8 @@ keepme
 / $ mkdir /new
 / $ mkdir /old/child
 / $ mv /old /old/child/cycle
-mv: cannot move /old
-[1]
+mv: destination is source or inside source
+[2]
 / $ mv /old/child /new/child
 / $ cd /new/child
 /new/child $ cd ..

@@ -23,7 +23,7 @@ resources
 
 `new` refuses an existing destination and creates `main.t27`, `helper.t27`,
 `Build`, and `Package`. The initial program calls a function in the second source
-file. `edit` opens the existing graphical editor; use `edit main.t27` at a terminal. Each editor window holds up to three independent buffers: Ctrl+N
+file. `project edit` opens the existing graphical editor; use `edit main.t27` at a terminal. Each editor window holds up to three independent buffers: Ctrl+N
 creates one, Open uses a new one, Ctrl+Tab (or Ctrl+B) switches, and Ctrl+W closes
 a saved buffer. Each preserves its caret, selection and undo history. Documents hold
 up to 6,561 lines of 19,682 characters, subject to the application memory quota.

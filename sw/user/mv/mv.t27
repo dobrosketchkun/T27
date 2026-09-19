@@ -13,8 +13,9 @@ func main() {
     if last > first + 1 && directory == 0 { cli_fail("mv: multiple sources require a directory") }
     while first < last {
         cli_arg(first, argument, PATH_MAX_WORDS) path_absolute(source, argument)
+        if same_line(source, target) { first = first + 1 continue }
         if directory { path_join(final, target, path_leaf(source)) } else { copy_line(final, target, PATH_MAX_WORDS) }
-        if path_within(source, final) { cli_fail("mv: destination is source or inside source") }
+        if path_within(source, final) && same_line(source, final) == 0 { cli_fail("mv: destination is source or inside source") }
         if keep == 0 || stat(final, info) == 0 { if rename(source, final) < 0 { cli_fail("mv: move failed") } }
         first = first + 1
     }

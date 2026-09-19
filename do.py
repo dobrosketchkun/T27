@@ -1777,7 +1777,7 @@ def cmd_rebuild(argv: list[str]) -> int:
     reference, _ = assemble("sw/kernel")
     reference_bytes = reference.read_bytes()
     (BUILD / "rebuild-reference.timg").write_bytes(reference_bytes)
-    tools = ["sh", "comp", "asm", "mkimg", "rm", "ls"]
+    tools = ["sh", "comp", "asm", "mkimg", "rm", "ls", "mkdir"]
     for helper in tools:
         build_texe(str(USER / helper))
     kernel = (BUILD / "kernel.texe").read_bytes()
@@ -1793,7 +1793,7 @@ def cmd_rebuild(argv: list[str]) -> int:
             key=lambda p: p.name,
         )
     ]
-    script, made = [], []
+    script, made = ["mkdir /build", "cd /build"], []
     seen: dict[str, str] = {}
     for target in targets:
         name, paths = program_sources(target)
@@ -1820,6 +1820,10 @@ def cmd_rebuild(argv: list[str]) -> int:
     image = mkimage.install(image, "build-files", mkimage._words([ord(c) for c in manifest]), False)
     script.append("mkimg kernel.texe --manifest /apps/build-files")
     script.append("ls")
+    # This is automation, not an interactive session: stop on the first failed
+    # command and avoid persisting hundreds of build commands in shell history.
+    image = mkimage.install(image, "rebuild-script",
+        mkimage._words([ord(c) for c in "\n".join(script) + "\n"]), False)
 
     disk = BUILD / "rebuild.timg"
     disk.write_bytes(image)
@@ -1834,7 +1838,7 @@ def cmd_rebuild(argv: list[str]) -> int:
         [str(emulator), "--rom", str(rom), "--disk", str(disk),
          "--blank", str(isa.SECTORS), "--blank-out", str(out),
          "--max-steps", "0", "--stats"],
-        input=("\n".join(script) + "\n").encode(), capture_output=True, timeout=14400,
+        input=b"sh -e /apps/rebuild-script\nexit\n", capture_output=True, timeout=14400,
     )
     spoke = said.stdout.decode(errors="replace")
     (BUILD / "rebuild.out").write_text(spoke, encoding="utf-8")

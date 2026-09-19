@@ -23,5 +23,11 @@ func main() {
     editor_need(edit_key(17) == 1 && edit_key(17) == 0)
     copy_line(edit_path, "/missing/file", PATH_MAX_WORDS) edit_key(19) editor_need(edit_dirty != 0)
     copy_line(edit_query, "not here", 243) editor_need(edit_find(0) == 0)
+    let before = edit_length let clip_before = edit_clip
+    while try_alloc(2187) != 0 { }
+    while try_alloc(3) != 0 { }
+    editor_need(edit_splice(0, 0, "x", 1, 1) == 0 && edit_length == before)
+    edit_mark = 0 edit_cursor = 3 edit_copy(1)
+    editor_need(edit_length == before && edit_clip == clip_before)
     puts("terminal editor checks passed\n") exit(0)
 }

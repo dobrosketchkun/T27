@@ -7,7 +7,13 @@ func command(program, arguments, expected, status) {
     let pid = spawn(program, arguments, input, output, -1)
     close(input) close(output) need(pid >= 0) need(wait(pid) == status)
     let fd = open("/output", OPEN_READ) var result[2187]
-    let n = read(fd, result, 2186) need(n >= 0) result[n] = 0 close(fd)
+    var n = 0
+    while 1 {
+        let got = read(fd, result + n * 3, 2186 - n) need(got >= 0)
+        if got == 0 { break } n = n + got need(n < 2186)
+    }
+    result[n] = 0 close(fd)
+    if same_line(result, expected) == 0 { warn("output mismatch: ") warn(arguments) warn("\n") }
     need(same_line(result, expected))
 }
 func hostile_archive() {
@@ -89,9 +95,30 @@ func main() {
     long_text[400] = 121 long_text[401] = 10 long_text[402] = 0
     fixture("/input", long_text)
     command("uniq", "uniq", long_text, 0)
+    fixture("/input", "same\nsame")
+    command("uniq", "uniq", "same\n", 0)
+    var deep[243] var duplicate[243] var nested = 0
+    copy_line(deep, "/deep", 243) copy_line(duplicate, "/deep-copy", 243) need(mkdir(deep) == 0)
+    while nested < 30 {
+        let a = length_of(deep) deep[a] = 47 deep[a + 1] = 120 deep[a + 2] = 0
+        let b = length_of(duplicate) duplicate[b] = 47 duplicate[b + 1] = 120 duplicate[b + 2] = 0
+        need(mkdir(deep) == 0) nested = nested + 1
+    }
+    command("cp", "cp -r /deep /deep-copy", "", 0)
+    need(stat(duplicate, info) > 0 && info[DIR_OFF_KIND / 3] == KIND_DIRECTORY)
+    command("archive", "archive create /deep.arc /deep", "", 0)
+    command("archive", "archive extract /deep.arc /deep-restored", "", 0)
+    command("rm", "rm -r /deep-copy /deep-restored /deep", "", 0)
+    need(stat("/deep", info) == 0)
     // Force a real output failure: stdout refers to a read-only file.
     let bad = open("/input", OPEN_READ)
     let pid = spawn("cat", "cat /input", -1, bad, -1) close(bad)
     need(pid >= 0 && wait(pid) == 2)
+    let unreadable = open("/write-only", OPEN_WRITE)
+    let read_child = spawn("cat", "cat", unreadable, -1, -1) close(unreadable)
+    need(read_child >= 0 && wait(read_child) == 2)
+    var nul_text[3] nul_text[0] = 97 nul_text[1] = 0 nul_text[2] = 10
+    let nul_file = open("/input", OPEN_WRITE) need(write(nul_file, nul_text, 3) == 3) close(nul_file)
+    command("uniq", "uniq", "", 2)
     puts("terminal checks passed\n") exit(0)
 }

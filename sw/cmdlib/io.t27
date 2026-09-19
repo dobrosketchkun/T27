@@ -12,7 +12,10 @@ func cli_arg(index, into, limit) -> word {
 func cli_input(path) -> word {
     if same_line(path, "-") { return FD_STDIN }
     let fd = open(path, OPEN_READ)
-    if fd < 0 { cli_fail("command: cannot open input") }
+    if fd < 0 {
+        var program[PATH_MAX_WORDS] arg(0, program, PATH_MAX_WORDS)
+        warn(program) warn(": ") warn(path) warn(": cannot open input\n") exit(2)
+    }
     return fd
 }
 func cli_close(fd) { if fd != FD_STDIN && close(fd) < 0 { cli_fail("command: close failed") } }
@@ -32,6 +35,7 @@ func cli_line(fd, into, limit) -> word {
         let got = read(fd, one, 1)
         if got < 0 { cli_fail("command: read failed") }
         if got == 0 { if n == 0 { return -1 } break }
+        if one[0] == 0 { cli_fail("text: embedded NUL is not supported") }
         if n >= limit - 1 { cli_fail("command: line exceeds supported limit") }
         @(into + n * 3) = one[0] n = n + 1
         if one[0] == 10 { break }

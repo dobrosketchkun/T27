@@ -18,3 +18,8 @@ Private mode CSI `?9001h` enables application PageUp/PageDown delivery;
 `?9001l` returns those keys to console scrollback. Ending a foreground job also
 resets this mode. Control-letter events become control character words in a
 console; Ctrl+C retains its process-group cancellation meaning.
+
+Cancelling a graphical foreground job discards its queued console keys and
+paste remainder. If it left application mode active, ending the job clears
+that presentation before the shell resumes. Queued document input must never
+become a shell command after cancellation.
