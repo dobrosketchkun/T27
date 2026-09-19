@@ -12,7 +12,7 @@ func main() {
         document_need(arg(3, selected_path, PATH_MAX_WORDS) > 0)
         document_need(open(selected_path, OPEN_READ) < 0)
         document_need(open("/broker-sibling", OPEN_READ) < 0)
-        text = alloc(LINES * COLUMNS * 3)
+        text = document_new()
         undo_at = alloc(JOURNAL * ENTRY * 3)
         document_need(load_descriptor(document::bind(endpoint, selected_path)) == 0)
         document_need(row_len[0] == 8 && @line_at(0) == 111)

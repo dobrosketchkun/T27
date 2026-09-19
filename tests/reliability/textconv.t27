@@ -1,0 +1,59 @@
+func text_need(ok) { if ok == 0 { warn("FAIL text boundary\n") exit(1) } }
+
+func bad_octets(data, count) {
+    text_need(file_save("/octets", data, count) == 0)
+    let fd = open("/octets", OPEN_READ)
+    utf8::begin(fd)
+    text_need(utf8::next() == -2)
+    close(fd)
+}
+
+func main() {
+    var points[10]
+    points[0] = 0 points[1] = 127 points[2] = 128 points[3] = 233
+    points[4] = 1488 points[5] = 2047 points[6] = 2048
+    points[7] = 8364 points[8] = 128578 points[9] = 1114111
+    text_need(file_save("/native", points, 10) == 0)
+    let encode = spawn("/system/textconv", "textconv export /native /octets", -1, -1, -1)
+    text_need(encode >= 0 && wait(encode) == 0)
+    let fd = open("/octets", OPEN_READ)
+    utf8::begin(fd)
+    var i = 0
+    while i < 10 { text_need(utf8::next() == points[i]) i = i + 1 }
+    text_need(utf8::next() == -1) close(fd)
+    let decode = spawn("/system/textconv", "textconv import /octets /decoded", -1, -1, -1)
+    text_need(decode >= 0 && wait(decode) == 0)
+    var result[10]
+    let restored = open("/decoded", OPEN_READ)
+    text_need(read(restored, result, 10) == 10) close(restored)
+    i = 0
+    while i < 10 { text_need(result[i] == points[i]) i = i + 1 }
+    var bad[4]
+    bad[0] = 192 bad[1] = 128 bad_octets(bad, 2)
+    bad[0] = 224 bad[1] = 128 bad[2] = 128 bad_octets(bad, 3)
+    bad[0] = 237 bad[1] = 160 bad[2] = 128 bad_octets(bad, 3)
+    bad[0] = 244 bad[1] = 144 bad[2] = 128 bad[3] = 128 bad_octets(bad, 4)
+    bad[0] = 226 bad[1] = 130 bad_octets(bad, 2)
+    bad[0] = 256 bad_octets(bad, 1)
+    bad[0] = -1 bad_octets(bad, 1)
+    text_need(utf8::encode(55296, bad) < 0 && utf8::encode(1114112, bad) < 0)
+    text_need(file_save("/kept", "keep", 4) == 0)
+    let invalid = spawn("/system/textconv", "textconv import /octets /kept", -1, -1, -1)
+    text_need(invalid >= 0 && wait(invalid) == 1)
+    let kept = open("/kept", OPEN_READ)
+    text_need(read(kept, result, 10) == 4) close(kept) result[4] = 0
+    text_need(same_line(result, "keep"))
+    // A multioctet codepoint straddles the decoder's sector-sized read buffer.
+    let boundary = open("/boundary", OPEN_WRITE)
+    var ascii[242]
+    i = 0
+    while i < 242 { ascii[i] = 65 i = i + 1 }
+    write(boundary, ascii, 242)
+    let count = utf8::encode(128578, bad)
+    write(boundary, bad, count) close(boundary)
+    let input = open("/boundary", OPEN_READ) utf8::begin(input)
+    i = 0
+    while i < 242 { text_need(utf8::next() == 65) i = i + 1 }
+    text_need(utf8::next() == 128578 && utf8::next() == -1) close(input)
+    puts("text boundary checks passed\n") exit(0)
+}

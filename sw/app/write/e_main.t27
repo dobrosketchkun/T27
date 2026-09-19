@@ -226,7 +226,9 @@ func set_menu(which) {
         ui_copy(menu_item_of(3), "save as")
         ui_copy(menu_item_of(4), "close buffer ^W")
         ui_copy(menu_item_of(5), "next buffer ^Tab")
-        menu_count = 6
+        ui_copy(menu_item_of(6), "import UTF-8")
+        ui_copy(menu_item_of(7), "export UTF-8")
+        menu_count = 8
     }
     if which == MENU_EDIT {
         ui_copy(menu_item_of(0), "undo    ^Z")
@@ -295,6 +297,8 @@ func chose_from_menu(item) {
             do_buffer_close()
         }
         if item == 5 { do_buffer_next() }
+        if item == 6 { do_import_utf8() }
+        if item == 7 { do_export_utf8() }
         return
     }
     if which == MENU_EDIT {
@@ -426,4 +430,18 @@ func answered() {
         }
     }
     after_change()
+}
+
+func do_import_utf8() {
+    if choose_file("open", "") < 0 { return }
+    if buffer_checkpoint() < 0 { say("cannot checkpoint current document") return }
+    if import_utf8(scratch) < 0 { say("invalid UTF-8 or read failure; document kept") return }
+    path[0] = 0 changed = 1 recovery_dirty[active_buffer] = 1
+    set_title() redraw_all() say("imported; save as a native document")
+}
+
+func do_export_utf8() {
+    if choose_file("save", "") < 0 { return }
+    if export_utf8(scratch) < 0 { say("cannot export UTF-8; destination kept") }
+    else { say("exported UTF-8; native document unchanged") }
 }

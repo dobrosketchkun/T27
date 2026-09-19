@@ -1,0 +1,46 @@
+func import_utf8(name) -> word {
+    let input = open(name, OPEN_READ)
+    if input < 0 { return -1 }
+    if save_sibling(".import") < 0 { close(input) return -1 }
+    let output = open(save_temp, OPEN_WRITE)
+    if output < 0 { close(input) return -1 }
+    var result = utf8::copy(input, output, 1)
+    close(input)
+    if close(output) < 0 { result = -1 }
+    if result == 0 { result = load(save_temp) }
+    delete(save_temp)
+    return result
+}
+
+func export_utf8(name) -> word {
+    if file_sibling(name) < 0 { return -1 }
+    let output = open(file_temp, OPEN_WRITE)
+    if output < 0 { return -1 }
+    var octets[243]
+    var encoded[4]
+    var used = 0 var row = 0 var bad = 0
+    while row < line_count && bad == 0 {
+        var column = 0
+        while column <= row_len[row] {
+            var c = 10
+            if column == row_len[row] && row + 1 == line_count { break }
+            if column < row_len[row] { c = @(line_at(row) + column * 3) }
+            let count = utf8::encode(c, encoded)
+            if count < 0 { bad = 1 break }
+            if used + count > 243 {
+                if write(output, octets, used) != used { bad = 1 break }
+                used = 0
+            }
+            var i = 0
+            while i < count { octets[used] = encoded[i] used = used + 1 i = i + 1 }
+            column = column + 1
+        }
+        row = row + 1 yield()
+    }
+    if bad == 0 && used > 0 && write(output, octets, used) != used { bad = 1 }
+    if close(output) < 0 { bad = 1 }
+    if bad { delete(file_temp) return -1 }
+    var mode = (1 << PERM_READ) + (1 << PERM_WRITE)
+    if stat(name, file_info) > 0 { mode = file_info[DIR_OFF_MODE / 3] }
+    return file_commit(name, mode)
+}

@@ -14,13 +14,24 @@ func main() {
         warn("term: no window to be had\n")
         exit(1)
     }
-    let pid = spawn("sh", "sh", fd, fd, fd)
+    var program[PATH_MAX_WORDS]
+    var command = "sh"
+    copy_line(program, "sh", PATH_MAX_WORDS)
+    var running_command = 0
+    if arg(1, program, PATH_MAX_WORDS) >= 0 { command = arg_tail(1) running_command = 1 }
+    let pid = spawn(program, command, fd, fd, fd)
     if pid < 0 {
         warn("term: cannot start a shell\n")
         close(fd)
         exit(1)
     }
     let status = wait(pid)
+    if running_command {
+        let message = "\nFinished. Press Enter to close, or close this window.\n"
+        write(fd, message, length_of(message))
+        var key[1]
+        while read(fd, key, 1) == 1 && key[0] != 10 { }
+    }
     close(fd)
     exit(status)
 }

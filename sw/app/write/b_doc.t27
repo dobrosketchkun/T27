@@ -6,6 +6,8 @@
 // either of them readable.
 
 func clear_document() {
+    var removed = 1
+    while removed < LINES { free(text[removed]) text[removed] = 0 row_len[removed] = 0 removed = removed + 1 }
     line_count = 1
     row_len[0] = 0
     @line_at(0) = 0
@@ -36,12 +38,13 @@ func add_char(c) {
         @(line_at(at) + row_len[at] * 3) = 0
         if line_count < LINES {
             line_count = line_count + 1
+            if storage_reserve(text, line_count - 1, 1) < 0 { line_count = line_count - 1 document_error = 1 return }
             row_len[line_count - 1] = 0
             @line_at(line_count - 1) = 0
         }
         return
     }
-    if row_len[at] >= COLUMNS - 1 {
+    if storage_reserve(text, at, row_len[at] + 2) < 0 {
         document_error = 1
         return
     }
@@ -51,24 +54,12 @@ func add_char(c) {
 }
 
 var loaded_lengths[LINES]
-var load_text = 0
-func load(where) -> word {
-    let fd = open(where, OPEN_READ)
-    return load_descriptor(fd)
-}
+func load(where) -> word { return load_descriptor(open(where, OPEN_READ)) }
 
 func load_descriptor(fd) -> word {
-    if fd < 0 {
-        document_error = 1
-        return -1
-    }
-    if load_text == 0 { load_text = try_alloc(LINES * COLUMNS * 3) }
-    let staged = load_text
-    if staged == 0 {
-        close(fd)
-        document_error = 1
-        return -1
-    }
+    if fd < 0 { document_error = 1 return -1 }
+    let staged = document_new()
+    if staged == 0 { close(fd) document_error = 1 return -1 }
     var row = 0
     var col = 0
     var bad = 0
@@ -80,35 +71,26 @@ func load_descriptor(fd) -> word {
         while i < got {
             let c = chunk[i]
             if c == 10 {
-                @(staged + (row * COLUMNS + col) * 3) = 0
+                @(staged[row] + (col + 1) * 3) = 0
                 loaded_lengths[row] = col
-                row = row + 1
-                col = 0
-                if row >= LINES { bad = 1 break }
+                row = row + 1 col = 0
+                if row >= LINES || storage_reserve(staged, row, 1) < 0 { bad = 1 break }
             } else {
-                if col >= COLUMNS - 1 || c == 0 { bad = 1 break }
-                @(staged + (row * COLUMNS + col) * 3) = c
+                if c == 0 || storage_reserve(staged, row, col + 2) < 0 { bad = 1 break }
+                @(staged[row] + (col + 1) * 3) = c
                 col = col + 1
             }
             i = i + 1
         }
     }
     close(fd)
-    if bad != 0 {
-        document_error = 1
-        return -1
-    }
-    @(staged + (row * COLUMNS + col) * 3) = 0
-    loaded_lengths[row] = col
+    if bad { document_free(staged) document_error = 1 return -1 }
+    @(staged[row] + (col + 1) * 3) = 0 loaded_lengths[row] = col
     clear_document()
-    load_text = text
-    text = staged
+    document_free(text) text = staged
     line_count = row + 1
     var j = 0
-    while j < line_count {
-        row_len[j] = loaded_lengths[j]
-        j = j + 1
-    }
+    while j < line_count { row_len[j] = loaded_lengths[j] j = j + 1 }
     document_error = 0
     return 0
 }
@@ -339,7 +321,7 @@ func forget_edits() {
 
 func insert_char(c) {
     let at = caret_line
-    if row_len[at] >= COLUMNS - 1 {
+    if storage_reserve(text, at, row_len[at] + 2) < 0 {
         document_error = 1
         return
     }
@@ -358,42 +340,26 @@ func insert_char(c) {
 
 // Split the line at the caret, which is what Enter does.
 func split_line() {
-    if line_count >= LINES {
-        document_error = 1
-        return
-    }
+    if line_count >= LINES { document_error = 1 return }
+    let rest = row_len[caret_line] - caret_col
+    // Allocate the new row before changing either content or the undo journal.
+    if storage_reserve(text, line_count, rest + 1) < 0 { document_error = 1 return }
+    let fresh = text[line_count]
     remember(U_SPLIT, caret_line, caret_col, 0)
     var i = line_count
     while i > caret_line + 1 {
-        // The lines below move down one. Copied rather than a list of
-        // pointers, because a line is a fixed slab and moving the slab is what
-        // keeps the whole document one array.
-        take_line(i, i - 1)
-        i = i - 1
+        text[i] = text[i - 1] row_len[i] = row_len[i - 1] i = i - 1
     }
+    text[caret_line + 1] = fresh
     line_count = line_count + 1
-    let rest = row_len[caret_line] - caret_col
     var j = 0
     while j < rest {
         @(line_at(caret_line + 1) + j * 3) = @(line_at(caret_line) + (caret_col + j) * 3)
         j = j + 1
     }
-    row_len[caret_line + 1] = rest
-    @(line_at(caret_line + 1) + rest * 3) = 0
-    row_len[caret_line] = caret_col
-    @(line_at(caret_line) + caret_col * 3) = 0
-    caret_line = caret_line + 1
-    caret_col = 0
-    changed = 1
-}
-
-func take_line(into, from) {
-    var i = 0
-    while i <= row_len[from] {
-        @(line_at(into) + i * 3) = @(line_at(from) + i * 3)
-        i = i + 1
-    }
-    row_len[into] = row_len[from]
+    row_len[caret_line + 1] = rest @(line_at(caret_line + 1) + rest * 3) = 0
+    row_len[caret_line] = caret_col @(line_at(caret_line) + caret_col * 3) = 0
+    caret_line = caret_line + 1 caret_col = 0 changed = 1
 }
 
 // Join this line with the one after it, which is what deleting a newline does.
@@ -402,7 +368,7 @@ func join_line(at) {
         return
     }
     let take = row_len[at + 1]
-    if row_len[at] + take >= COLUMNS {
+    if storage_reserve(text, at, row_len[at] + take + 1) < 0 {
         document_error = 1
         return
     }
@@ -414,12 +380,14 @@ func join_line(at) {
     }
     row_len[at] = row_len[at] + take
     @(line_at(at) + row_len[at] * 3) = 0
+    free(text[at + 1])
     var j = at + 1
     while j < line_count - 1 {
-        take_line(j, j + 1)
+        text[j] = text[j + 1] row_len[j] = row_len[j + 1]
         j = j + 1
     }
     line_count = line_count - 1
+    text[line_count] = 0 row_len[line_count] = 0
     changed = 1
 }
 
@@ -442,7 +410,7 @@ func delete_back() {
     if caret_line == 0 {
         return
     }
-    if row_len[caret_line - 1] + row_len[caret_line] >= COLUMNS {
+    if storage_reserve(text, caret_line - 1, row_len[caret_line - 1] + row_len[caret_line] + 1) < 0 {
         document_error = 1
         return
     }
@@ -467,7 +435,7 @@ func delete_selection() {
     }
     order_selection()
     if from_line != to_line {
-        if from_col + row_len[to_line] - to_col >= COLUMNS {
+        if storage_reserve(text, from_line, from_col + row_len[to_line] - to_col + 1) < 0 {
             document_error = 1
             return
         }

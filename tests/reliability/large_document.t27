@@ -1,0 +1,47 @@
+func large_need(ok, step) { if ok == 0 { warn("FAIL large document ") putnum(step) putc(10) exit(1) } }
+func main() {
+    text = document_new() undo_at = alloc(JOURNAL * ENTRY * 3)
+    large_need(text != 0, 1)
+    clear_document()
+    let output = open("/large", OPEN_WRITE)
+    var row[100]
+    var i = 0
+    while i < 100 { row[i] = 65 i = i + 1 }
+    i = 0
+    while i < 3000 {
+        large_need(write(output, row, 100) == 100 && write(output, "\n", 1) == 1, 2)
+        i = i + 1
+    }
+    i = 0
+    while i < 40 { large_need(write(output, row, 100) == 100, 3) i = i + 1 }
+    close(output)
+    large_need(load("/large") == 0 && line_count == 3001 && row_len[3000] == 4000, 4)
+    caret_line = 3000 caret_col = 2000
+    edit_begins() split_line()
+    large_need(line_count == 3002 && row_len[3000] == 2000 && row_len[3001] == 2000, 5)
+    large_need(undo() == 1 && line_count == 3001 && row_len[3000] == 4000, 6)
+    caret_line = 2999 caret_col = 50 edit_begins() insert_char(233)
+    large_need(row_len[2999] == 101 && @(line_at(2999) + 150) == 233, 7)
+    large_need(save("/large-saved") == 0, 8)
+    large_need(buffer_new() == 0, 9)
+    large_need(load("/large-saved") == 0 && row_len[2999] == 101 && row_len[3000] == 4000, 10)
+    large_need(@(line_at(2999) + 150) == 233, 11)
+    // Roll back a partially changed bulk operation, including undo and caret.
+    caret_line = 2999 caret_col = 50
+    let old_count = undo_count
+    large_need(edit_transaction_begin() == 0, 12)
+    edit_begins() insert_char(90) split_line() document_error = 1
+    edit_transaction_end()
+    large_need(line_count == 3001 && row_len[2999] == 101 && caret_line == 2999 && caret_col == 50, 13)
+    large_need(@(line_at(2999) + 150) == 233 && undo_count == old_count, 14)
+    clear_document() insert_char(233) insert_char(1488) insert_char(128578)
+    large_need(export_utf8("/external") == 0 && changed == 1, 15)
+    clear_document()
+    large_need(import_utf8("/external") == 0 && row_len[0] == 3, 16)
+    large_need(@line_at(0) == 233 && @(line_at(0) + 3) == 1488 && @(line_at(0) + 6) == 128578, 17)
+    var invalid[2]
+    invalid[0] = 192 invalid[1] = 128
+    large_need(file_save("/invalid", invalid, 2) == 0, 18)
+    large_need(import_utf8("/invalid") < 0 && row_len[0] == 3 && @line_at(0) == 233, 19)
+    puts("large document checks passed\n") exit(0)
+}

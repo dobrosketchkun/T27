@@ -12,18 +12,15 @@
 // already read, and the files of a program are compiled in the order their
 // names sort. Everything sized lives here.
 
-const LINES = 2187                     // in a document
-const COLUMNS = 243                    // in a line
-const SHOWN_MAX = 6561                 // display lines, which wrapping makes more
+const LINES = 6561                     // in a document
+const COLUMNS = 19683                    // in a line
+const SHOWN_MAX = 59049                 // display lines, which wrapping makes more
 const CHUNK = 243
 
 // ── the document ─────────────────────────────────────────────────────────
 
-// The document's characters, asked for when the program starts rather than
-// carved out of the program itself. A static array this size is a static array
-// in the file on the disk: half a megabyte of zeroes shipped, loaded and
-// mapped every time. Worse, it was silently larger than the image could hold,
-// so the program ran off the end of its own code and into its text.
+// A table of independently growing rows. Short lines allocate only their
+// content capacity; splitting moves row pointers instead of copying slabs.
 var text = 0
 var row_len[LINES]
 var line_count = 1                     // a document always has at least one line
@@ -140,11 +137,48 @@ const TOP_HIGH = 34                    // the row of menu buttons
 const FOOT = 26                        // the status line
 
 func line_at(index) -> word {
-    return text + index * COLUMNS * 3
+    return text[index] + 3
 }
 
 func say(what) {
     ui_copy(status_text, what)
     wid_label[status] = status_text
     ui_paint(status)
+}
+
+// Each row allocation starts with its capacity in words, including the NUL.
+func storage_reserve(table, index, needed) -> word {
+    if needed > COLUMNS || index < 0 || index >= LINES { return -1 }
+    let old = @(table + index * 3)
+    if old != 0 && @old >= needed { return 0 }
+    var room = 27
+    if old != 0 { room = @old }
+    while room < needed { room = room * 2 }
+    if room > COLUMNS { room = COLUMNS }
+    let fresh = try_alloc((room + 1) * 3)
+    if fresh == 0 { return -1 }
+    @fresh = room
+    if old != 0 {
+        var i = 0
+        while i < @old { @(fresh + (i + 1) * 3) = @(old + (i + 1) * 3) i = i + 1 }
+        free(old)
+    } else { @(fresh + 3) = 0 }
+    @(table + index * 3) = fresh
+    return 0
+}
+
+func document_new() -> word {
+    let table = try_alloc(LINES * 3)
+    if table == 0 { return 0 }
+    var i = 0
+    while i < LINES { @(table + i * 3) = 0 i = i + 1 }
+    if storage_reserve(table, 0, 1) < 0 { free(table) return 0 }
+    return table
+}
+
+func document_free(table) {
+    if table == 0 { return }
+    var i = 0
+    while i < LINES { free(@(table + i * 3)) i = i + 1 }
+    free(table)
 }

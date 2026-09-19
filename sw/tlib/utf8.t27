@@ -1,0 +1,99 @@
+module utf8
+
+// External octets occupy native words at the boundary. No bit-byte assumptions
+// leak into native strings, memory addressing or filesystem lengths.
+var input = -1
+var buffer[243]
+var position = 0
+var available = 0
+
+func begin(fd) { utf8::input = fd utf8::position = 0 utf8::available = 0 }
+
+func octet() -> word {
+    if utf8::position == utf8::available {
+        let got = read(utf8::input, utf8::buffer, 243)
+        if got < 0 { return -2 }
+        if got == 0 { return -1 }
+        utf8::available = got utf8::position = 0
+    }
+    let value = utf8::buffer[utf8::position]
+    utf8::position = utf8::position + 1
+    if value < 0 || value > 255 { return -2 }
+    return value
+}
+
+// -1 is clean EOF; -2 is malformed input or an I/O failure. Surrogates,
+// overlong forms, invalid octets and incomplete sequences are never replaced.
+func next() -> word {
+    let first = utf8::octet()
+    if first < 128 { return first }
+    var left = 0
+    var value = 0
+    var minimum = 0
+    if first >= 194 && first <= 223 { left = 1 value = first - 192 minimum = 128 }
+    if first >= 224 && first <= 239 { left = 2 value = first - 224 minimum = 2048 }
+    if first >= 240 && first <= 244 { left = 3 value = first - 240 minimum = 65536 }
+    if left == 0 { return -2 }
+    while left > 0 {
+        let tail = utf8::octet()
+        if tail < 128 || tail > 191 { return -2 }
+        value = value * 64 + tail - 128
+        left = left - 1
+    }
+    if value < minimum || value > 1114111 || value >= 55296 && value <= 57343 { return -2 }
+    return value
+}
+
+func encode(value, into) -> word {
+    if value < 0 || value > 1114111 || value >= 55296 && value <= 57343 { return -1 }
+    if value < 128 { @into = value return 1 }
+    var count = 2
+    var lead = 192
+    if value >= 2048 { count = 3 lead = 224 }
+    if value >= 65536 { count = 4 lead = 240 }
+    var remaining = value
+    var at = count - 1
+    while at > 0 {
+        // REM is balanced; recover the nonnegative base-64 digit explicitly.
+        var quotient = remaining / 64
+        var digit = remaining % 64
+        if digit < 0 { digit = digit + 64 quotient = quotient - 1 }
+        @(into + at * 3) = 128 + digit
+        remaining = quotient at = at - 1
+    }
+    @into = lead + remaining
+    return count
+}
+
+func copy(input, output, importing) -> word {
+    var buffer[243]
+    var used = 0
+    var codepoint[1]
+    var octets[4]
+    utf8::begin(input)
+    while 1 {
+        var value = 0
+        if importing {
+            value = utf8::next()
+            if value == -1 { break }
+            if value < 0 { return -1 }
+            buffer[used] = value used = used + 1
+        } else {
+            let got = read(input, codepoint, 1)
+            if got == 0 { break }
+            if got < 0 { return -1 }
+            let size = utf8::encode(codepoint[0], octets)
+            if size < 0 { return -1 }
+            if used + size > 243 {
+                if write(output, buffer, used) != used { return -1 }
+                used = 0
+            }
+            var i = 0
+            while i < size { buffer[used] = octets[i] used = used + 1 i = i + 1 }
+        }
+        if used == 243 { if write(output, buffer, used) != used { return -1 } used = 0 yield() }
+    }
+    if used > 0 && write(output, buffer, used) != used { return -1 }
+    return 0
+}
+

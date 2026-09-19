@@ -1,0 +1,83 @@
+// Streaming native-text search with KMP state across sector boundaries.
+var needle[243]
+var prefix[243]
+var needle_words = 0
+var matches = 0
+var failed = 0
+
+func scan_file(path) {
+    let fd = open(path, OPEN_READ)
+    if fd < 0 { failed = 1 return }
+    var buffer[243]
+    var matched = 0 var line = 1 var reported = 0
+    while 1 {
+        let count = read(fd, buffer, 243)
+        if count < 0 { failed = 1 }
+        if count <= 0 { break }
+        var i = 0
+        while i < count {
+            let c = buffer[i]
+            if c == 10 { line = line + 1 reported = 0 matched = 0 }
+            else {
+                while matched > 0 && c != needle[matched] { matched = prefix[matched - 1] }
+                if c == needle[matched] { matched = matched + 1 }
+                if matched == needle_words {
+                    if reported == 0 { puts(path) putc(58) putnum(line) putc(10) matches = matches + 1 reported = 1 }
+                    matched = prefix[matched - 1]
+                }
+            }
+            i = i + 1
+        }
+        yield()
+    }
+    close(fd)
+}
+
+func walk(path, depth) {
+    if depth >= 81 { failed = 1 return }
+    var entry[DIR_ENTRY_WORDS]
+    var child[PATH_MAX_WORDS]
+    var fd = open(path, OPEN_READ)
+    if fd < 0 { failed = 1 return }
+    while read_entry(fd, entry) != 0 {
+        if is_self_or_parent(entry) == 0 {
+            let size = length_of(path)
+            let leaf = length_of(entry)
+            if size + leaf + 2 > PATH_MAX_WORDS { failed = 1 }
+            else {
+                copy_line(child, path, PATH_MAX_WORDS)
+                var at = size
+                if at > 0 && child[at - 1] != PATH_SEPARATOR { child[at] = PATH_SEPARATOR at = at + 1 }
+                copy_line(child + at * 3, entry, PATH_MAX_WORDS - at)
+                let resume = seek(fd, 0, SEEK_CURRENT)
+                close(fd)
+                if entry[DIR_OFF_KIND / 3] == KIND_DIRECTORY { walk(child, depth + 1) }
+                else { if is_runnable(entry) <= 0 { scan_file(child) } }
+                fd = open(path, OPEN_READ)
+                if fd < 0 { failed = 1 return }
+                if seek(fd, resume, SEEK_START) < 0 { failed = 1 break }
+            }
+        }
+        yield()
+    }
+    close(fd)
+}
+
+func main() {
+    var root[PATH_MAX_WORDS]
+    var info[DIR_ENTRY_WORDS]
+    if arg(1, root, PATH_MAX_WORDS) < 0 || arg(2, needle, 243) <= 0 {
+        warn("search directory text (native documents, case sensitive)\n") exit(1)
+    }
+    if stat(root, info) <= 0 || info[DIR_OFF_KIND / 3] != KIND_DIRECTORY { exit(1) }
+    needle_words = length_of(needle)
+    var i = 1 var at = 0
+    while i < needle_words {
+        while at > 0 && needle[i] != needle[at] { at = prefix[at - 1] }
+        if needle[i] == needle[at] { at = at + 1 }
+        prefix[i] = at i = i + 1
+    }
+    walk(root, 0)
+    if failed { warn("search: some paths could not be read\n") exit(1) }
+    exit(0)
+}

@@ -1,0 +1,41 @@
+var search_checks = 0
+func search_need(ok) { search_checks = search_checks + 1 if ok == 0 { warn("FAIL directory search ") putnum(search_checks) putc(10) exit(1) } }
+func main() {
+    search_need(mkdir("/hay") == 0 && mkdir("/hay/sub") == 0)
+    let a = open("/hay/sub/a", OPEN_WRITE)
+    var padding[242]
+    var i = 0
+    while i < 242 { padding[i] = 120 i = i + 1 }
+    write(a, padding, 242)
+    write(a, "aaab aaab\nmissing\naaab\n", 23) close(a)
+    let b = open("/hay/b", OPEN_WRITE)
+    write(b, "aaaab\n", 6) close(b)
+    let out = open("/results", OPEN_WRITE)
+    let child = spawn("/system/search", "search /hay aaab", -1, out, -1)
+    close(out)
+    search_need(child >= 0 && wait(child) == 0)
+    let result = open("/results", OPEN_READ)
+    var text[100]
+    let count = read(result, text, 99) close(result)
+    text[count] = 0
+    search_need(same_line(text, "/hay/sub/a:1\n/hay/sub/a:3\n/hay/b:1\n"))
+    // A full output pipe suspends only the worker; the parent stays runnable
+    // and can cancel it. Both pipe endpoints and the child are then reclaimed.
+    let many = open("/hay/many", OPEN_WRITE)
+    i = 0
+    while i < 100 { write(many, "aaab\n", 5) i = i + 1 }
+    close(many)
+    var before[4] var after[4] var ends[2]
+    syscall(SYS_RESOURCES, -1, before)
+    search_need(pipe(ends) == 0)
+    let running = spawn("/system/search", "search /hay aaab", -1, ends[1], -1)
+    close(ends[1])
+    var interests[2]
+    interests[0] = WAIT_READ interests[1] = ends[0]
+    search_need(running >= 0 && wait_set(interests, 1, 30000) == 1)
+    search_need(kill(running) == 0 && wait(running) == -1)
+    close(ends[0])
+    syscall(SYS_RESOURCES, -1, after)
+    search_need(before[0] == after[0])
+    puts("directory search checks passed\n") exit(0)
+}

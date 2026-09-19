@@ -9,6 +9,20 @@ const FOOT_HIGH = 28
 // where they were.
 const PICK_HIGH = 38                   // the strip with the name and the buttons
 
+var content_search_button = -1
+
+func content_search() {
+    let query = field_at(search_field)
+    if @query == 0 { say("enter text in the search field first") return }
+    var launch[729]
+    copy_line(launch, "runapp /system/term /system/search ", 729)
+    if quote_word(launch, here, 729) < 0 { return }
+    let at = length_of(launch)
+    launch[at] = 32 launch[at + 1] = 0
+    if quote_word(launch, query, 729) < 0 { return }
+    if session::launch(launch) < 0 { say("cannot start search") }
+}
+
 func lay_out() {
     let inner_top = TOP_HIGH
     // The status line keeps the foot; the picking strip goes above it, and the
@@ -60,7 +74,9 @@ func lay_out() {
     wid_y[status] = foot
     // Stopping before the button, not at the window's edge: a label draws as
     // far as it is allowed, and this one was running underneath it.
-    wid_w[status] = wid_x[view_button] - PAD * 2
+    wid_x[content_search_button] = wid_x[view_button] - wid_w[content_search_button] - PAD
+    wid_y[content_search_button] = foot - 4
+    wid_w[status] = wid_x[content_search_button] - PAD * 2
 }
 
 var suggested[PATH_MAX_WORDS]
@@ -211,6 +227,7 @@ func main() {
     // Made with the longer of the two words it will ever say: a button that
     // fits its first label and not its second clips the second.
     view_button = ui_button_fit(0, 0, "details")
+    content_search_button = ui_button_fit(0, 0, "find text")
     // Last, so they are on top for both drawing and pressing -- see ui_at.
     menu = ui_list(0, 0, 150, 100)
     build_menu()
@@ -337,6 +354,7 @@ func main() {
         if what == path_field {
             go_to(field_at(path_field))
         }
+        if what == content_search_button { content_search() }
         if what == search_field {
             gather()
             ui_show(main_list)

@@ -267,7 +267,7 @@ func main() {
         exit(1)
     }
 
-    text = try_alloc(LINES * COLUMNS * 3)
+    text = document_new()
     if text == 0 {
         warn("write: no room for a document")
         exit(1)
