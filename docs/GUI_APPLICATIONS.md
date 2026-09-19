@@ -188,4 +188,4 @@ for the device, kernel and application contracts and regression checks.
 
 ## File Transfer
 
-Open File Transfer from Applications, then open `t27-transfer.exe` on Windows (or `transfer.cmd` in the checkout). The host app browses both filesystems and transfers selected files or nested folders in either direction. The guest window shows activity and has **Open local folder** and **Stop sharing** controls. See [File Transfer](FILE_TRANSFER.md) for representation choices, conflict behavior and limits.
+Open File Transfer from Applications, then open `t27-transfer.exe` on Windows (or `transfer.cmd` in the checkout). The host app uses native Windows pickers to add files and folders to a send package. Its separate Receive tab downloads guest selections to a natively chosen Windows folder. The guest window shows activity and has **Open local folder** and **Stop sharing** controls. See [File Transfer](FILE_TRANSFER.md) for representation choices, conflict behavior and limits.

@@ -155,7 +155,8 @@ Moving a file in or out
 -----------------------
 
 Open File Transfer in the guest launcher, then double-click t27-transfer.exe
-on Windows. Browse both panes and Send or Receive selected files and folders.
+on Windows. Add files/folders using native Windows pickers, then Send package.
+Use the Receive tab to download guest items to a Windows folder.
 Interactive graphical sessions configure the local link automatically.
 
 Existing destinations are kept. Raw mode preserves host octets; native text

@@ -129,5 +129,5 @@ Browse: page input is paused while loading; clicks and scrolls are not replayed.
 Browse: wait for the response before following links or scrolling the new page.
 
 # File Transfer
-Open File Transfer in Applications to allow host access. On Windows, double-click transfer.cmd in the checkout or t27-transfer.exe in the package. The host app browses both sides: select files or folders and choose Send or Receive. Folder trees include empty folders. Existing destination names are refused. Cancel keeps completed files but discards the current incoming guest file.
+Open File Transfer in Applications to allow host access. On Windows, double-click transfer.cmd in the checkout or t27-transfer.exe in the package. On the host, use Add files or Add folders to select items in Windows Explorer dialogs, then Send package. Receiving has its own tab. Folder trees include empty folders. Existing destination names are refused. Cancel keeps completed files but discards the current incoming guest file.
 Use Raw for pictures and binary data, Convert native text for Write documents, and Native T27 words for lossless native archives. Text/word modes apply to every selected file. Close the guest window to stop sharing.

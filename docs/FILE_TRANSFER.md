@@ -5,13 +5,18 @@
 1. Boot the graphical OS normally. Interactive simulator sessions now set up the local transfer link automatically (guest UDP port 9001, host port 9002).
 2. In the guest, open **Applications > File Transfer**. Its window explains access, shows activity, opens the local `/workspace` folder in Files, and stops sharing when closed.
 3. On Windows, double-click **transfer.cmd** in this checkout, or **t27-transfer.exe** in the packaged system. Developers can also run `do.py transfer`. No Python is needed by the packaged Windows app.
-4. Choose a Windows folder on the left. Browse the guest destination on the right. Double-click folders to enter them; use Up to return. Select files or folders with Ctrl/Shift, then **Send to T27** or **Receive from T27**. Entire trees, including empty folders, are copied.
+4. Click **Add files...** or **Add folders...**. The native Windows Explorer picker supports multiple selections. Repeat to combine items from different locations, or drag them from Explorer into the package.
+5. Review the package, remove unwanted items, and set **Destination folder in T27** (default `/workspace`). Press **F2** on an item to change its destination name without renaming the Windows original. Click **Send package**. Entire folder trees, including empty folders, are copied.
 
-Both panes have editable location fields. Enter opens the typed folder. The guest starts at `/workspace`, creating it when necessary. Use the host port controls only if the simulator was started with different `--net` / `--net-peer` values. For a terminal simulator, specify `--net 9001 --net-peer 9002` and run `share` first. Scripted `--frames` runs keep their explicit network configuration.
+The package shows each item's source and state: Ready, Sending, Sent, Failed or Cancelled. Sent items stay visible and are excluded from subsequent sends; failed and cancelled items can be retried. Exact duplicate source paths are ignored. Conflicting destination names are caught before sending. **Clear package** removes the queue, not the files.
+
+To receive, open the **Receive from T27** tab, browse the guest and select items. **Receive selected...** opens a native Windows folder picker for the destination. There is no custom Windows filesystem browser and no recursive scan when adding a folder; traversal runs in the transfer worker.
+
+The guest starts at `/workspace`, creating it when necessary. On the Receive tab, Enter opens the typed guest folder; double-click enters a folder and Up returns to its parent. Connection settings are on their own tab; use the port controls only if the simulator was started with different `--net` / `--net-peer` values. For a terminal simulator, specify `--net 9001 --net-peer 9002` and run `share` first. Scripted `--frames` runs keep their explicit network configuration.
 
 ## File representations
 
-Choose the representation before transferring. It applies to every file selected, including all files in selected folders:
+Choose the representation before transferring. It applies to the whole send package or receive selection, including every file inside folders:
 
 | Mode | Use for | Conversion |
 | --- | --- | --- |
@@ -23,7 +28,7 @@ Raw export refuses words outside 0–255. Native text refuses invalid Unicode, a
 
 ## Conflicts, cancellation and limits
 
-Existing destination roots are refused. Rename or move the old item in Windows Explorer or guest Files before retrying. A folder copy does not merge or overwrite an existing tree.
+Existing destination roots are refused. Use F2 to give a queued item a different destination name, or rename/move the old destination in Windows Explorer or guest Files before retrying. A folder copy does not merge or overwrite an existing tree.
 
 Progress shows the current file and item count, with word counts during large uploads. Cancel stops the remaining queue and aborts the guest's active upload. Completed files and folders remain. Incoming guest files are staged and published only after the complete transfer is checked and synchronized. Closing File Transfer removes its pending file; abandoned uploads also expire after 30 seconds of guest time. Host downloads are staged alongside their destination and published without replacement using a hard link; the destination filesystem must support hard links (including NTFS). A forcibly terminated host may leave a `.t27-pending-*` temporary file, which can be deleted.
 
@@ -45,6 +50,8 @@ Destinations are exact new paths, including the final filename or folder name.
 
 ## Implementation and validation
 
-Completed: directory inspection/creation in `spec/transfer.toml`; checked recursive transfers; staged guest writes; explicit encodings; Windows two-pane GUI embedded in the native distribution; guest launcher entry and network policy; automatic local link for interactive sessions.
+Completed: directory inspection/creation in `spec/transfer.toml`; checked recursive transfers; staged guest writes; explicit encodings; Windows package queue with native Explorer pickers embedded in the native distribution; guest launcher entry and network policy; automatic local link for interactive sessions.
 
-`tests/reliability/transfer.py` exercises real guest transfers, nested and empty directories, binary and text round trips, conflicts, limits and interruption. On Windows it also operates the host GUI's actual Send/Receive buttons through `transfer_gui.ps1`. The GUI uses the native client; guest code performs every guest filesystem operation.
+`tests/reliability/transfer.py` exercises real guest transfers, nested and empty directories, binary and text round trips, conflicts, limits and interruption. On Windows it also operates the host GUI's actual Add/Remove/Clear/Send/Receive/Cancel handlers through `transfer_gui.ps1`. `native_picker.py` exercises the real Windows dialogs and verifies returned file/folder selections and cancellation. The GUI uses the native client; guest code performs every guest filesystem operation.
+
+Host UI revision: replace local directory browsing with native file/folder selection; keep a reviewable mixed-location package; move receive browsing and connection settings to separate tabs; verify selection, queue changes, transfers and cancellation.

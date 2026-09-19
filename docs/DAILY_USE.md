@@ -141,4 +141,4 @@ Calculator, Archive Manager and offline Help are documented in
 
 ### Moving files between Windows and T27
 
-Open **File Transfer** in the guest launcher, then double-click **transfer.cmd** in the checkout (or **t27-transfer.exe** in the packaged system). The two-pane host app sends and receives selected files and nested folders. `do.py transfer` opens the same app. See [the transfer guide](FILE_TRANSFER.md) for text conversion, cancellation and limits.
+Open **File Transfer** in the guest launcher, then double-click **transfer.cmd** in the checkout (or **t27-transfer.exe** in the packaged system). Use native Windows pickers to add files and folders from different locations to a package, then click **Send package**. Receiving has its own tab. `do.py transfer` opens the same app. See [the transfer guide](FILE_TRANSFER.md) for text conversion, cancellation and limits.

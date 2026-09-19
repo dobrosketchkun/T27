@@ -77,6 +77,8 @@ def run(image=None):
         copy(source / 'empty.txt', 't27:/workspace/after-cancel.txt')
         print('ok: nested/empty folders, all octets, UTF-8/native text, conflicts, path limits and interrupted writes', flush=True)
         if sys.platform == 'win32':
+            from native_picker import run as native_pickers
+            native_pickers(work)
             result = subprocess.run(['powershell.exe', '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File',
                 str(Path(__file__).with_name('transfer_gui.ps1')), '-CopyExe', str(do.FAST_COPY),
                 '-GuestPort', str(guest_port), '-HostPort', str(host_port), '-Work', str(work)],

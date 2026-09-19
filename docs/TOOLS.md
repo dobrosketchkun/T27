@@ -219,7 +219,7 @@ is the guest's own DNS, TLS and protocol code. `gem` and `browse` inside the
 machine are what use it (`docs/USING.md`), and the emulator neither knows nor
 can be told what they are saying.
 
-**File Transfer GUI:** open File Transfer in the guest launcher, then double-click `transfer.cmd` in the checkout or `t27-transfer.exe` in the package (`do.py transfer` also works). Browse both panes and send or receive individual files or whole folder trees. See [File Transfer](FILE_TRANSFER.md) for formats, cancellation and limits. Interactive graphical sessions configure the local link automatically.
+**File Transfer GUI:** open File Transfer in the guest launcher, then double-click `transfer.cmd` in the checkout or `t27-transfer.exe` in the package (`do.py transfer` also works). Use **Add files** and **Add folders** to select items in native Windows dialogs, then **Send package**. The Receive tab downloads guest selections to a folder chosen with a native picker. See [File Transfer](FILE_TRANSFER.md) for formats, cancellation and limits. Interactive graphical sessions configure the local link automatically.
 
 `t27-copy` is the command-line client on that segment. Start a machine with `--net 9001 --net-peer 9002`, run `share` on it, and:
 

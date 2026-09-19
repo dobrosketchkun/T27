@@ -8,37 +8,61 @@ function Pump {
     if($script:job){throw 'GUI operation timed out'}
 }
 $port.Value=$HostPort;$peer.Value=$GuestPort
-$form.Show();[Windows.Forms.Application]::DoEvents();Pump
-if($guestList.Items.Count -lt 1){throw ('Guest pane is empty: '+$log.Text)}
-$hostBox.Text=$Work;Refresh-Host
+$form.Show();[Windows.Forms.Application]::DoEvents()
+if($script:job){throw 'Send screen must not browse or connect during startup'}
 $guiSource=Join-Path $Work 'gui.txt';[IO.File]::WriteAllText($guiSource,'sent from the host GUI')
 $uiFolder=Join-Path $Work 'ui-folder';[void][IO.Directory]::CreateDirectory((Join-Path $uiFolder 'empty'))
 [IO.File]::WriteAllText((Join-Path $uiFolder 'nested.txt'),'a nested GUI file')
-Refresh-Host
-foreach($item in $hostList.Items){if($item.Text -in @('gui.txt','ui-folder')){$item.Selected=$true}}
+$other=Join-Path $Work 'elsewhere';[void][IO.Directory]::CreateDirectory($other)
+$otherFile=Join-Path $other 'second.txt';[IO.File]::WriteAllText($otherFile,'another location')
+# Exercise the same button handlers after the native picker returns selections.
+$script:chosen=@($guiSource,$otherFile)
+function Select-Local($folders,$multiple,$title){$script:lastPicker=@($folders,$multiple,$title);return $script:chosen}
+$addFiles.PerformClick()
+if($script:lastPicker[0] -or -not $script:lastPicker[1]){throw 'Add files must request native multiselect'}
+$script:chosen=@($uiFolder);$addFolders.PerformClick()
+if(-not $script:lastPicker[0] -or -not $script:lastPicker[1]){throw 'Add folders must request native folder multiselect'}
+$addFolders.PerformClick()
+if($packageList.Items.Count -ne 3){throw 'Duplicate paths must not be queued twice'}
+$script:chosen=@();$addFiles.PerformClick()
+if($packageList.Items.Count -ne 3){throw 'Cancelling the picker changed the package'}
+$packageList.Items[1].Selected=$true;$remove.PerformClick()
+if($packageList.Items.Count -ne 2){throw 'Remove selected failed'}
+$script:chosen=@($otherFile);$addFiles.PerformClick()
+$collision=Join-Path $other 'gui.txt';[IO.File]::WriteAllText($collision,'same basename, different source')
+$script:chosen=@($collision);$addFiles.PerformClick();$send.PerformClick()
+if($script:job -or -not $status.Text.Contains('same destination name')){throw 'Destination collision was not caught before sending'}
+$packageList.Items[3].Text='renamed.txt'
+$bitmap=New-Object Drawing.Bitmap($form.Width,$form.Height)
+$form.DrawToBitmap($bitmap,(New-Object Drawing.Rectangle(0,0,$form.Width,$form.Height)))
+$bitmap.Save((Join-Path $Work 'host-package.png'));$bitmap.Dispose()
 $send.PerformClick();Pump
-if(-not ($guestList.Items | Where-Object {$_.Text -eq 'gui.txt'})){throw ('Send button failed: '+$log.Text)}
+if(@($packageList.Items | Where-Object {$_.SubItems[2].Text -ne 'Sent'}).Count){throw ('Package send failed: '+$log.Text)}
+$tabs.SelectedTab=$receiveTab;[Windows.Forms.Application]::DoEvents();Pump
+if(-not ($guestList.Items | Where-Object {$_.Text -eq 'gui.txt'})){throw ('Guest files missing: '+$log.Text)}
+if(-not ($guestList.Items | Where-Object {$_.Text -eq 'renamed.txt'})){throw 'Destination rename was not used'}
+if(-not [IO.File]::Exists($collision)){throw 'Destination rename changed the Windows source'}
 $receiveFolder=Join-Path $Work 'gui-received';[void][IO.Directory]::CreateDirectory($receiveFolder)
-$hostBox.Text=$receiveFolder;Refresh-Host
-foreach($item in $guestList.Items){if($item.Text -in @('gui.txt','ui-folder')){$item.Selected=$true}}
-$receive.PerformClick();Pump
+foreach($item in $guestList.Items){if($item.Text -in @('gui.txt','ui-folder','second.txt')){$item.Selected=$true}}
+$script:chosen=@($receiveFolder);$receive.PerformClick();Pump
+if(-not $script:lastPicker[0] -or $script:lastPicker[1]){throw 'Receive must use a native destination folder picker'}
 if([IO.File]::ReadAllText((Join-Path $receiveFolder 'gui.txt')) -ne 'sent from the host GUI'){throw 'Receive button failed'}
 if(-not [IO.Directory]::Exists((Join-Path $receiveFolder 'ui-folder/empty'))){throw 'Empty GUI folder lost'}
 if([IO.File]::ReadAllText((Join-Path $receiveFolder 'ui-folder/nested.txt')) -ne 'a nested GUI file'){throw 'Nested GUI file lost'}
-$bitmap=New-Object Drawing.Bitmap($form.Width,$form.Height)
-$form.DrawToBitmap($bitmap,(New-Object Drawing.Rectangle(0,0,$form.Width,$form.Height)))
-$bitmap.Save((Join-Path $Work 'host-gui.png'));$bitmap.Dispose()
-$hostBox.Text=$Work;Refresh-Host;$log.Clear()
-foreach($item in $hostList.Items){if($item.Text -eq 'big.bin'){$item.Selected=$true}}
-$send.PerformClick()
+if([IO.File]::ReadAllText((Join-Path $receiveFolder 'second.txt')) -ne 'another location'){throw 'Mixed-location package lost a file'}
+$tabs.SelectedTab=$sendTab;$clear.PerformClick();$log.Clear()
+if($packageList.Items.Count){throw 'Clear package failed'}
+$script:chosen=@((Join-Path $Work 'big.bin'));$addFiles.PerformClick();$send.PerformClick()
 $until=[DateTime]::UtcNow.AddSeconds(30)
 while($script:job -and -not $log.Text.Contains('words') -and [DateTime]::UtcNow -lt $until){
     [Windows.Forms.Application]::DoEvents();Start-Sleep -Milliseconds 50
 }
 if(-not $script:job -or -not $log.Text.Contains('words')){throw 'Large GUI upload did not start'}
 $cancel.PerformClick();Pump
+if($packageList.Items[0].SubItems[2].Text -ne 'Cancelled'){throw 'Cancelled item not kept in package'}
+Refresh-Guest;Pump
 if($guestList.Items | Where-Object {$_.Text -eq 'big.bin' -or $_.Text.StartsWith('.pending-')}){throw 'GUI cancellation published an incomplete file'}
 $form.Close()
-Write-Output 'ok: host GUI connects, browses, sends/receives files and folders, and cancels an upload through its actual buttons'
+Write-Output 'ok: mixed-location package, native picker contracts, deduplication, remove/clear, send/receive and cancellation'
 '@)
 & ([scriptblock]::Create($source)) -CopyExe $CopyExe
