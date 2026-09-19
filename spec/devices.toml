@@ -465,6 +465,14 @@ summary = "keys, as characters where there is one and as codes where there is no
   summary = "write anything to lower slot 7"
 
 
+  [[devices.registers]]
+  name    = "ACTION"
+  index   = 5
+  address = -5109
+  width   = "word"
+  access  = "r"
+  summary = "action of last EVENT: 0 deliberate press, +1 auto-repeat, -1 release/cancel repeats (key code ignored). Device keeps at most one repeat pending; release removes queued repeats, preserving deliberate presses"
+
 # ─── slot 8: mouse ─────────────────────────────────────────────────────────
 
 [[devices]]

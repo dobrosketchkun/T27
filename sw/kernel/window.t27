@@ -287,6 +287,7 @@ func win_open(owner, title, w, h) -> word {
     win_minw[id] = WIN_MIN_WIDTH win_minh[id] = WIN_MIN_HEIGHT
     win_head[id] = 0
     win_count_of[id] = 0
+    win_input_busy[id] = 0
     win_owner[id] = owner
     win_w[id] = width
     win_h[id] = height
@@ -936,6 +937,7 @@ func win_in_grip(id, x, y) -> word {
 // a drag into a jump. When one does fill, the oldest go: what a program most
 // needs is where things are now.
 
+var win_input_busy[27]
 var win_head[27]                       // the oldest waiting event
 var win_count_of[27]                   // how many are waiting
 
@@ -955,6 +957,15 @@ func win_post_more(id, kind, a, b, c, d) {
     }
     if win_state[id] != WINDOW_LIVE {
         return
+    }
+    if win_input_busy[id] && (kind == EVENT_KEY || kind == EVENT_MOUSE) { return }
+    if kind == EVENT_KEY && c == 1 {
+        var queued = 0
+        while queued < win_count_of[id] {
+            let pending = win_event_at(id, win_head[id] + queued)
+            if @(pending + EVENT_OFF_KIND) == EVENT_KEY && @(pending + EVENT_OFF_C) == 1 { return }
+            queued = queued + 1
+        }
     }
     if win_count_of[id] >= WIN_EVENTS {
         // Full. Drop the oldest, which is the one least worth having.
@@ -1094,4 +1105,36 @@ func win_next_event(id, root, into) -> word {
     win_head[id] = floor_rem(win_head[id] + 1, WIN_EVENTS)
     win_count_of[id] = win_count_of[id] - 1
     return 1
+}
+
+// Compact in queue order, keeping lifecycle events and deliberate input.
+// all_input is used at a blocking-operation boundary; otherwise only repeats go.
+func win_discard_input(id, all_input) {
+    var kept = 0 var i = 0
+    while i < win_count_of[id] {
+        let source = win_event_at(id, win_head[id] + i)
+        let kind = @(source + EVENT_OFF_KIND)
+        var discard = kind == EVENT_KEY && @(source + EVENT_OFF_C) == 1
+        if all_input && (kind == EVENT_KEY || kind == EVENT_MOUSE) { discard = 1 }
+        if discard == 0 {
+            let destination = win_event_at(id, win_head[id] + kept)
+            var field_index = 0
+            while field_index < EVENT_WORDS {
+                @(destination + field_index * TRYTES_PER_WORD) = @(source + field_index * TRYTES_PER_WORD)
+                field_index = field_index + 1
+            }
+            kept = kept + 1
+        }
+        i = i + 1
+    }
+    win_count_of[id] = kept
+}
+func input_cancel_repeats() {
+    var id = 0
+    while id < WIN_WINDOWS {
+        if win_state[id] == WINDOW_LIVE { win_discard_input(id, 0) }
+        id = id + 1
+    }
+    id = 0
+    while id < CONSOLES { if con_used[id] { con_discard_repeats(id) } id = id + 1 }
 }

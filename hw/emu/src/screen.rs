@@ -310,22 +310,38 @@ pub const ALT: u32 = 2;
 
 #[derive(Default)]
 pub struct Keyboard {
-    events: std::collections::VecDeque<(i64, i64)>,
+    events: std::collections::VecDeque<(i64, i64, i64)>,
     modifiers: i64,
     event_modifiers: i64,
+    event_action: i64,
     irq_enable: bool,
 }
 
 impl Keyboard {
     /// A key with a character of its own.
     pub fn push_char(&mut self, c: char) {
-        self.events.push_back((c as i64, self.modifiers));
+        self.push_input(c as i64, 0);
     }
 
     /// A key without one — arrows, function keys. Codes are negative, so the
     /// sign trit separates the two kinds and no character has to be stolen.
     pub fn push_key(&mut self, code: i64) {
-        self.events.push_back((code, self.modifiers));
+        self.push_input(code, 0);
+    }
+
+    /// Presses are lossless; auto-repeat represents a held state, not a backlog.
+    pub fn push_input(&mut self, code: i64, action: i64) {
+        if !(-1..=1).contains(&action) || code == 0 { return; }
+        if action < 0 {
+            self.events.retain(|event| event.2 != 1);
+        } else if action == 1 && self.events.iter().any(|event| event.2 == 1) {
+            return;
+        }
+        self.events.push_back((code, self.modifiers, action));
+    }
+
+    pub fn cancel_repeats(&mut self) {
+        self.push_input(t27_core::isa::key::ESCAPE, -1);
     }
 
     pub fn set_modifier(&mut self, trit: u32, held: bool) {
@@ -349,12 +365,13 @@ impl Device for Keyboard {
     fn read(&mut self, index: i64) -> Option<i64> {
         match index {
             0 => Some(match self.events.pop_front() {
-                Some((key, modifiers)) => { self.event_modifiers = modifiers; key }
+                Some((key, modifiers, action)) => { self.event_modifiers = modifiers; self.event_action = action; key }
                 None => 0,
             }),
             1 => Some(!self.events.is_empty() as i64),
             2 => Some(self.event_modifiers),
             3 => Some(self.irq_enable as i64),
+            5 => Some(self.event_action),
             _ => None,
         }
     }

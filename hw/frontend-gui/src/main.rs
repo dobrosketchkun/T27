@@ -342,11 +342,8 @@ impl App {
             keyboard.set_modifier(screen::CONTROL, modifiers & 4 != 0);
             keyboard.set_modifier(screen::SHIFT, modifiers & 1 != 0);
             keyboard.set_modifier(screen::ALT, modifiers & 2 != 0);
-            if key < 0 {
-                keyboard.push_key(key);
-            } else if let Some(c) = u32::try_from(key).ok().and_then(char::from_u32) {
-                keyboard.push_char(c);
-            }
+            if modifiers & 16 != 0 { keyboard.cancel_repeats(); }
+            else { keyboard.push_input(key, i64::from(modifiers & 8 != 0)); }
         }
     }
 
@@ -447,16 +444,18 @@ impl ApplicationHandler for App {
                 if self.scripted {
                     return;
                 }
-                if event.state != ElementState::Pressed {
-                    return;
-                }
                 let Some(keyboard) = self.machine.device_as::<Keyboard>(7) else {
                     return;
                 };
+                if event.state == ElementState::Released {
+                    keyboard.cancel_repeats();
+                    return;
+                }
+                let action = i64::from(event.repeat);
                 match &event.logical_key {
                     Key::Character(text) => {
                         for c in text.chars() {
-                            keyboard.push_char(c);
+                            keyboard.push_input(c as i64, action);
                         }
                     }
                     Key::Named(named) => {
@@ -481,10 +480,17 @@ impl ApplicationHandler for App {
                             _ => None,
                         };
                         if let Some(code) = code {
-                            keyboard.push_key(code);
+                            keyboard.push_input(code, action);
                         }
                     }
                     _ => {}
+                }
+            }
+
+            WindowEvent::Focused(false) if !self.scripted => {
+                if let Some(keyboard) = self.machine.device_as::<Keyboard>(7) {
+                    keyboard.cancel_repeats();
+                    for trit in 0..3 { keyboard.set_modifier(trit, false); }
                 }
             }
 

@@ -6,7 +6,7 @@
 
 Boot kernels and snapshots require the current isa version; user executables require the current isa and application abi versions. obsolete or future versions, zero abi headers and unknown required features are rejected before allocation.
 
-Everything built now records **2.5.0**.
+Everything built now records **2.6.0**.
 
 ## `.texe`
 

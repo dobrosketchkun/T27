@@ -228,9 +228,9 @@ pub unsafe extern "C" fn t27_dirty(pointer: *mut Instance) -> i32 {
 /// # Safety
 /// `pointer` must come from `t27_create`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn t27_key(pointer: *mut Instance, code: i64) {
+pub unsafe extern "C" fn t27_key(pointer: *mut Instance, code: i64, action: i64) {
     if let Some(keyboard) = unsafe { instance(pointer) }.machine.device_as::<Keyboard>(7) {
-        keyboard.push_key(code);
+        keyboard.push_input(code, action);
     }
 }
 

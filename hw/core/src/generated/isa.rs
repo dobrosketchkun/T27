@@ -3,7 +3,7 @@
 #![allow(dead_code)]
 
 pub const ARCHITECTURE: &str = "T27";
-pub const ISA_VERSION: &str = "2.5.0";
+pub const ISA_VERSION: &str = "2.6.0";
 
 pub const TRITS_PER_TRYTE: u32 = 9;
 pub const TRITS_PER_WORD: u32 = 27;
@@ -306,6 +306,8 @@ pub mod dev {
     pub const KBD_IRQ_ENABLE: i64 = -5107;
     /// write anything to lower slot 7
     pub const KBD_IRQ_ACK: i64 = -5108;
+    /// action of last EVENT: 0 deliberate press, +1 auto-repeat, -1 release/cancel repeats (key code ignored). Device keeps at most one repeat pending; release removes queued repeats, preserving deliberate presses
+    pub const KBD_ACTION: i64 = -5109;
     /// absolute position, buttons and a wheel, as a queue of samples
     pub const MOUSE_SLOT: i64 = 8;
     /// pixels from the left
@@ -558,7 +560,7 @@ pub fn cause_name(code: i64) -> &'static str {
 /// File formats and the memory map. See spec/formats.toml.
 pub mod format {
     pub const VERSION_MAJOR: i64 = 2;
-    pub const VERSION_MINOR: i64 = 5;
+    pub const VERSION_MINOR: i64 = 6;
 
     /// 21309111129 spells the architecture name as three trytes.
     pub const TEXE_MAGIC: i64 = 21309111129;

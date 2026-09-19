@@ -931,7 +931,9 @@ func screen_keys() {
         if event == 0 {
             return
         }
-        if win_shortcut(event, @KBD_MODIFIERS) { continue }
+        let action = @KBD_ACTION
+        if action < 0 { input_cancel_repeats() continue }
+        if action == 0 && win_shortcut(event, @KBD_MODIFIERS) { continue }
         if win_focus < 0 { continue }
         let con = win_console[win_focus]
         if con < 0 {
@@ -940,7 +942,7 @@ func screen_keys() {
             // program that wants ctrl+z has no other way to know. Page Up is
             // not intercepted here -- there is no scrollback to move, and a
             // program that wants those keys should have them.
-            win_post(win_focus, EVENT_KEY, event, @KBD_MODIFIERS, 0)
+            win_post(win_focus, EVENT_KEY, event, @KBD_MODIFIERS, action)
             continue
         }
         if event == 3 || ((event == 99 || event == 67) && (@KBD_MODIFIERS >> 1) % 3 != 0) {
@@ -963,7 +965,7 @@ func screen_keys() {
                     if key >= 97 && key <= 122 { key = key - 96 }
                     else { if key >= 65 && key <= 90 { key = key - 64 } }
                 }
-                con_key_push(con, key)
+                if action == 1 { con_repeat_push(con, key) } else { con_key_push(con, key) }
             }
         }
     }

@@ -74,6 +74,13 @@ func sys_window_control(slot, id, operation, data) -> word {
         while i < 4 { user_write(root, data + 27 + i * 3, @(win_normal + id * 12 + i * 3)) i = i + 1 }
         return 0
     }
+    if operation == 8 {
+        if data != 0 && data != 1 { return -1 }
+        win_discard_input(id, 1)
+        win_input_busy[id] = data
+        win_last_buttons[id] = @MOUSE_BUTTONS win_moving[id] = 0
+        return 0
+    }
     if operation == 7 {
         let w = user_word(root, data) let h = user_word(root, data + 3)
         if w < WIN_MIN_WIDTH || w > WIN_MAX_WIDTH || h < WIN_MIN_HEIGHT || h > WIN_MAX_HEIGHT { return -1 }

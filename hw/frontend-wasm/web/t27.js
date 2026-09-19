@@ -45,10 +45,13 @@ export async function boot({ wasm, rom, disk, canvas, output, ram = 43046721 }) 
     else if (event.key === "Tab") code = 9;
     else if ([...event.key].length === 1) code = event.key.codePointAt(0);
     if (code !== null) {
-      t27.t27_key(machine, BigInt(code));
+      t27.t27_key(machine, BigInt(code), event.repeat ? 1n : 0n);
       event.preventDefault();
     }
   });
+
+  window.addEventListener("keyup", () => t27.t27_key(machine, 1n, -1n));
+  window.addEventListener("blur", () => t27.t27_key(machine, 1n, -1n));
 
   canvas.addEventListener("mousemove", (event) => {
     const box = canvas.getBoundingClientRect();

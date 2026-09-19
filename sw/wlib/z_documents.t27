@@ -97,3 +97,11 @@ func ui_file_extension(name, extension, capacity) -> word {
     if i + length_of(extension) >= capacity { return -1 }
     ui_append(name, extension) return 0
 }
+
+// During synchronous work, input aimed at the old view must not replay later.
+// Close, focus and resize remain queued. Return to a fresh mouse gesture.
+func ui_busy_input(busy) {
+    window_control(win_id, 8, busy)
+    press_widget = -1 press_row = -1 dragging = 0 bar_widget = -1
+    ui_clicked = 0 ui_key = 0 ui_what = 0
+}

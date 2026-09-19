@@ -58,6 +58,7 @@ owning 729 tryte addresses.
 | kbd | 7 | `MODIFIERS` | `-5106` | r | modifiers captured with the last event popped from EVENT: trit 0 shift, trit 1 control, trit 2 alt, each +1 if held when that event arrived |
 | kbd | 7 | `IRQ_ENABLE` | `-5107` | rw | +1 to assert slot 7 while READY is +1 |
 | kbd | 7 | `IRQ_ACK` | `-5108` | w | write anything to lower slot 7 |
+| kbd | 7 | `ACTION` | `-5109` | r | action of last EVENT: 0 deliberate press, +1 auto-repeat, -1 release/cancel repeats (key code ignored). Device keeps at most one repeat pending; release removes queued repeats, preserving deliberate presses |
 | mouse | 8 | `X` | `-5833` | r | pixels from the left |
 | mouse | 8 | `Y` | `-5834` | r | pixels from the top |
 | mouse | 8 | `BUTTONS` | `-5835` | r | trit 0 left, trit 1 middle, trit 2 right — each +1 while down |

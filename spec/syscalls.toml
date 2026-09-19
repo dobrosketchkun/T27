@@ -630,7 +630,7 @@ sandbox = 327
 
 [api]
 major = 1
-minor = 6
+minor = 7
 features = 511
 
 [ipc]
@@ -748,5 +748,5 @@ summary = "proportional antialiased UI text, up to 242 scalars, styles 0 small/1
 [[calls]]
 name = "WINDOW_CONTROL"
 number = 179
-args = "a0 window id; a1 operation: 0 query, 1 minimize, 2 toggle maximize, 3 restore, 4 snap left, 5 snap right, 6 set geometry, 7 set minimum size; a2 record"
-summary = "owner or administrative desktop only. Query writes 13 words [x,y,width,height,mode,hidden,owner,min_width,min_height,normal_x,normal_y,normal_width,normal_height]; mode 0 normal/1 maximized/2 left/3 right. Set reads [x,y,width,height], clamps to work area and minimum sizes. Minimum size reads [width,height]. Minimized windows remain live and listed; raise restores visibility. Restore preserves the previous normal geometry. Returns 0/-1"
+args = "a0 window id; a1 operation: 0 query, 1 minimize, 2 toggle maximize, 3 restore, 4 snap left, 5 snap right, 6 set geometry, 7 set minimum size, 8 busy input; a2 record or busy flag 0/1"
+summary = "owner or administrative desktop only. Query writes 13 words [x,y,width,height,mode,hidden,owner,min_width,min_height,normal_x,normal_y,normal_width,normal_height]; mode 0 normal/1 maximized/2 left/3 right. Set reads [x,y,width,height], enforces minimum sizes and a reachable title segment. Minimum size reads [width,height]. Busy input takes 0/1, discards queued key/mouse events on both transitions and suppresses them while busy; close/focus/resize remain deliverable. EVENT_KEY C is 0 deliberate press or 1 auto-repeat; pending repeats are bounded and removed on key release. Minimized windows remain live and listed; raise restores visibility. Restore preserves the previous normal geometry. Returns 0/-1"

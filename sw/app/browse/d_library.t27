@@ -90,7 +90,11 @@ func browser_is_local(url) -> word {
     var i = 0 while i < 6 { if @(url + i * 3) != @("local:" + i * 3) { return 0 } i = i + 1 }
     return 1
 }
-func open_url(url) { redirect_count = 0 browser_fetch(url) }
+func open_url(url) {
+    ui_busy_input(1)
+    redirect_count = 0 browser_fetch(url)
+    ui_busy_input(0)
+}
 // Decode UTF-8 for display while retaining exact response octets for saving.
 func render_download() {
     let decoded = try_alloc((body_bytes + 1) * 3)

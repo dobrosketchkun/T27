@@ -1218,3 +1218,23 @@ fn entropy_mode_and_sequence_survive_restore() {
     #[cfg(target_arch = "wasm32")]
     assert!(restored.read(0).is_none());
 }
+
+#[test]
+fn keyboard_repeat_is_bounded_and_release_preserves_deliberate_presses() {
+    let mut m = screen_machine();
+    let keyboard = m.device_as::<Keyboard>(7).unwrap();
+    keyboard.push_key(10);
+    for _ in 0..1000 { keyboard.push_input(10, 1); }
+    keyboard.push_key(10);
+    assert_eq!(keyboard.pending(), 3);
+    keyboard.cancel_repeats();
+    assert_eq!(keyboard.pending(), 3);
+    for (key, action) in [(10,0),(10,0),(isa::key::ESCAPE,-1)] {
+        assert_eq!(m.read_word(isa::dev::KBD_EVENT).unwrap(), key);
+        assert_eq!(m.read_word(isa::dev::KBD_ACTION).unwrap(), action);
+    }
+    let keyboard = m.device_as::<Keyboard>(7).unwrap();
+    keyboard.push_input(10, 1);
+    assert_eq!(m.read_word(isa::dev::KBD_EVENT).unwrap(), 10);
+    assert_eq!(m.read_word(isa::dev::KBD_ACTION).unwrap(), 1);
+}

@@ -37,6 +37,7 @@ var con_lines[9]
 
 // Keys waiting for whoever reads this console.
 var con_keys[576]                      // 9 x 64
+var con_key_repeat[576]
 var con_key_head[9]
 var con_key_count[9]
 
@@ -460,6 +461,7 @@ func con_key_push(con, key) {
     }
     let at = con * CON_KEYS + floor_rem(con_key_head[con] + con_key_count[con], CON_KEYS)
     con_keys[at] = key
+    con_key_repeat[at] = 0
     con_key_count[con] = con_key_count[con] + 1
 }
 
@@ -615,4 +617,28 @@ func con_close(con) {
         select_from = -1
         select_to = -1
     }
+}
+
+func con_repeat_push(con, key) {
+    var i = 0
+    while i < con_key_count[con] {
+        if con_key_repeat[con * CON_KEYS + floor_rem(con_key_head[con] + i, CON_KEYS)] { return }
+        i = i + 1
+    }
+    if con_key_count[con] >= CON_KEYS { return }
+    con_key_push(con, key)
+    con_key_repeat[con * CON_KEYS + floor_rem(con_key_head[con] + con_key_count[con] - 1, CON_KEYS)] = 1
+}
+func con_discard_repeats(con) {
+    var kept = 0 var i = 0
+    while i < con_key_count[con] {
+        let source = con * CON_KEYS + floor_rem(con_key_head[con] + i, CON_KEYS)
+        if con_key_repeat[source] == 0 {
+            let destination = con * CON_KEYS + floor_rem(con_key_head[con] + kept, CON_KEYS)
+            con_keys[destination] = con_keys[source] con_key_repeat[destination] = 0
+            kept = kept + 1
+        }
+        i = i + 1
+    }
+    con_key_count[con] = kept
 }
