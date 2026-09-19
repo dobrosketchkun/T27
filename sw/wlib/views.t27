@@ -301,7 +301,7 @@ func ui_row_at(id, row, ry) {
     if row_float[id] != 0 {
         behind = ui_face
     }
-    if row == wid_value[id] {
+    if list_selection[id] == 0 && row == wid_value[id] {
         behind = ui_choice
     }
     if list_selection[id] != 0 && @(list_selection[id] + row * 3) != 0 { behind = ui_choice }

@@ -623,6 +623,7 @@ func read_frame(at) -> word {
     }
     pic_height = jpeg_pair(at + 1)
     pic_width = jpeg_pair(at + 3)
+    if pic_width <= 0 || pic_height <= 0 || pic_width > 4096 || pic_height > 4096 { return pic_says("picture exceeds dimensions limit") }
     comp_count = jpeg_byte(at + 5)
     if comp_count < 1 {
         return pic_says("a picture with no components")
@@ -665,7 +666,8 @@ func make_planes() -> word {
     while c < comp_count {
         comp_stride[c] = mcu_across * comp_h[c] * 8
         let rows = mcu_down * comp_v[c] * 8
-        comp_plane[c] = alloc(comp_stride[c] * rows * 3)
+        comp_plane[c] = try_alloc(comp_stride[c] * rows * 3)
+        if comp_plane[c] == 0 { return pic_says("not enough memory for JPEG plane") }
         if comp_plane[c] == 0 {
             return pic_says("no room for a picture this size")
         }
@@ -733,7 +735,7 @@ func colour_at(x, y) -> word {
 }
 
 func make_pixels() -> word {
-    pic_pixels = alloc(pic_width * pic_height * 3)
+    pic_pixels = try_alloc(pic_width * pic_height * 3)
     if pic_pixels == 0 {
         return pic_says("no room for the picture")
     }
@@ -819,7 +821,7 @@ func one_segment(marker, at, stop) -> word {
     return 0                           // a comment, a thumbnail, a colour profile
 }
 
-func jpeg_read(file, length) -> word {
+func jpeg_parse(file, length) -> word {
     jpeg_file = file
     jpeg_length = length
     if is_jpeg(file, length) == 0 {
@@ -858,4 +860,12 @@ func jpeg_read(file, length) -> word {
         at = at + size
     }
     return pic_says("a JPEG with no picture in it")
+}
+
+func jpeg_read(file, length) -> word {
+    comp_count = 0 restart_every = 0
+    var c = 0 while c < 3 { comp_plane[c] = 0 c = c + 1 }
+    let result = jpeg_parse(file, length)
+    c = 0 while c < 3 { free(comp_plane[c]) comp_plane[c] = 0 c = c + 1 }
+    return result
 }

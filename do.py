@@ -1910,6 +1910,12 @@ def cmd_test(argv: list[str]) -> int:
             [sys.executable, str(ROOT / "tests/reliability/terminal.py")], cwd=ROOT)),
         ("terminal editor", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/terminal_editor.py")], cwd=ROOT)),
+        ("GUI file workflow", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/gui_files.py")], cwd=ROOT)),
+        ("GUI calculator", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/gui_calc.py")], cwd=ROOT)),
+        ("GUI reading", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/gui_reading.py")], cwd=ROOT)),
         ("terminal presentation", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/terminal_graphical.py")], cwd=ROOT)),
         ("terminal shell", lambda: subprocess.call(

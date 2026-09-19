@@ -1,0 +1,197 @@
+// Checked three-decimal fixed point. Every intermediate stays inside a word.
+const CALC_SCALE = 1000
+const CALC_LIMIT = 999999999
+var calc_input = 0 var calc_at = 0 var calc_error = 0 var calc_depth = 0 var calc_answer = 0
+var calc_message = ""
+func calc_fail(message) { if calc_error == 0 { calc_message = message } calc_error = 1 }
+func calc_abs(n) -> word { if n < 0 { return 0 - n } return n }
+func calc_check(n) -> word { if calc_abs(n) > CALC_LIMIT { calc_fail("Result exceeds 999999.999") return 0 } return n }
+func calc_mul(a, b) -> word {
+    // Split before multiplying; each intermediate is below 10^12.
+    let whole = divide(calc_abs(a), CALC_SCALE) let fraction = modulo(calc_abs(a), CALC_SCALE)
+    if b != 0 && whole > divide(CALC_LIMIT, calc_abs(b)) { calc_fail("Result exceeds 999999.999") return 0 }
+    var result = whole * calc_abs(b) + divide(fraction * calc_abs(b), CALC_SCALE)
+    if (a < 0 && b >= 0) || (a >= 0 && b < 0) { result = 0 - result }
+    return calc_check(result)
+}
+func calc_div(a, b) -> word {
+    if b == 0 { calc_fail("Division by zero") return 0 }
+    var result = divide(calc_abs(a) * CALC_SCALE, calc_abs(b))
+    if (a < 0 && b >= 0) || (a >= 0 && b < 0) { result = 0 - result }
+    return calc_check(result)
+}
+func calc_sqrt(n) -> word {
+    if n < 0 { calc_fail("sqrt requires a nonnegative value") return 0 }
+    if n == 0 { return 0 }
+    var root = n if root < CALC_SCALE { root = CALC_SCALE }
+    var step = 0
+    while step < 40 { let next = divide(root + divide(n * CALC_SCALE, root), 2) if calc_abs(next - root) <= 1 { return next } root = next step = step + 1 }
+    return root
+}
+func calc_sin(n) -> word {
+    var x = modulo(n + 3142, 6283) - 3142
+    let squared = calc_mul(x, x)
+    var term = x var total = x var k = 1
+    while k < 8 {
+        term = 0 - divide(calc_mul(term, squared), (2 * k) * (2 * k + 1))
+        total = total + term k = k + 1
+    }
+    return total
+}
+func calc_ln(n) -> word {
+    if n <= 0 { calc_fail("ln requires a positive value") return 0 }
+    var x = n var power = 0
+    while x > 2000 { x = divide(x, 2) power = power + 1 }
+    while x < 1000 { x = x * 2 power = power - 1 }
+    let y = calc_div(x - 1000, x + 1000) let squared = calc_mul(y, y)
+    var term = y var total = y var k = 3
+    while k < 25 { term = calc_mul(term, squared) total = total + divide(term, k) k = k + 2 }
+    return 2 * total + power * 693
+}
+func calc_exp(n) -> word {
+    if n > 13815 { calc_fail("exp result exceeds the supported range") return 0 }
+    if n < -10000 { return 0 }
+    var power = divide(n, 693) let x = n - power * 693
+    var term = 1000 var total = 1000 var k = 1
+    while k < 14 { term = divide(calc_mul(term, x), k) total = total + term k = k + 1 }
+    while power > 0 { total = calc_check(total * 2) power = power - 1 }
+    while power < 0 { total = divide(total, 2) power = power + 1 }
+    return total
+}
+func calc_space() { while @(calc_input + calc_at * 3) == 32 { calc_at = calc_at + 1 } }
+func calc_primary() -> word {
+    calc_space() calc_depth = calc_depth + 1
+    if calc_depth > 27 { calc_fail("Parentheses or functions nested too deeply") calc_depth = calc_depth - 1 return 0 }
+    var value = 0 let first = @(calc_input + calc_at * 3)
+    if first == 40 {
+        calc_at = calc_at + 1 value = calc_sum() calc_space()
+        if @(calc_input + calc_at * 3) != 41 { calc_fail("Missing closing parenthesis") } else { calc_at = calc_at + 1 }
+    } else { if first >= 97 && first <= 122 {
+        var name[16] var used = 0
+        while @(calc_input + calc_at * 3) >= 97 && @(calc_input + calc_at * 3) <= 122 {
+            if used < 15 { name[used] = @(calc_input + calc_at * 3) used = used + 1 } calc_at = calc_at + 1
+        }
+        name[used] = 0
+        if ui_same(name, "ans") { value = calc_answer }
+        else { if ui_same(name, "pi") { value = 3142 }
+        else {
+            calc_space()
+            if @(calc_input + calc_at * 3) != 40 { calc_fail("Function needs parentheses") }
+            else {
+                calc_at = calc_at + 1 let argument = calc_sum() calc_space()
+                if @(calc_input + calc_at * 3) != 41 { calc_fail("Missing closing parenthesis") } else { calc_at = calc_at + 1 }
+                if ui_same(name, "sqrt") { value = calc_sqrt(argument) }
+                else { if ui_same(name, "abs") { value = calc_abs(argument) }
+                else { if ui_same(name, "sin") { value = calc_sin(argument) }
+                else { if ui_same(name, "cos") { value = calc_sin(argument + 1571) }
+                else { if ui_same(name, "ln") { value = calc_ln(argument) }
+                else { if ui_same(name, "exp") { value = calc_exp(argument) }
+                else { calc_fail("Unknown function") } } } } } }
+            }
+        } }
+    } else {
+        if first == 48 && @(calc_input + (calc_at + 1) * 3) == 116 {
+            calc_at = calc_at + 2 var digits = 0
+            while 1 {
+                let c = @(calc_input + calc_at * 3) var digit = 0
+                if c == 49 { digit = 1 } else { if c == 84 { digit = -1 } else { if c != 48 { break } } }
+                value = calc_check(value * 3 + digit * CALC_SCALE) calc_at = calc_at + 1 digits = digits + 1
+                if calc_error { break }
+            }
+            if digits == 0 { calc_fail("Balanced ternary needs 1, 0 or T digits") }
+        } else {
+            var digits2 = 0 var fraction = 0 var divisor = 100
+            while @(calc_input + calc_at * 3) >= 48 && @(calc_input + calc_at * 3) <= 57 {
+                value = calc_check(value * 10 + (@(calc_input + calc_at * 3) - 48) * CALC_SCALE)
+                calc_at = calc_at + 1 digits2 = digits2 + 1 if calc_error { break }
+            }
+            if @(calc_input + calc_at * 3) == 46 {
+                calc_at = calc_at + 1
+                while @(calc_input + calc_at * 3) >= 48 && @(calc_input + calc_at * 3) <= 57 {
+                    if divisor == 0 { calc_fail("At most three decimal places are supported") break }
+                    fraction = fraction + (@(calc_input + calc_at * 3) - 48) * divisor
+                    divisor = divide(divisor, 10) calc_at = calc_at + 1 digits2 = digits2 + 1
+                }
+            }
+            value = calc_check(value + fraction)
+            if digits2 == 0 { calc_fail("Expected a number or expression") }
+        }
+    } }
+    calc_depth = calc_depth - 1 return value
+}
+func calc_power() -> word {
+    var value = calc_primary() calc_space()
+    if @(calc_input + calc_at * 3) == 94 {
+        calc_at = calc_at + 1 calc_depth = calc_depth + 1
+        if calc_depth > 27 { calc_fail("Expression nested too deeply") calc_depth = calc_depth - 1 return 0 }
+        let exponent = calc_unary() calc_depth = calc_depth - 1
+        if modulo(exponent, CALC_SCALE) != 0 || calc_abs(exponent) > 27 * CALC_SCALE { calc_fail("Power needs an integer exponent from -27 to 27") return 0 }
+        var n = divide(calc_abs(exponent), CALC_SCALE) var result = CALC_SCALE
+        while n > 0 && calc_error == 0 { result = calc_mul(result, value) n = n - 1 }
+        if exponent < 0 { result = calc_div(CALC_SCALE, result) } value = result
+    }
+    return value
+}
+func calc_unary() -> word {
+    calc_space() let c = @(calc_input + calc_at * 3)
+    if c == 43 || c == 45 {
+        calc_at = calc_at + 1 calc_depth = calc_depth + 1
+        if calc_depth > 27 { calc_fail("Expression nested too deeply") calc_depth = calc_depth - 1 return 0 }
+        let value = calc_unary() calc_depth = calc_depth - 1
+        if c == 45 { return 0 - value } return value
+    }
+    return calc_power()
+}
+func calc_product() -> word {
+    var value = calc_unary()
+    while calc_error == 0 {
+        calc_space() let c = @(calc_input + calc_at * 3)
+        if c != 42 && c != 47 && c != 37 { break }
+        calc_at = calc_at + 1 let right = calc_unary()
+        if c == 42 { value = calc_mul(value, right) }
+        if c == 47 { value = calc_div(value, right) }
+        if c == 37 {
+            if right == 0 { calc_fail("Remainder by zero") }
+            else { value = modulo(value, calc_abs(right)) }
+        }
+    }
+    return value
+}
+func calc_sum() -> word {
+    var value = calc_product()
+    while calc_error == 0 {
+        calc_space() let c = @(calc_input + calc_at * 3)
+        if c != 43 && c != 45 { break }
+        calc_at = calc_at + 1 let right = calc_product()
+        if c == 43 { value = calc_check(value + right) } else { value = calc_check(value - right) }
+    }
+    return value
+}
+func calc_evaluate(source) -> word {
+    calc_input = source calc_at = 0 calc_depth = 0 calc_error = 0 calc_message = ""
+    let result = calc_sum() calc_space()
+    if @(calc_input + calc_at * 3) != 0 { calc_fail("Unexpected character in expression") }
+    if calc_error == 0 { calc_answer = result }
+    return result
+}
+func calc_decimal(into, n) {
+    ui_copy(into, "") if n < 0 { ui_append(into, "-") }
+    let value = calc_abs(n)
+    ui_number(into, length_of(into), divide(value, CALC_SCALE))
+    ui_append(into, ".")
+    let at = length_of(into)
+    @(into + at * 3) = 48 + divide(modulo(value, 1000), 100)
+    @(into + (at + 1) * 3) = 48 + divide(modulo(value, 100), 10)
+    @(into + (at + 2) * 3) = 48 + modulo(value, 10) @(into + (at + 3) * 3) = 0
+}
+func calc_ternary(into, n) {
+    var digits[28] var at = 27 var value = divide(calc_abs(n), 1000)
+    if n < 0 { value = 0 - value }
+    digits[27] = 0
+    while 1 {
+        let trit = value % 3 value = value / 3 at = at - 1
+        digits[at] = 48 if trit == 1 { digits[at] = 49 } if trit == -1 { digits[at] = 84 }
+        if value == 0 { break }
+    }
+    ui_copy(into, "0t") ui_append(into, digits + at * 3)
+}

@@ -1,0 +1,25 @@
+var assertion = 0
+func verify(ok) { assertion = assertion + 1 if ok == 0 { puts("FAIL calculator ") putnum(assertion) puts("\n") exit(1) } }
+func expect(expression, answer, tolerance) {
+    let actual = calc_evaluate(expression)
+    verify(calc_error == 0 && calc_abs(actual - answer) <= tolerance)
+}
+func main() {
+    expect("(12 + 3) * 4", 60000, 0)
+    expect("-2^2", -4000, 0) expect("2^3^2", 512000, 0)
+    expect("0t1T0", 6000, 0) expect("0tT1", -2000, 0)
+    expect("sqrt(2)", 1414, 1) expect("sin(pi/2)", 1000, 4)
+    expect("cos(0)", 1000, 4) expect("ln(2)", 693, 4)
+    expect("exp(1)", 2718, 12) expect("2^-3", 125, 0)
+    expect("999999.999 / 999999.999", 1000, 0)
+    calc_evaluate("999999 * 999999") verify(calc_error)
+    calc_evaluate("1/0") verify(calc_error)
+    calc_evaluate("sqrt(-1)") verify(calc_error)
+    calc_evaluate("1.1234") verify(calc_error)
+    calc_evaluate("2^0.5") verify(calc_error)
+    calc_evaluate("(1+2") verify(calc_error)
+    calc_evaluate("2garbage") verify(calc_error)
+    var output[81] calc_ternary(output, -2000) verify(ui_same(output, "0tT1"))
+    calc_decimal(output, -125) verify(ui_same(output, "-0.125"))
+    puts("calculator checks passed\n") exit(0)
+}

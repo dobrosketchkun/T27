@@ -1,8 +1,7 @@
 // e_main.t27 — the window, the menus, and what a press means.
 
 // The file browser, as the editor uses it: there is one of those in this
-// system and a second one would be a second one to keep in step. It puts what
-// was chosen on the clipboard and stops.
+// system and a second one would be a second one to keep in step. It writes its selection to the caller pipe and stops.
 func choose_file(how) -> word {
     return ui_choose_file(how, path, path)
 }

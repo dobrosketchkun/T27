@@ -2,11 +2,7 @@
 //
 //     view <file>
 //
-// The window is the size of the picture, up to what the screen will hold, and
-// the picture is drawn a pixel at a time into the window's own memory. There is
-// no scaling: a picture larger than the window is shown from its top left, and
-// what a person does about that is scroll, which is what the arrow keys are
-// for.
+// Guest-rendered fit, zoom, pan and rotation with folder navigation.
 
 const READ_CHUNK = 243
 
@@ -36,7 +32,8 @@ func read_descriptor(fd) -> word {
     // a viewer that asks for the largest picture it can imagine is a viewer
     // that cannot open the one after that.
     var room = READ_CHUNK * 8
-    file = alloc(room * 3)
+    file = try_alloc(room * 3)
+    if file == 0 { close(fd) return -1 }
     file_length = 0
     while 1 == 1 {
         let got = read(fd, chunk, READ_CHUNK)
@@ -46,7 +43,8 @@ func read_descriptor(fd) -> word {
         }
         if file_length + got > room {
             let bigger = room * 2 + got
-            let fresh = alloc(bigger * 3)
+            let fresh = try_alloc(bigger * 3)
+            if fresh == 0 { close(fd) return -1 }
             var moved = 0
             while moved < file_length {
                 @(fresh + moved * 3) = @(file + moved * 3)
@@ -80,80 +78,6 @@ func last_part(of) -> word {
     return start
 }
 
-// A band of the window, from the picture. Whatever the picture does not reach
-// is filled first, so scrolling to the edge of a small picture shows the
-// window's own colour rather than the last thing that was there.
-//
-// The whole band goes over in one call, at x = -left: the drawing call clips a
-// block that starts off the left edge and works out which part of it landed,
-// which is exactly what a picture wider than its window needs. Copying it here
-// a row at a time, through a strip in this program's memory, cost a loop over
-// every pixel in guest code and a system call for every row -- for eight
-// hundred by five hundred, about half a million times round a loop that the
-// kernel then did again.
-func band(y0, rows) {
-    if rows <= 0 {
-        return
-    }
-    fill(0, y0, win_w, rows, ui_face)
-    let sy = y0 + top
-    var tall = rows
-    if sy + tall > pic_height {
-        tall = pic_height - sy
-    }
-    if tall > 0 {
-        draw_image(0 - left, y0, pic_width, tall,
-                   pic_pixels + sy * pic_width * 3)
-    }
-}
-
-func paint() {
-    band(0, win_h)
-    present()
-}
-
-// The same picture, moved. Most of what the window is about to show is
-// already in it -- one notch of the wheel changes a sixteenth of it -- so the
-// window's contents are slid by the distance moved and only the strip that
-// came in from off the edge is drawn from the picture.
-//
-// `by` is how far the picture moved up: positive scrolls down the picture, so
-// what was at y = by is now at the top.
-func scrolled_by(by) {
-    var far = by
-    if far < 0 {
-        far = 0 - far
-    }
-    if far >= win_h {
-        paint()                        // nothing worth keeping
-        return
-    }
-    if by > 0 {
-        copy_rect(0, by, 0, 0, win_w, win_h - by)
-        band(win_h - by, by)
-    } else {
-        copy_rect(0, 0, 0, 0 - by, win_w, win_h + by)
-        band(0, 0 - by)
-    }
-    present()
-}
-
-// Back inside the picture, after something moved the view.
-func settle() {
-    if top > pic_height - win_h {
-        top = pic_height - win_h
-    }
-    if left > pic_width - win_w {
-        left = pic_width - win_w
-    }
-    if top < 0 {
-        top = 0
-    }
-    if left < 0 {
-        left = 0
-    }
-}
-
 func complain(what) {
     warn("view: ")
     warn(what)
@@ -174,112 +98,148 @@ func edit_picture() {
     close(ends[1])
 }
 
-func main() {
-    if arg(1, path, PATH_MAX_WORDS) < 0 {
-        if ui_choose_file("open", "", path) < 0 { exit(0) }
+var fit_button = -1 var actual_button = -1 var minus_button = -1 var plus_button = -1
+var rotate_button = -1 var previous_button = -1 var next_button = -1 var info_button = -1
+var viewer_status = -1 var viewer_message[324]
+var zoom_percent = 100 var fitting = 1 var rotation = 0 var delegated = 0
+var display_width = 0 var display_height = 0
+var sample_width = 0 var sample_height = 0
+
+func viewer_geometry() {
+    sample_width = pic_width sample_height = pic_height
+    if modulo(rotation, 2) { sample_width = pic_height sample_height = pic_width }
+    if fitting {
+        zoom_percent = divide(win_w * 100, sample_width)
+        let vertical = divide((win_h - 80) * 100, sample_height)
+        if vertical < zoom_percent { zoom_percent = vertical }
+        if zoom_percent > 100 { zoom_percent = 100 }
+        if zoom_percent < 1 { zoom_percent = 1 }
     }
+    display_width = divide(sample_width * zoom_percent, 100)
+    display_height = divide(sample_height * zoom_percent, 100)
+    if display_width < 1 { display_width = 1 } if display_height < 1 { display_height = 1 }
+    if left > display_width - win_w { left = display_width - win_w }
+    if top > display_height - (win_h - 80) { top = display_height - (win_h - 80) }
+    if left < 0 { left = 0 } if top < 0 { top = 0 }
+}
+func viewer_pixel(x, y) -> word {
+    let sx = divide(x * 100, zoom_percent) let sy = divide(y * 100, zoom_percent)
+    var px = sx var py = sy
+    if rotation == 1 { px = sy py = pic_height - 1 - sx }
+    if rotation == 2 { px = pic_width - 1 - sx py = pic_height - 1 - sy }
+    if rotation == 3 { px = pic_width - 1 - sy py = sx }
+    if px < 0 || py < 0 || px >= pic_width || py >= pic_height { return ui_face }
+    return @(pic_pixels + (py * pic_width + px) * 3)
+}
+func viewer_draw() {
+    viewer_geometry()
+    fill(0, 42, win_w, win_h - 80, ui_face)
+    var width = display_width - left var height = display_height - top
+    if width > win_w { width = win_w } if height > win_h - 80 { height = win_h - 80 }
+    var x0 = 0 var y0 = 42
+    if display_width < win_w { x0 = divide(win_w - display_width, 2) }
+    if display_height < win_h - 80 { y0 = 42 + divide(win_h - 80 - display_height, 2) }
+    let pixels = try_alloc(width * height * 3)
+    if pixels == 0 { ui_copy(viewer_message, "Not enough memory to draw at this window size") }
+    else {
+        var y = 0 while y < height {
+            var x = 0 while x < width { pixels[y * width + x] = viewer_pixel(x + left, y + top) x = x + 1 }
+            y = y + 1
+        }
+        draw_image(x0, y0, width, height, pixels) free(pixels)
+        ui_copy(viewer_message, "") ui_number(viewer_message, 0, pic_width)
+        ui_append(viewer_message, " x ") ui_number(viewer_message, length_of(viewer_message), pic_height)
+        ui_append(viewer_message, " pixels | ") ui_number(viewer_message, length_of(viewer_message), zoom_percent)
+        ui_append(viewer_message, "% | ")
+        if delegated { ui_append(viewer_message, "Selected file | ") }
+        ui_append(viewer_message, last_part(path))
+    }
+    wid_y[viewer_status] = win_h - 30 wid_w[viewer_status] = win_w - 16
+    wid_label[viewer_status] = viewer_message ui_show(viewer_status)
+}
+func viewer_decode() -> word {
+    if is_jpeg(file, file_length) { return jpeg_read(file, file_length) }
+    return png_read(file, file_length)
+}
+func viewer_adjacent(direction) {
+    if delegated { ui_confirm("Selected file only", "Folder navigation requires opening View directly on a folder's image.", "Close") viewer_draw() return }
+    var folder[243] var candidate[243] var edge[243] var info[DIR_ENTRY_WORDS]
+    copy_line(folder, path, 243)
+    var end = 0 var i = 0
+    while folder[i] != 0 { if folder[i] == PATH_SEPARATOR { end = i } i = i + 1 }
+    let current = last_part(path)
+    if end == 0 { ui_copy(folder, "/") } else { folder[end] = 0 }
+    let fd = open(folder, OPEN_READ)
+    if fd < 0 { return }
+    candidate[0] = 0 edge[0] = 0
+    while read_entry(fd, info) {
+        let name = info + DIR_OFF_NAME
+        if info[DIR_OFF_KIND / 3] == KIND_DIRECTORY { continue }
+        let n = length_of(name)
+        if n < 4 { continue }
+        let suffix = name + (n - 4) * 3
+        if ui_same(suffix, ".png") == 0 && ui_same(suffix, ".jpg") == 0 && (n < 5 || ui_same(name + (n - 5) * 3, ".jpeg") == 0) { continue }
+        if edge[0] == 0 || (direction > 0 && ui_before(name, edge)) || (direction < 0 && ui_before(edge, name)) { ui_copy(edge, name) }
+        if (direction > 0 && ui_before(current, name)) || (direction < 0 && ui_before(name, current)) {
+            if candidate[0] == 0 || (direction > 0 && ui_before(name, candidate)) || (direction < 0 && ui_before(candidate, name)) { ui_copy(candidate, name) }
+        }
+    }
+    close(fd)
+    if candidate[0] == 0 { ui_copy(candidate, edge) }
+    if candidate[0] == 0 { return }
+    if length_of(folder) + length_of(candidate) + 2 > 243 { return }
+    var next_path[243] ui_copy(next_path, folder)
+    if ui_same(folder, "/") == 0 { ui_append(next_path, "/") } ui_append(next_path, candidate)
+    let old_pixels = pic_pixels let old_width = pic_width let old_height = pic_height
+    if read_all(next_path) < 0 { free(file) file = 0 return }
+    let result = viewer_decode() free(file) file = 0
+    if result < 0 {
+        if pic_pixels != old_pixels { free(pic_pixels) }
+        pic_pixels = old_pixels pic_width = old_width pic_height = old_height
+        ui_confirm("Cannot open picture", "Unsupported or damaged picture; previous image retained.", "Close")
+    } else { free(old_pixels) ui_copy(path, next_path) left = 0 top = 0 rotation = 0 fitting = 1 }
+    viewer_draw()
+}
+func main() {
+    if arg(1, path, PATH_MAX_WORDS) < 0 { if ui_choose_file("open", "", path) < 0 { exit(0) } }
     var loaded = -1
     if same_line(path, "--document") {
         var endpoint[32]
         if arg(2, endpoint, 32) < 0 || arg(3, path, PATH_MAX_WORDS) < 0 { complain("invalid delegation") }
-        loaded = read_descriptor(document::bind(number_of(endpoint), path))
+        delegated = 1 loaded = read_descriptor(document::bind(number_of(endpoint), path))
     } else { loaded = read_all(path) }
-    if loaded < 0 {
-        complain("cannot open that")
-    }
-    // Which decoder, from what the file starts with rather than what it is
-    // called: a picture renamed is still the picture, and a name is the one
-    // thing about a file that anybody can get wrong.
-    if is_jpeg(file, file_length) != 0 {
-        if jpeg_read(file, file_length) < 0 {
-            complain(pic_trouble)
-        }
-    } else {
-        if png_read(file, file_length) < 0 {
-            complain(pic_trouble)
-        }
-    }
-
-    var w = pic_width
-    var h = pic_height
-    if w > 900 {
-        w = 900
-    }
-    if h > 600 {
-        h = 600
-    }
-    // The name, and only the name. A title bar is a few characters wide: the
-    // path put "/system/te" on it and the size put "mine  6", and neither told
-    // anybody anything. How big the picture is, the window already shows.
+    if loaded < 0 { complain("cannot open that") }
+    if viewer_decode() < 0 { complain(pic_trouble) }
     free(file) file = 0
-    ui_copy(caption, "E: edit | ")
-    ui_append(caption, last_part(path))
-    if ui_open(caption, w, h) < 0 {
-        complain("no window")
-    }
-    paint()
-
-    while 1 == 1 {
+    if ui_open("View", 900, 600) < 0 { complain("no window") }
+    ui_minimum(760, 320)
+    previous_button = ui_button_fit(8, 5, "Previous")
+    next_button = ui_button_fit(110, 5, "Next")
+    fit_button = ui_button_fit(180, 5, "Fit") actual_button = ui_button_fit(234, 5, "1:1")
+    minus_button = ui_button_fit(290, 5, "-") plus_button = ui_button_fit(336, 5, "+")
+    rotate_button = ui_button_fit(382, 5, "Rotate") info_button = ui_button_fit(470, 5, "Properties")
+    let edit_button = ui_button_fit(590, 5, "Edit in Paint")
+    viewer_status = ui_label(8, 570, "")
+    ui_draw() viewer_draw()
+    while 1 {
         let what = ui_event_within(250)
-        if painter >= 0 {
-            var child[16]
-            if proc(painter, child) == 0 || child[0] == 4 { wait(painter) painter = -1 }
-        }
-        if what == UI_RESIZED { settle() paint() continue }
-        if what == UI_CLOSED {
-            exit(0)
-        }
-        // A picture larger than its window scrolls with the wheel as well as
-        // the arrows. There are no widgets here for the toolkit to hand the
-        // notch to, so it arrives as an event about nothing in particular.
-        if ui_what == UI_SCROLLED {
-            let was = top
-            top = top - ui_wheel * 48
-            settle()
-            // A picture that fits, or one already at its edge, does not move
-            // for a notch, and nothing is drawn for one either.
-            if top != was {
-                scrolled_by(top - was)
-            }
-            continue
-        }
-        if what == UI_NOTHING {
-            if ui_key == 101 || ui_key == 69 { edit_picture() }
-            // The toolkit hands a key back as "nothing happened to a widget",
-            // with the key in `ui_key`. There are no widgets in this window,
-            // so every key comes here.
-            var moved = 0
-            let was_top = top
-            let was_left = left
-            if ui_key == KEY_DOWN {
-                top = top + 32
-                moved = 1
-            }
-            if ui_key == KEY_UP {
-                top = top - 32
-                moved = 1
-            }
-            if ui_key == KEY_RIGHT {
-                left = left + 32
-                moved = 1
-            }
-            if ui_key == KEY_LEFT {
-                left = left - 32
-                moved = 1
-            }
-            if ui_key == KEY_ESCAPE {
-                exit(0)
-            }
-            if moved != 0 {
-                settle()
-                if left != was_left {
-                    paint()            // sideways: nothing lines up to keep
-                } else {
-                    if top != was_top {
-                        scrolled_by(top - was_top)
-                    }
-                }
-            }
-        }
+        if painter >= 0 { var child[16] if proc(painter, child) == 0 || child[0] == 4 { wait(painter) painter = -1 } }
+        if what == UI_CLOSED || ui_key == KEY_ESCAPE { exit(0) }
+        var redraw = what == UI_RESIZED
+        if what == fit_button || ui_key == 102 { fitting = 1 left = 0 top = 0 redraw = 1 }
+        if what == actual_button || ui_key == 49 { fitting = 0 zoom_percent = 100 left = 0 top = 0 redraw = 1 }
+        if what == plus_button || ui_key == 43 { fitting = 0 zoom_percent = zoom_percent * 2 if zoom_percent > 800 { zoom_percent = 800 } redraw = 1 }
+        if what == minus_button || ui_key == 45 { fitting = 0 zoom_percent = divide(zoom_percent, 2) if zoom_percent < 1 { zoom_percent = 1 } redraw = 1 }
+        if what == rotate_button || ui_key == 114 { rotation = modulo(rotation + 1, 4) left = 0 top = 0 redraw = 1 }
+        if what == edit_button || ui_key == 101 { edit_picture() }
+        if what == previous_button || ui_key == KEY_PAGE_UP { viewer_adjacent(-1) }
+        if what == next_button || ui_key == KEY_PAGE_DOWN { viewer_adjacent(1) }
+        if what == info_button { ui_confirm("Picture properties", path, "Close") redraw = 1 }
+        if ui_key == KEY_LEFT { left = left - 48 redraw = 1 }
+        if ui_key == KEY_RIGHT { left = left + 48 redraw = 1 }
+        if ui_key == KEY_UP { top = top - 48 redraw = 1 }
+        if ui_key == KEY_DOWN { top = top + 48 redraw = 1 }
+        if ui_what == UI_SCROLLED { top = top - ui_wheel * 48 redraw = 1 }
+        if redraw { viewer_draw() }
     }
 }

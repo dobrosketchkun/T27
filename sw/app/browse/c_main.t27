@@ -15,6 +15,8 @@ func say_two(what, and_then) {
 // ── been_to ──────────────────────────────────────────────────────────────
 
 func history_push(url) {
+    if history_replay { return }
+    history_count = history_index + 1
     if history_count >= HISTORY_MAX {
         // The oldest goes: a browser that remembers everything and then
         // refuses to move is worse than one that forgets where it began.
@@ -28,23 +30,19 @@ func history_push(url) {
     }
     text_copy(been_to + history_count * URL_MAX_BYTES * 3, url)
     history_count = history_count + 1
+    history_index = history_count - 1
 }
 
-func go_back() {
-    if history_count < 2 {
-        return
-    }
-    history_count = history_count - 1
-    text_copy(wanted, been_to + (history_count - 1) * URL_MAX_BYTES * 3)
-    history_count = history_count - 1
-    open_url(wanted)
-}
+func go_back() { browser_history(-1) }
 
 // ── fetching ─────────────────────────────────────────────────────────────
 
 var incoming[4096]
 
-func open_url(url) {
+func browser_fetch(url) {
+    page_ready = 0 render_reset() draw_page()
+    redirect_count = redirect_count + 1
+    if redirect_count > 8 { say_status("Redirect limit reached (8)") return }
     text_copy(here, url)
     // The address bar says where we are going, before anything about whether
     // we get there.
@@ -54,6 +52,7 @@ func open_url(url) {
     ui_paint(address)
     say_two("looking up ", here)
 
+    if browser_is_local(here) { browser_local(here) return }
     let status = gem_fetch(here)
     if status == -1 {
         say_status("that is not a gemini URL")
@@ -106,7 +105,7 @@ func open_url(url) {
         gem_done()
         gem_resolve(here, gem_meta, wanted)
         say_two("following ", wanted)
-        open_url(wanted)
+        browser_fetch(wanted)
         return
     }
     if kind == 1 {
@@ -126,9 +125,9 @@ func open_url(url) {
     body_bytes = 0
     while 1 == 1 {
         let took = gem_body(incoming, 4096)
-        if took <= 0 {
-            break
-        }
+        if took < 0 { gem_done() body_bytes = 0 say_status("Response interrupted; nothing saved") return }
+        if took == 0 { break }
+        if body_bytes + took > BODY_MAX { gem_done() body_bytes = 0 say_status("Response exceeds 200000 octets; not loaded") return }
         var i = 0
         while i < took {
             if body_bytes + i < BODY_MAX {
@@ -143,8 +142,14 @@ func open_url(url) {
         }
     }
     gem_done()
-    history_push(here)
-    render_body()
+    page_ready = 1 history_push(here)
+    page_renderable = 0
+    var type_prefix[12] copy_line(type_prefix, gem_meta, 12)
+    if ui_same(type_prefix, "text/gemini") && (gem_meta[11] == 0 || gem_meta[11] == 59) { page_renderable = 1 }
+    copy_line(type_prefix, gem_meta, 11)
+    if ui_same(type_prefix, "text/plain") && (gem_meta[10] == 0 || gem_meta[10] == 59) { page_renderable = 1 }
+    if page_renderable { render_download() }
+    else { render_reset() let message = "Download ready. Use Save page to choose its destination." line_add(LINE_TEXT, message, length_of(message), -1) }
     draw_page()
     window_rename(win_id, here)
     if trust == TOFU_NEW {
@@ -154,7 +159,7 @@ func open_url(url) {
         text_add(status_text, "   ")
         let end = net_number_text(status_text, text_bytes(status_text), body_bytes)
         @(status_text + end * 3) = 0
-        text_add(status_text, " bytes")
+        text_add(status_text, " octets | remote")
         say_status(status_text)
     }
 }
@@ -163,7 +168,18 @@ func follow_link(which) {
     if which < 0 {
         return
     }
-    gem_resolve(here, link_url + link_at[which] * 3, wanted)
+    let reference = link_url + link_at[which] * 3
+    var has_scheme = 0 var scheme_at = 0
+    while @(reference + scheme_at * 3) != 0 && @(reference + scheme_at * 3) != PATH_SEPARATOR {
+        if @(reference + scheme_at * 3) == 58 { has_scheme = 1 break } scheme_at = scheme_at + 1
+    }
+    if browser_is_local(here) && has_scheme == 0 {
+        text_copy(wanted, here)
+        if @reference == PATH_SEPARATOR { text_copy(wanted, "local:") }
+        else { var end = 6 var at = 6 while wanted[at] != 0 { if wanted[at] == PATH_SEPARATOR { end = at + 1 } at = at + 1 } wanted[end] = 0 }
+        if length_of(wanted) + length_of(reference) >= URL_MAX_BYTES { say_status("Link too long") return }
+        text_add(wanted, reference)
+    } else { gem_resolve(here, reference, wanted) }
     open_url(wanted)
 }
 
@@ -171,6 +187,7 @@ func follow_link(which) {
 
 func ask_for(prompt) {
     asking = 1
+    ui_modal(ask_panel, ask_cancel)
     text_copy(ask_text, prompt)
     wid_label[ask_label] = ask_text
     let wide = 420
@@ -205,6 +222,7 @@ func ask_for(prompt) {
 
 func stop_asking() {
     asking = 0
+    ui_modal(-1, -1)
     let x = wid_x[ask_panel]
     let y = wid_y[ask_panel]
     let w = wid_w[ask_panel]
@@ -233,14 +251,20 @@ func answered() {
 // ── the window ───────────────────────────────────────────────────────────
 
 func build_window() {
-    back_button = ui_button_fit(PAD, 4, "back")
+    back_button = ui_button_fit(PAD, 4, "Back")
+    forward_button = ui_button_fit(82, 4, "Forward")
+    bookmark_button = ui_button_fit(PAD, 42, "Bookmark")
+    bookmarks_button = ui_button_fit(130, 42, "Bookmarks")
+    save_button = ui_button_fit(270, 42, "Save page")
+    local_button = ui_button_fit(398, 42, "Open local")
     go_button = ui_button_fit(0, 4, "go")
     address = ui_field(0, 6, 400)
     wid_x[go_button] = WIN_W - wid_w[go_button] - PAD
-    wid_x[address] = wid_x[back_button] + wid_w[back_button] + PAD
+    wid_x[address] = wid_x[forward_button] + wid_w[forward_button] + PAD
     wid_w[address] = wid_x[go_button] - wid_x[address] - PAD
     page = ui_area(0, PAGE_Y, WIN_W, PAGE_H)
 
+    bookmarks_list = ui_list(8, PAGE_Y, WIN_W - 16, PAGE_H) ui_hide(bookmarks_list)
     ask_panel = ui_panel(0, 0, 420, 120)
     ask_label = ui_label(0, 0, "")
     ask_field = ui_field(0, 0, 380)
@@ -285,6 +309,7 @@ func main() {
         warn("browse: no room\n")
         exit(1)
     }
+    bookmarks = alloc(27 * URL_MAX_BYTES * 3) browser_bookmarks_load()
     browser_colours()
 
     build_window()
@@ -304,6 +329,29 @@ func main() {
         if what == UI_RESIZED { browser_colours() draw_page() continue }
         if what == UI_CLOSED {
             exit(0)
+        }
+        if bookmark_open {
+            if ui_key == KEY_ESCAPE { browser_bookmark_close() continue }
+            let row = wid_value[bookmarks_list]
+            if ui_key == KEY_DELETE && row >= 0 && row < bookmark_count {
+                var i = row while i + 1 < bookmark_count { text_copy(bookmarks + i * URL_MAX_BYTES * 3, bookmarks + (i + 1) * URL_MAX_BYTES * 3) i = i + 1 }
+                bookmark_count = bookmark_count - 1
+                if file_save("bookmarks", bookmarks, bookmark_count * URL_MAX_BYTES) < 0 { say_status("Could not save bookmarks") }
+                browser_bookmark_list()
+            }
+            if what == bookmarks_list && ui_what == UI_OPENED && row >= 0 {
+                text_copy(wanted, bookmark_rows[row]) browser_bookmark_close() open_url(wanted)
+            }
+            continue
+        }
+        if what == forward_button { browser_history(1) continue }
+        if what == bookmark_button { browser_bookmark() continue }
+        if what == bookmarks_button { browser_bookmark_list() continue }
+        if what == save_button { browser_save() continue }
+        if what == local_button {
+            var selected_path[243]
+            if ui_choose_file("open", "", selected_path) == 0 { text_copy(wanted, "local:") text_add(wanted, selected_path) open_url(wanted) }
+            continue
         }
         if asking != 0 {
             in_the_box(what)

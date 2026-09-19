@@ -158,6 +158,10 @@ func in_the_list() {
         return
     }
     if ui_what == UI_ASKED {
+        if ui_row >= 0 && ui_row < found && selected[ui_row] == 0 {
+            var i = 0 while i < found { selected[i] = i == ui_row i = i + 1 }
+            selection_anchor = ui_row ui_show(main_list)
+        }
         if ui_row < 0 {
             wid_value[main_list] = -1  // asked about the folder, not a file
             ui_show(main_list)
@@ -218,6 +222,7 @@ func a_key() {
         if ui_key == 120 || ui_key == 24 { hold(1) return }
         if ui_key == 118 || ui_key == 22 { paste() return }
     }
+    if wid_focus == main_list && (ui_key == KEY_UP || ui_key == KEY_DOWN || ui_key == KEY_PAGE_UP || ui_key == KEY_PAGE_DOWN) { select_row(wid_value[main_list]) }
     // What these keys do elsewhere. A file manager where the only way to make
     // a folder is a menu is a file manager somebody has to be shown.
     if ui_key == KEY_F2 {
@@ -330,7 +335,7 @@ func main() {
             exit(0)
         }
         if what == UI_RESIZED { lay_out() ui_draw() continue }
-        if operation_active { batch_tick() } else { copy_tick() }
+        if operation_active { batch_tick() if operation_active { continue } } else { copy_tick() }
         if ui_hidden(places) == 0 {
             if ui_key == KEY_ESCAPE { close_places() continue }
             let row = wid_value[places]

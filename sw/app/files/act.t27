@@ -227,7 +227,7 @@ func remove_chosen() {
 
 // ── being asked to pick a file ───────────────────────────────────────────
 
-// What was picked, on the clipboard, and a status of 0 to say so. Whoever ran
+// Return the selected path on stdout, with status zero on success. Whoever ran
 // this is waiting on exactly that.
 func choose_done() {
     if @field_at(name_field) == 0 {

@@ -1,0 +1,46 @@
+var expression = -1 var result_label = -1 var ternary_label = -1 var history_list = -1
+var decimal_text[81] var ternary_text[81] var history_text[27 * 324] var history_rows[27] var history_values[27] var history_count = 0
+func calculate() {
+    let value = calc_evaluate(field_at(expression))
+    if calc_error { wid_label[result_label] = calc_message ui_show(result_label) return }
+    calc_decimal(decimal_text, value) calc_ternary(ternary_text, value)
+    wid_label[result_label] = decimal_text wid_label[ternary_label] = ternary_text
+    if history_count == 27 {
+        var i = 0 while i < 26 { ui_copy(history_text + i * 324 * 3, history_text + (i + 1) * 324 * 3) history_values[i] = history_values[i + 1] i = i + 1 }
+        history_count = 26
+    }
+    let line = history_text + history_count * 324 * 3
+    copy_line(line, field_at(expression), 244) ui_append(line, " = ") ui_append(line, decimal_text)
+    history_values[history_count] = value history_count = history_count + 1
+    var row = 0 while row < history_count { history_rows[row] = history_text + row * 324 * 3 row = row + 1 }
+    ui_list_rows(history_list, history_rows, history_count) ui_draw()
+}
+func main() {
+    if ui_open("Calculator", 720, 550) < 0 { exit(1) }
+    ui_minimum(620, 420)
+    let heading = ui_heading(0, 0, "Calculator") ui_pack(heading, -1, 1, 36)
+    let hint = ui_label(0, 0, "Three decimal places | radians | F1 for functions and limits") ui_pack(hint, -1, 1, 28)
+    expression = ui_field(0, 0, 600) ui_pack(expression, -1, 1, 42)
+    field_hint[expression] = "(12 + 3) * 4, sqrt(2), sin(pi / 2), 0t1T0"
+    result_label = ui_heading(0, 0, "0.000") ui_pack(result_label, -1, 1, 40)
+    ternary_label = ui_label(0, 0, "0t0") ui_pack(ternary_label, -1, 1, 28)
+    let actions = ui_panel(0, 0, 100, 42) ui_pack(actions, -1, 1, 42)
+    let evaluate = ui_button(0, 0, 140, 32, "Calculate") ui_pack(evaluate, actions, 3, 140)
+    let copy = ui_button(0, 0, 140, 32, "Copy result") ui_pack(copy, actions, 3, 140)
+    let clear = ui_button(0, 0, 140, 32, "Clear history") ui_pack(clear, actions, 4, 140)
+    let footer = ui_label(0, 0, "Select a history entry to reuse its result; ans uses the latest answer") ui_pack(footer, -1, 2, 28)
+    history_list = ui_list(0, 0, 650, 240) ui_pack(history_list, -1, 0, 0)
+    list_empty[history_list] = "Your last 27 calculations appear here."
+    ui_copy(decimal_text, "0.000") wid_focus = expression ui_layout() ui_draw()
+    while 1 {
+        let event = ui_event()
+        if event == UI_CLOSED { exit(0) }
+        if event == expression || event == evaluate { calculate() }
+        if event == copy { clip_put(decimal_text, length_of(decimal_text)) }
+        if event == clear { history_count = 0 ui_list_rows(history_list, history_rows, 0) ui_show(history_list) }
+        if event == history_list && ui_row >= 0 && ui_row < history_count {
+            calc_decimal(field_at(expression), history_values[ui_row]) field_length[expression] = length_of(field_at(expression)) field_reset(expression)
+            wid_focus = expression ui_show(expression)
+        }
+    }
+}

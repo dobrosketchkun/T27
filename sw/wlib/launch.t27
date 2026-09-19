@@ -1,5 +1,5 @@
 // Desktop entry points share argument quoting and the policy launcher.
-var ui_launch_command[243]
+var ui_launch_command[729]
 var ui_launch_path[PATH_MAX_WORDS]
 var ui_launch_info[DIR_ENTRY_WORDS]
 
@@ -14,21 +14,21 @@ func ui_launch(program, scope, document) -> word {
     }
     if document != 0 && (ui_same(ui_launch_path, "/system/write") || ui_same(ui_launch_path, "/system/view")) {
         ui_copy(ui_launch_command, "docopen ")
-        if quote_word(ui_launch_command, ui_launch_path, 243) < 0 { return -1 }
+        if quote_word(ui_launch_command, ui_launch_path, 729) < 0 { return -1 }
         ui_append(ui_launch_command, " ")
-        if quote_word(ui_launch_command, document, 243) < 0 { return -1 }
+        if quote_word(ui_launch_command, document, 729) < 0 { return -1 }
         return session::launch(ui_launch_command)
     }
     ui_copy(ui_launch_command, "runapp ")
     if scope != 0 {
         ui_append(ui_launch_command, "--scope ")
-        if quote_word(ui_launch_command, scope, 242) < 0 { return -1 }
+        if quote_word(ui_launch_command, scope, 729) < 0 { return -1 }
         ui_append(ui_launch_command, " ")
     }
-    if quote_word(ui_launch_command, ui_launch_path, 242) < 0 { return -1 }
+    if quote_word(ui_launch_command, ui_launch_path, 729) < 0 { return -1 }
     if document != 0 {
         ui_append(ui_launch_command, " ")
-        if quote_word(ui_launch_command, document, 243) < 0 { return -1 }
+        if quote_word(ui_launch_command, document, 729) < 0 { return -1 }
     }
     return session::launch(ui_launch_command)
 }

@@ -4,7 +4,7 @@
 //
 // The dialogs are not written here. `files` already browses the disk, with a
 // tree and a search box and everything else somebody expects, so it is asked:
-// it runs with `--choose`, puts what was chosen on the clipboard and stops.
+// it runs with `--choose`, writes its selected path to the caller pipe and stops.
 // Two file browsers in one system would be two to keep in step, and the second
 // one is always the worse.
 

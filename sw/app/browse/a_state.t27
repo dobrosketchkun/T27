@@ -13,7 +13,7 @@ const WIN_W = 800
 const WIN_H = 520
 
 // The bar along the top: back, forward, the address, and go.
-const BAR_HIGH = 34
+const BAR_HIGH = 78
 const PAGE_Y = BAR_HIGH + 4
 const STATUS_Y = WIN_H - 22
 const PAGE_H = STATUS_Y - PAGE_Y - 2
@@ -62,7 +62,7 @@ var been_to = 0
 var history_count = 0
 var here[URL_MAX_BYTES]
 var wanted[URL_MAX_BYTES]
-var status_text[300]
+var status_text[4096]
 
 // The widgets.
 var back_button = 0

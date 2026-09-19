@@ -643,7 +643,12 @@ func ui_event() -> word {
 
 // The same, waiting no longer than `ms`. A program with something of its own to
 // keep an eye on -- a clock, a directory -- passes a shorter time.
+var ui_help_pid = -1
 func ui_event_within(ms) -> word {
+    if ui_help_pid >= 0 {
+        var help_state[16]
+        if proc(ui_help_pid, help_state) == 0 || help_state[0] == 4 { wait(ui_help_pid) ui_help_pid = -1 }
+    }
     // Cleared here, not where the mouse is handled: a wait that runs out
     // reports nothing at all, and leaving the last event's answers lying about
     // makes "nothing happened" look like whatever happened before it.
@@ -684,9 +689,11 @@ func ui_event_within(ms) -> word {
             arg(0, context_path, 243)
             var context = context_path var context_at = 0
             while context_path[context_at] != 0 { if context_path[context_at] == PATH_SEPARATOR { context = context_path + (context_at + 1) * 3 } context_at = context_at + 1 }
-            if ui_same(context, "help") == 0 {
-                ui_copy(help_command, "runapp /system/help ")
-                if quote_word(help_command, context, 324) >= 0 { session::launch(help_command) }
+            if ui_same(context, "calc") { context = "Calculator" }
+            if ui_same(context, "archives") { context = "Archive Manager" }
+            if ui_same(context, "help") == 0 && ui_help_pid < 0 {
+                ui_copy(help_command, "help ")
+                if quote_word(help_command, context, 324) >= 0 { ui_help_pid = spawn("/system/help", help_command, -1, -1, -1) }
             }
             ui_key = 0 return UI_NOTHING
         }
@@ -1166,11 +1173,17 @@ const ICON_BELL = 13
 const ICON_POWER = 14
 const ICON_DESKTOP = 15
 const ICON_CLOCK = 16
+const ICON_CALCULATOR = 17
+const ICON_HELP = 18
+const ICON_ARCHIVE = 19
 
 // Program identity, never a document title: renaming a document keeps its icon.
 func ui_app_icon(path) -> word {
     var name = path var i = 0
     while @(path + i * 3) { if @(path + i * 3) == 47 { name = path + (i + 1) * 3 } i = i + 1 }
+    if ui_same(name, "calc") { return ICON_CALCULATOR }
+    if ui_same(name, "help") { return ICON_HELP }
+    if ui_same(name, "archives") { return ICON_ARCHIVE }
     if ui_same(name, "term") { return ICON_TERMINAL }
     if ui_same(name, "files") { return ICON_FOLDER }
     if ui_same(name, "write") { return ICON_WRITE }
@@ -1193,6 +1206,19 @@ func ui_symbol(x, y, w, h, text, icon) -> word {
 func ui_icon_on(kind, x, y, colour, behind) { ui_icon(kind, x, y, colour) }
 func ui_icon(kind, x, y, colour) {
     let accent = ui_rgb(93, 139, 207)
+    if kind == ICON_CALCULATOR {
+        ui_round(x + 1, y, 14, 16, accent) fill(x + 3, y + 2, 10, 4, ui_well)
+        var row = 0 while row < 2 { var col = 0 while col < 3 { fill(x + 3 + col * 4, y + 8 + row * 4, 2, 2, ui_well) col = col + 1 } row = row + 1 } return
+    }
+    if kind == ICON_HELP {
+        fill(x, y + 2, 7, 12, accent) fill(x + 9, y + 2, 7, 12, accent)
+        fill(x + 2, y + 4, 4, 1, ui_well) fill(x + 10, y + 4, 4, 1, ui_well)
+        fill(x + 2, y + 7, 4, 1, ui_well) fill(x + 10, y + 7, 4, 1, ui_well) return
+    }
+    if kind == ICON_ARCHIVE {
+        fill(x + 1, y + 2, 14, 13, ui_rgb(195, 153, 99)) fill(x, y, 16, 4, ui_rgb(220, 180, 122))
+        fill(x + 6, y + 6, 4, 3, ui_well) return
+    }
     if kind == ICON_TERMINAL {
         ui_round(x, y + 1, 16, 14, ui_rgb(59, 72, 94))
         fill(x + 3, y + 4, 2, 2, ui_rgb(205, 222, 250))

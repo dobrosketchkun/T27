@@ -10,8 +10,6 @@ func lay_out() {
         wid_y[document_tabs[b]] = 48 wid_w[document_tabs[b]] = divide(win_w - PAD * 2, 3) - 4
         b = b + 1
     }
-    wid_x[recovery_button] = wid_x[view_button] + wid_w[view_button] + 8
-    wid_y[recovery_button] = 8
     wid_x[save_button] = win_w - 100 - PAD
     wid_y[save_button] = 8
     wid_x[file_button] = PAD
@@ -20,6 +18,8 @@ func lay_out() {
     wid_y[edit_button] = 8
     wid_x[view_button] = wid_x[edit_button] + wid_w[edit_button] + 4
     wid_y[view_button] = 8
+    wid_x[recovery_button] = wid_x[view_button] + wid_w[view_button] + 8
+    wid_y[recovery_button] = 8
 
     wid_x[page] = PAD
     wid_y[page] = TOP_HIGH
@@ -151,6 +151,9 @@ func a_key_arrived() {
 
 func held_control() {
     let c = lower_key(ui_key)
+    if c == 111 { do_open() return }
+    if c == 102 { ask_for(ASK_FIND, "Find text") return }
+    if c == 103 { ask_for(ASK_LINE, "Go to line") return }
     if c == 110 { do_new() return }
     if c == 119 { do_buffer_close() return }
     if c == 9 || c == 98 { do_buffer_next() return }

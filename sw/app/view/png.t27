@@ -273,6 +273,7 @@ func read_header(file, body, size) -> word {
     if png_channels == 0 {
         return pic_says("its colours are of a kind not read here")
     }
+    if pic_width > 4096 || pic_height > 4096 { return pic_says("picture exceeds 4096 pixel dimension limit") }
     if pic_width <= 0 {
         return pic_says("it has no width")
     }
@@ -304,7 +305,9 @@ func read_palette(file, body, size) {
 func decode_picture(packed, packed_length) -> word {
     let stride = pic_width * png_channels
     let room = pic_height * (stride + 1)
-    let raw = alloc(room * 3)
+    let raw = try_alloc(room * 3)
+    png_raw = raw
+    if raw == 0 { return pic_says("not enough memory to decode picture") }
     inflate_ready()
     let got = inflate(packed + 2 * 3, packed_length - 2, raw, room)
     if got < 0 {
@@ -316,7 +319,8 @@ func decode_picture(packed, packed_length) -> word {
     if unfilter(raw, stride, png_channels) < 0 {
         return -1
     }
-    pic_pixels = alloc(pic_width * pic_height * 3)
+    pic_pixels = try_alloc(pic_width * pic_height * 3)
+    if pic_pixels == 0 { return pic_says("not enough memory for pixels") }
     fill_level_table()
     var y = 0
     while y < pic_height {
@@ -352,7 +356,7 @@ func rgb_row(row, out) {
 
 // `file` is the whole file, a byte to a word. Fills in the size and leaves the
 // picture in `pic_pixels`. Returns 0, or -1 with a reason in `pic_trouble`.
-func png_read(file, length) -> word {
+func png_parse(file, length) -> word {
     ui_copy(pic_trouble, "")
     if length < 8 {
         return pic_says("that file is too short to be a picture")
@@ -400,7 +404,9 @@ func png_read(file, length) -> word {
             // Sized from the header, so nothing is allocated before it has
             // been read and nothing is sized by guesswork. The compressed data
             // cannot be longer than the file it came in.
-            packed = alloc(length * 3)
+            if packed != 0 { return pic_says("duplicate PNG header") }
+            packed = try_alloc(length * 3) png_packed = packed
+            if packed == 0 { return pic_says("not enough memory for PNG") }
         }
         if is_type(file, at + 4, "PLTE") != 0 {
             read_palette(file, body, size)
@@ -435,4 +441,12 @@ func png_read(file, length) -> word {
     }
 
     return decode_picture(packed, packed_length)
+}
+
+var png_raw = 0 var png_packed = 0
+func png_read(file, length) -> word {
+    png_raw = 0 png_packed = 0 have_palette = 0
+    let result = png_parse(file, length)
+    free(png_raw) free(png_packed) png_raw = 0 png_packed = 0
+    return result
 }

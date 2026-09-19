@@ -59,6 +59,7 @@ func ui_recent_file(path) {
     if syscall(SYS_AUTHORITY, 0) % 3 != 1 { return }
     let data = try_alloc(27 * PATH_MAX_WORDS * 3)
     if data == 0 { return }
+    var clear_at = 0 while clear_at < 27 * PATH_MAX_WORDS { data[clear_at] = 0 clear_at = clear_at + 1 }
     var count = 1
     copy_line(data, path, PATH_MAX_WORDS)
     let fd = open(name, OPEN_READ)

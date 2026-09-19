@@ -19,10 +19,10 @@ func render_reset() {
 // One display line, from `from` for `count` bytes of the body.
 func line_add(kind, from, count, link) {
     if line_count >= LINES_MAX {
-        return
+        render_overflow = 1 return
     }
     if text_at + count + 1 >= TEXT_MAX {
-        return
+        render_overflow = 1 return
     }
     line_at[line_count] = text_at
     line_kind[line_count] = kind

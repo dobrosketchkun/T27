@@ -59,8 +59,6 @@ var tree_count = 0
 // One level of the tree, being read. Declared here with the other arrays
 // because an array's size has to be a constant the compiler has already read,
 // and the files are compiled in the order their names sort.
-var walk_name[TREE_MOST * DIR_NAME_WORDS]
-var walk_full[PATH_MAX_WORDS]
 
 // Which directories are open, by path. Kept apart from the rows so that
 // rebuilding the tree does not shut everything somebody had opened.
@@ -97,7 +95,7 @@ const ASK_FOLDER = 2
 
 // Being asked to pick a file, rather than to manage them. Another program
 // runs this with `--choose open` or `--choose save <name>`, and what gets
-// picked comes back on the clipboard -- so a program that wants a file does
+// picked comes back through its output descriptor -- so a program that wants a file does
 // not carry its own browser, and there is one place on this machine that
 // knows how to show the disk.
 const CHOOSE_NOTHING = 0

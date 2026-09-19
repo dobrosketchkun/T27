@@ -1,0 +1,16 @@
+var assertion = 0
+func verify(ok) { assertion = assertion + 1 if ok == 0 { puts("FAIL viewer ") putnum(assertion) puts("\n") exit(1) } }
+func main() {
+    pic_width = 2 pic_height = 3 pic_pixels = alloc(6 * 3)
+    var i = 0 while i < 6 { pic_pixels[i] = i + 1 i = i + 1 }
+    zoom_percent = 100 rotation = 0 verify(viewer_pixel(1, 2) == 6)
+    rotation = 1 verify(viewer_pixel(0, 0) == 5 && viewer_pixel(2, 1) == 2)
+    rotation = 2 verify(viewer_pixel(0, 0) == 6)
+    rotation = 3 verify(viewer_pixel(0, 0) == 2)
+    rotation = 0 zoom_percent = 200 verify(viewer_pixel(2, 4) == 6)
+    win_w = 900 win_h = 600 pic_width = 1800 pic_height = 1040 fitting = 1
+    viewer_geometry() verify(zoom_percent == 50 && display_width == 900 && display_height == 520)
+    fitting = 0 zoom_percent = 100 top = 5000 left = 5000 viewer_geometry()
+    verify(top == 520 && left == 900)
+    puts("GUI viewer checks passed\n") exit(0)
+}

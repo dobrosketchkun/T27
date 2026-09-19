@@ -28,5 +28,12 @@ func main() {
     ui_recent_file("/work/a note") ui_recent_file("/work/sub/inside") ui_recent_file("/work/a note")
     verify(load_locations("/settings/recent-files", recents) == 2)
     verify(ui_same(recents, "/work/a note"))
+    let pack = spawn("/system/archive", "archive create /backup.t27ar /work", -1, -1, -1)
+    verify(pack >= 0 && wait(pack) == 0)
+    let restore = spawn("/system/archive", "archive extract /backup.t27ar /restored", -1, -1, -1)
+    verify(restore >= 0 && wait(restore) == 0)
+    verify(stat("/restored/sub/inside", info) > 0)
+    let collision = spawn("/system/archive", "archive extract /backup.t27ar /restored", -1, -1, -1)
+    verify(collision >= 0 && wait(collision) != 0)
     puts("GUI file workflow checks passed\n") exit(0)
 }

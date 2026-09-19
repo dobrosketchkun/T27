@@ -1,3 +1,12 @@
+var storage_label = -1 var storage_text[243]
+func show_storage() {
+    var space[2] var resources[4]
+    disk_space(space) syscall(SYS_RESOURCES, -1, resources)
+    ui_copy(storage_text, "Storage: ") ui_number(storage_text, length_of(storage_text), space[1])
+    ui_append(storage_text, " / ") ui_number(storage_text, length_of(storage_text), space[0])
+    ui_append(storage_text, " sectors free | RAM: ") ui_number(storage_text, length_of(storage_text), resources[0])
+    ui_append(storage_text, " pages free") wid_label[storage_label] = storage_text ui_show(storage_label)
+}
 // Preferences are persisted by the desktop owner and applied to every window.
 var rows[5]
 var list = -1
@@ -17,10 +26,10 @@ func marks() {
 }
 
 func main() {
-    if ui_open("Settings", 520, 570) < 0 { exit(1) }
-    ui_minimum(400, 540)
+    if ui_open("Settings", 680, 640) < 0 { exit(1) }
+    ui_minimum(640, 620)
     rows[0] = "Mist" rows[1] = "Midnight" rows[2] = "Sage" rows[3] = "Lavender" rows[4] = "Sand"
-    let title = ui_heading(0, 0, "Personalize your desktop")
+    let title = ui_heading(0, 0, "Appearance and session")
     ui_pack(title, -1, 1, 32)
     let theme = ui_panel(0, 0, 100, 52)
     ui_pack(theme, -1, 1, 52)
@@ -38,6 +47,10 @@ func main() {
     ui_pack(large_button, sizes, 0, 0)
     let background = ui_label(0, 0, "Desktop colour")
     ui_pack(background, -1, 1, 24)
+    let storage_actions = ui_panel(0, 0, 100, 44) ui_pack(storage_actions, -1, 2, 44)
+    let storage_refresh = ui_button(0, 0, 140, 32, "Refresh storage") ui_pack(storage_refresh, storage_actions, 3, 140)
+    let open_tasks = ui_button(0, 0, 140, 32, "Open Tasks") ui_pack(open_tasks, storage_actions, 4, 140)
+    storage_label = ui_label(0, 0, "Storage") ui_pack(storage_label, -1, 2, 28)
     status = ui_label(0, 0, "Changes apply to open windows and survive restart")
     ui_pack(status, -1, 2, 24)
     apply_button = ui_button(0, 0, 140, 36, "Apply preferences")
@@ -54,10 +67,12 @@ func main() {
     ui_pack(save_workspace, session_actions, 3, 160)
     let shutdown = ui_button(0, 0, 140, 32, "Shut down")
     ui_pack(shutdown, session_actions, 4, 140)
-    marks() ui_layout() ui_draw()
+    marks() ui_layout() show_storage() ui_draw()
     while 1 {
         let what = ui_event()
         if what == UI_CLOSED || ui_key == KEY_ESCAPE { exit(0) }
+        if what == storage_refresh { show_storage() }
+        if what == open_tasks { session::launch("runapp /system/tasks") }
         if what == save_workspace {
             if session::request(2, 0, -1) < 0 { wid_label[status] = "Could not save workspace" }
             else { wid_label[status] = "Workspace saved for next startup" }
