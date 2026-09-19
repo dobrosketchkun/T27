@@ -1,43 +1,19 @@
-// wc.t27 — count what comes through.
-//
-// Reads its input, which is a file if one was named and a pipe otherwise. The
-// difference never reaches this code.
-var chunk[243]
-var name[243]
-
-func count(fd) {
-    var words = 0
-    var lines = 0
-    var n = read(fd, chunk, 243)
-    while n > 0 {
-        var i = 0
-        while i < n {
-            words = words + 1
-            if chunk[i] == 10 {
-                lines = lines + 1
-            }
-            i = i + 1
-        }
-        n = read(fd, chunk, 243)
-    }
-    putnum_padded(lines, 8)
-    putnum_padded(words, 8)
-    newline()
-}
-
 func main() {
-    if arg(1, name, 243) < 0 {
-        count(FD_STDIN)
-        exit(0)
+    var path[PATH_MAX_WORDS] var block[243] var index = 1
+    var have = cli_arg(index, path, PATH_MAX_WORDS)
+    if have >= 0 && same_line(path, "--help") { cli_text("wc [file ...|-]: newline count and native word count (not lexical words)\n") exit(0) }
+    if have < 0 { copy_line(path, "-", PATH_MAX_WORDS) }
+    while 1 {
+        let fd = cli_input(path) var lines = 0 var words = 0
+        while 1 {
+            let n = read(fd, block, 243)
+            if n < 0 { cli_fail("wc: read failed") } if n == 0 { break }
+            words = words + n var i = 0 while i < n { if block[i] == 10 { lines = lines + 1 } i = i + 1 }
+        }
+        cli_close(fd)
+        line_length = 0 emit_number(lines) emit(32) emit_number(words) emit(10)
+        cli_write(FD_STDOUT, line, line_length)
+        if have < 0 { break } index = index + 1 have = cli_arg(index, path, PATH_MAX_WORDS) if have < 0 { break }
     }
-    let fd = open(name, OPEN_READ)
-    if fd < 0 {
-        warn("wc: ")
-        warn(name)
-        warn(": no such file\n")
-        exit(1)
-    }
-    count(fd)
-    close(fd)
     exit(0)
 }

@@ -50,7 +50,8 @@ func streq(a, b) -> word {
 }
 
 func help() {
-    puts("built in:  cd <dir>  exit  kill <pid>  help\n")
+    puts("built in:  cd <dir>  exit  kill <pid>  set NAME value  unset NAME  help\n")
+    puts("manual [topic] searches the installed command reference\n")
     puts("programs:  `ls /system` came with it, `ls /apps` was added\n")
     puts("a name starts that program, with its arguments after it\n")
     puts("  cmd < file      read from a file instead of the keyboard\n")

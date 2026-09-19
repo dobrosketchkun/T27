@@ -1,0 +1,14 @@
+func main() {
+    var topic[243] var row[2187]
+    let have = cli_arg(1, topic, 243)
+    if have >= 0 && same_line(topic, "--help") { cli_text("manual [text]: search the installed command reference\n") exit(0) }
+    let fd = cli_input("/system/commands.txt")
+    var found = 0
+    while 1 {
+        let n = cli_line(fd, row, 2187)
+        if n < 0 { break }
+        if have < 0 || cli_contains(row, topic) { cli_write(FD_STDOUT, row, n) found = 1 }
+    }
+    cli_close(fd)
+    if found == 0 { exit(1) } exit(0)
+}

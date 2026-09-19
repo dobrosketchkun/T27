@@ -1,0 +1,60 @@
+// Shared command contracts: native words, checked I/O, bounded text lines.
+func cli_fail(message) { warn(message) warn("\n") exit(2) }
+func cli_write(fd, data, count) {
+    if write(fd, data, count) != count { cli_fail("command: write failed") }
+}
+func cli_text(text) { cli_write(FD_STDOUT, text, length_of(text)) }
+func cli_arg(index, into, limit) -> word {
+    let n = arg(index, into, limit)
+    if n == -2 { cli_fail("command: argument too long or malformed") }
+    return n
+}
+func cli_input(path) -> word {
+    if same_line(path, "-") { return FD_STDIN }
+    let fd = open(path, OPEN_READ)
+    if fd < 0 { cli_fail("command: cannot open input") }
+    return fd
+}
+func cli_close(fd) { if fd != FD_STDIN && close(fd) < 0 { cli_fail("command: close failed") } }
+func cli_copy(fd, out) {
+    var block[243]
+    while 1 {
+        let n = read(fd, block, 243)
+        if n < 0 { cli_fail("command: read failed") }
+        if n == 0 { break }
+        cli_write(out, block, n)
+    }
+}
+// Return length, -1 for EOF; retain the newline and accept a final partial line.
+func cli_line(fd, into, limit) -> word {
+    var n = 0 var one[1]
+    while 1 {
+        let got = read(fd, one, 1)
+        if got < 0 { cli_fail("command: read failed") }
+        if got == 0 { if n == 0 { return -1 } break }
+        if n >= limit - 1 { cli_fail("command: line exceeds supported limit") }
+        @(into + n * 3) = one[0] n = n + 1
+        if one[0] == 10 { break }
+    }
+    @(into + n * 3) = 0
+    return n
+}
+func cli_number(text) -> word {
+    if @text == 0 { cli_fail("command: expected nonnegative integer") }
+    var n = 0 var at = text
+    while @at != 0 {
+        if @at < 48 || @at > 57 || n > 1000000 { cli_fail("command: invalid or excessive number") }
+        n = n * 10 + @at - 48 at = at + 3
+    }
+    return n
+}
+func cli_contains(text, needle) -> word {
+    var i = 0
+    while @(text + i * 3) != 0 {
+        var j = 0
+        while @(needle + j * 3) != 0 && @(text + (i + j) * 3) == @(needle + j * 3) { j = j + 1 }
+        if @(needle + j * 3) == 0 { return 1 }
+        i = i + 1
+    }
+    return @needle == 0
+}

@@ -1,0 +1,17 @@
+func main() {
+    var path[PATH_MAX_WORDS] var mode = OPEN_WRITE var index = 1
+    if cli_arg(1, path, PATH_MAX_WORDS) < 0 { cli_fail("tee [-a] file") }
+    if same_line(path, "--help") { cli_text("tee [-a] file: copy stdin to stdout and file; -a appends\n") exit(0) }
+    if same_line(path, "-a") { mode = OPEN_APPEND index = 2 }
+    if cli_arg(index, path, PATH_MAX_WORDS) < 0 { cli_fail("tee: missing file") }
+    let fd = open(path, mode)
+    if fd < 0 { cli_fail("tee: cannot open output") }
+    var block[243]
+    while 1 {
+        let n = read(FD_STDIN, block, 243)
+        if n < 0 { cli_fail("tee: read failed") }
+        if n == 0 { break }
+        cli_write(fd, block, n) cli_write(FD_STDOUT, block, n)
+    }
+    cli_close(fd) if sync() < 0 { cli_fail("tee: sync failed") } exit(0)
+}

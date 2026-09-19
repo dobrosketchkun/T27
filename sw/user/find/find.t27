@@ -1,0 +1,34 @@
+var find_name[PATH_MAX_WORDS] var find_kind = 0 var find_zero = 0
+func find_walk(path, depth) {
+    if depth > 81 { cli_fail("find: directory nesting exceeds 81") }
+    var info[DIR_ENTRY_WORDS] if stat(path, info) <= 0 { cli_fail("find: cannot inspect path") }
+    let kind = info[DIR_OFF_KIND / 3]
+    if (find_kind == 0 || find_kind == kind) && cli_contains(path_leaf(path), find_name) {
+        cli_text(path) if find_zero { var separator[1] separator[0] = 0 cli_write(FD_STDOUT, separator, 1) } else { cli_text("\n") }
+    }
+    if kind != KIND_DIRECTORY { return }
+    let child = alloc(PATH_MAX_WORDS * 3) let entry = alloc(DIR_ENTRY_WORDS * 3)
+    var fd = cli_input(path)
+    while path_entry(fd, entry) {
+        path_join(child, path, entry) let resume = seek(fd, 0, SEEK_CURRENT) cli_close(fd)
+        if resume < 0 { cli_fail("find: directory seek failed") }
+        find_walk(child, depth + 1) fd = cli_input(path)
+        if seek(fd, resume, SEEK_START) < 0 { cli_fail("find: directory seek failed") }
+    }
+    cli_close(fd) free(child) free(entry)
+}
+func main() {
+    var root[PATH_MAX_WORDS] var option[PATH_MAX_WORDS] var index = 2
+    if cli_arg(1, root, PATH_MAX_WORDS) < 0 { copy_line(root, ".", PATH_MAX_WORDS) }
+    if same_line(root, "--help") { cli_text("find [root] [-name substring] [-type f|d] [-0]: recursive paths; -0 NUL separates names\n") exit(0) }
+    while cli_arg(index, option, PATH_MAX_WORDS) >= 0 {
+        if same_line(option, "-0") { find_zero = 1 }
+        else { if same_line(option, "-name") { index = index + 1 if cli_arg(index, find_name, PATH_MAX_WORDS) < 0 { cli_fail("find: missing name") } }
+        else { if same_line(option, "-type") {
+            index = index + 1 if cli_arg(index, option, PATH_MAX_WORDS) < 0 { cli_fail("find: missing type") }
+            if same_line(option, "f") { find_kind = KIND_FILE } else { if same_line(option, "d") { find_kind = KIND_DIRECTORY } else { cli_fail("find: type must be f or d") } }
+        } else { cli_fail("find: unknown option") } } }
+        index = index + 1
+    }
+    find_walk(root, 0) exit(0)
+}

@@ -63,13 +63,13 @@ func walk(path, depth) {
     close(fd)
 }
 
-func main() {
+func directory_main() {
     var root[PATH_MAX_WORDS]
     var info[DIR_ENTRY_WORDS]
     if arg(1, root, PATH_MAX_WORDS) < 0 || arg(2, needle, 243) <= 0 {
-        warn("search directory text (native documents, case sensitive)\n") exit(1)
+        warn("search directory text (native documents, case sensitive)\n") exit(2)
     }
-    if stat(root, info) <= 0 || info[DIR_OFF_KIND / 3] != KIND_DIRECTORY { exit(1) }
+    if stat(root, info) <= 0 || info[DIR_OFF_KIND / 3] != KIND_DIRECTORY { exit(2) }
     needle_words = length_of(needle)
     var i = 1 var at = 0
     while i < needle_words {
@@ -78,6 +78,42 @@ func main() {
         prefix[i] = at i = i + 1
     }
     walk(root, 0)
-    if failed { warn("search: some paths could not be read\n") exit(1) }
+    if failed { warn("search: some paths could not be read\n") exit(2) }
+    if matches == 0 { exit(1) }
     exit(0)
+}
+
+func main() {
+    var first[PATH_MAX_WORDS] var term[243] var info[DIR_ENTRY_WORDS]
+    if cli_arg(1, first, PATH_MAX_WORDS) < 0 { cli_fail("search directory text | search [-n|-c|-l] text [file ...]") }
+    if same_line(first, "--help") { cli_text("search directory text: recursive path:line results\nsearch [-n|-c|-l] text [file ...|-]: matching lines, numbers, counts, or filenames\nstatus: 0 match, 1 no match, 2 error; literal case-sensitive; line limit 19682 words\n") exit(0) }
+    if stat(first, info) > 0 && info[DIR_OFF_KIND / 3] == KIND_DIRECTORY { directory_main() return }
+    var option = 0 var index = 1
+    if same_line(first, "-n") { option = 1 index = 2 }
+    if same_line(first, "-c") { option = 2 index = 2 }
+    if same_line(first, "-l") { option = 3 index = 2 }
+    if cli_arg(index, term, 243) <= 0 { cli_fail("search: missing or empty text") }
+    index = index + 1 var total = 0 var row = alloc(19683 * 3) var filename[PATH_MAX_WORDS]
+    var more = cli_arg(index, filename, PATH_MAX_WORDS)
+    if more < 0 { copy_line(filename, "-", PATH_MAX_WORDS) }
+    while 1 {
+        let fd = cli_input(filename) var line_number = 0 var hits = 0
+        while 1 {
+            let n = cli_line(fd, row, 19683) if n < 0 { break }
+            line_number = line_number + 1
+            if cli_contains(row, term) {
+                hits = hits + 1 total = total + 1
+                if option == 0 || option == 1 {
+                    if option == 1 { putnum(line_number) cli_text(":") }
+                    cli_write(FD_STDOUT, row, n)
+                }
+            }
+        }
+        cli_close(fd)
+        if option == 2 { putnum(hits) cli_text("\n") }
+        if option == 3 && hits > 0 { cli_text(filename) cli_text("\n") }
+        if more < 0 { break }
+        index = index + 1 more = cli_arg(index, filename, PATH_MAX_WORDS) if more < 0 { break }
+    }
+    if total == 0 { exit(1) } exit(0)
 }

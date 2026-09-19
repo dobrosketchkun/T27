@@ -1,36 +1,9 @@
-// cat.t27 — show a file, or whatever is coming in.
-//
-// With no arguments it copies its input, which is what puts it on the end of a
-// pipe. It does not know whether it is on one.
-
-var chunk[243]
-var name[243]
-
-func copy_out(fd) {
-    var n = read(fd, chunk, 243)
-    while n > 0 {
-        write(FD_STDOUT, chunk, n)
-        n = read(fd, chunk, 243)
-    }
-}
-
 func main() {
-    if arg(1, name, 243) < 0 {
-        copy_out(FD_STDIN)
-        exit(0)
-    }
-    var which = 1
-    while arg(which, name, 243) >= 0 {
-        let fd = open(name, OPEN_READ)
-        if fd < 0 {
-            warn("cat: ")
-            warn(name)
-            warn(": no such file\n")
-            exit(1)
-        }
-        copy_out(fd)
-        close(fd)
-        which = which + 1
+    var path[PATH_MAX_WORDS] var index = 1
+    if cli_arg(1, path, PATH_MAX_WORDS) < 0 { cli_copy(FD_STDIN, FD_STDOUT) exit(0) }
+    if same_line(path, "--help") { cli_text("cat [file ...] | - for stdin; copies native words\n") exit(0) }
+    while cli_arg(index, path, PATH_MAX_WORDS) >= 0 {
+        let fd = cli_input(path) cli_copy(fd, FD_STDOUT) cli_close(fd) index = index + 1
     }
     exit(0)
 }

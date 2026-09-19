@@ -1,0 +1,16 @@
+TERMINAL COMMAND REFERENCE -- manual [text] filters this index. Pipe into pager to browse.
+Files: ls [directory ...]; cat [file ...]; cp source target; mv source target; rm file ...; mkdir directory; rmdir directory; pwd; stat path; df.
+Text: wc [file] counts newlines and native words, not lexical words. textconv import|export input output converts UTF-8. search directory text recursively reports path:line for literal matches.
+Reading: pager [file|-] scrolls native text (531441-word limit); arrows/j/k, space/b, / search, n next, g/G, q. Long lines are clipped at 58 columns.
+Editing: ed file: a append, i N insert, d N delete, p print, w save, q quit; a second q discards changes.
+Shell: cd directory; set NAME value; unset NAME; kill PID; exit. Quoting, $NAME, $?; pipelines |; redirections < > >>; trailing &. sh -e script fails on command errors.
+Development: project new|build|run|edit|errors|fix; comp and asm compile guest sources; mkimg builds images; debug debugs programs; locate maps program addresses to source.
+Administration: ps lists processes; resources reports limits; fsck checks storage; pkg manages packages; bootctl manages boot releases; crashes inspects collected failures; sandbox restricts execution.
+Network: gem fetches Gemini documents; dial and net expose network operations. See their usage output for arguments.
+Desktop entry points: term [command] opens a terminal; sessionctl controls the session. GUI applications are listed by Applications.
+Internal services: session, runapp, docopen. Developer probes: crash, grow, seam, draw. These are not ordinary document/file utilities.
+Conventions: native text is one character per word. Binary copying preserves words. New tools use --help, - for stdin, status 0 success and 2 operational error; search/comparison reserve 1 for no match/difference.
+Filters: head/tail [-n count] [file|-]; sort [file|-]; uniq [file|-]; cut -f number [-d character] [file|-]; tee [-a] file. sort/tail limit: 531441 words and 19683 lines; uniq/cut/search line limit: 19682 words.
+Search: search [-n|-c|-l] text [file ...|-] emits matching text, numbered lines, counts or filenames. Literal and case-sensitive. Status 1 means no match.
+Trees: cp [-r] [-n] source ... destination; mv [-n] source ... destination; rm [-r] [--] path ...; find [root] [-name substring] [-type f|d] [-0]. -n keeps existing files; -0 emits NUL-separated paths.
+Comparison: cmp first second compares native words exactly; diff first second reports line changes (native report, not patch syntax). Status 0 equal, 1 different, 2 error.

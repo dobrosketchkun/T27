@@ -1,0 +1,51 @@
+// Readable line changes with bounded lookahead; no claim of a minimal edit script.
+var left_data = 0 var left_starts = 0 var left_lengths = 0 var left_count = 0
+func diff_equal(a, b) -> word {
+    let n = @(left_lengths + a * 3)
+    if n != @(text_lengths + b * 3) { return 0 }
+    let ap = left_data + @(left_starts + a * 3) * 3
+    let bp = text_data + @(text_starts + b * 3) * 3
+    var i = 0 while i < n { if @(ap + i * 3) != @(bp + i * 3) { return 0 } i = i + 1 }
+    return 1
+}
+func diff_remove(a) {
+    cli_text("- ") let p = left_data + @(left_starts + a * 3) * 3 let n = @(left_lengths + a * 3)
+    cli_write(FD_STDOUT, p, n)
+    if @(p + (n - 1) * 3) != 10 { cli_text("\n[no final newline]\n") }
+}
+func diff_add(b) {
+    cli_text("+ ") text_emit(b)
+    let end = @(text_starts + b * 3) + @(text_lengths + b * 3) - 1
+    if @(text_data + end * 3) != 10 { cli_text("\n[no final newline]\n") }
+}
+func main() {
+    var path[PATH_MAX_WORDS]
+    if cli_arg(1, path, PATH_MAX_WORDS) < 0 { cli_fail("diff first second") }
+    if same_line(path, "--help") { cli_text("diff first second: readable line changes; 0 equal, 1 different, 2 error\nEach input: 531441 words/19683 lines. Native report, not a patch format.\n") exit(0) }
+    let a = cli_input(path) text_load(a) cli_close(a)
+    left_data = text_data left_starts = text_starts left_lengths = text_lengths left_count = text_count
+    if cli_arg(2, path, PATH_MAX_WORDS) < 0 { cli_fail("diff: missing second file") }
+    let b = cli_input(path) text_load(b) cli_close(b)
+    var i = 0 var j = 0 var changed = 0
+    while i < left_count || j < text_count {
+        if i < left_count && j < text_count && diff_equal(i, j) { i = i + 1 j = j + 1 }
+        else {
+            changed = 1 cli_text("@@ old ") putnum(i + 1) cli_text(" new ") putnum(j + 1) cli_text(" @@\n")
+            var skip_left = 0 var skip_right = 0 var distance = 1
+            if i < left_count && j < text_count {
+                while distance <= 64 {
+                    if i + distance < left_count && diff_equal(i + distance, j) { skip_left = distance break }
+                    if j + distance < text_count && diff_equal(i, j + distance) { skip_right = distance break }
+                    distance = distance + 1
+                }
+            }
+            if skip_left == 0 && skip_right == 0 {
+                if i < left_count { skip_left = 1 }
+                if j < text_count { skip_right = 1 }
+            }
+            while skip_left > 0 { diff_remove(i) i = i + 1 skip_left = skip_left - 1 }
+            while skip_right > 0 { diff_add(j) j = j + 1 skip_right = skip_right - 1 }
+        }
+    }
+    exit(changed)
+}

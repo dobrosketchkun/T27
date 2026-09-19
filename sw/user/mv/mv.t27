@@ -1,23 +1,22 @@
-// mv.t27 — rename or move a file.
-//
-// One call, because moving a file within a disk moves its name and not its
-// contents: the entry is written somewhere else and the sectors never stir.
-var source[243]
-var target[243]
 func main() {
-    if arg(1, source, 243) < 0 {
-        warn("mv: what, and where to?\n")
-        exit(1)
+    var argument[PATH_MAX_WORDS] var source[PATH_MAX_WORDS] var target[PATH_MAX_WORDS] var final[PATH_MAX_WORDS]
+    var first = 1 var keep = 0
+    if cli_arg(1, argument, PATH_MAX_WORDS) >= 0 {
+        if same_line(argument, "--help") { cli_text("mv [-n] source ... destination: move/rename; -n keeps existing files\n") exit(0) }
+        if same_line(argument, "-n") { keep = 1 first = 2 }
     }
-    if arg(2, target, 243) < 0 {
-        warn("mv: where to?\n")
-        exit(1)
+    var last = first while cli_arg(last, argument, PATH_MAX_WORDS) >= 0 { last = last + 1 }
+    last = last - 1 if last <= first { cli_fail("mv: source and destination required") }
+    cli_arg(last, argument, PATH_MAX_WORDS) path_absolute(target, argument)
+    var info[DIR_ENTRY_WORDS] let exists = stat(target, info)
+    let directory = exists > 0 && info[DIR_OFF_KIND / 3] == KIND_DIRECTORY
+    if last > first + 1 && directory == 0 { cli_fail("mv: multiple sources require a directory") }
+    while first < last {
+        cli_arg(first, argument, PATH_MAX_WORDS) path_absolute(source, argument)
+        if directory { path_join(final, target, path_leaf(source)) } else { copy_line(final, target, PATH_MAX_WORDS) }
+        if path_within(source, final) { cli_fail("mv: destination is source or inside source") }
+        if keep == 0 || stat(final, info) == 0 { if rename(source, final) < 0 { cli_fail("mv: move failed") } }
+        first = first + 1
     }
-    if rename(source, target) < 0 {
-        warn("mv: cannot move ")
-        warn(source)
-        warn("\n")
-        exit(1)
-    }
-    exit(0)
+    if sync() < 0 { cli_fail("mv: sync failed") } exit(0)
 }

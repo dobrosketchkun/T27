@@ -1,21 +1,31 @@
-// rm.t27 — remove a file.
-
-var name[32]
-
+var remove_recursive = 0
+func remove_tree(path, depth) {
+    if depth > 81 { cli_fail("rm: directory nesting exceeds 81") }
+    var info[DIR_ENTRY_WORDS]
+    if stat(path, info) <= 0 { cli_fail("rm: path not found") }
+    if info[DIR_OFF_KIND / 3] != KIND_DIRECTORY { if delete(path) < 0 { cli_fail("rm: cannot remove file") } return }
+    if remove_recursive == 0 { cli_fail("rm: directory requires -r") }
+    let child = alloc(PATH_MAX_WORDS * 3) let entry = alloc(DIR_ENTRY_WORDS * 3)
+    var fd = cli_input(path)
+    while path_entry(fd, entry) {
+        path_join(child, path, entry) let resume = seek(fd, 0, SEEK_CURRENT) cli_close(fd)
+        if resume < 0 { cli_fail("rm: directory seek failed") }
+        remove_tree(child, depth + 1)
+        fd = cli_input(path) if seek(fd, resume, SEEK_START) < 0 { cli_fail("rm: directory seek failed") }
+    }
+    cli_close(fd) free(child) free(entry)
+    if rmdir(path) < 0 { cli_fail("rm: cannot remove directory") }
+}
 func main() {
-    if arg(1, name, 32) < 0 {
-        puts("rm: which file?\n")
-        exit(1)
+    var argument[PATH_MAX_WORDS] var path[PATH_MAX_WORDS] var index = 1
+    if cli_arg(index, argument, PATH_MAX_WORDS) < 0 { cli_fail("rm [-r] path ...") }
+    if same_line(argument, "--help") { cli_text("rm [-r] [--] path ...: remove files; -r removes directory trees; refuses root\n") exit(0) }
+    if same_line(argument, "-r") { remove_recursive = 1 index = index + 1 }
+    if cli_arg(index, argument, PATH_MAX_WORDS) >= 0 && same_line(argument, "--") { index = index + 1 }
+    if cli_arg(index, argument, PATH_MAX_WORDS) < 0 { cli_fail("rm: missing path") }
+    while cli_arg(index, argument, PATH_MAX_WORDS) >= 0 {
+        path_absolute(path, argument) if same_line(path, "/") { cli_fail("rm: refusing filesystem root") }
+        remove_tree(path, 0) index = index + 1
     }
-    var which = 1
-    while arg(which, name, 32) >= 0 {
-        if delete(name) < 0 {
-            puts("rm: ")
-            puts(name)
-            puts(": not a file I can remove\n")
-            exit(1)
-        }
-        which = which + 1
-    }
-    exit(0)
+    if sync() < 0 { cli_fail("rm: sync failed") } exit(0)
 }

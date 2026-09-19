@@ -1,0 +1,14 @@
+func main() {
+    var path[PATH_MAX_WORDS] var fd = FD_STDIN
+    if cli_arg(1, path, PATH_MAX_WORDS) >= 0 {
+        if same_line(path, "--help") { cli_text("uniq [file|-]: remove adjacent duplicate lines; line limit 19682 words\n") exit(0) }
+        fd = cli_input(path)
+    }
+    var current = alloc(19683 * 3) var previous = alloc(19683 * 3) var have = 0
+    while 1 {
+        let n = cli_line(fd, current, 19683)
+        if n < 0 { break }
+        if have == 0 || same_line(current, previous) == 0 { cli_write(FD_STDOUT, current, n) copy_line(previous, current, 19683) have = 1 }
+    }
+    cli_close(fd) exit(0)
+}

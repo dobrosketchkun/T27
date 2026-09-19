@@ -37,4 +37,12 @@ self-hosting validation. Status below records evidence, not intended capability.
 
 ## Progress
 
-- Plan recorded; implementation in progress.
+- Plan recorded in commit 2ae3d2e.
+- Checked command I/O and argument parsing; cat/wc repaired; rm path bounds fixed.
+- Installed `manual` reference and initial `pager` implemented.
+- head/tail/sort/uniq/cut/tee, composable search, cmp/diff implemented.
+- Recursive cp/rm, directory destinations and multi-source cp/mv, find implemented.
+- `tests/reliability/terminal.py` passes guest pipelines, error statuses, write
+  failure, recursive copy/removal and self-copy/root-removal rejection.
+- Remaining: editor, archive/restore, shell automation/ergonomics, expanded UI
+  tests, integration documentation and full/self-hosted build validation.

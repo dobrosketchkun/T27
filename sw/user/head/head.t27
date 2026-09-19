@@ -1,0 +1,18 @@
+func main() {
+    var path[PATH_MAX_WORDS] var count = 10 var index = 1
+    if cli_arg(index, path, PATH_MAX_WORDS) >= 0 {
+        if same_line(path, "--help") { cli_text("head [-n count] [file|-]: first lines\n") exit(0) }
+        if same_line(path, "-n") { if cli_arg(2, path, PATH_MAX_WORDS) < 0 { cli_fail("head: missing count") } count = cli_number(path) index = 3 }
+    }
+    var fd = FD_STDIN
+    if cli_arg(index, path, PATH_MAX_WORDS) >= 0 { fd = cli_input(path) }
+    var one[1] var lines = 0
+    while lines < count {
+        let n = read(fd, one, 1)
+        if n < 0 { cli_fail("head: read failed") }
+        if n == 0 { break }
+        cli_write(FD_STDOUT, one, 1)
+        if one[0] == 10 { lines = lines + 1 }
+    }
+    cli_close(fd) exit(0)
+}

@@ -1,0 +1,11 @@
+func main() {
+    var path[PATH_MAX_WORDS] var count = 10 var index = 1
+    if cli_arg(index, path, PATH_MAX_WORDS) >= 0 {
+        if same_line(path, "--help") { cli_text("tail [-n count] [file|-]: last lines; limit 531441 words/19683 lines\n") exit(0) }
+        if same_line(path, "-n") { if cli_arg(2, path, PATH_MAX_WORDS) < 0 { cli_fail("tail: missing count") } count = cli_number(path) index = 3 }
+    }
+    var fd = FD_STDIN if cli_arg(index, path, PATH_MAX_WORDS) >= 0 { fd = cli_input(path) }
+    text_load(fd) cli_close(fd)
+    var i = text_count - count if i < 0 { i = 0 }
+    while i < text_count { text_emit(i) i = i + 1 } exit(0)
+}

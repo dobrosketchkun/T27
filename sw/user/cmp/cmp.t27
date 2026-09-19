@@ -1,0 +1,14 @@
+func main() {
+    var a[PATH_MAX_WORDS] var b[PATH_MAX_WORDS]
+    if cli_arg(1, a, PATH_MAX_WORDS) >= 0 && same_line(a, "--help") { cli_text("cmp first second: exact native-word comparison; status 0 equal, 1 different, 2 error\n") exit(0) }
+    if cli_arg(1, a, PATH_MAX_WORDS) < 0 || cli_arg(2, b, PATH_MAX_WORDS) < 0 { cli_fail("cmp first second") }
+    let left = cli_input(a) let right = cli_input(b)
+    if left == FD_STDIN && right == FD_STDIN { cli_fail("cmp: only one input may be stdin") }
+    var x[1] var y[1]
+    while 1 {
+        let nx = read(left, x, 1) let ny = read(right, y, 1)
+        if nx < 0 || ny < 0 { cli_fail("cmp: read failed") }
+        if nx != ny { exit(1) } if nx == 0 { break } if x[0] != y[0] { exit(1) }
+    }
+    cli_close(left) cli_close(right) exit(0)
+}

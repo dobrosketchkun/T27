@@ -1,0 +1,24 @@
+func main() {
+    var option[PATH_MAX_WORDS] var index = 1 var field = 0 var delimiter = 9
+    while cli_arg(index, option, PATH_MAX_WORDS) >= 0 {
+        if same_line(option, "--help") { cli_text("cut -f number [-d character] [file|-]: select a 1-based field; default delimiter tab\n") exit(0) }
+        if same_line(option, "-f") { index = index + 1 if cli_arg(index, option, PATH_MAX_WORDS) < 0 { cli_fail("cut: missing field") } field = cli_number(option) }
+        else { if same_line(option, "-d") { index = index + 1 if cli_arg(index, option, PATH_MAX_WORDS) != 1 { cli_fail("cut: delimiter must be one character") } delimiter = option[0] } else { break } }
+        index = index + 1
+    }
+    if field < 1 { cli_fail("cut: use -f with a positive field number") }
+    var fd = FD_STDIN
+    if cli_arg(index, option, PATH_MAX_WORDS) >= 0 { fd = cli_input(option) }
+    var row = alloc(19683 * 3)
+    while 1 {
+        let n = cli_line(fd, row, 19683) if n < 0 { break }
+        var at = 0 var which = 1 var start = 0
+        while at < n && @(row + at * 3) != 10 {
+            if @(row + at * 3) == delimiter { if which == field { break } which = which + 1 start = at + 1 }
+            at = at + 1
+        }
+        if which == field { cli_write(FD_STDOUT, row + start * 3, at - start) }
+        cli_text("\n")
+    }
+    cli_close(fd) exit(0)
+}

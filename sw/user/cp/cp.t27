@@ -1,22 +1,50 @@
-// cp.t27 — copy a file.
-
-var source[243]
-var target[243]
-var chunk[243]
-var about[DIR_ENTRY_WORDS]
-
+var copy_recursive = 0 var copy_keep = 0
+func copy_tree(source, target, depth) {
+    if depth > 81 { cli_fail("cp: directory nesting exceeds 81") }
+    var info[DIR_ENTRY_WORDS] var target_info[DIR_ENTRY_WORDS]
+    if stat(source, info) <= 0 { cli_fail("cp: source not found") }
+    let exists = stat(target, target_info)
+    if exists < 0 { cli_fail("cp: cannot inspect destination") }
+    if info[DIR_OFF_KIND / 3] != KIND_DIRECTORY {
+        if copy_keep && exists > 0 { return }
+        if file_copy(source, target) < 0 { cli_fail("cp: copy failed; check paths and free space") }
+        return
+    }
+    if copy_recursive == 0 { cli_fail("cp: directory requires -r") }
+    if exists > 0 && target_info[DIR_OFF_KIND / 3] != KIND_DIRECTORY { cli_fail("cp: destination is not a directory") }
+    if exists == 0 && mkdir(target) < 0 { cli_fail("cp: cannot create directory") }
+    let child = alloc(PATH_MAX_WORDS * 3) let dest = alloc(PATH_MAX_WORDS * 3)
+    let entry = alloc(DIR_ENTRY_WORDS * 3)
+    var fd = cli_input(source)
+    while path_entry(fd, entry) {
+        path_join(child, source, entry) path_join(dest, target, entry)
+        let resume = seek(fd, 0, SEEK_CURRENT) cli_close(fd)
+        if resume < 0 { cli_fail("cp: directory seek failed") }
+        copy_tree(child, dest, depth + 1)
+        fd = cli_input(source) if seek(fd, resume, SEEK_START) < 0 { cli_fail("cp: directory seek failed") }
+    }
+    cli_close(fd) free(child) free(dest) free(entry)
+}
 func main() {
-    if arg(1, source, 243) < 0 {
-        warn("cp: from what, to what?\n")
-        exit(1)
+    var argument[PATH_MAX_WORDS] var source[PATH_MAX_WORDS] var target[PATH_MAX_WORDS] var final[PATH_MAX_WORDS]
+    var first = 1
+    while cli_arg(first, argument, PATH_MAX_WORDS) >= 0 {
+        if same_line(argument, "--help") { cli_text("cp [-r] [-n] source ... destination: -r trees, -n keep existing files; default replaces files atomically\n") exit(0) }
+        if same_line(argument, "-r") { copy_recursive = 1 }
+        else { if same_line(argument, "-n") { copy_keep = 1 } else { if same_line(argument, "--") { first = first + 1 } break } }
+        first = first + 1
     }
-    if arg(2, target, 243) < 0 {
-        warn("cp: to what?\n")
-        exit(1)
+    var last = first while cli_arg(last, argument, PATH_MAX_WORDS) >= 0 { last = last + 1 }
+    last = last - 1 if last <= first { cli_fail("cp: source and destination required") }
+    cli_arg(last, argument, PATH_MAX_WORDS) path_absolute(target, argument)
+    var info[DIR_ENTRY_WORDS] let exists = stat(target, info)
+    let directory = exists > 0 && info[DIR_OFF_KIND / 3] == KIND_DIRECTORY
+    if last > first + 1 && directory == 0 { cli_fail("cp: multiple sources require a directory") }
+    while first < last {
+        cli_arg(first, argument, PATH_MAX_WORDS) path_absolute(source, argument)
+        if directory { path_join(final, target, path_leaf(source)) } else { copy_line(final, target, PATH_MAX_WORDS) }
+        if path_within(source, final) { cli_fail("cp: destination is source or inside source") }
+        copy_tree(source, final, 0) first = first + 1
     }
-    if file_copy(source, target) < 0 {
-        warn("cp: copy failed; check paths and free space\n")
-        exit(1)
-    }
-    exit(0)
+    if sync() < 0 { cli_fail("cp: sync failed") } exit(0)
 }

@@ -1,0 +1,36 @@
+// Bottom-up merge sort: bounded O(n log n), stable lexical order.
+func main() {
+    var path[PATH_MAX_WORDS] var fd = FD_STDIN
+    if cli_arg(1, path, PATH_MAX_WORDS) >= 0 {
+        if same_line(path, "--help") { cli_text("sort [file|-]: lexical native-character order; limit 531441 words/19683 lines\n") exit(0) }
+        fd = cli_input(path)
+    }
+    text_load(fd) cli_close(fd)
+    var order = alloc(TEXT_LINES * 3) var scratch = alloc(TEXT_LINES * 3) var i = 0
+    while i < text_count { @(order + i * 3) = i i = i + 1 }
+    var width = 1
+    while width < text_count {
+        var base = 0
+        while base < text_count {
+            var a = base var mid = base + width if mid > text_count { mid = text_count }
+            var b = mid var end = mid + width if end > text_count { end = text_count }
+            var out = base
+            while out < end {
+                if a < mid && (b >= end || text_compare(@(order + a * 3), @(order + b * 3)) <= 0) {
+                    @(scratch + out * 3) = @(order + a * 3) a = a + 1
+                } else { @(scratch + out * 3) = @(order + b * 3) b = b + 1 }
+                out = out + 1
+            }
+            base = end
+        }
+        let swap = order order = scratch scratch = swap width = width * 2
+    }
+    i = 0
+    while i < text_count {
+        let row = @(order + i * 3) text_emit(row)
+        let end_at = @(text_starts + row * 3) + @(text_lengths + row * 3) - 1
+        if @(text_data + end_at * 3) != 10 { cli_text("\n") }
+        i = i + 1
+    }
+    exit(0)
+}
