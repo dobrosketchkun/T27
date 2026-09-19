@@ -1,5 +1,7 @@
 # Roadmap — Epochs
 
+
+The active desktop maturity milestone is [GUI.md](GUI.md).
 Bird's-eye plan. Companion to `PROJECT.md` (what and why) and `LAYOUT.md`
 (where things live).
 
