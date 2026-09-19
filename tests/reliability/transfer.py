@@ -62,7 +62,14 @@ def run(image=None):
         copy('--words', native, 't27:/workspace/native.words')
         copy('--words', 't27:/workspace/native.words', work / 'words-back')
         assert (work / 'words-back').read_bytes() == native.read_bytes()
-        copy(source, 't27:/workspace/123456789012345678901234', success=False)
+        for name in ['a normal document name longer than twenty-three.txt', 'n' * 215]:
+            remote = 't27:/workspace/' + name
+            copy(source / 'utf8.txt', remote)
+            copy(remote, work / 'long-back')
+            assert (work / 'long-back').read_bytes() == (source / 'utf8.txt').read_bytes()
+            (work / 'long-back').unlink()
+            assert name in copy('--entries', 't27:/workspace')
+        copy(source, 't27:/workspace/' + 'n' * 216, success=False)
         big = work / 'big.bin'; big.write_bytes(bytes(range(256)) * 4096)
         writer = subprocess.Popen([str(do.FAST_COPY), '--port', str(host_port), '--peer', str(guest_port),
             str(big), 't27:/workspace/interrupted.bin'], stdout=subprocess.PIPE, stderr=subprocess.PIPE)

@@ -21,11 +21,13 @@ func main() {
         exit(0)
     }
     verify(mkdir("/scope") == 0)
-    // Reserve a root directory slot before measuring free data sectors. Shell
+    // Reserve the root and scope slots before measuring free data sectors. Shell
     // history adds /settings; growing the root table is retained directory
     // capacity, not a leaked file sector.
     let slot = open("/saved", OPEN_WRITE)
     verify(slot >= 0 && close(slot) == 0 && delete("/saved") == 0)
+    let scoped = open("/scope/full", OPEN_WRITE)
+    verify(scoped >= 0 && close(scoped) == 0 && delete("/scope/full") == 0)
     disk_space(before)
     let child = spawn("guest-check", "guest-check flood", -1, -1, -1)
     verify(child >= 0 && wait(child) == 0)

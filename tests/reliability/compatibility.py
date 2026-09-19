@@ -31,7 +31,7 @@ message: .string "current ABI works"
         "current": {},
         "old-cpu": dict(VERSION_MINOR=isa.VERSION_MINOR - 1),
         "legacy": dict(ABI_MAJOR=0, ABI_MINOR=0, FEATURES=0),
-        "prior": dict(ABI_MAJOR=isa.API_MAJOR, ABI_MINOR=0),
+        "prior": dict(ABI_MAJOR=isa.API_MAJOR - 1, ABI_MINOR=7),
         "future": dict(ABI_MINOR=isa.API_MINOR + 1),
         "wrong-major": dict(ABI_MAJOR=isa.API_MAJOR + 1),
         "feature": dict(FEATURES=isa.API_FEATURES + 1),

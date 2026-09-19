@@ -9,6 +9,7 @@ func main() {
     check(mkdir("/directory") == 0)
     check(file_copy("/directory", "/copy") < 0)
     check(file_save("/directory", "bad", 3) < 0)
+    check(file_save("/one-sector", "x", 1) == 0)
     let full = open("/full", OPEN_WRITE)
     check(full >= 0)
     while write(full, check_buffer, 243) == 243 { }
@@ -20,6 +21,17 @@ func main() {
     check(read(fd, check_buffer, 243) == 4)
     close(fd)
     check(check_buffer[0] == 111 && check_buffer[1] == 108 && check_buffer[2] == 100)
+    // A directory needs two sectors. Failure after the first must reclaim it
+    // and leave no published name or orphaned chain.
+    check(delete("/one-sector") == 0)
+    var free_before[2] var free_after[2]
+    disk_space(free_before)
+    check(free_before[1] == 1)
+    check(mkdir("/failed-folder") < 0)
+    disk_space(free_after)
+    check(free_after[1] == free_before[1])
+    var missing[DIR_ENTRY_WORDS]
+    check(stat("/failed-folder", missing) == 0)
     puts("file checks passed\n")
     exit(0)
 }

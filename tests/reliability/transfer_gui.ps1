@@ -32,7 +32,8 @@ $script:chosen=@($otherFile);$addFiles.PerformClick()
 $collision=Join-Path $other 'gui.txt';[IO.File]::WriteAllText($collision,'same basename, different source')
 $script:chosen=@($collision);$addFiles.PerformClick();$send.PerformClick()
 if($script:job -or -not $status.Text.Contains('same destination name')){throw 'Destination collision was not caught before sending'}
-$packageList.Items[3].Text='renamed.txt'
+$longName=('n' * 211)+'.txt'
+$packageList.Items[3].Text=$longName
 $bitmap=New-Object Drawing.Bitmap($form.Width,$form.Height)
 $form.DrawToBitmap($bitmap,(New-Object Drawing.Rectangle(0,0,$form.Width,$form.Height)))
 $bitmap.Save((Join-Path $Work 'host-package.png'));$bitmap.Dispose()
@@ -40,7 +41,7 @@ $send.PerformClick();Pump
 if(@($packageList.Items | Where-Object {$_.SubItems[2].Text -ne 'Sent'}).Count){throw ('Package send failed: '+$log.Text)}
 $tabs.SelectedTab=$receiveTab;[Windows.Forms.Application]::DoEvents();Pump
 if(-not ($guestList.Items | Where-Object {$_.Text -eq 'gui.txt'})){throw ('Guest files missing: '+$log.Text)}
-if(-not ($guestList.Items | Where-Object {$_.Text -eq 'renamed.txt'})){throw 'Destination rename was not used'}
+if(-not ($guestList.Items | Where-Object {$_.Text -eq $longName})){throw 'Destination rename was not used'}
 if(-not [IO.File]::Exists($collision)){throw 'Destination rename changed the Windows source'}
 $receiveFolder=Join-Path $Work 'gui-received';[void][IO.Directory]::CreateDirectory($receiveFolder)
 foreach($item in $guestList.Items){if($item.Text -in @('gui.txt','ui-folder','second.txt')){$item.Selected=$true}}

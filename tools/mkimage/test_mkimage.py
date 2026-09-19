@@ -27,7 +27,7 @@ def _file(text: str) -> bytes:
     return mkimage._words([ord(c) for c in text])
 
 
-@pytest.mark.parametrize("field,value", [("VERSION", 3), ("JOURNAL", 0), ("JOURNAL", isa.SECTORS)])
+@pytest.mark.parametrize("field,value", [("VERSION", isa.SUPER_VERSION - 1), ("JOURNAL", 0), ("JOURNAL", isa.SECTORS)])
 def test_obsolete_or_missing_journal_is_rejected(field, value):
     image = bytearray(mkimage.build(_kernel(), []))
     offset = isa.SUPERBLOCK_SECTOR * mkimage._sector_bytes() + getattr(isa, "SUPER_OFF_" + field) * 2
