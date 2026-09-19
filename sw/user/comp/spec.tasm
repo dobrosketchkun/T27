@@ -14,7 +14,7 @@ spec_branch_reach:
         .word 364
 
 spec_symbols:
-        .word 483
+        .word 485
 spec_symbol_name:
         .word s_0, s_1, s_2, s_3
         .word s_4, s_5, s_6, s_7
@@ -136,7 +136,8 @@ spec_symbol_name:
         .word s_468, s_469, s_470, s_471
         .word s_472, s_473, s_474, s_475
         .word s_476, s_477, s_478, s_479
-        .word s_480, s_481, s_482
+        .word s_480, s_481, s_482, s_483
+        .word s_484
 spec_symbol_value:
         .word 9, 3, 27, 0
         .word -1, -2, -3, 1
@@ -245,20 +246,21 @@ spec_symbol_value:
         .word 3, 4, 5, 6
         .word 7, 8, 9, 10
         .word 12, 13, 14, 15
-        .word 16, 17, 11, 240
-        .word 7, 1, 241, 216
-        .word 400, 8, 1, -1
-        .word 19683, 3, 6, 729
-        .word 2187, 0, 1, 2
-        .word 3, 4, 5, 9
-        .word 2187, 6, 2, -364
-        .word 364, 0, 6, 12
-        .word -1, -2, -3, -4
-        .word -5, -6, -7, -8
-        .word -9, -10, -11, -21
-        .word -22, -23, -24, -25
-        .word -26, -27, -28, -29
-        .word -30, -31, -32
+        .word 16, 17, 18, 19
+        .word 11, 240, 7, 1
+        .word 241, 216, 400, 8
+        .word 1, -1, 19683, 3
+        .word 6, 729, 2187, 0
+        .word 1, 2, 3, 4
+        .word 5, 9, 2187, 6
+        .word 2, -364, 364, 0
+        .word 6, 12, -1, -2
+        .word -3, -4, -5, -6
+        .word -7, -8, -9, -10
+        .word -11, -21, -22, -23
+        .word -24, -25, -26, -27
+        .word -28, -29, -30, -31
+        .word -32
 
 s_0:  .string "TRITS_PER_TRYTE"
 s_1:  .string "TRYTES_PER_WORD"
@@ -690,56 +692,58 @@ s_426:  .string "MSG_STAT"
 s_427:  .string "MSG_INFO"
 s_428:  .string "MSG_ABORT"
 s_429:  .string "MSG_ABORTED"
-s_430:  .string "MSG_PROBLEM"
-s_431:  .string "MOVE_BLOCK_WORDS"
-s_432:  .string "MOVE_PORT"
-s_433:  .string "MOVE_OPEN_FILES"
-s_434:  .string "MOVE_PATH_WORDS"
-s_435:  .string "MOVE_NAME_WORDS"
-s_436:  .string "MOVE_WAIT_MS"
-s_437:  .string "MOVE_ATTEMPTS"
-s_438:  .string "MODE_KERNEL"
-s_439:  .string "MODE_USER"
-s_440:  .string "PAGE_TRYTES"
-s_441:  .string "PAGE_LEVELS"
-s_442:  .string "PAGE_INDEX_TRITS"
-s_443:  .string "PAGE_ENTRIES"
-s_444:  .string "PAGE_TABLE_TRYTES"
-s_445:  .string "PTE_KIND"
-s_446:  .string "PTE_READ"
-s_447:  .string "PTE_WRITE"
-s_448:  .string "PTE_EXECUTE"
-s_449:  .string "PTE_USER"
-s_450:  .string "PTE_RESERVED"
-s_451:  .string "PTE_PPN"
-s_452:  .string "NET_MTU_TRYTES"
-s_453:  .string "PIXEL_TRITS_PER_CHANNEL"
-s_454:  .string "PIXEL_TRYTES"
-s_455:  .string "PIXEL_BLACK"
-s_456:  .string "PIXEL_WHITE"
-s_457:  .string "PIXEL_BLUE_LO"
-s_458:  .string "PIXEL_GREEN_LO"
-s_459:  .string "PIXEL_RED_LO"
-s_460:  .string "KEY_ESCAPE"
-s_461:  .string "KEY_UP"
-s_462:  .string "KEY_DOWN"
-s_463:  .string "KEY_LEFT"
-s_464:  .string "KEY_RIGHT"
-s_465:  .string "KEY_HOME"
-s_466:  .string "KEY_END"
-s_467:  .string "KEY_PAGE_UP"
-s_468:  .string "KEY_PAGE_DOWN"
-s_469:  .string "KEY_DELETE"
-s_470:  .string "KEY_INSERT"
-s_471:  .string "KEY_F1"
-s_472:  .string "KEY_F2"
-s_473:  .string "KEY_F3"
-s_474:  .string "KEY_F4"
-s_475:  .string "KEY_F5"
-s_476:  .string "KEY_F6"
-s_477:  .string "KEY_F7"
-s_478:  .string "KEY_F8"
-s_479:  .string "KEY_F9"
-s_480:  .string "KEY_F10"
-s_481:  .string "KEY_F11"
-s_482:  .string "KEY_F12"
+s_430:  .string "MSG_SIZE"
+s_431:  .string "MSG_SIZED"
+s_432:  .string "MSG_PROBLEM"
+s_433:  .string "MOVE_BLOCK_WORDS"
+s_434:  .string "MOVE_PORT"
+s_435:  .string "MOVE_OPEN_FILES"
+s_436:  .string "MOVE_PATH_WORDS"
+s_437:  .string "MOVE_NAME_WORDS"
+s_438:  .string "MOVE_WAIT_MS"
+s_439:  .string "MOVE_ATTEMPTS"
+s_440:  .string "MODE_KERNEL"
+s_441:  .string "MODE_USER"
+s_442:  .string "PAGE_TRYTES"
+s_443:  .string "PAGE_LEVELS"
+s_444:  .string "PAGE_INDEX_TRITS"
+s_445:  .string "PAGE_ENTRIES"
+s_446:  .string "PAGE_TABLE_TRYTES"
+s_447:  .string "PTE_KIND"
+s_448:  .string "PTE_READ"
+s_449:  .string "PTE_WRITE"
+s_450:  .string "PTE_EXECUTE"
+s_451:  .string "PTE_USER"
+s_452:  .string "PTE_RESERVED"
+s_453:  .string "PTE_PPN"
+s_454:  .string "NET_MTU_TRYTES"
+s_455:  .string "PIXEL_TRITS_PER_CHANNEL"
+s_456:  .string "PIXEL_TRYTES"
+s_457:  .string "PIXEL_BLACK"
+s_458:  .string "PIXEL_WHITE"
+s_459:  .string "PIXEL_BLUE_LO"
+s_460:  .string "PIXEL_GREEN_LO"
+s_461:  .string "PIXEL_RED_LO"
+s_462:  .string "KEY_ESCAPE"
+s_463:  .string "KEY_UP"
+s_464:  .string "KEY_DOWN"
+s_465:  .string "KEY_LEFT"
+s_466:  .string "KEY_RIGHT"
+s_467:  .string "KEY_HOME"
+s_468:  .string "KEY_END"
+s_469:  .string "KEY_PAGE_UP"
+s_470:  .string "KEY_PAGE_DOWN"
+s_471:  .string "KEY_DELETE"
+s_472:  .string "KEY_INSERT"
+s_473:  .string "KEY_F1"
+s_474:  .string "KEY_F2"
+s_475:  .string "KEY_F3"
+s_476:  .string "KEY_F4"
+s_477:  .string "KEY_F5"
+s_478:  .string "KEY_F6"
+s_479:  .string "KEY_F7"
+s_480:  .string "KEY_F8"
+s_481:  .string "KEY_F9"
+s_482:  .string "KEY_F10"
+s_483:  .string "KEY_F11"
+s_484:  .string "KEY_F12"

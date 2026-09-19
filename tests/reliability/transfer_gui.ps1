@@ -38,6 +38,7 @@ $bitmap=New-Object Drawing.Bitmap($form.Width,$form.Height)
 $form.DrawToBitmap($bitmap,(New-Object Drawing.Rectangle(0,0,$form.Width,$form.Height)))
 $bitmap.Save((Join-Path $Work 'host-package.png'));$bitmap.Dispose()
 $send.PerformClick();Pump
+if(-not $log.Text.Contains('100%') -or -not $status.Text.Contains('100%')){throw 'Missing host percentage progress'}
 if(@($packageList.Items | Where-Object {$_.SubItems[2].Text -ne 'Sent'}).Count){throw ('Package send failed: '+$log.Text)}
 $tabs.SelectedTab=$receiveTab;[Windows.Forms.Application]::DoEvents();Pump
 if(-not ($guestList.Items | Where-Object {$_.Text -eq 'gui.txt'})){throw ('Guest files missing: '+$log.Text)}
@@ -55,10 +56,10 @@ $tabs.SelectedTab=$sendTab;$clear.PerformClick();$log.Clear()
 if($packageList.Items.Count){throw 'Clear package failed'}
 $script:chosen=@((Join-Path $Work 'big.bin'));$addFiles.PerformClick();$send.PerformClick()
 $until=[DateTime]::UtcNow.AddSeconds(30)
-while($script:job -and -not $log.Text.Contains('words') -and [DateTime]::UtcNow -lt $until){
+while($script:job -and $log.Text -notmatch '[1-9][0-9]?%' -and [DateTime]::UtcNow -lt $until){
     [Windows.Forms.Application]::DoEvents();Start-Sleep -Milliseconds 50
 }
-if(-not $script:job -or -not $log.Text.Contains('words')){throw 'Large GUI upload did not start'}
+if(-not $script:job -or $log.Text -notmatch '[1-9][0-9]?%'){throw 'Large GUI upload did not start'}
 $cancel.PerformClick();Pump
 if($packageList.Items[0].SubItems[2].Text -ne 'Cancelled'){throw 'Cancelled item not kept in package'}
 Refresh-Guest;Pump

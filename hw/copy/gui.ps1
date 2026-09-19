@@ -285,7 +285,7 @@ function Receive-To($folder) {
 }
 function Next-Transfer {
     if($script:queue.Count){$next=$script:queue.Dequeue();Start-Job $next.Args 'transfer' $next.Item}
-    else{Busy $false;$status.Text='Transfer complete.';Log $status.Text}
+    else{Busy $false;$status.Text='100% - Transfer complete.';Log $status.Text}
 }
 function Cancel-Job {
     $script:queue.Clear()

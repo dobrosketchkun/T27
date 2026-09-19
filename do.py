@@ -1937,6 +1937,8 @@ def cmd_test(argv: list[str]) -> int:
             [sys.executable, str(ROOT / "tests/reliability/terminal.py")], cwd=ROOT)),
         ("terminal editor", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/terminal_editor.py")], cwd=ROOT)),
+        ("guest transfer progress", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/transfer_progress.py")], cwd=ROOT)),
         ("host file transfer", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/transfer.py")], cwd=ROOT)),
         ("GUI file workflow", lambda: subprocess.call(

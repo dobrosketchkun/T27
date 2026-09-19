@@ -22,6 +22,10 @@ var open_fd = -1
 var open_writing = 0
 var open_words = 0
 var received_words = 0
+var expected_words = -1
+var progress_words = 0
+var progress_total = -1
+var progress_complete = 0
 // The shared file library also stages launcher requests. Own this name while
 // the UI can launch another app between network blocks.
 var incoming_temp[PATH_MAX_WORDS]
@@ -83,18 +87,38 @@ func remember(number) {
     ui_append(line_at[held], path)
     held = held + 1
     moved = 0
+    progress_words = 0
+    progress_total = open_words
+    if number == 1 { progress_total = -1 }
+    progress_complete = 0
     if list >= 0 {
         ui_list_rows(list, line_at, held)
     }
 }
 
-func show_progress() {
-    if status < 0 {
-        return
-    }
+func progress_text() {
     ui_copy(status_text, "")
-    ui_number(status_text, 0, moved)
+    if progress_total < 0 { ui_append(status_text, "Preparing transfer") }
+    else {
+        var percent = 0
+        if progress_total > 0 { percent = divide(progress_words * 100, progress_total) }
+        if percent >= 100 { percent = 99 }
+        if progress_complete { percent = 100 }
+        ui_number(status_text, 0, percent)
+        ui_append(status_text, "% - ")
+        ui_number(status_text, length_of(status_text), progress_words)
+        ui_append(status_text, " / ")
+        ui_number(status_text, length_of(status_text), progress_total)
+        ui_append(status_text, " words")
+    }
+    ui_append(status_text, "; ")
+    ui_number(status_text, length_of(status_text), moved)
     ui_append(status_text, " blocks moved")
+}
+
+func show_progress() {
+    if status < 0 { return }
+    progress_text()
     wid_label[status] = status_text
     ui_show(status)
     ui_show(list)
@@ -134,6 +158,7 @@ func let_go() {
     open_fd = -1
     open_writing = 0
     received_words = 0
+    expected_words = -1
     open_words = 0
     wrote_block = -1
     listing_words = 0
@@ -269,6 +294,7 @@ func do_read(block) -> word {
     if got < 0 {
         return complain("cannot read that")
     }
+    if at + got > progress_words { progress_words = at + got moved = block + 1 }
     return answer(MSG_BLOCK, block, got)
 }
 
@@ -287,10 +313,13 @@ func do_write(block, words) -> word {
     if block != wrote_block + 1 {
         return complain("blocks out of order")
     }
+    if expected_words < 0 || received_words + words > expected_words { return complain("invalid transfer size") }
     if words > MOVE_BLOCK_WORDS || write(open_fd, body_of(request), words) != words {
         return complain("cannot write that")
     }
     received_words = received_words + words
+    progress_words = received_words
+    moved = block + 1
     wrote_block = block
     return answer(MSG_WROTE, block, 0)
 }
@@ -334,12 +363,20 @@ func serve(wait_ms) -> word {
             else { answer(MSG_MADE, 0, 0) }
         }
     }
-    if kind == MSG_READ { do_read(number) moved = moved + 1 }
-    if kind == MSG_WRITE { do_write(number, body) moved = moved + 1 }
+    if kind == MSG_SIZE {
+        if open_writing == 0 || number < received_words || number < 0 || (expected_words >= 0 && expected_words != number) {
+            complain("invalid transfer size")
+        } else {
+            expected_words = number progress_total = number
+            answer(MSG_SIZED, number, 0)
+        }
+    }
+    if kind == MSG_READ { do_read(number) }
+    if kind == MSG_WRITE { do_write(number, body) }
     if kind == MSG_ABORT { let_go() answer(MSG_ABORTED, 0, 0) }
     if kind == MSG_CLOSE {
         if open_writing {
-            if number != received_words { let_go() complain("incomplete transfer") return 1 }
+            if number != received_words || number != expected_words { let_go() complain("incomplete transfer") return 1 }
             let closed = close(open_fd)
             open_fd = -1
             if closed < 0 || stat(path, entry) > 0 {
@@ -351,6 +388,7 @@ func serve(wait_ms) -> word {
             }
             open_writing = 0
         }
+        if progress_total >= 0 && progress_words == progress_total { progress_complete = 1 }
         let_go()
         answer(MSG_CLOSED, 0, 0)
     }

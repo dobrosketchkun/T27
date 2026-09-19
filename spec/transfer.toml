@@ -42,6 +42,8 @@ stat    = 14    # body: absolute path
 info    = 15    # number: 0 missing, 1 file, 2 directory
 abort   = 16    # discard staged incoming file
 aborted = 17
+size    = 18    # number: expected upload words, required after OPEN write
+sized   = 19    # acknowledges upload size; enables receiver percentage progress
 problem = 11    # body: what went wrong, in words somebody can read
 summary = "every kind but `problem` comes in pairs: asked, then answered"
 
@@ -69,8 +71,12 @@ wait_ms  = 400
 attempts = 8
 summary  = "ask again after 400 ms, up to eight times, then give up and say so"
 
-# Writes refuse existing destinations. OPEN stages a sibling; CLOSE validates
-# the complete word count, publishes and syncs it. ABORT discards the sibling.
+# Writes refuse existing destinations. OPEN stages a sibling; SIZE declares
+# the expected word count before WRITE (including zero for an empty file).
+# Repeated SIZE must agree, and blocks cannot exceed the announced total.
+# CLOSE validates the declared and received counts, publishes and syncs it.
+# ABORT discards the sibling. Percentage progress is per file, counts unique
+# data only, and reaches 100 only after successful CLOSE.
 # A new path operation abandons an unfinished transfer. Listings are newline
 # separated names, with a trailing slash for directories; they never truncate.
 # Host representation choices are explicit: raw maps octets to words; text

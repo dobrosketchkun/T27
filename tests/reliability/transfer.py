@@ -64,8 +64,9 @@ def run(image=None):
         assert (work / 'words-back').read_bytes() == native.read_bytes()
         for name in ['a normal document name longer than twenty-three.txt', 'n' * 215]:
             remote = 't27:/workspace/' + name
-            copy(source / 'utf8.txt', remote)
-            copy(remote, work / 'long-back')
+            sent = copy(source / 'utf8.txt', remote)
+            received = copy(remote, work / 'long-back')
+            assert '0%' in sent and '100%' in sent and '100%' in received
             assert (work / 'long-back').read_bytes() == (source / 'utf8.txt').read_bytes()
             (work / 'long-back').unlink()
             assert name in copy('--entries', 't27:/workspace')
@@ -75,7 +76,11 @@ def run(image=None):
             str(big), 't27:/workspace/interrupted.bin'], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         try:
             assert b'Transferring' in writer.stdout.readline()
-            assert b'words' in writer.stdout.readline()
+            while True:
+                progress = writer.stdout.readline()
+                assert progress, 'writer stopped before transferring data'
+                if b'words' in progress and b' 0 / ' not in progress:
+                    break
         finally:
             writer.kill(); writer.communicate(timeout=10)
         copy('--abort')

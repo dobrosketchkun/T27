@@ -64,3 +64,8 @@ Names and full paths exceeding their limits are rejected, never truncated.
 There is no reader for the previous disk format. Rebuild an old disposable disk
 with `do.py boot --fresh`; this discards its contents, so first export anything
 you want to keep using the previous build. The update does not erase disks.
+
+Both transfer windows show per-file percentage progress alongside word/block
+counts. The sender announces the file size before uploading; retries do not
+inflate progress. 100% means the transfer closed successfully, including an
+empty file. Folder/package transfers report each file in turn.

@@ -477,6 +477,8 @@ pub mod move_file {
     pub const INFO: i64 = 15;
     pub const ABORT: i64 = 16;
     pub const ABORTED: i64 = 17;
+    pub const SIZE: i64 = 18;
+    pub const SIZED: i64 = 19;
     pub const PROBLEM: i64 = 11;
     pub const BLOCK_WORDS: i64 = 240;
     pub const PORT: i64 = 7;

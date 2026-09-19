@@ -253,6 +253,7 @@ impl Machine {
                 move_file::STAT => move_file::INFO,
                 move_file::MKDIR => move_file::MADE,
                 move_file::ABORT => move_file::ABORTED,
+                move_file::SIZE => move_file::SIZED,
                 _ => return Err(Trouble::Said("unknown transfer request".into())),
             };
             if reply != expected
@@ -300,6 +301,9 @@ impl Machine {
         if opened != move_file::OPENED || total < 0 {
             return Err(Trouble::Said("invalid file size reply".into()));
         }
+        if !listing {
+            progress(0, total as usize, false);
+        }
         let mut out: Vec<i64> = Vec::new();
         let mut block = 0i64;
         while (out.len() as i64) < total {
@@ -314,9 +318,15 @@ impl Machine {
             }
             out.extend_from_slice(&body);
             block += 1;
+            if !listing && (block % 64 == 0 || out.len() as i64 >= total) {
+                progress(out.len().min(total as usize), total as usize, false);
+            }
         }
         self.ask(move_file::CLOSE, 0, &[])?;
         out.truncate(total.max(0) as usize);
+        if !listing {
+            progress(out.len(), total as usize, true);
+        }
         Ok(out)
     }
 
@@ -324,6 +334,8 @@ impl Machine {
     pub fn write(&mut self, path: &str, words: &[i64]) -> Result<(), Trouble> {
         validate_path(path)?;
         self.ask(move_file::OPEN, 1, &text_to_words(path))?;
+        self.ask(move_file::SIZE, words.len() as i64, &[])?;
+        progress(0, words.len(), false);
         let mut block = 0i64;
         for piece in words.chunks(move_file::BLOCK_WORDS as usize) {
             let (kind, got, _) = self.ask(move_file::WRITE, block, piece)?;
@@ -331,17 +343,13 @@ impl Machine {
                 return Err(Trouble::Said("it acknowledged a block nobody sent".into()));
             }
             block += 1;
-            if block % 64 == 0 {
-                use std::io::Write;
-                println!(
-                    "  {} / {} words",
-                    (block as usize * move_file::BLOCK_WORDS as usize).min(words.len()),
-                    words.len()
-                );
-                let _ = std::io::stdout().flush();
+            let done = (block as usize * move_file::BLOCK_WORDS as usize).min(words.len());
+            if block % 64 == 0 || done == words.len() {
+                progress(done, words.len(), false);
             }
         }
         self.ask(move_file::CLOSE, words.len() as i64, &[])?;
+        progress(words.len(), words.len(), true);
         Ok(())
     }
 }
@@ -463,4 +471,18 @@ pub fn validate_path(path: &str) -> Result<(), Trouble> {
         }
     }
     Ok(())
+}
+
+
+fn progress(done: usize, total: usize, complete: bool) {
+    use std::io::Write;
+    let percent = if complete {
+        100
+    } else if total == 0 {
+        0
+    } else {
+        ((done as u128 * 100 / total as u128).min(99)) as usize
+    };
+    println!("  {percent}% — {done} / {total} words");
+    let _ = std::io::stdout().flush();
 }

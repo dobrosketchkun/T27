@@ -1,0 +1,30 @@
+var checks = 0
+func verify(ok) {
+    checks = checks + 1
+    if ok == 0 { puts("FAIL transfer progress ") putnum(checks) newline() exit(1) }
+}
+func main() {
+    var i = 0
+    while i < SHOWN { line_at[i] = line_of(i) i = i + 1 }
+    ui_copy(path, "/progress-test")
+    do_open(1) verify(open_fd >= 0) remember(1)
+    expected_words = 480 progress_total = 480
+    i = 0
+    while i < MOVE_BLOCK_WORDS { @(body_of(request) + i * 3) = 120 i = i + 1 }
+    progress_text() verify(ui_same(status_text, "0% - 0 / 480 words; 0 blocks moved"))
+    do_write(0, 240) progress_text()
+    verify(ui_same(status_text, "50% - 240 / 480 words; 1 blocks moved"))
+    do_write(0, 240)
+    verify(progress_words == 240 && moved == 1)
+    do_write(1, 240) progress_text()
+    verify(ui_same(status_text, "99% - 480 / 480 words; 2 blocks moved"))
+    do_write(2, 1) verify(received_words == 480)
+    progress_complete = 1 progress_text()
+    verify(ui_same(status_text, "100% - 480 / 480 words; 2 blocks moved"))
+    let_go()
+    progress_words = 0 progress_total = 0 moved = 0 progress_complete = 0
+    progress_text() verify(ui_same(status_text, "0% - 0 / 0 words; 0 blocks moved"))
+    progress_complete = 1 progress_text()
+    verify(ui_same(status_text, "100% - 0 / 0 words; 0 blocks moved"))
+    puts("transfer progress checks passed\n") exit(0)
+}
