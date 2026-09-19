@@ -101,3 +101,23 @@ Damaged disk: make an external copy, then use fsck; repair only after reviewing 
 Missing glyphs: text preserves Unicode; bundled fonts cover ASCII and Latin-1 only.
 Terminal: manual | pager shows command documentation. edit is the terminal editor.
 Share: export a backup using the documented guest/host file-transfer workflow.
+
+SAVE FORMATS
+Write: Native Save uses .txt; Export writes UTF-8 .txt. Explicit suffixes are kept.
+Paint: PNG save dialogs add .png when no extension is entered.
+Browse: Save suggests an extension matching the response media type.
+Archive Manager: Create adds .t27ar when the name has no extension.
+Save: changing an extension does not convert the file contents.
+
+CHAT
+Chat: messages go to other connected T27 simulators, not an Internet service.
+Chat: an offline window means no local link is configured; Send is disabled.
+Chat: start a pair with --net 9001 --net-peer 9002 and the reverse on the other.
+Chat: use separate disks for the two machines, then reopen Chat in each.
+Chat: if its port is busy, close the other Chat window first.
+
+WINDOW MOVEMENT
+Desktop: windows can extend past the left, right and bottom display edges.
+Desktop: a section of the title bar stays reachable so windows can be moved back.
+Desktop: release slightly inside an edge to avoid its existing snap action.
+Simulator: resizing scales the preview and its mouse coordinates together.

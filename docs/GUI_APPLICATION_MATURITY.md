@@ -89,3 +89,34 @@ The scope and concrete limits are in [GUI_APPLICATIONS.md](GUI_APPLICATIONS.md).
 The calculator uses bounded three-decimal fixed point; downloads are bounded and
 synchronous; archive operations reuse the existing command. These are intentional
 limits of this implementation, not claims of desktop Linux feature parity.
+
+## Follow-up: reported desktop issues (2026-09-19)
+
+- [x] Chat opens offline with an explanation; launcher grants network rights;
+  sent/received message lists repaint and local echo fits its storage.
+- [x] Write's right-aligned gutter follows the decimal digit count, including
+  edits, document switches, wrapping and shrinking the document again.
+- [x] Save dialogs explain the actual format and supply default extensions;
+  explicitly typed extensions are preserved and overwrite checks apply to the
+  final filename.
+- [x] Guest windows can be partly off-screen, with clipped frame/content/damage
+  rendering and a reachable title segment. Existing edge snapping remains.
+- [x] Host window resizing scales the preview with matching pointer coordinates.
+  Guest resolution and native screenshot dimensions remain unchanged.
+
+Validation: frontend unit tests cover up/down scaling, aspect ratios and pointer
+mapping; guest editor tests cover 9/10/100-line gutter boundaries and suffix
+handling. `gui_feedback.py` exercises actual Chat launch/offline/send, PNG save
+with an omitted extension, and left/right/bottom drags, checking guest geometry,
+pixels and the intact panel. Existing application and desktop workflows pass.
+All 42 screen cases pass across the full run and targeted reruns; the movement
+assertion now expects its requested position and the launcher waits for drawing.
+The final complete host build matches the disk used for these checks. The earlier
+guest self-hosting reproduction above predates this follow-up; it was not rerun.
+
+Evidence: `build/gui-feedback-editor.log`, `gui-feedback-checks.log`,
+`gui-feedback-workflows.log`, `gui-feedback-screen.log` with
+`gui-feedback-screen-rerun.log` and `gui-feedback-moving.log`, and
+`gui-feedback-fast.log`. Windows host capture was unreliable for the automated
+resize screenshot comparison; resize geometry/pixel tests are deterministic,
+and captured preview inspection showed scaling at both smaller and larger sizes.

@@ -42,7 +42,12 @@ Selected text documents and pictures retain the existing document-broker
 confinement; opening one document does not grant access to its neighboring files.
 
 Open/Save dialogs use a dedicated output pipe, preserving the clipboard. Open
-requires an existing file; Save asks before replacement. Folder selection returns
+requires an existing file; Save asks before replacement. Save dialogs explain the
+format: Write uses native `.txt` (or UTF-8 `.txt` for Export), Paint writes `.png`,
+and Browse suggests `.gmi`, `.txt`, `.png`, `.jpg` or generic `.bin` according to
+the response. A suffix is added when the basename has no dot; explicit extensions
+are preserved. Changing a suffix does not convert the file format. Archive
+creation similarly adds `.t27ar` when omitted. Folder selection returns
 the current browsed folder. Recent files are available in the picker as well as
 Files. Application input fields currently hold 80 characters; filesystem paths
 can hold up to 242. Longer existing paths can be reached through folder browsing
@@ -61,7 +66,9 @@ histories. A star marks unsaved text. Ctrl+N creates a document, Ctrl+O opens,
 Ctrl+Tab switches and Ctrl+W closes a saved buffer. Ctrl+S saves; File offers
 Save As. A failed Save As keeps the old document identity and the unsaved text.
 
-Line numbers are on initially. View toggles numbers, wrapping and automatic
+Line numbers are on initially. Their right-aligned gutter uses the number of
+digits in the document line count plus one space, growing and shrinking as
+lines are added or removed. View toggles numbers, wrapping and automatic
 indentation; Tab inserts four spaces and Enter retains leading spaces. Ctrl+F
 finds, F3 finds the next match, Ctrl+H replaces all, and Ctrl+G goes to a line.
 These commands are also in Edit. The status explicitly identifies native text;
@@ -145,3 +152,25 @@ The toolkit supplies keyboard focus, shared fields/clipboard, modal decisions,
 consistent icons and empty states. Help, Calculator and Archive Manager have
 native guest-drawn icons in the launcher and panel. Help is shipped as native
 text in `/system/desktop-help`; no host browser or online documentation is needed.
+
+## Chat and simulator windows
+
+Chat exchanges short messages with other T27 simulators on the same configured
+local network. It is not an Internet messenger. Its launcher policy grants
+network access; without a link, the window explains the offline state instead
+of silently exiting. Send is disabled until a link is configured and Chat is
+reopened. A second Chat on the same machine explains that its port is busy.
+To connect a pair, give one simulator `--net 9001 --net-peer 9002` and the other
+`--net 9002 --net-peer 9001`, using separate disk images. The guest `net` command
+shows the link configuration.
+
+Guest windows can extend beyond the left, right and bottom edges. A section of
+the title bar remains reachable for dragging them back. Releasing the pointer
+at the very edge still snaps left/right or maximizes at the top; release slightly
+inside the edge to leave a window partially outside the display.
+
+Resizing the simulator scales the guest framebuffer to fit the host window,
+preserving its aspect ratio, with centered margins where necessary. Mouse
+coordinates use the same transform. The guest resolution remains 1280 by 720;
+this scales its presentation rather than changing the emulated display mode.
+Saved emulator screenshots retain the native guest resolution.
