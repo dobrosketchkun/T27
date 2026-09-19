@@ -51,7 +51,7 @@ Inside this checkout `do.py` insists on one of two named conda environments, bec
 | | |
 |---|---|
 | `do.py test fast` | generated specifications and Rust/Python unit tests |
-| `do.py test integration` | fast checks plus conformance, screen, network, guest reliability, RSA vectors, independent compiler semantics, guest workstation/recovery, power interruption, assembler/compiler comparison, and image tests |
+| `do.py test integration` | fast checks plus conformance, screen, network, guest reliability, RSA/P-256 vectors, independent compiler semantics, guest workstation/recovery, power interruption, assembler/compiler comparison, and image tests |
 | `do.py test full` / `do.py test` | integration plus WASM execution, compiler self-hosting, and strict full-system reproduction |
 | `do.py soak` | one host-wall-hour of mixed workloads, guest development, editor latency and reboot checks; fixed source hash and JSON report |
 | `do.py conformance` | guest programs, compared against their expected output exactly |

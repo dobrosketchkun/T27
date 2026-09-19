@@ -1771,8 +1771,8 @@ answer was an alert.
 **Trust is the certificate.** There are no authorities here: a capsule is
 trusted on sight, remembered by the SHA-256 of what it showed, and refused if
 it shows a different one later. CertificateVerify is now checked in guest code
-using RSA-PSS/SHA-256, with 2048-, 3072-, or 4096-bit rsaEncryption keys and
-exponent 65537. Unsupported keys fail explicitly. Pinning is applied after
+using RSA-PSS/SHA-256 (2048-, 3072-, or 4096-bit rsaEncryption keys with
+exponent 65537) or ECDSA P-256/SHA-256. Unsupported keys fail explicitly. Pinning is applied after
 proof of private-key ownership; pinning alone never provided that proof.
 
 ---

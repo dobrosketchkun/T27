@@ -521,11 +521,16 @@ takes a few seconds, most of it the key exchange, and a hundred-kilobyte one
 takes twenty. That is the price of doing it on the machine instead of asking
 the host, and it is the whole point.
 
-The peer must prove ownership of its private key with RSA-PSS/SHA-256.
-Supported certificates use 2048-, 3072-, or 4096-bit rsaEncryption keys with
-exponent 65537; other keys are refused. This does not validate a CA chain,
+The peer must prove ownership of its private key with RSA-PSS/SHA-256 or
+ECDSA P-256/SHA-256. Supported certificates use 2048-, 3072-, or 4096-bit
+rsaEncryption keys with exponent 65537, or named-curve P-256 keys with
+uncompressed points. Other key types are refused. TLS alert 40 means the server
+rejected the handshake parameters
+([RFC 8446, section 6.2](https://www.rfc-editor.org/rfc/rfc8446.html#section-6.2));
+it is not a Gemini page status. This does not validate a CA chain,
 certificate dates, or a hostname. First contact still relies on trust on first
 use. A malformed or unwritable known-hosts file causes an explicit failure.
+The ECDSA interoperability fix and verification are recorded in [TLS_ECDSA.md](TLS_ECDSA.md).
 
 ## Processes
 
