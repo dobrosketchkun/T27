@@ -4,8 +4,8 @@
 // the whole of what makes subdirectories work: this code does not know which
 // directory it is looking at, only which sector one starts at.
 //
-// An entry is named by a *reference*: its sector times three plus which of the
-// three it is. One word, stable across the buffer being reloaded, and enough
+// An entry is named by a *reference*: its sector times DIR_ENTRIES_PER_SECTOR plus its
+// index within that sector. One word, stable across the buffer being reloaded, and enough
 // to write the entry back afterwards.
 
 var dir_buffer[243]
@@ -212,12 +212,12 @@ func dir_release(ref) {
 // them: looking one up is the same code as looking up any other name, and the
 // root's `..` points at the root, which is what makes walking up terminate.
 
-var walk_name[24]                      // the last component, after path_parent
+var walk_name[DIR_NAME_WORDS]                      // the last component, after path_parent
 var walk_dir = 0                       // the directory holding it
-var comp_name[24]
+var comp_name[DIR_NAME_WORDS]
 
 // Copy the next component of `p` into `into`. Returns where to carry on from,
-// or 0 when there are no more.
+// or 0 when there are no more, -1 when a component is too long.
 func next_component(p, into) -> word {
     var q = p
     while @q == PATH_SEPARATOR {
@@ -231,10 +231,12 @@ func next_component(p, into) -> word {
         if @q == PATH_SEPARATOR {
             break
         }
-        if n < DIR_NAME_WORDS - 1 {
-            @(into + n * 3) = @q
-            n = n + 1
+        if n >= DIR_NAME_WORDS - 1 {
+            @into = 0
+            return -1
         }
+        @(into + n * 3) = @q
+        n = n + 1
         q = q + 3
     }
     @(into + n * 3) = 0
@@ -250,6 +252,7 @@ func path_dir(from, path) -> word {
     }
     var q = next_component(path, comp_name)
     while q != 0 {
+        if q < 0 { return -1 }
         let ref = dir_lookup(dir, comp_name)
         if ref < 0 {
             return -1
@@ -286,7 +289,7 @@ func path_parent(from, path) -> word {
         }
     }
     var q = next_component(path, walk_name)
-    if q == 0 {
+    if q <= 0 {
         return -1
     }
     while 1 == 1 {
@@ -307,7 +310,7 @@ func path_parent(from, path) -> word {
         }
         dir = @(entry + DIR_OFF_START)
         q = next_component(q, walk_name)
-        if q == 0 {
+        if q <= 0 {
             return -1
         }
     }
@@ -372,7 +375,7 @@ func dir_name_of(parent, child, into) -> word {
 
 var cwd_buffer[243]
 var cwd_length = 0
-var cwd_name[24]
+var cwd_name[DIR_NAME_WORDS]
 
 func cwd_put(c) {
     if cwd_length < 242 {

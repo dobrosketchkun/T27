@@ -32,7 +32,7 @@ Existing destination roots are refused. Use F2 to give a queued item a different
 
 Progress shows the current file and item count, with word counts during large uploads. Cancel stops the remaining queue and aborts the guest's active upload. Completed files and folders remain. Incoming guest files are staged and published only after the complete transfer is checked and synchronized. Closing File Transfer removes its pending file; abandoned uploads also expire after 30 seconds of guest time. Host downloads are staged alongside their destination and published without replacement using a hard link; the destination filesystem must support hard links (including NTFS). A forcibly terminated host may leave a `.t27-pending-*` temporary file, which can be deleted.
 
-Guest filenames have a 23-character limit. Transfer paths have a 240-character limit, with a shorter parent limit for the guest's sibling staging filename. Long names, host symlinks/junctions, unsafe Windows names and case-insensitive receive collisions fail with an explanation. The current guest directory listing buffer holds 6,561 words; oversized listings fail rather than being truncated. Transfers are sequential and use one connection at a time. The host GUI currently supports Windows; the command-line client supports other native host platforms.
+Guest filenames support up to 215 Unicode characters (not bytes). Transfer paths have a 240-character limit, with a shorter parent limit for the guest's sibling staging filename. Long names, host symlinks/junctions, unsafe Windows names and case-insensitive receive collisions fail with an explanation. The current guest directory listing buffer holds 6,561 words; oversized listings fail rather than being truncated. Transfers are sequential and use one connection at a time. The host GUI currently supports Windows; the command-line client supports other native host platforms.
 
 Sharing permits connected peers to read files and create new files and folders, across the guest filesystem. It is intended for a local simulator link, has no authentication, and is enabled only while the guest app runs. Closing its window stops access.
 
@@ -55,3 +55,12 @@ Completed: directory inspection/creation in `spec/transfer.toml`; checked recurs
 `tests/reliability/transfer.py` exercises real guest transfers, nested and empty directories, binary and text round trips, conflicts, limits and interruption. On Windows it also operates the host GUI's actual Add/Remove/Clear/Send/Receive/Cancel handlers through `transfer_gui.ps1`. `native_picker.py` exercises the real Windows dialogs and verifies returned file/folder selections and cancellation. The GUI uses the native client; guest code performs every guest filesystem operation.
 
 Host UI revision: replace local directory browsing with native file/folder selection; keep a reviewable mixed-location package; move receive browsing and connection settings to separate tabs; verify selection, queue changes, transfers and cancellation.
+
+
+Filename support uses filesystem version 5 and application ABI 2.0. Directory
+records occupy one sector and store up to 215 characters plus a terminator.
+Files, folders, rename dialogs and the shared save picker use this capacity.
+Names and full paths exceeding their limits are rejected, never truncated.
+There is no reader for the previous disk format. Rebuild an old disposable disk
+with `do.py boot --fresh`; this discards its contents, so first export anything
+you want to keep using the previous build. The update does not erase disks.

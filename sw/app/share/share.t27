@@ -159,7 +159,7 @@ func build_listing(where) -> word {
         if is_self_or_parent(entry) != 0 {
             continue
         }
-        if listing_words + DIR_NAME_WORDS + 2 >= NET_PAYLOAD_WORDS * 27 { close(fd) return -1 }
+        if listing_words + length_of(entry + DIR_OFF_NAME) + 2 > NET_PAYLOAD_WORDS * 27 { close(fd) return -1 }
         var i = 0
         while i < DIR_NAME_WORDS {
             let c = @(entry + DIR_OFF_NAME + i * 3)

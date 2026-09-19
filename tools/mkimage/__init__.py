@@ -1,6 +1,6 @@
 """mkimage — build a bootable disk, and read one back.
 
-The layout is spec/filesystem.toml version 4: the kernel where the ROM expects
+The layout is spec/filesystem.toml version 5: the kernel where the ROM expects
 a .texe payload, a superblock, a sector table, and then a tree of directories.
 Nothing after the superblock is at a fixed place — the kernel reads where
 everything is from it, so this file and the kernel agree on one sector number
@@ -87,8 +87,8 @@ def _centred(value: int, modulus: int) -> int:
 def directory_entry(
     name: str, start: int, length: int, kind: int, runnable: bool = False, when: int = 0
 ) -> bytes:
-    if len(name) > isa.DIR_NAME_WORDS:
-        raise ImageError(f"{name!r} is longer than {isa.DIR_NAME_WORDS} characters")
+    if len(name) >= isa.DIR_NAME_WORDS:
+        raise ImageError(f"{name!r} is longer than {isa.DIR_NAME_WORDS - 1} characters")
     if not name or "/" in name:
         raise ImageError(f"{name!r} is not a name")
     entry = [0] * isa.DIR_ENTRY_WORDS
@@ -251,12 +251,12 @@ def build_tree(kernel: bytes, tree: dict) -> bytes:
     # The root's parent is the root, which is what makes walking up from
     # anywhere terminate -- but its own first sector is only known once it has
     # been laid out, so the entry is corrected here rather than guessed at.
-    sector = disk.sectors[root]
-    fixed = bytearray(sector)
+    parent_sector = root + 1 // isa.DIR_ENTRIES_PER_SECTOR
+    fixed = bytearray(disk.sectors[parent_sector])
     entry = directory_entry("..", root, 0, isa.KIND_DIRECTORY)
-    at = isa.DIR_ENTRY_WORDS * isa.TRYTES_PER_WORD * 2
+    at = (1 % isa.DIR_ENTRIES_PER_SECTOR) * isa.DIR_ENTRY_WORDS * isa.TRYTES_PER_WORD * 2
     fixed[at : at + len(entry)] = entry
-    disk.put(root, bytes(fixed))
+    disk.put(parent_sector, bytes(fixed))
     return disk.render(kernel, root)
 
 
@@ -465,8 +465,8 @@ def install(old: bytes, name: str, data: bytes, runnable: bool) -> bytes:
     _require_unselected(old)
     if not name or chr(isa.PATH_SEPARATOR) in name:
         raise ImageError(f"{name!r} is not a name")
-    if len(name) > isa.DIR_NAME_WORDS:
-        raise ImageError(f"{name!r} is longer than {isa.DIR_NAME_WORDS} characters")
+    if len(name) >= isa.DIR_NAME_WORDS:
+        raise ImageError(f"{name!r} is longer than {isa.DIR_NAME_WORDS - 1} characters")
     reader = _Reader(old)
     tree = reader.tree()
     where = tree.get(ADDED)

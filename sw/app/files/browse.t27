@@ -287,7 +287,7 @@ func go_to(where) {
     getcwd(here, PATH_MAX_WORDS)
     remember_visit()
     if back_button >= 0 { build_crumbs() }
-    copy_line(field_at(path_field), here, FIELD_MAX)
+    copy_line(field_at(path_field), here, FIELD_STORAGE)
     field_length[path_field] = ui_append(field_at(path_field), "")
     field_reset(path_field)
     if gather() < 0 {

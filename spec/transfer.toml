@@ -50,7 +50,7 @@ summary = "every kind but `problem` comes in pairs: asked, then answered"
 # a little, so that the message never has to be exactly the largest a datagram
 # can hold. See spec/network.toml -- payload_words is 243.
 path_words = 241 # including terminator; must fit the datagram body
-name_words = 24  # including terminator; filesystem directory-name capacity
+name_words = 216  # including terminator; filesystem directory-name capacity
 block_words = 240
 # The well-known port the program on the machine listens on. Below 100, which
 # spec/network.toml reserves for things a caller has to be able to find without

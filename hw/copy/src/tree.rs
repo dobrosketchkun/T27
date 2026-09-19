@@ -273,10 +273,13 @@ mod tests {
         }
         assert!(local_name("hello world.txt").is_ok());
         assert!(wire::validate_path("/workspace/notes.txt").is_ok());
+        let limit = t27_core::isa::move_file::NAME_WORDS as usize - 1;
+        assert!(wire::validate_path(&format!("/{}", "x".repeat(limit))).is_ok());
+        assert!(wire::validate_path(&format!("/{}", "x".repeat(limit + 1))).is_err());
+        assert!(wire::validate_path(&format!("/{}", "é".repeat(limit))).is_ok());
         for path in [
             "relative",
             "/../escape",
-            "/123456789012345678901234",
             "/x\n",
         ] {
             assert!(wire::validate_path(path).is_err(), "{path}");

@@ -13,6 +13,8 @@ pub fn open() -> Result<(), String> {
                 .map_err(|e| e.to_string())?
                 .with_file_name("t27-copy.exe"),
         )
+        .arg("-NameLimit")
+        .arg((t27_core::isa::move_file::NAME_WORDS - 1).to_string())
         .status()
         .map_err(|e| e.to_string());
     let _ = std::fs::remove_file(script);

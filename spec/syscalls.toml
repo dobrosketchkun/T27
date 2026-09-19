@@ -170,7 +170,7 @@ summary = "remove an empty directory; returns 0, or -1"
 [[calls]]
 name    = "STAT"
 number  = 108
-args    = "a0 = path, a1 = a buffer of 81 words"
+args    = "a0 = path, a1 = a buffer of DIR_ENTRY_WORDS words"
 summary = "the directory entry for a path; returns 1, or 0 if there is no such thing"
 
 [[calls]]
@@ -629,8 +629,8 @@ all = 1093
 sandbox = 327
 
 [api]
-major = 1
-minor = 7
+major = 2
+minor = 0
 features = 511
 
 [ipc]

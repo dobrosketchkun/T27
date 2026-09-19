@@ -273,7 +273,7 @@ func chose_while_picking(row) {
     if row_is_dir[row] != 0 {
         return
     }
-    copy_line(field_at(name_field), name_at[row], FIELD_MAX)
+    copy_line(field_at(name_field), name_at[row], FIELD_STORAGE)
     field_length[name_field] = ui_append(field_at(name_field), "")
     field_reset(name_field)
     ui_paint(name_field)
@@ -307,7 +307,7 @@ func ask_for_name(what, title, start) {
     wid_x[ask_cancel] = wid_x[ask_ok] + wid_w[ask_ok] + PAD
     wid_y[ask_cancel] = wid_y[ask_ok]
 
-    copy_line(field_at(ask_field), start, FIELD_MAX)
+    copy_line(field_at(ask_field), start, field_limit[ask_field] + 1)
     field_length[ask_field] = ui_append(field_at(ask_field), "")
     field_reset(ask_field)
     wid_focus = ask_field

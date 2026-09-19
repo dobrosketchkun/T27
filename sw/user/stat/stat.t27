@@ -4,7 +4,7 @@
 // into a date here, by the guest. The emulator knows what day it is and is not
 // asked: a system that cannot work out its own calendar does not have one.
 
-var entry[81]
+var entry[DIR_ENTRY_WORDS]
 var name[243]
 
 func kind_name(kind) -> word {
@@ -45,28 +45,28 @@ func main() {
         puts(entry)
         newline()
         puts("  kind      ")
-        puts(kind_name(entry[24]))
+        puts(kind_name(entry[DIR_OFF_KIND / 3]))
         newline()
         puts("  words     ")
-        putnum(entry[27])
+        putnum(entry[DIR_OFF_LENGTH / 3])
         newline()
         puts("  sector    ")
-        putnum(entry[26])
+        putnum(entry[DIR_OFF_START / 3])
         newline()
         puts("  readable  ")
-        puts(trit_name(entry[25], PERM_READ))
+        puts(trit_name(entry[DIR_OFF_MODE / 3], PERM_READ))
         newline()
         puts("  writable  ")
-        puts(trit_name(entry[25], PERM_WRITE))
+        puts(trit_name(entry[DIR_OFF_MODE / 3], PERM_WRITE))
         newline()
         puts("  runnable  ")
-        puts(trit_name(entry[25], PERM_EXECUTE))
+        puts(trit_name(entry[DIR_OFF_MODE / 3], PERM_EXECUTE))
         newline()
         puts("  made      ")
-        put_when(entry[28], entry[29])
+        put_when(entry[DIR_OFF_CREATED / 3], entry[DIR_OFF_CREATED / 3 + 1])
         newline()
         puts("  changed   ")
-        put_when(entry[30], entry[31])
+        put_when(entry[DIR_OFF_MODIFIED / 3], entry[DIR_OFF_MODIFIED / 3 + 1])
         newline()
         which = which + 1
     }

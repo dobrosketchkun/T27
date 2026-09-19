@@ -458,7 +458,7 @@ pub fn validate_path(path: &str) -> Result<(), Trouble> {
             || name.chars().any(|c| c.is_control() || c == '\\')
         {
             return Err(Trouble::Said(format!(
-                "unsupported guest filename {name:?}: use 1-23 characters, no control characters"
+                "unsupported guest filename {name:?}: use 1-{} characters, no control characters", move_file::NAME_WORDS - 1
             )));
         }
     }

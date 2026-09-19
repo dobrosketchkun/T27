@@ -12,7 +12,7 @@ func sys_replace_files(slot, pairs, count) -> word {
     let root = proc_root[slot]
     var i = 0
     while i < count {
-        copy_in(root, user_word(root, pairs + i * 6), path_buffer, PATH_MAX_WORDS)
+        if copy_in(root, user_word(root, pairs + i * 6), path_buffer, PATH_MAX_WORDS) < 0 { return -1 }
         if path_parent(proc_dir[slot], path_buffer) < 0 { return -1 }
         replace_parent[i] = walk_dir
         let source = dir_lookup(walk_dir, walk_name)
@@ -21,7 +21,7 @@ func sys_replace_files(slot, pairs, count) -> word {
         if @(entry + DIR_OFF_KIND) != KIND_FILE { return -1 }
         copy_words(replace_entries + i * DIR_ENTRY_WORDS * 3, entry, DIR_ENTRY_WORDS)
         replace_source[i] = source
-        copy_in(root, user_word(root, pairs + i * 6 + 3), path_other, PATH_MAX_WORDS)
+        if copy_in(root, user_word(root, pairs + i * 6 + 3), path_other, PATH_MAX_WORDS) < 0 { return -1 }
         if path_parent(proc_dir[slot], path_other) < 0 { return -1 }
         if walk_dir != replace_parent[i] { return -1 }
         if names_match(walk_name, ".") != 0 || names_match(walk_name, "..") != 0 { return -1 }

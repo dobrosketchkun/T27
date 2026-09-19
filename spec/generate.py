@@ -1766,6 +1766,9 @@ def main(check_only: bool = False) -> int:
     network = load("network.toml")
     transfer = load("transfer.toml")
     validate(isa, devices, traps, abi, formats, mmu)
+    directory = filesystem["directory"]
+    if transfer["limits"]["name_words"] != directory["name_words"]:
+        raise ValueError("transfer filename capacity must match the filesystem")
 
     outputs = {
         ROOT / "hw" / "core" / "src" / "generated" / "isa.rs": gen_rust(

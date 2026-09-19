@@ -63,12 +63,12 @@ func field_key(id, c) {
         return
     }
     if ui_control() > 0 && (c == 22 || c == 118 || c == 86) {
-        var text[FIELD_MAX]
-        let count = clip_get(text, FIELD_MAX - 1)
+        var text[FIELD_STORAGE]
+        let count = clip_get(text, field_limit[id])
         if count <= 0 { return }
         field_remove(id)
         var i = 0
-        while i < count && field_length[id] < FIELD_MAX - 1 {
+        while i < count && field_length[id] < field_limit[id] {
             if text[i] >= 32 && text[i] != 127 { field_insert(id, text[i]) }
             i = i + 1
         }
@@ -114,7 +114,7 @@ func field_key(id, c) {
     if ui_control() > 0 || ui_alt() > 0 { return }
     if c >= 32 && c != 127 {
         if field_cursor[id] != field_anchor[id] { field_remove(id) }
-        if field_length[id] >= FIELD_MAX - 1 { return }
+        if field_length[id] >= field_limit[id] { return }
         field_insert(id, c)
         ui_show(id)
     }

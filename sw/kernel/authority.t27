@@ -45,7 +45,7 @@ func scope_allows(slot, dir, writing) -> word {
 }
 
 func path_allowed(slot, address, writing) -> word {
-    copy_in(proc_root[slot], address, authority_path, PATH_MAX_WORDS)
+    if copy_in(proc_root[slot], address, authority_path, PATH_MAX_WORDS) < 0 { return 0 }
     if path_parent(proc_dir[slot], authority_path) < 0 { return 0 }
     var dir = walk_dir
     let ref = dir_lookup(dir, walk_name)
@@ -102,7 +102,7 @@ func sys_authority(slot, op, rights, path) -> word {
         if bit < 0 || bit > field(authority[slot], n, 1) { return policy_fail(slot, ERROR_DENIED) }
         n = n + 1
     }
-    copy_in(proc_root[slot], path, authority_path, PATH_MAX_WORDS)
+    if copy_in(proc_root[slot], path, authority_path, PATH_MAX_WORDS) < 0 { return -1 }
     let dir = path_dir(proc_dir[slot], authority_path)
     if dir < 0 { return policy_fail(slot, ERROR_INVALID) }
     if authority_root[slot] != 0 && beneath(dir, authority_root[slot]) == 0 { return policy_fail(slot, ERROR_DENIED) }

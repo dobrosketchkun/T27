@@ -26,7 +26,7 @@ Arguments in `a0..a5`, result in `a0`.
 | `RENAME` | 105 | a0 = path, a1 = new path | move or rename; returns 0, or -1. Refuses to overwrite a directory |
 | `MKDIR` | 106 | a0 = path | make a directory; returns 0, or -1 |
 | `RMDIR` | 107 | a0 = path | remove an empty directory; returns 0, or -1 |
-| `STAT` | 108 | a0 = path, a1 = a buffer of 81 words | the directory entry for a path; returns 1, or 0 if there is no such thing |
+| `STAT` | 108 | a0 = path, a1 = a buffer of DIR_ENTRY_WORDS words | the directory entry for a path; returns 1, or 0 if there is no such thing |
 | `CHDIR` | 109 | a0 = path | change this process's directory; returns 0, or -1 |
 | `GETCWD` | 110 | a0 = buffer, a1 = words | where this process is, as an absolute path; returns its length, or -1 if it will not fit |
 | `PIPE` | 111 | a0 = a buffer of two words | a pipe; writes the reading descriptor then the writing one. Returns 0, or -1 |

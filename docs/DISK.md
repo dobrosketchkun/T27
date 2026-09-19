@@ -36,7 +36,7 @@ end-of-chain value carved out of the range of real sector numbers.
 | field | word | words | |
 |---|---|---|---|
 | `MAGIC` | 0 | 1 | 8103, or this is not a T27 disk |
-| `VERSION` | 1 | 1 | 4 |
+| `VERSION` | 1 | 1 | 5 |
 | `SECTORS` | 2 | 1 | logical volume length, excluding the reserved journal tail |
 | `TABLE` | 3 | 1 | first sector of the sector table |
 | `TABLE_SECTORS` | 4 | 1 | how long the table is |
@@ -50,22 +50,22 @@ end-of-chain value carved out of the range of real sector numbers.
 
 ## Directory entries
 
-81 words each, 3 to a sector. A directory is a file whose
+243 words each, 1 to a sector. A directory is a file whose
 contents are entries -- the root included, which is why the superblock names
 only its first sector. A subdirectory is this same code pointed elsewhere.
 
 | field | word | words | |
 |---|---|---|---|
-| `NAME` | 0 | 24 | one word per character, zero-padded. No '/' and never empty |
-| `KIND` | 24 | 1 | what this is: 0 a free slot, 1 a file, 2 a directory |
-| `MODE` | 25 | 1 | permission trits; trit 2 is +1 when the file may be run |
-| `START` | 26 | 1 | first sector of the file, or 0 if it has no data yet |
-| `LENGTH` | 27 | 1 | how many words the file holds. Ignored for a directory, whose length is its chain |
-| `CREATED` | 28 | 2 | seconds since the Unix epoch, low word then high, as the RTC gives them |
-| `MODIFIED` | 30 | 2 | the same, updated when the file is closed after writing |
-| `OWNER` | 32 | 1 | reserved until there are users; 0 means nobody in particular |
-| `LINKS` | 33 | 1 | how many names refer to this file. 1 until there are links |
-| `RESERVED` | 34 | 47 | reserved -- zero |
+| `NAME` | 0 | 216 | one word per character, zero-padded. No '/' and never empty |
+| `KIND` | 216 | 1 | what this is: 0 a free slot, 1 a file, 2 a directory |
+| `MODE` | 217 | 1 | permission trits; trit 2 is +1 when the file may be run |
+| `START` | 218 | 1 | first sector of the file, or 0 if it has no data yet |
+| `LENGTH` | 219 | 1 | how many words the file holds. Ignored for a directory, whose length is its chain |
+| `CREATED` | 220 | 2 | seconds since the Unix epoch, low word then high, as the RTC gives them |
+| `MODIFIED` | 222 | 2 | the same, updated when the file is closed after writing |
+| `OWNER` | 224 | 1 | reserved until there are users; 0 means nobody in particular |
+| `LINKS` | 225 | 1 | how many names refer to this file. 1 until there are links |
+| `RESERVED` | 226 | 17 | reserved -- zero |
 
 `KIND`: `0` a free slot, `1` a file, `2` a directory. A word rather than a trit, because a trit
 holds three values and version 2 spent all three on its first day.

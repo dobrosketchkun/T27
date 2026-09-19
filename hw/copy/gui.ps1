@@ -1,4 +1,4 @@
-﻿param([Parameter(Mandatory=$true)][string]$CopyExe)
+﻿param([Parameter(Mandatory=$true)][string]$CopyExe, [int]$NameLimit = 215)
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 Add-Type -ReferencedAssemblies System.Windows.Forms -TypeDefinition @'
@@ -267,7 +267,7 @@ function Send-Package {
     $names=New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
     foreach($item in $pending){
         if(-not $names.Add($item.Text)){$status.Text='Two items have the same destination name. Select one and press F2 to rename it.';return}
-        if($item.Text.Length -gt 23 -or $item.Text -in @('.','..') -or $item.Text.IndexOfAny([char[]]'\/') -ge 0){$status.Text='Destination names must be 1-23 characters. Select the item and press F2 to rename it.';return}
+        if(($item.Text.Length - [regex]::Matches($item.Text, '[\uD800-\uDBFF][\uDC00-\uDFFF]').Count) -gt $NameLimit -or $item.Text -in @('.','..') -or $item.Text.IndexOfAny([char[]]'\/') -ge 0){$status.Text="Destination names must be 1-$NameLimit characters. Select the item and press F2 to rename it.";return}
     }
     $script:queue.Clear()
     foreach($item in $pending){$script:queue.Enqueue(@{Args=(@(Format-Args)+@([string]$item.Tag,('t27:'+$destination.Text.TrimEnd('/')+'/'+$item.Text)));Item=$item})}

@@ -41,6 +41,7 @@ const PAD       = 8                    // between a thing and what is next to it
 const LIST_EDGE = 2                    // a list's border, inside its frame
 const LIST_PAD  = 8                    // a row's text from the list's edge
 
+const FIELD_STORAGE = PATH_MAX_WORDS
 const FIELD_MAX = 81                   // words a field can hold
 const LIST_MAX  = 243                  // rows a list can hold
 
@@ -64,7 +65,8 @@ var wid_pressed = -1
 
 // A field's text, one buffer per field, allocated as fields are made.
 const FIELDS = 9
-var field_text[FIELDS * FIELD_MAX]
+var field_text[FIELDS * FIELD_STORAGE]
+var field_limit[WIDGETS]
 var field_of[WIDGETS]                  // which field buffer, or -1
 var field_length[WIDGETS]
 var field_cursor[WIDGETS]
@@ -225,6 +227,7 @@ func ui_add(kind, x, y, w, h, label) -> word {
     wid_drawn[id] = 0
     field_of[id] = -1
     field_length[id] = 0
+    field_limit[id] = FIELD_MAX - 1
     field_cursor[id] = 0 field_anchor[id] = 0 field_scroll[id] = 0 field_hint[id] = 0
     list_rows[id] = 0
     list_count[id] = 0
@@ -294,6 +297,7 @@ func ui_field(x, y, w) -> word {
     field_of[id] = field_used
     field_used = field_used + 1
     field_length[id] = 0
+    field_limit[id] = FIELD_MAX - 1
     field_cursor[id] = 0 field_anchor[id] = 0 field_scroll[id] = 0 field_hint[id] = 0
     @field_at(id) = 0
     return id
@@ -360,7 +364,7 @@ func ui_list(x, y, w, h) -> word {
 }
 
 func field_at(id) -> word {
-    return field_text + field_of[id] * FIELD_MAX * 3
+    return field_text + field_of[id] * FIELD_STORAGE * 3
 }
 
 // The rows are an array of string addresses the program keeps; the list only

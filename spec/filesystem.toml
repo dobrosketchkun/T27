@@ -54,7 +54,7 @@ summary  = "one word per sector; positive is the next sector, negative is the en
 
 [superblock]
 magic   = 8103            # in the first word, so a foreign disk is refused
-version = 4
+version = 5
 summary = "where everything else is, so the kernel hard-codes only this sector"
 
   [[superblock.fields]]
@@ -67,7 +67,7 @@ summary = "where everything else is, so the kernel hard-codes only this sector"
   name    = "VERSION"
   word    = 1
   words   = 1
-  summary = "4"
+  summary = "5"
 
   [[superblock.fields]]
   name    = "SECTORS"
@@ -133,78 +133,73 @@ fresh   = 0
 summary = "the sign says whether the disk was put down properly, so fsck knows to look"
 
 [directory]
-# 81 words an entry, three to a sector. Version 2 used 27 and had nothing spare,
-# which is how a filesystem ends up unable to say when a file was written. Most
-# of this entry is deliberately empty: a field that turns out to be missing
-# costs a format version and a rewrite of everything downstream, and an unused
-# word costs a word.
-#
+# One sector per entry: 215 characters plus a terminator and metadata.
 # A directory is a file whose contents are entries -- including the root, whose
 # first sector is the only thing the superblock has to name. That is what makes
 # a subdirectory the same code pointed somewhere else rather than a new one.
-entry_trytes       = 243
-entry_words        = 81
-name_words         = 24
-entries_per_sector = 3
+entry_trytes       = 729
+entry_words        = 243
+name_words         = 216
+entries_per_sector = 1
 
   [[directory.fields]]
   name    = "NAME"
   word    = 0
-  words   = 24
+  words   = 216
   summary = "one word per character, zero-padded. No '/' and never empty"
 
   [[directory.fields]]
   name    = "KIND"
-  word    = 24
+  word    = 216
   words   = 1
   summary = "what this is: 0 a free slot, 1 a file, 2 a directory"
 
   [[directory.fields]]
   name    = "MODE"
-  word    = 25
+  word    = 217
   words   = 1
   summary = "permission trits; trit 2 is +1 when the file may be run"
 
   [[directory.fields]]
   name    = "START"
-  word    = 26
+  word    = 218
   words   = 1
   summary = "first sector of the file, or 0 if it has no data yet"
 
   [[directory.fields]]
   name    = "LENGTH"
-  word    = 27
+  word    = 219
   words   = 1
   summary = "how many words the file holds. Ignored for a directory, whose length is its chain"
 
   [[directory.fields]]
   name    = "CREATED"
-  word    = 28
+  word    = 220
   words   = 2
   summary = "seconds since the Unix epoch, low word then high, as the RTC gives them"
 
   [[directory.fields]]
   name    = "MODIFIED"
-  word    = 30
+  word    = 222
   words   = 2
   summary = "the same, updated when the file is closed after writing"
 
   [[directory.fields]]
   name    = "OWNER"
-  word    = 32
+  word    = 224
   words   = 1
   summary = "reserved until there are users; 0 means nobody in particular"
 
   [[directory.fields]]
   name    = "LINKS"
-  word    = 33
+  word    = 225
   words   = 1
   summary = "how many names refer to this file. 1 until there are links"
 
   [[directory.fields]]
   name    = "RESERVED"
-  word    = 34
-  words   = 47
+  word    = 226
+  words   = 17
   summary = "reserved -- zero"
 
 [kind]

@@ -482,7 +482,7 @@ pub mod move_file {
     pub const PORT: i64 = 7;
     pub const OPEN_FILES: i64 = 1;
     pub const PATH_WORDS: i64 = 241;
-    pub const NAME_WORDS: i64 = 24;
+    pub const NAME_WORDS: i64 = 216;
     pub const WAIT_MS: i64 = 400;
     pub const ATTEMPTS: i64 = 8;
 }

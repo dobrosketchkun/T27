@@ -197,3 +197,18 @@ def test_a_foreign_disk_is_refused():
         mkimage.read_tree(b"\0" * ((isa.SUPERBLOCK_SECTOR + 1) * isa.SECTOR_TRYTES * 2))
     with pytest.raises(mkimage.ImageError):
         mkimage.read_tree(b"\0" * 16)
+
+
+@pytest.mark.parametrize("name", ["A document name longer than twenty-three.txt", "x" * 215, "é" * 215])
+def test_long_names_round_trip(name):
+    tree = {name: ("dir", {name: ("file", _file("kept"), False)})}
+    image = mkimage.build_tree(_kernel(), tree)
+    assert mkimage.read_tree(image) == tree
+
+
+def test_name_boundary_rejects_instead_of_truncating():
+    for name in ["x" * 216, "é" * 216]:
+        with pytest.raises(mkimage.ImageError, match="215"):
+            mkimage.directory_entry(name, 0, 0, isa.KIND_FILE)
+        with pytest.raises(mkimage.ImageError, match="215"):
+            mkimage.build_tree(_kernel(), {name: ("file", _file("bad"), False)})

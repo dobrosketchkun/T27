@@ -761,7 +761,7 @@ func rmdir(path) -> word {
     return syscall(SYS_RMDIR, path)
 }
 
-// A whole directory entry, 81 words, laid out as spec/filesystem.toml says.
+// A whole directory entry, DIR_ENTRY_WORDS words, laid out as spec/filesystem.toml says.
 func stat(path, into) -> word {
     return syscall(SYS_STAT, path, into)
 }
@@ -821,7 +821,7 @@ func drive_write(sector, from) -> word {
 // was deleted -- and this skips them, which is the only thing a caller would
 // ever want.
 
-var entry_buffer[81]
+var entry_buffer[DIR_ENTRY_WORDS]
 
 func read_entry(fd, into) -> word {
     while 1 == 1 {

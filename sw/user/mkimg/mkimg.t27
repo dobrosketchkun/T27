@@ -18,7 +18,7 @@
 
 const MAX_FILES = 243
 const PATH_WORDS = 240
-const NAME_WORDS = 24                  // DIR_NAME_WORDS, as an array size
+const NAME_WORDS = DIR_NAME_WORDS                  // DIR_NAME_WORDS, as an array size
 
 var scratch[PATH_WORDS]
 var sector[SECTOR_WORDS]
@@ -39,7 +39,7 @@ var src_words[MAX_FILES]
 var src_run[MAX_FILES]
 var src_count = 0
 
-var about[81]                          // what `stat` says about a file
+var about[DIR_ENTRY_WORDS]                          // what `stat` says about a file
 
 func fail(message) {
     warn("mkimg: ")
@@ -124,7 +124,7 @@ func put_entry(at, name, start, words, what, runnable) {
     }
     i = 0
     while @(name + i * 3) != 0 {
-        if i >= NAME_WORDS {
+        if i >= NAME_WORDS - 1 {
             fail("that name is longer than a directory entry holds")
         }
         entry_row[base + i] = @(name + i * 3)

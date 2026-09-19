@@ -84,7 +84,7 @@ func sys_boot_control(slot, operation, operand, into) -> word {
     }
     if operation == 4 {
         if boot_header[BOOT_STATE / 3] != 2 || boot_selected_kernel != boot_header[BOOT_CANDIDATE / 3] || boot_rescue != 0 { return -1 }
-        copy_in(root, operand, path_buffer, PATH_MAX_WORDS)
+        if copy_in(root, operand, path_buffer, PATH_MAX_WORDS) < 0 { return -1 }
         let checked = path_dir(proc_dir[slot], path_buffer)
         if checked < 0 || dir_lookup(checked, "system") != boot_system_ref { return -1 }
         boot_healthy = boot_selected_kernel
@@ -93,7 +93,7 @@ func sys_boot_control(slot, operation, operand, into) -> word {
     if operation == 1 {
         boot_healthy = 0
         if boot_header[BOOT_STATE / 3] != 0 { return policy_fail(slot, ERROR_INVALID) }
-        copy_in(root, operand, path_buffer, PATH_MAX_WORDS)
+        if copy_in(root, operand, path_buffer, PATH_MAX_WORDS) < 0 { return -1 }
         let directory = path_dir(proc_dir[slot], path_buffer)
         let versions = path_dir(fs_root, "/systems")
         if directory < 0 || versions < 0 || directory == versions || beneath(directory, versions) == 0 { return -1 }

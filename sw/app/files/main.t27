@@ -280,6 +280,7 @@ func main() {
     home_button = ui_button_fit(PAD, PAD, "Home")
     up_button = ui_button_fit(PAD, PAD, "Up")
     path_field = ui_field(0, 0, 200)
+    field_limit[path_field] = PATH_MAX_WORDS - 1
     search_field = ui_field(0, 0, 200)
     field_hint[search_field] = "Search files"
     tree_list = ui_list(0, 0, TREE_WIDE, 100)
@@ -300,11 +301,13 @@ func main() {
     ask_panel = ui_panel(0, 0, 360, 110)
     ask_label = ui_label(0, 0, "")
     ask_field = ui_field(0, 0, 300)
+    field_limit[ask_field] = DIR_NAME_WORDS - 1
     ask_ok = ui_button_fit(0, 0, "yes")
     ask_cancel = ui_button_fit(0, 0, "Cancel")
     format_label = ui_label(0, 0, save_format)
     choose_label = ui_label(0, 0, "Name")
     name_field = ui_field(0, 0, 200)
+    field_limit[name_field] = PATH_MAX_WORDS - 1
     choose_ok = ui_button_fit(0, 0, choose_text)
     choose_cancel = ui_button_fit(0, 0, "Cancel")
     if choosing == CHOOSE_NOTHING {
@@ -314,7 +317,7 @@ func main() {
         ui_hide(choose_ok)
         ui_hide(choose_cancel)
     } else {
-        copy_line(field_at(name_field), suggested, FIELD_MAX)
+        copy_line(field_at(name_field), suggested, FIELD_STORAGE)
         field_length[name_field] = ui_append(field_at(name_field), "")
         field_reset(name_field)
         // Ready to type in. Somebody asked to pick a file; the box for its
@@ -363,7 +366,7 @@ func main() {
                 if places_mode == 0 { go_to(path) }
                 else {
                     if choosing != CHOOSE_NOTHING {
-                        copy_line(field_at(name_field), path, FIELD_MAX) field_length[name_field] = length_of(path) field_reset(name_field) choose_done()
+                        copy_line(field_at(name_field), path, FIELD_STORAGE) field_length[name_field] = length_of(path) field_reset(name_field) choose_done()
                     } else { let opener = opener_for(path) if opener == 0 || ui_launch(opener, 0, path) < 0 { say("Cannot open recent file") } }
                 }
             }

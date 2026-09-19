@@ -640,17 +640,19 @@ func copy_from_user(root, into, address, count) -> word {
 }
 
 // A user string, copied somewhere the kernel can look at it directly.
-func copy_in(root, address, into, limit) {
+func copy_in(root, address, into, limit) -> word {
     var i = 0
     while i < limit - 1 {
         let c = user_word(root, address + i * 3)
         @(into + i * 3) = c
         if c == 0 {
-            return
+            return 0
         }
         i = i + 1
     }
     @(into + (limit - 1) * 3) = 0
+    if user_word(root, address + (limit - 1) * 3) != 0 { return -1 }
+    return 0
 }
 
 func copy_out(root, address, from, limit) {
@@ -1114,12 +1116,12 @@ func block(slot, why, on, mode) {
 // resolves its path against the calling process's own directory, so nothing
 // here has any idea where "here" is.
 
-var rename_entry[81]
-var rename_name[24]
+var rename_entry[DIR_ENTRY_WORDS]
+var rename_name[DIR_NAME_WORDS]
 
 func sys_open(slot, path, mode) -> word {
     let root = proc_root[slot]
-    copy_in(root, path, path_buffer, PATH_MAX_WORDS)
+    if copy_in(root, path, path_buffer, PATH_MAX_WORDS) < 0 { return -1 }
     let fd = fd_claim(slot)
     if fd < 0 {
         return -1
@@ -1215,7 +1217,7 @@ func sys_dup(slot, fd) -> word {
 }
 
 func sys_delete(slot, path) -> word {
-    copy_in(proc_root[slot], path, path_buffer, PATH_MAX_WORDS)
+    if copy_in(proc_root[slot], path, path_buffer, PATH_MAX_WORDS) < 0 { return -1 }
     if path_parent(proc_dir[slot], path_buffer) < 0 {
         return -1
     }
@@ -1235,7 +1237,7 @@ func sys_delete(slot, path) -> word {
 }
 
 func sys_mkdir(slot, path) -> word {
-    copy_in(proc_root[slot], path, path_buffer, PATH_MAX_WORDS)
+    if copy_in(proc_root[slot], path, path_buffer, PATH_MAX_WORDS) < 0 { return -1 }
     if path_parent(proc_dir[slot], path_buffer) < 0 {
         return -1
     }
@@ -1248,14 +1250,18 @@ func sys_mkdir(slot, path) -> word {
     if first < 0 {
         return -1
     }
-    if dir_make(parent, rename_name, KIND_DIRECTORY, first, 0, 0) < 0 {
+    // Build both links before publishing the directory. Each entry occupies a
+    // sector, so even an empty directory needs two successful allocations.
+    if dir_make(first, ".", KIND_DIRECTORY, first, 0, 0) < 0 || dir_make(first, "..", KIND_DIRECTORY, parent, 0, 0) < 0 {
+        dir_flush()
         free_chain(first)
         return -1
     }
-    // Its own two entries, written like any others -- which is why walking up
-    // out of it later needs no special case anywhere.
-    dir_make(first, ".", KIND_DIRECTORY, first, 0, 0)
-    dir_make(first, "..", KIND_DIRECTORY, parent, 0, 0)
+    if dir_make(parent, rename_name, KIND_DIRECTORY, first, 0, 0) < 0 {
+        dir_flush()
+        free_chain(first)
+        return -1
+    }
     dir_flush()
     table_flush()
     return 0
@@ -1283,7 +1289,7 @@ func dir_is_empty(start) -> word {
 }
 
 func sys_rmdir(slot, path) -> word {
-    copy_in(proc_root[slot], path, path_buffer, PATH_MAX_WORDS)
+    if copy_in(proc_root[slot], path, path_buffer, PATH_MAX_WORDS) < 0 { return -1 }
     if path_parent(proc_dir[slot], path_buffer) < 0 {
         return -1
     }
@@ -1311,7 +1317,7 @@ func sys_rmdir(slot, path) -> word {
 
 func sys_rename(slot, from, to) -> word {
     let root = proc_root[slot]
-    copy_in(root, from, path_buffer, PATH_MAX_WORDS)
+    if copy_in(root, from, path_buffer, PATH_MAX_WORDS) < 0 { return -1 }
     if path_parent(proc_dir[slot], path_buffer) < 0 {
         return -1
     }
@@ -1328,7 +1334,7 @@ func sys_rename(slot, from, to) -> word {
     // its mode and its sectors, because renaming a file does not change it.
     copy_words(rename_entry, entry_at(source), DIR_ENTRY_WORDS)
 
-    copy_in(root, to, path_other, PATH_MAX_WORDS)
+    if copy_in(root, to, path_other, PATH_MAX_WORDS) < 0 { return -1 }
     if path_parent(proc_dir[slot], path_other) < 0 {
         return -1
     }
@@ -1415,7 +1421,7 @@ func sys_rename(slot, from, to) -> word {
 }
 
 func sys_stat(slot, path, into) -> word {
-    copy_in(proc_root[slot], path, path_buffer, PATH_MAX_WORDS)
+    if copy_in(proc_root[slot], path, path_buffer, PATH_MAX_WORDS) < 0 { return -1 }
     let ref = path_lookup(proc_dir[slot], path_buffer)
     if ref < 0 {
         return 0
@@ -1428,7 +1434,7 @@ func sys_stat(slot, path, into) -> word {
 // out by spec/filesystem.toml; nothing here interprets them beyond the one the
 // loader looks at before it will run something.
 func sys_mode(slot, path, mode) -> word {
-    copy_in(proc_root[slot], path, path_buffer, PATH_MAX_WORDS)
+    if copy_in(proc_root[slot], path, path_buffer, PATH_MAX_WORDS) < 0 { return -1 }
     let ref = path_lookup(proc_dir[slot], path_buffer)
     if ref < 0 {
         return -1
@@ -1439,7 +1445,7 @@ func sys_mode(slot, path, mode) -> word {
 }
 
 func sys_chdir(slot, path) -> word {
-    copy_in(proc_root[slot], path, path_buffer, PATH_MAX_WORDS)
+    if copy_in(proc_root[slot], path, path_buffer, PATH_MAX_WORDS) < 0 { return -1 }
     let dir = path_dir(proc_dir[slot], path_buffer)
     if dir < 0 {
         return -1
@@ -1588,7 +1594,7 @@ func sys_spawn(slot, path, command, in, out, err) -> word {
         if free_slots <= 3 { return policy_fail(slot, ERROR_QUOTA) }
     }
     let root = proc_root[slot]
-    copy_in(root, path, spawn_name, PATH_MAX_WORDS)
+    if copy_in(root, path, spawn_name, PATH_MAX_WORDS) < 0 { return -1 }
     var ref = path_lookup(proc_dir[slot], spawn_name)
     if ref >= 0 && path_allowed(slot, path, 0) == 0 { return policy_fail(slot, ERROR_DENIED) }
     if ref < 0 {
