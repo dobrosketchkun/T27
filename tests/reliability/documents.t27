@@ -16,7 +16,12 @@ func main() {
         undo_at = alloc(JOURNAL * ENTRY * 3)
         document_need(load_descriptor(document::bind(endpoint, selected_path)) == 0)
         document_need(row_len[0] == 8 && @line_at(0) == 111)
-        insert_char(88)
+        var added = 0
+        while added < 1000 { insert_char(88) added = added + 1 }
+        // Long rows must also save and checkpoint through restricted writes,
+        // whose individual syscalls transfer at most 243 words.
+        document_need(buffer_checkpoint() == 0)
+        document_need(save(".wide") == 0 && load(".wide") == 0 && row_len[0] == 1008)
         document_need(save(selected_path) == 0 && changed == 0)
         document_need(open(selected_path, OPEN_READ) < 0)
         exit(0)
@@ -26,9 +31,16 @@ func main() {
     let broker = spawn("/system/docopen", "docopen /system/guest-check /broker-source", -1, -1, -1)
     document_need(broker >= 0 && wait(broker) == 0)
     let source_fd = open("/broker-source", OPEN_READ)
-    var contents[12]
-    document_need(source_fd >= 0 && read(source_fd, contents, 12) == 9)
-    document_need(same_line(contents, "Xoriginal"))
+    var contents[1009]
+    document_need(source_fd >= 0)
+    var got = 0
+    while got < 1008 {
+        let count = read(source_fd, contents + got * 3, 1008 - got)
+        document_need(count > 0) got = got + count
+    }
+    var i = 0
+    while i < 1000 { document_need(contents[i] == 88) i = i + 1 }
+    document_need(same_line(contents + 3000, "original"))
     close(source_fd)
     let sibling = open("/broker-sibling", OPEN_READ)
     contents[9] = 0
