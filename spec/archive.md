@@ -15,7 +15,8 @@ Paths are relative, nonempty, shorter than PATH_MAX_WORDS, and have no empty,
 `.` or `..` components, backslash or control characters. NUL is forbidden.
 Extraction requires a new root, rejects duplicate paths, and validates the
 complete archive before creating that root. Individual restored files use
-staged replacement. A later storage failure can leave a partial new root;
+staged replacement. A later extraction error (including duplicate entries or storage failure) can
+leave a partial new root;
 it never overwrites an existing restore root. Input must remain unchanged
 between validation and extraction. Directories receive normal mkdir modes;
 file modes are preserved. Creation rejects output within the source tree.

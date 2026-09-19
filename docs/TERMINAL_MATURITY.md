@@ -4,7 +4,7 @@ The objective is an independently useful guest terminal: inspect large output,
 edit source, compare changes, copy and back up projects, and automate the work.
 All application behavior runs in the guest. No compatibility layer is required.
 
-## Ordered milestones
+## Ordered milestones (implemented)
 
 1. Trustworthy basics
    - Shared checked stream operations, consistent usage and exit conventions.
@@ -39,7 +39,7 @@ self-hosting validation. Status below records evidence, not intended capability.
 
 - Plan recorded in commit 2ae3d2e.
 - Checked command I/O and argument parsing; cat/wc repaired; rm path bounds fixed.
-- Installed `manual` reference and initial `pager` implemented.
+- Installed searchable `manual` reference and scrolling/searchable `pager` implemented.
 - head/tail/sort/uniq/cut/tee, composable search, cmp/diff implemented.
 - Recursive cp/rm, directory destinations and multi-source cp/mv, find implemented.
 - `tests/reliability/terminal.py` passes guest pipelines, error statuses, write
@@ -57,9 +57,32 @@ self-hosting validation. Status below records evidence, not intended capability.
 - Ctrl+C clears queued application input and restores a usable terminal after an
   interrupted full-screen application. Graphical tests cover this and pager keys.
 - Full reproduction uncovered a settings-directory/output-name collision. The
-  guest build now runs fail-fast in /build; final reproduction is in progress.
-- Remaining validation: the complete host/guest self-hosted build. See TERMINAL.md
+  guest build now runs fail-fast in /build. The corrected reproduction passed.
+- All three milestones and their acceptance checks are complete. See TERMINAL.md
   for explicit bounds and unsupported suspend/resume.
 - Foreground transfer and suspend/resume were assessed: the current kernel only
   supports cancellation. This implementation provides jobs/wait with retained
   statuses; it does not claim suspend/resume.
+
+## Final verification — 2026-09-19
+
+- 14 generated files current; 100 Rust tests passed (one ignored), 115 Python
+  tests passed. The Python run reported only an existing cache-write warning.
+- Conformance passed with all 35 instructions covered; all desktop screen cases
+  passed. Existing desktop workflows measured 2400.7 instructions/frame at idle.
+- Guest reliability, shell quoting, recursive search, ABI rejection, graphical
+  cancellation/recovery and the four new terminal suites passed. The editor was
+  tested with exhausted allocation space; failed edits/cuts preserve its buffer.
+- The guest rebuilt 70 images from 181 source files in 753 seconds. Its complete
+  86,093,442-byte disk matched the host reference and booted successfully.
+- The final job-argument validation correction was then compiled and assembled
+  by that guest-built toolchain. The resulting complete disk again matched the
+  current host reference byte for byte, booted, rejected `wait invalid`, and
+  continued executing commands.
+
+Evidence is retained under build/: terminal-fast.log, terminal-final-checks.log,
+terminal-final-graphics.log, terminal-remaining.log, terminal-reserve-final.log,
+terminal-editor-final.log, terminal-shell-final.log, terminal-abi.log,
+terminal-rebuild-final.log and terminal-complete.log. The final guest-built
+image is build/terminal-complete/rebuilt.timg. The ordinary build/kernel.timg
+contains the identical current reference image.

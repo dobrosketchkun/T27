@@ -78,8 +78,8 @@ They are not whole-tree transactions: failure can leave completed earlier items.
 
 Archives preserve empty directories, native file payloads and file modes.
 Extraction validates format, paths and checksum before creating a new restore
-root, and refuses an existing root. A later I/O failure can leave a partial
-new root. Keep the input unchanged while restoring. Directory modes use normal
+root, and refuses an existing root. A later extraction error, including duplicate entries or an I/O failure, can
+leave a partial new root. Keep the input unchanged while restoring. Directory modes use normal
 mkdir defaults. The checksum detects accidental corruption, not tampering.
 See [the format](../spec/archive.md).
 
