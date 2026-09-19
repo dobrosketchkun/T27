@@ -93,48 +93,6 @@ func paeth(a, b, c) -> word {
     return c
 }
 
-// In place: `raw` holds every row as it came out of the stream, each with its
-// filter byte in front. Afterwards the same memory holds the rows unfiltered.
-//
-// One loop per filter rather than one loop asking which filter it is on every
-// byte. The filter is a property of the row -- it is the byte in front of it --
-// and the general loop was fetching a left, an above and a corner, with their
-// edge tests, for filters that use none of them, then comparing the kind five
-// times, then calling `modulo` to bring a sum of two bytes back under 256.
-// Everything a byte is worth doing is in the loop for its filter, and nothing
-// else is.
-//
-// A sum of two bytes is at most 510, so the wrap is a subtraction rather than
-// a division. That was the single most expensive thing in this file.
-
-func unfilter(raw, stride, bpp) -> word {
-    var y = 0
-    while y < pic_height {
-        let row = raw + y * (stride + 1) * 3
-        let kind = @row
-        let here = row + 3
-        let above = row - stride * 3   // the previous row, past its filter byte
-        if kind > 4 {
-            return pic_says("a row is filtered in a way PNG does not have")
-        }
-        // 0 is "as it stands", and the fastest thing to do with it is nothing.
-        if kind == 1 {
-            row_sub(here, stride, bpp)
-        }
-        if kind == 2 {
-            row_up(here, above, stride, y)
-        }
-        if kind == 3 {
-            row_average(here, above, stride, bpp, y)
-        }
-        if kind == 4 {
-            row_paeth(here, above, stride, bpp, y)
-        }
-        y = y + 1
-    }
-    return 0
-}
-
 // Each byte plus the one `bpp` to its left. The first `bpp` have nothing to
 // their left and are already right.
 func row_sub(here, stride, bpp) {
@@ -302,44 +260,46 @@ func read_palette(file, body, size) {
 // zlib: two bytes of wrapper, then DEFLATE, then a four-byte Adler checksum
 // that is not looked at -- the picture is either right on the screen or it is
 // not, and a checksum would only say so twice.
+var png_row = 0 var png_above = 0 var png_stride = 0
+var png_used = 0 var png_y = 0
+
+// Keep only two scanlines; DEFLATE has its own bounded history ring.
+func png_byte(value) -> word {
+    png_row[png_used] = value
+    png_used = png_used + 1
+    if png_used <= png_stride { return 0 }
+    let kind = @png_row let here = png_row + 3 let above = png_above + 3
+    if kind < 0 || kind > 4 { return pic_says("invalid PNG row filter") }
+    if kind == 1 { row_sub(here, png_stride, png_channels) }
+    if kind == 2 { row_up(here, above, png_stride, png_y) }
+    if kind == 3 { row_average(here, above, png_stride, png_channels, png_y) }
+    if kind == 4 { row_paeth(here, above, png_stride, png_channels, png_y) }
+    let target = pic_pixels + png_y * pic_width * 3
+    if png_colour == PNG_RGB { rgb_row(here, target) }
+    else {
+        var x = 0
+        while x < pic_width { target[x] = pixel_from(here, x, png_channels) x = x + 1 }
+    }
+    let previous = png_above png_above = png_row png_row = previous
+    png_used = 0 png_y = png_y + 1
+    return 0
+}
+
 func decode_picture(packed, packed_length) -> word {
-    let stride = pic_width * png_channels
-    let room = pic_height * (stride + 1)
-    let raw = try_alloc(room * 3)
-    png_raw = raw
-    if raw == 0 { return pic_says("not enough memory to decode picture") }
-    inflate_ready()
-    let got = inflate(packed + 2 * 3, packed_length - 2, raw, room)
-    if got < 0 {
-        return pic_says("its picture will not unpack")
-    }
-    if got < room {
-        return pic_says("its picture stops early")
-    }
-    if unfilter(raw, stride, png_channels) < 0 {
-        return -1
-    }
+    png_stride = pic_width * png_channels
+    png_used = 0 png_y = 0
+    png_row = try_alloc((png_stride + 1) * 3)
+    png_above = try_alloc((png_stride + 1) * 3)
+    png_raw = try_alloc(HISTORY_BYTES * 3)
+    if png_row == 0 || png_above == 0 || png_raw == 0 { return pic_says("not enough memory to decode picture") }
     pic_pixels = try_alloc(pic_width * pic_height * 3)
     if pic_pixels == 0 { return pic_says("not enough memory for pixels") }
     fill_level_table()
-    var y = 0
-    while y < pic_height {
-        let row = raw + (y * (stride + 1) + 1) * 3
-        let out = pic_pixels + y * pic_width * 3
-        // Three bytes a pixel and nothing to decide is the common case and the
-        // one worth a loop of its own; everything else goes a pixel at a time
-        // through `pixel_from`, which knows all six kinds.
-        if png_colour == PNG_RGB {
-            rgb_row(row, out)
-        } else {
-            var x = 0
-            while x < pic_width {
-                @(out + x * 3) = pixel_from(row, x, png_channels)
-                x = x + 1
-            }
-        }
-        y = y + 1
-    }
+    inflate_ready()
+    let room = pic_height * (png_stride + 1)
+    let got = inflate(packed + 2 * 3, packed_length - 2, png_raw, room)
+    if got < 0 { return pic_says("its picture will not unpack") }
+    if got != room { return pic_says("its picture stops early") }
     return 0
 }
 
@@ -382,14 +342,16 @@ func png_parse(file, length) -> word {
     }
 
     // The compressed data arrives in as many IDAT chunks as the writer felt
-    // like, and is one stream across all of them.
-    var packed = 0
+    // like, and is one stream across all of them. Compact into the consumed
+    // prefix of the input buffer; chunk headers are inspected before copying.
+    var packed = file
     var packed_length = 0
     var at = 8
     var seen_header = 0
     while at + 8 <= length {
         let size = big_word(file, at)
         let body = at + 8
+        let final_chunk = is_type(file, at + 4, "IEND")
         if size < 0 {
             return pic_says("a chunk in that file claims an impossible size")
         }
@@ -400,13 +362,9 @@ func png_parse(file, length) -> word {
             if read_header(file, body, size) < 0 {
                 return -1
             }
+            if seen_header { return pic_says("duplicate PNG header") }
             seen_header = 1
-            // Sized from the header, so nothing is allocated before it has
-            // been read and nothing is sized by guesswork. The compressed data
-            // cannot be longer than the file it came in.
-            if packed != 0 { return pic_says("duplicate PNG header") }
-            packed = try_alloc(length * 3) png_packed = packed
-            if packed == 0 { return pic_says("not enough memory for PNG") }
+
         }
         if is_type(file, at + 4, "PLTE") != 0 {
             read_palette(file, body, size)
@@ -422,7 +380,7 @@ func png_parse(file, length) -> word {
             }
             packed_length = packed_length + size
         }
-        if is_type(file, at + 4, "IEND") != 0 {
+        if final_chunk != 0 {
             break
         }
         at = body + size + 4
@@ -443,10 +401,11 @@ func png_parse(file, length) -> word {
     return decode_picture(packed, packed_length)
 }
 
-var png_raw = 0 var png_packed = 0
+var png_raw = 0
 func png_read(file, length) -> word {
-    png_raw = 0 png_packed = 0 have_palette = 0
+    png_raw = 0 png_row = 0 png_above = 0 have_palette = 0
     let result = png_parse(file, length)
-    free(png_raw) free(png_packed) png_raw = 0 png_packed = 0
+    free(png_raw) free(png_row) free(png_above)
+    png_raw = 0 png_row = 0 png_above = 0
     return result
 }

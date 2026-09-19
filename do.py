@@ -1953,6 +1953,8 @@ def cmd_test(argv: list[str]) -> int:
             [sys.executable, str(ROOT / "tests/reliability/gui_input.py")], cwd=ROOT)),
         ("delayed browser input", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/input_browse.py")], cwd=ROOT)),
+        ("PNG decoding", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/png.py")], cwd=ROOT)),
         ("GUI reading", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/gui_reading.py")], cwd=ROOT)),
         ("terminal presentation", lambda: subprocess.call(

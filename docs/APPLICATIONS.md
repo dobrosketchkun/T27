@@ -444,6 +444,12 @@ The guest renders Inter interface text and Noto Sans Mono document/terminal text
 from native coverage data; the bitmap font remains the rescue display. No host
 font service draws the desktop. See [GUI.md](GUI.md) for controls and evidence.
 
+View decodes supported PNGs using a 32 KiB DEFLATE history and two scanlines,
+with one allocation for the compressed file and one for the final pixels. Its
+729-page application budget accommodates ordinary 1920 by 1088 RGB images;
+actual capacity still depends on compressed size and available memory. Opening
+errors appear in a window instead of disappearing into terminal output.
+
 View also accepts selected-document delegation. Press E to send decoded native
 pixels to Paint through a descriptor, preserving the viewer's authority limits.
 Pictures beyond Paint's 748 by 384 canvas are refused, never silently cropped.

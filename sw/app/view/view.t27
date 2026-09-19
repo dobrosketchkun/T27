@@ -7,8 +7,6 @@
 const READ_CHUNK = 243
 
 var path[PATH_MAX_WORDS]
-var chunk[READ_CHUNK]
-var caption[81]
 
 var file = 0
 var file_length = 0
@@ -28,38 +26,19 @@ func read_descriptor(fd) -> word {
     if fd < 0 {
         return -1
     }
-    // Grown as it goes: nothing says how long a file is before it is read, and
-    // a viewer that asks for the largest picture it can imagine is a viewer
-    // that cannot open the one after that.
-    var room = READ_CHUNK * 8
-    file = try_alloc(room * 3)
+    // Regular files expose their size. Allocate once, without retaining the
+    // doubling buffers that exhausted the viewer before decoding began.
+    file_length = seek(fd, 0, SEEK_END)
+    if file_length < 0 || seek(fd, 0, SEEK_START) < 0 { close(fd) return -1 }
+    file = try_alloc(file_length * 3)
     if file == 0 { close(fd) return -1 }
-    file_length = 0
-    while 1 == 1 {
-        let got = read(fd, chunk, READ_CHUNK)
-        if got < 0 { close(fd) return -1 }
-        if got == 0 {
-            break
-        }
-        if file_length + got > room {
-            let bigger = room * 2 + got
-            let fresh = try_alloc(bigger * 3)
-            if fresh == 0 { close(fd) return -1 }
-            var moved = 0
-            while moved < file_length {
-                @(fresh + moved * 3) = @(file + moved * 3)
-                moved = moved + 1
-            }
-            free(file)
-            file = fresh
-            room = bigger
-        }
-        var i = 0
-        while i < got {
-            @(file + (file_length + i) * 3) = chunk[i]
-            i = i + 1
-        }
-        file_length = file_length + got
+    var used = 0
+    while used < file_length {
+        var want = file_length - used
+        if want > READ_CHUNK { want = READ_CHUNK }
+        let got = read(fd, file + used * 3, want)
+        if got <= 0 { close(fd) free(file) file = 0 return -1 }
+        used = used + got
     }
     close(fd)
     return file_length
@@ -82,6 +61,20 @@ func complain(what) {
     warn("view: ")
     warn(what)
     warn("\n")
+    free(file) file = 0
+    free(pic_pixels) pic_pixels = 0
+    heap_trim()
+    if ui_open("Cannot open picture", 640, 180) >= 0 {
+        ui_heading(16, 16, "Cannot open picture")
+        let detail = ui_label(16, 58, what) wid_w[detail] = 608
+        let close_button = ui_button(16, 110, 110, 32, "Close")
+        ui_draw()
+        while 1 {
+            let event = ui_event()
+            if event == close_button || event == UI_CLOSED || ui_key == KEY_ESCAPE { break }
+            if event == UI_RESIZED { ui_draw() }
+        }
+    }
     exit(1)
 }
 
