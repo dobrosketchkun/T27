@@ -87,7 +87,7 @@ $receive=Button $actions '< Receive from T27' { Transfer $false }
 $cancel=Button $actions 'Cancel transfer' { Cancel-Job }
 $cancel.Enabled=$false
 $mode=New-Object Windows.Forms.ComboBox; $mode.DropDownStyle='DropDownList';$mode.Width=245
-[void]$mode.Items.Add('Raw files (images, binary, UTF-8)');[void]$mode.Items.Add('Convert native text <-> UTF-8');$mode.SelectedIndex=0;$actions.Controls.Add($mode)
+[void]$mode.Items.Add('Raw files (images, binary, UTF-8)');[void]$mode.Items.Add('Convert native text <-> UTF-8');[void]$mode.Items.Add('Native T27 words (lossless)');$mode.SelectedIndex=0;$actions.Controls.Add($mode)
 $status=Label 'Choose a host folder, then connect to the guest.';$layout.Controls.Add($status,0,5)
 $log=New-Object Windows.Forms.TextBox; $log.Multiline=$true;$log.ReadOnly=$true;$log.ScrollBars='Vertical';$log.Dock='Fill';$layout.Controls.Add($log,0,6)
 function Log($text){$log.AppendText($text+"`r`n")}
@@ -134,7 +134,7 @@ function Transfer($sending){
     if($selection.Count -eq 0){$status.Text='Select one or more files or folders first.';return}
     $script:queue.Clear()
     foreach($item in $selection){
-        $args=@('--recursive');if($mode.SelectedIndex -eq 1){$args+='--text'}
+        $args=@('--recursive');if($mode.SelectedIndex -eq 1){$args+='--text'};if($mode.SelectedIndex -eq 2){$args+='--words'}
         if($sending){$args+=@([string]$item.Tag,('t27:'+$script:guestPath.TrimEnd('/')+'/'+$item.Text))}
         else{$args+=@(('t27:'+$script:guestPath.TrimEnd('/')+'/'+$item.Text),(Join-Path $script:hostPath $item.Text))}
         $script:queue.Enqueue($args)
@@ -147,7 +147,7 @@ function Next-Transfer {
 }
 function Cancel-Job {
     $script:queue.Clear()
-    if($script:job){$script:job.Process.Kill();$script:job.Process.WaitForExit();$script:job.Process.Dispose();$script:job=$null}
+    if($script:job){if(-not $script:job.Process.HasExited){$script:job.Process.Kill()};$script:job.Process.WaitForExit();$script:job.Process.Dispose();$script:job=$null}
     Busy $false;$status.Text='Cancelled. Completed files remain; incomplete guest files stay unpublished.'
     Log $status.Text
     if(-not $script:closing){Start-Job @('--abort') $false}

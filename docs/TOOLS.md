@@ -219,11 +219,13 @@ is the guest's own DNS, TLS and protocol code. `gem` and `browse` inside the
 machine are what use it (`docs/USING.md`), and the emulator neither knows nor
 can be told what they are saying.
 
-`t27-copy` is the third party on that segment. Start a machine with `--net 9001 --net-peer 9002`, run `share` on it, and:
+**File Transfer GUI:** open File Transfer in the guest launcher, then double-click `transfer.cmd` in the checkout or `t27-transfer.exe` in the package (`do.py transfer` also works). Browse both panes and send or receive individual files or whole folder trees. See [File Transfer](FILE_TRANSFER.md) for formats, cancellation and limits. Interactive graphical sessions configure the local link automatically.
+
+`t27-copy` is the command-line client on that segment. Start a machine with `--net 9001 --net-peer 9002`, run `share` on it, and:
 
 ```
 t27-copy notes.txt t27:/notes.txt        onto the machine
-t27-copy t27:/system/testcard.png .      off it
+t27-copy t27:/system/testcard.png testcard.png      off it
 t27-copy --list t27:/system              what is there
 t27-copy --who                           which machines answer
 ```
@@ -244,14 +246,15 @@ writes `build/package/t27/` and a `.zip` beside it. The uncompressed disk is
 ```
 t27-gui.exe          the machine, with a screen
 t27.exe              the machine, on a terminal
-t27-copy.exe         files, to and from a machine running `share`
+t27-copy.exe         command-line file and folder transfers
+t27-transfer.exe     Windows File Transfer desktop app
 rom.bin              the boot ROM
 system.timg          the disk: kernel, programs, font, pictures
 run.bat / run.sh     what a person double-clicks
 README.txt           the above, for somebody who has never seen this
 ```
 
-The binaries are native, so an archive is for one kind of computer, not all of them. Nothing in it needs Python, a runtime, or anything installed.
+The binaries are native, so an archive is for one kind of computer, not all of them. The emulator needs no Python or additional runtime. The Windows transfer UI uses the PowerShell and Windows Forms components included with Windows.
 
 `system.timg` is never written to. The run scripts copy it to `disk.timg` the first time and use that from then on, so what somebody writes survives, and deleting `disk.timg` starts again from a clean system. That is also the whole recipe by hand:
 

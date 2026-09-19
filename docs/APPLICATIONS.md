@@ -483,8 +483,8 @@ traversal, and reports partial failures with a nonzero exit status. It supports
 apply Unicode normalization or case folding.
 
 Host `do.py install` brings external files in as octets; convert imported text
-inside the guest. Export text first, then use the host transfer commands described
-in [TOOLS.md](TOOLS.md). Native guest sources and documents must not be mistaken
+inside the guest. The [File Transfer GUI](FILE_TRANSFER.md) also offers explicit
+UTF-8/native-text conversion in either direction and lossless native-word transfer. Native guest sources and documents must not be mistaken
 for UTF-8 octet files.
 
 Desktop document workflows, Trash and recovery, Gemini saved pages, image viewing,

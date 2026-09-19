@@ -3,10 +3,10 @@
 # It runs over the datagrams in spec/network.toml, which may be lost, so
 # something here has to make it reliable. That something is the *asking* side:
 # every exchange is one question and one answer, the asker retries a question
-# it gets no answer to, and the answering side keeps no timers and no idea that
-# a retry has happened.
+# it gets no answer to. The answering side recognizes repeated write blocks;
+# it also expires abandoned staged uploads after 30 seconds of guest time.
 #
-# That split is the whole design. It puts every timeout in one place, and it
+# That split puts every retransmission timeout in one place, and it
 # means the program running on the machine -- which is the one that must stay
 # small -- is a loop that reads a request and answers it.
 #
@@ -68,3 +68,11 @@ summary     = "240 words a block, port 7, one file open at a time"
 wait_ms  = 400
 attempts = 8
 summary  = "ask again after 400 ms, up to eight times, then give up and say so"
+
+# Writes refuse existing destinations. OPEN stages a sibling; CLOSE validates
+# the complete word count, publishes and syncs it. ABORT discards the sibling.
+# A new path operation abandons an unfinished transfer. Listings are newline
+# separated names, with a trailing slash for directories; they never truncate.
+# Host representation choices are explicit: raw maps octets to words; text
+# maps UTF-8 scalar values to words; native words use the same canonical three
+# signed 16-bit little-endian trytes as the wire, with no header or terminator.

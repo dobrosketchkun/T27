@@ -17,6 +17,8 @@ def run(image=None):
     if image is None:
         do.cargo_build_fast()
         image, _ = do.assemble('sw/kernel')
+    do.tas_module()
+    import mkimage
     work = Path(tempfile.mkdtemp(prefix='transfer-', dir=do.BUILD))
     source = work / 'source'
     (source / 'nested' / 'empty').mkdir(parents=True)
@@ -55,6 +57,11 @@ def run(image=None):
         assert (work / 'native.txt').read_bytes() == (source / 'utf8.txt').read_bytes()
         copy('t27:/workspace/native.txt', work / 'not-binary', success=False)
         assert not (work / 'not-binary').exists()
+        native = work / 'native.words'
+        native.write_bytes(mkimage._words([-3812798742493, -1, 0, 256, 3812798742493]))
+        copy('--words', native, 't27:/workspace/native.words')
+        copy('--words', 't27:/workspace/native.words', work / 'words-back')
+        assert (work / 'words-back').read_bytes() == native.read_bytes()
         copy(source, 't27:/workspace/123456789012345678901234', success=False)
         big = work / 'big.bin'; big.write_bytes(bytes(range(256)) * 4096)
         writer = subprocess.Popen([str(do.FAST_COPY), '--port', str(host_port), '--peer', str(guest_port),
@@ -76,6 +83,20 @@ def run(image=None):
                 capture_output=True, encoding='utf-8', errors='replace', timeout=90)
             assert result.returncode == 0, result.stdout + result.stderr
             print(result.stdout.strip(), flush=True)
+        # Launcher policy must enable real guest access; offline still shows a useful window.
+        from PIL import Image
+        from ui_reader import locate
+        for online in (False, True):
+            shot = work / ('guest-online.ppm' if online else 'guest-offline.ppm')
+            args = ['--net', str(host_port)] if online else []
+            result = subprocess.run([str(do.FAST_GUI), '--rom', str(do.build_rom()), '--disk', str(image),
+                '--frames', '650', '--screenshot', str(shot), *args],
+                input=do.desktop_keys('runapp /system/share\n').encode(), capture_output=True, timeout=120)
+            assert result.returncode == 0, result.stderr
+            assert locate(shot, 'Exchange files with your host computer', style=2)
+            assert locate(shot, 'Stop sharing' if online else 'Offline. Restart the simulator with --net 9001 --net-peer 9002.')
+            Image.open(shot).save(shot.with_suffix('.png'))
+        print('ok: guest launcher opens File Transfer with network access and useful offline feedback', flush=True)
         return 0
     finally:
         machine.kill(); machine.communicate(timeout=10); transcript.close()

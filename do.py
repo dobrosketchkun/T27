@@ -26,6 +26,8 @@ CLI = BUILD / "rust" / "debug" / EXE
 FAST_CLI = BUILD / "rust" / "release" / EXE
 GUI_EXE = "t27-gui.exe" if os.name == "nt" else "t27-gui"
 COPY_EXE = "t27-copy.exe" if os.name == "nt" else "t27-copy"
+TRANSFER_EXE = "t27-transfer.exe" if os.name == "nt" else "t27-transfer"
+FAST_TRANSFER = BUILD / "rust" / "release" / TRANSFER_EXE
 FAST_COPY = BUILD / "rust" / "release" / COPY_EXE
 FAST_GUI = BUILD / "rust" / "release" / GUI_EXE
 GUI = BUILD / "rust" / "debug" / ("t27-gui.exe" if os.name == "nt" else "t27-gui")
@@ -143,7 +145,8 @@ What is here
 
     {gui}          the machine, with a screen, a keyboard and a mouse
     {cli}              the machine, on this terminal
-    {copy}         files, to and from a machine that is running `share`
+    {copy}         command-line file and folder transfers
+    t27-transfer.exe  Windows File Transfer desktop app
     rom.bin              the boot ROM, loaded at address 0
     system.timg          the disk: kernel, programs, font, a test picture
     disk.timg            yours, made on the first run
@@ -151,8 +154,15 @@ What is here
 Moving a file in or out
 -----------------------
 
-The machine has to offer its files before anything can take one, and it does
-that over the same network. Start it with a segment and run `share` on it:
+Open File Transfer in the guest launcher, then double-click t27-transfer.exe
+on Windows. Browse both panes and Send or Receive selected files and folders.
+Interactive graphical sessions configure the local link automatically.
+
+Existing destinations are kept. Raw mode preserves host octets; native text
+converts UTF-8; native words preserves arbitrary T27 data, including archives.
+Close the guest File Transfer window to stop access.
+
+For command-line transfers, start a segment and run `share` in the guest:
 
     {gui} --rom rom.bin --disk disk.timg --disk-out disk.timg --time now ^
         --net 9001 --net-peer 9002
@@ -162,7 +172,7 @@ Then, in another terminal here:
     {copy} --who                          which machines answer
     {copy} --list t27:/system             what is on it
     {copy} notes.txt t27:/notes.txt       onto the machine
-    {copy} t27:/system/testcard.png .     off it
+    {copy} t27:/system/testcard.png testcard.png     off it
 
 `t27:` marks the side that is on the machine. It works the other way round too
 -- `--peer host:port` reaches a machine on a different computer.
@@ -1345,9 +1355,9 @@ def cmd_package(argv: list[str]) -> int:
 
         do.py package            build/package/t27/ and a .zip beside it
 
-    The emulator is a native binary and needs no Python; Python is the
+    The emulator and Windows File Transfer launcher are native binaries and need no Python; Python is the
     toolchain that turns `sw/` into the disk image, and it has finished before
-    the machine starts. This gathers the four things that are actually needed
+    the machine starts. This gathers the programs and data that are needed
     and writes something a person can double-click.
 
     The image goes in as `system.timg` and is never written to. The run scripts
@@ -1366,7 +1376,7 @@ def cmd_package(argv: list[str]) -> int:
         shutil.rmtree(out)
     out.mkdir(parents=True)
 
-    for source, name in ((FAST_CLI, EXE), (FAST_GUI, GUI_EXE), (FAST_COPY, COPY_EXE)):
+    for source, name in ((FAST_CLI, EXE), (FAST_GUI, GUI_EXE), (FAST_COPY, COPY_EXE), (FAST_TRANSFER, TRANSFER_EXE)):
         if not source.exists():
             sys.exit(f"do.py package: {source} was not built")
         shutil.copy2(source, out / name)
@@ -1408,7 +1418,7 @@ COPY_PEER = 9001
 def cmd_transfer(argv: list[str]) -> int:
     """Open the Windows host File Transfer window (guest: launcher > File Transfer)."""
     cargo_build_fast()
-    return subprocess.call([str(FAST_COPY), "--gui", *argv])
+    return subprocess.call([str(FAST_TRANSFER), *argv])
 
 
 def cmd_copy(argv: list[str]) -> int:

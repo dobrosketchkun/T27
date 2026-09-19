@@ -100,7 +100,7 @@ Unexpected stop: reopen recovery files, then Save As. Unsynced changes may be lo
 Damaged disk: make an external copy, then use fsck; repair only after reviewing output.
 Missing glyphs: text preserves Unicode; bundled fonts cover ASCII and Latin-1 only.
 Terminal: manual | pager shows command documentation. edit is the terminal editor.
-Share: export a backup using the documented guest/host file-transfer workflow.
+File Transfer: open it in Applications, then open t27-transfer.exe on Windows.
 
 SAVE FORMATS
 Write: Native Save uses .txt; Export writes UTF-8 .txt. Explicit suffixes are kept.
@@ -127,3 +127,7 @@ Write: releasing a held key cancels waiting repeats; a current edit may finish.
 Terminal: held-key repeats are bounded; ordinary typed characters keep their order.
 Browse: page input is paused while loading; clicks and scrolls are not replayed.
 Browse: wait for the response before following links or scrolling the new page.
+
+# File Transfer
+Open File Transfer in Applications to allow host access. On Windows, double-click transfer.cmd in the checkout or t27-transfer.exe in the package. The host app browses both sides: select files or folders and choose Send or Receive. Folder trees include empty folders. Existing destination names are refused. Cancel keeps completed files but discards the current incoming guest file.
+Use Raw for pictures and binary data, Convert native text for Write documents, and Native T27 words for lossless native archives. Text/word modes apply to every selected file. Close the guest window to stop sharing.

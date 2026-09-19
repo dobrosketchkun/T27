@@ -22,6 +22,9 @@ var open_fd = -1
 var open_writing = 0
 var open_words = 0
 var received_words = 0
+// The shared file library also stages launcher requests. Own this name while
+// the UI can launch another app between network blocks.
+var incoming_temp[PATH_MAX_WORDS]
 var choose_button = -1
 var folder[PATH_MAX_WORDS]
 var folder_label = -1
@@ -33,7 +36,7 @@ var wrote_block = -1                   // so a repeated write is not done twice
 const BRIEF = 25
 const BURST = 8
 const SHOWN = 8
-const LINE = PATH_MAX_WORDS + 8
+const LINE = PATH_MAX_WORDS + 16
 
 var break_line[2]
 var facts[5]
@@ -71,10 +74,10 @@ func remember(number) {
         held = SHOWN - 1
     }
     if number == 1 {
-        ui_copy(line_at[held], "took  ")
+        ui_copy(line_at[held], "Receiving: ")
         kinds[held] = ICON_ADDED
     } else {
-        ui_copy(line_at[held], "gave  ")
+        ui_copy(line_at[held], "Sending: ")
         kinds[held] = ICON_FILE
     }
     ui_append(line_at[held], path)
@@ -127,7 +130,7 @@ func let_go() {
     if open_fd >= 0 {
         close(open_fd)
     }
-    if open_writing { delete(file_temp) }
+    if open_writing { delete(incoming_temp) }
     open_fd = -1
     open_writing = 0
     received_words = 0
@@ -211,7 +214,8 @@ func do_open(number) -> word {
     if number == 1 {
         if stat(path, entry) > 0 { return complain("destination already exists") }
         if file_sibling(path) < 0 { return complain("cannot stage that path") }
-        open_fd = open(file_temp, OPEN_WRITE)
+        copy_line(incoming_temp, file_temp, PATH_MAX_WORDS)
+        open_fd = open(incoming_temp, OPEN_WRITE)
         if open_fd < 0 {
             return complain("cannot write there")
         }
@@ -311,7 +315,7 @@ func serve(wait_ms) -> word {
     }
     if kind == MSG_OPEN {
         do_open(number)
-        remember(number)
+        if open_fd >= 0 { remember(number) }
     }
     if kind == MSG_STAT {
         var found_kind = 0
@@ -341,6 +345,7 @@ func serve(wait_ms) -> word {
             if closed < 0 || stat(path, entry) > 0 {
                 let_go() complain("cannot publish file") return 1
             }
+            copy_line(file_temp, incoming_temp, PATH_MAX_WORDS)
             if file_commit(path, (1 << PERM_READ) + (1 << PERM_WRITE)) < 0 {
                 let_go() complain("cannot commit file") return 1
             }
@@ -380,11 +385,11 @@ func main() {
     ui_minimum(700, 380)
     let heading = ui_heading(0, 0, "Exchange files with your host computer")
     ui_pack(heading, -1, 1, 36)
-    let help = ui_label(0, 0, "On Windows, open t27-copy.exe or run do.py transfer.")
+    let help = ui_label(0, 0, "On Windows, open t27-transfer.exe or run do.py transfer.")
     ui_pack(help, -1, 1, 28)
     let access = ui_label(0, 0, "While sharing, connected peers can read files and create new files/folders.")
     ui_pack(access, -1, 1, 28)
-    let hint = ui_label(0, 0, "Choose a folder to open locally; select the same destination in the host app.")
+    let hint = ui_label(0, 0, "Open your local folder below, or browse other destinations in the host app.")
     ui_pack(hint, -1, 1, 28)
     folder_label = ui_label(0, 0, folder)
     ui_pack(folder_label, -1, 1, 28)
@@ -398,7 +403,7 @@ func main() {
     ui_pack(choose_button, actions, 3, 180)
     list = ui_list(0, 0, 600, 200)
     ui_pack(list, -1, 0, 0)
-    list_empty[list] = "Transferred files appear here"
+    list_empty[list] = "Transfer activity appears here"
     ui_list_icons(list, kinds)
     if sock < 0 {
         wid_label[status] = "Offline. Restart the simulator with --net 9001 --net-peer 9002."

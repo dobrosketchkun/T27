@@ -9,5 +9,9 @@ description = "Move a file between this computer and a T27 machine running `shar
 name = "t27-copy"
 path = "src/main.rs"
 
+[[bin]]
+name = "t27-transfer"
+path = "src/gui_main.rs"
+
 [dependencies]
 t27-core.workspace = true

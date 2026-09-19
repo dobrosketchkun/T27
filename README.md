@@ -122,3 +122,7 @@ automation are documented in [Working in the terminal](docs/TERMINAL.md).
 Desktop document workflows, Trash and recovery, Gemini saved pages, image viewing,
 Calculator, Archive Manager and offline Help are documented in
 [Working with desktop applications](docs/GUI_APPLICATIONS.md).
+
+### Moving files between Windows and T27
+
+Open **File Transfer** in the guest launcher, then double-click **transfer.cmd** in the checkout (or **t27-transfer.exe** in the packaged system). The two-pane host app sends and receives selected files and nested folders. `do.py transfer` opens the same app. See [the transfer guide](docs/FILE_TRANSFER.md) for text conversion, cancellation and limits.

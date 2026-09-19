@@ -4,7 +4,7 @@ Open **Applications** to find Files, Write, Browse, View, Calculator, Archive
 Manager, Help, Settings and Tasks. Press **F1** inside an application for its
 searchable offline guide. The application policy launcher remains the normal
 entry point; Calculator and Help also work with restricted application rights.
-Paint remains a small drawing tool. Chat and Share retain their existing roles.
+Paint remains a small drawing tool. Chat provides local messaging; File Transfer exchanges files and folders with the host.
 
 ![Searchable offline desktop guide](screenshots/help.png)
 
@@ -185,3 +185,7 @@ Browse ignores page clicks, scrolling and typing during a load instead of
 replaying them onto the completed page. Fresh input works once loading finishes.
 Loading remains synchronous. See [INPUT_RESPONSIVENESS.md](INPUT_RESPONSIVENESS.md)
 for the device, kernel and application contracts and regression checks.
+
+## File Transfer
+
+Open File Transfer from Applications, then open `t27-transfer.exe` on Windows (or `transfer.cmd` in the checkout). The host app browses both filesystems and transfers selected files or nested folders in either direction. The guest window shows activity and has **Open local folder** and **Stop sharing** controls. See [File Transfer](FILE_TRANSFER.md) for representation choices, conflict behavior and limits.
