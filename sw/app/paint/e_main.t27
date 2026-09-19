@@ -44,7 +44,7 @@ func save_picture() {
 
 // The name of what is being painted, on the window.
 func set_title() {
-    ui_copy(scratch, "paint")
+    ui_copy(scratch, "Paint")
     if @path != 0 {
         ui_copy(scratch, last_part(path))
     }
@@ -576,8 +576,8 @@ func resize_while_dragging(px, py) {
     append_number(status_text, w)
     ui_append(status_text, " by ")
     append_number(status_text, h)
-    fill(SAY_X, SAY_Y + 20, 220, 18, ui_face)
-    draw_text(SAY_X, SAY_Y + 20, status_text, ui_ink, -1)
+    fill(SAY_X, SAY_Y + 24, 270, 24, ui_face)
+    draw_text_within(SAY_X, SAY_Y + 24, status_text, 270, ui_ink)
     grab_x = grab_x
     present()
     wanted_w = w

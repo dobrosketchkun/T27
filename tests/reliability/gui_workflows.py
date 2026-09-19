@@ -75,11 +75,17 @@ def run(image=None):
     assert locate(shot, "Interface text", style=1, ink=(232, 238, 247))
     shot, _, tree, _ = launch("desktop-dark-reboot", settings, source=dark_disk, frames=600)
     assert locate(shot, "Interface text", style=1, ink=(232, 238, 247))
+    workspace_keys = settings + controls + "\0" * 80 + spaced.join(["\t", "\t", "\r"])
+    shot, _, tree, _ = launch("desktop-workspace", workspace_keys, frames=1100)
+    assert "settings" in do._guest_text(tree["settings"][1], "workspace")
+    assert locate(shot, "Workspace saved for next startup", style=1, ink=(232, 238, 247))
+    shot, _, tree, _ = launch("desktop-shutdown", workspace_keys + "\0" * 80 + "\t\r", frames=1200)
+    assert locate(shot, "Applications", [0, 0, 1280, 48], style=1, ink=(232, 238, 247)) is None
     (do.BUILD / "desktop-idle.json").write_text(json.dumps({
         "start_frames": 200, "end_frames": 400, "instructions_per_idle_frame": idle,
         "limit": 3000,
     }, indent=2))
-    print(f"ok: graphical launch/edit/save, cancel/discard decisions, keyboard settings, dark reboot; idle {idle:.1f} instructions/frame")
+    print(f"ok: graphical launch/edit/save, cancel/discard decisions, keyboard settings, dark reboot, workspace save/shutdown; idle {idle:.1f} instructions/frame")
     return 0
 
 

@@ -20,7 +20,7 @@ import pathlib
 import subprocess
 import sys
 
-ROOT = pathlib.Path("d:/misc/pyhton/trinary_again")
+ROOT = pathlib.Path(__file__).resolve().parents[1]
 os.chdir(ROOT)
 sys.path.insert(0, str(ROOT / "tools"))
 from tfont.reader import read as read_screen
@@ -41,17 +41,23 @@ def passes(case, frames):
     shot = pathlib.Path(SHOT)
     if shot.exists():
         shot.unlink()
+    keys = case.get("type", "")
+    mouse = case.get("mouse", "")
+    if case.get("start_terminal"):
+        keys = do.desktop_keys(keys)
+        mouse = do.desktop_mouse(mouse)
+        frames += 140
     command = [GUI, "--rom", ROM, "--disk", DISK, "--frames", str(frames),
                "--screenshot", SHOT, "--stats"]
     if "mouse" in case:
-        command += ["--mouse", case["mouse"]]
+        command += ["--mouse", mouse]
     try:
         result = subprocess.run(
             command, capture_output=True,
-            input=case.get("type", "").encode("utf-8"), timeout=300)
+            input=keys.encode("utf-8"), timeout=300)
     except subprocess.TimeoutExpired:
         return False
-    if not shot.exists():
+    if result.returncode or not shot.exists():
         return False
     # The same rule do.py uses, taken from do.py: two copies of where a window
     # lands is two things to get wrong.
@@ -59,13 +65,25 @@ def passes(case, frames):
     if "offset" in case:
         at = (at[0] + case["offset"][0], at[1] + case["offset"][1])
     size = tuple(case.get("size", (63, 23)))
-    try:
-        got = "\n".join(read_screen(SHOT, FONT, at=at, size=size))
-    except Exception:
-        return False
-    want = "\n".join(l.rstrip() for l in case["screen"].rstrip("\n").split("\n"))
-    if got != want:
-        return False
+    if "screen" in case:
+        try:
+            got = "\n".join(read_screen(SHOT, FONT, at=at, size=size))
+        except Exception:
+            return False
+        want = "\n".join(l.rstrip() for l in case["screen"].rstrip("\n").split("\n"))
+        if got != want:
+            return False
+    from ui_reader import locate
+    for check in case.get("ui_text", []):
+        if locate(shot, check["text"], check.get("area"), check.get("style", 0),
+                  tuple(check.get("ink", (38, 50, 71)))) is None:
+            return False
+    if "pixel" in case:
+        width, _, pixels = do.read_ppm(shot)
+        for x, y, *rgb in case["pixel"]:
+            offset = (y * width + x) * 3
+            if max(abs(a-b) for a,b in zip(pixels[offset:offset+3], rgb)) > 12:
+                return False
     if "busiest" in case:
         import re
         m = re.search(rb"(\d+) a frame", result.stderr)

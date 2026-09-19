@@ -48,8 +48,8 @@ func open_url(url) {
     text_copy(here, url)
     // The address bar says where we are going, before anything about whether
     // we get there.
-    ui_copy(field_at(address), here)
-    field_length[address] = text_bytes(here)
+    copy_line(field_at(address), here, FIELD_MAX)
+    field_length[address] = length_of(field_at(address))
     field_reset(address)
     ui_paint(address)
     say_two("looking up ", here)
@@ -285,11 +285,7 @@ func main() {
         warn("browse: no room\n")
         exit(1)
     }
-    ink_link = rgb(-200, 40, 300)
-    ink_head = rgb(300, 240, 60)
-    ink_quote = rgb(60, 200, 120)
-    ink_pre = rgb(160, 200, 240)
-    ink_warn = rgb(364, 120, 60)
+    browser_colours()
 
     build_window()
     ui_draw()
@@ -305,7 +301,7 @@ func main() {
 
     while 1 == 1 {
         let what = ui_event()
-        if what == UI_RESIZED { draw_page() continue }
+        if what == UI_RESIZED { browser_colours() draw_page() continue }
         if what == UI_CLOSED {
             exit(0)
         }
@@ -391,4 +387,14 @@ func lower_of(c) -> word {
         return c
     }
     return c + 32
+}
+
+func browser_colours() {
+    ink_head = ui_ink ink_quote = ui_dim
+    ink_link = ui_rgb(45, 92, 180)
+    ink_pre = ui_rgb(57, 93, 86) ink_warn = ui_rgb(160, 58, 54)
+    if interface_text(3, 0) / 3 == 1 {
+        ink_link = ui_rgb(130, 176, 255)
+        ink_pre = ui_rgb(144, 204, 181) ink_warn = ui_rgb(244, 155, 143)
+    }
 }

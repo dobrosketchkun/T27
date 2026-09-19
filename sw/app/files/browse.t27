@@ -280,7 +280,7 @@ func go_to(where) {
     }
     close(fd)
     ui_copy(here, where)
-    ui_copy(field_at(path_field), here)
+    copy_line(field_at(path_field), here, FIELD_MAX)
     field_length[path_field] = ui_append(field_at(path_field), "")
     field_reset(path_field)
     if gather() < 0 {

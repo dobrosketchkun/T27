@@ -1935,6 +1935,8 @@ def cmd_test(argv: list[str]) -> int:
             [sys.executable, str(ROOT / "tests/reliability/gui_core.py")], cwd=ROOT)),
         ("desktop workflows", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/gui_workflows.py")], cwd=ROOT)),
+        ("desktop recovery and overflow", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/gui_desktop.py")], cwd=ROOT)),
         ("restricted desktop", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/desktop.py")], cwd=ROOT)),
         ("editor latency", lambda: subprocess.call(

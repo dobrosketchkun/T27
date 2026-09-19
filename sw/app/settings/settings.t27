@@ -17,8 +17,8 @@ func marks() {
 }
 
 func main() {
-    if ui_open("Settings", 520, 510) < 0 { exit(1) }
-    ui_minimum(400, 480)
+    if ui_open("Settings", 520, 570) < 0 { exit(1) }
+    ui_minimum(400, 540)
     rows[0] = "Mist" rows[1] = "Midnight" rows[2] = "Sage" rows[3] = "Lavender" rows[4] = "Sand"
     let title = ui_heading(0, 0, "Personalize your desktop")
     ui_pack(title, -1, 1, 32)
@@ -42,16 +42,30 @@ func main() {
     ui_pack(status, -1, 2, 24)
     apply_button = ui_button(0, 0, 140, 36, "Apply preferences")
     ui_pack(apply_button, -1, 2, 36) wid_value[apply_button] = 1
+    let session_actions = ui_panel(0, 0, 100, 44)
+    ui_pack(session_actions, -1, 2, 44)
     list = ui_list(0, 0, 200, 140)
     ui_pack(list, -1, 0, 0) row_height[list] = 28
     ui_list_rows(list, rows, 5)
     wid_value[list] = session::request(4, 0, -1)
     selected_appearance = session::request(9, 0, -1)
     if selected_appearance < 0 { selected_appearance = 0 }
+    let save_workspace = ui_button(0, 0, 160, 32, "Save workspace")
+    ui_pack(save_workspace, session_actions, 3, 160)
+    let shutdown = ui_button(0, 0, 140, 32, "Shut down")
+    ui_pack(shutdown, session_actions, 4, 140)
     marks() ui_layout() ui_draw()
     while 1 {
         let what = ui_event()
         if what == UI_CLOSED || ui_key == KEY_ESCAPE { exit(0) }
+        if what == save_workspace {
+            if session::request(2, 0, -1) < 0 { wid_label[status] = "Could not save workspace" }
+            else { wid_label[status] = "Workspace saved for next startup" }
+            ui_show(status)
+        }
+        if what == shutdown {
+            if session::request(6, 0, -1) < 0 { wid_label[status] = "Could not save workspace; shutdown cancelled" ui_show(status) }
+        }
         if what == light_button { selected_appearance = selected_appearance % 3 marks() ui_draw() }
         if what == dark_button { selected_appearance = 3 + selected_appearance % 3 marks() ui_draw() }
         if what == regular_button { selected_appearance = selected_appearance / 3 * 3 marks() ui_draw() }

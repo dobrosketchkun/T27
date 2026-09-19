@@ -181,14 +181,14 @@ func main() {
             }
             if notification[6] >= 0 { close(notification[6]) }
         }
-        if notice_until > 0 && (ticks() >= notice_until || notice_button >= 0 && what == notice_button) { notice_until = 0 rebuild() ui_draw() }
-        if what == UI_RESIZED { rebuild() ui_draw() }
+        if notice_until > 0 && (ticks() >= notice_until || notice_button >= 0 && what == notice_button) { notice_until = 0 rebuild() ui_draw() continue }
+        if what == UI_RESIZED { rebuild() ui_draw() continue }
         if what == UI_CLOSED {
             exit(0)
         }
         if ui_alt() > 0 && ui_key == 32 { start("launcher") }
         if ui_alt() > 0 && ui_control() > 0 && (ui_key == 116 || ui_key == 84 || ui_key == 20) { start("term") }
-        if more_button >= 0 && what == more_button { page = page + 1 rebuild() ui_draw() }
+        if more_button >= 0 && what == more_button { page = page + 1 rebuild() ui_draw() continue }
         if what == launch_button {
             start("launcher")
         }

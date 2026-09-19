@@ -263,7 +263,7 @@ func main() {
         ui_hide(choose_ok)
         ui_hide(choose_cancel)
     } else {
-        ui_copy(field_at(name_field), suggested)
+        copy_line(field_at(name_field), suggested, FIELD_MAX)
         field_length[name_field] = ui_append(field_at(name_field), "")
         field_reset(name_field)
         // Ready to type in. Somebody asked to pick a file; the box for its

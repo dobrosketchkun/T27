@@ -284,7 +284,7 @@ func paint_bars() {
 // The bar is painted over in one go, so whatever widget sits on it has to be
 // put back afterwards.
 func paint_nib() {
-    draw_text(NIB_X, BOTTOM_Y + 2, "size", ui_ink, -1)
+    draw_text_within(NIB_X, BOTTOM_Y, "Size", 44, ui_ink)
     if nib_slider >= 0 {
         ui_paint(nib_slider)
     }
@@ -292,10 +292,10 @@ func paint_nib() {
 }
 
 func show_nib_number() {
-    fill(NIB_BAR + NIB_W + 8, BOTTOM_Y, 34, 18, ui_face)
+    fill(NIB_BAR + NIB_W + 8, BOTTOM_Y, 34, 24, ui_face)
     ui_copy(status_text, "")
     append_number(status_text, nib)
-    draw_text(NIB_BAR + NIB_W + 8, BOTTOM_Y + 2, status_text, ui_ink, -1)
+    draw_text_within(NIB_BAR + NIB_W + 8, BOTTOM_Y, status_text, 34, ui_ink)
 }
 
 // Three strips, one a channel, each running the whole way from one end of the
@@ -370,8 +370,8 @@ func with_channel(colour, channel, level) -> word {
 func paint_current() {
     ui_frame(NOW_X, BOTTOM_Y, 34, 34, ink)
     ui_frame(NOW_X + 40, BOTTOM_Y, 22, 22, paper)
-    draw_text(NOW_X, BOTTOM_Y + 38, "ink", ui_ink, -1)
-    draw_text(NOW_X + 40, BOTTOM_Y + 26, "paper", ui_ink, -1)
+    draw_text_within(NOW_X, BOTTOM_Y + 38, "Ink", 38, ui_ink)
+    draw_text_within(NOW_X + 40, BOTTOM_Y + 26, "Paper", 54, ui_ink)
 }
 
 func bars_pressed(x, y) {
@@ -409,14 +409,14 @@ func bars_pressed(x, y) {
 // ── what the pointer is over ─────────────────────────────────────────────
 
 func say_where(x, y) {
-    fill(SAY_X, SAY_Y, 270, 42, ui_face)
+    fill(SAY_X, SAY_Y, 270, 48, ui_face)
     ui_copy(status_text, "")
     if inside(x, y) != 0 {
         append_number(status_text, x)
         ui_append(status_text, ", ")
         append_number(status_text, y)
     }
-    draw_text(SAY_X, SAY_Y, status_text, ui_ink, -1)
+    draw_text_within(SAY_X, SAY_Y, status_text, 270, ui_ink)
     // Short forms, because the window is 800 wide and the numbers have to
     // fit beside everything else along the bottom.
     ui_copy(status_text, "")
@@ -429,5 +429,5 @@ func say_where(x, y) {
         ui_append(status_text, "x")
         append_number(status_text, sel_h)
     }
-    draw_text(SAY_X, SAY_Y + 20, status_text, ui_ink, -1)
+    draw_text_within(SAY_X, SAY_Y + 24, status_text, 270, ui_ink)
 }

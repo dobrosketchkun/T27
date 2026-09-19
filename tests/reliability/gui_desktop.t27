@@ -1,0 +1,21 @@
+func main() {
+    var names[8]
+    names[0] = "Window A" names[1] = "Window B" names[2] = "Window C" names[3] = "Window D"
+    names[4] = "Window E" names[5] = "Window F" names[6] = "Window G" names[7] = "Window H"
+    var last = -1 var i = 0
+    while i < 8 {
+        last = surface(names[i], 320, 160)
+        if last < 0 { exit(1) }
+        fill(0, 0, 320, 160, rgb(320, 326, 338)) present()
+        i = i + 1
+    }
+    window_control(last, 1, 0)
+    if session::notify("Desktop check ready") < 0 { exit(2) }
+    var state[13] var info[6]
+    while 1 {
+        if window_control(last, 0, state) == 0 && state[5] == 0 && window_info(last, info) == 0 && info[WIN_OFF_FOCUS / 3] == 1 {
+            file_save("/overflow-tested", "ok", 2) sync()
+        }
+        wait_set(0, 0, 250)
+    }
+}

@@ -1,0 +1,15 @@
+// A long address must not overwrite the adjacent input field.
+func main() {
+    win_w = WIN_W win_h = WIN_H cell_w = 12 cell_h = 20
+    ui_forget() build_window()
+    copy_line(field_at(ask_field), "sentinel", FIELD_MAX)
+    field_length[ask_field] = 8 field_reset(ask_field)
+    var long_address[121]
+    var i = 0
+    while i < 120 { long_address[i] = 120 i = i + 1 }
+    long_address[120] = 0
+    open_url(long_address)
+    if field_length[address] != FIELD_MAX - 1 || field_cursor[address] != FIELD_MAX - 1 { puts("FAIL address length\n") exit(1) }
+    if @(field_at(address) + (FIELD_MAX - 1) * 3) != 0 || ui_same(field_at(ask_field), "sentinel") == 0 { puts("FAIL adjacent field\n") exit(1) }
+    puts("field bounds checks passed\n") exit(0)
+}

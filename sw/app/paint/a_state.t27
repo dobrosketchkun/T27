@@ -8,9 +8,8 @@
 // the window. The kernel is asked to move rectangles, never to decide what is
 // in them.
 
-// A window is at most 800 by 520 -- every one of them is given a surface that
-// size whether it uses it or not (spec/windows.toml), so asking for more gets
-// this anyway. Everything below is laid out to fit exactly.
+// Paint keeps an 800 by 520 canvas/tool layout and declares that minimum to
+// the window manager. The shared desktop surface can grow beyond it.
 const WIN_W = 800
 const WIN_H = 520
 
