@@ -60,6 +60,11 @@ resumable filesystem checks, source-level debugging, journal recovery and
 verified release bundles are tracked in [docs/DAILY_USE.md](docs/DAILY_USE.md).
 `do.py soak` checks repeated guest work and editor responsiveness for one host
 wall hour, including reboot verification after every batch.
+Records, namespaces and local arrays, scalable process/stream resources,
+independent modem connections, descriptor delegation, session restoration,
+larger documents and UTF-8 import/export are tracked in
+[docs/PLATFORM.md](docs/PLATFORM.md). Native text remains one character per word;
+Files can search document contents in a separate terminal.
 Only current contracts are supported. Rebuild obsolete disks, executables,
 packages and snapshots rather than retaining migration or compatibility modes.
 

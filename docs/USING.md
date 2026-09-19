@@ -43,7 +43,7 @@ question is the same program. `sh`, `ls`, `ed` — the bytes on the disk are the
 bytes that run either way.
 
 The text is drawn by the machine. The font is a file on the disk (`screen`),
-the glyphs are painted into an off-screen strip once at boot, and each
+the glyphs are painted into an off-screen strip on first use, and each
 character is one rectangle copy by the blitter. Nothing about the letters on
 that screen happens outside the machine.
 
@@ -79,18 +79,18 @@ in.
 `files` browses, opens, renames, removes and makes directories. Opening a text
 file starts `write`, which is an editor in a window; it reads and saves through
 the same calls `ed` uses from a terminal, so a file saved there is the file
-`cat` prints here. `settings` changes what shows between the windows and writes
-the choice to a file called `desktop`, which `panel` reads when it starts --
-which is why the choice is still there after the machine is turned off.
+`cat` prints here. Selected documents use the path-bound broker; the editor
+cannot open neighboring files. Settings sends shared preferences to the session
+service, which owns `/settings/desktop` and applies it at startup.
 
 Removing something in `files` asks first, by running `ask`. That is a program:
 it puts up a window with two buttons and exits 0 or 1. Nothing in the window
 system knows what a dialog is, and anything that wants to ask a question can
 run it.
 
-Text selected in a terminal can be pasted in the editor, and a line copied in
-the editor can be middle-clicked into a shell. There is one clipboard and the
-kernel holds it, because it has to outlive the program that filled it.
+The kernel holds the desktop clipboard after the sender exits. Restricted
+applications use a private clipboard shared only by processes in their authority
+domain; its storage is reclaimed when the last process in that domain exits.
 
 A name in a list says what it is: a folder, a file, or something that runs.
 
@@ -595,23 +595,40 @@ printf 'mkdir notes\ncd notes\necho hello > greeting\ncat greeting\n' |
 This is how the conformance suite drives the whole system, so it behaves
 exactly the way it does when a person is at the keyboard.
 
-## What is not here yet
+## Current limits
 
-- no `grep`, `sort`, `head` or `tail` — `cat`, `wc` and the shell are the whole
-  toolkit so far
-- no quoting, globbing, variables or `&&` in the shell
-- no users, so the permission trits on every file are set and nothing reads
-  them
-- no links, so `LINKS` in a directory entry is always 1
-- windows do not remember where they were: a new one lands where the pile of
-  them says, and nothing is saved when the machine stops
-- no minimising, and no keyboard way to change windows --- the mouse is the
-  only way to the one behind
-- nothing writes a picture: `view` reads PNG and JPEG, and `draw` cannot save
-  what it drew as either
-- the scrollback is a hundred and twenty lines a window and the history two
-  dozen; neither is written anywhere, so both go when the machine stops
-- nine consoles and twenty-seven windows at once, and a window's pixels are
-  reserved for the largest one there can be however small it is
-- no editing within a line: the arrows walk the history, not the cursor
-- the font is one size, and `screen` is the only one on the disk
+- The shell has quoting, variables and pipelines, but no globbing, conditionals
+  or command substitution. `search` finds literal native text; there is no
+  regular-expression search, `sort`, `head` or `tail`.
+- Application authority and quotas are enforced, but there are no separate user
+  accounts. Filesystem hard links are not implemented.
+- Saved workspaces reopen managed launch commands. They do not restore window
+  positions, selections or unsaved buffers; use editor recovery checkpoints.
+- There are nine consoles and twenty-seven windows. Window surfaces reserve
+  their maximum size. Shell history and console scrollback are not persisted.
+- Text uses one fixed-size font. Unicode values survive editing and conversion,
+  but complex shaping, bidirectional layout and input methods are not implemented.
+
+
+## Session, search and external text
+
+`sessionctl save` remembers managed desktop launches. A subsequent graphical
+boot reopens them; `sessionctl restart-panel` restarts the panel while preserving
+applications. Settings are shared through the session service. `sessionctl shutdown` saves the workspace and gives applications time to checkpoint before
+closing the session. Saved launches do not include unsaved document contents;
+Write's recovery files remain the source for those.
+
+In Files, enter a literal query in the search field and press **find text**.
+Results appear in a separate terminal; close it to cancel. From a shell use
+`search /directory "text to find"`. Search reads native documents and is case
+sensitive. In View, E opens the decoded picture in Paint, provided it fits Paint's
+748 by 384 canvas.
+
+Write allocates rows as needed and supports three buffers, each with up to 6,561
+lines and 19,682 characters per line, subject to memory limits. Its File menu
+imports and exports UTF-8; ordinary Open and Save use native character words.
+From a terminal, `textconv import external.txt native.txt` and
+`textconv export native.txt external.txt` perform the same boundary conversion.
+Import/export preserves Unicode scalar values and rejects malformed encodings.
+The current font displays ASCII and Latin-1; other characters are preserved but
+display as question marks. See [APPLICATIONS.md](APPLICATIONS.md) for limits.

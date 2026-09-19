@@ -1,5 +1,8 @@
 # Sustained guest work
 
+The subsequent platform milestone is recorded in [PLATFORM.md](PLATFORM.md);
+current application behavior and limits are in [APPLICATIONS.md](APPLICATIONS.md).
+
 This milestone completed all five requested follow-on areas on 2026-09-18.
 All acceptance criteria below have passed. Contracts belong
 in `spec/`, system behavior in the guest, and host code supplies devices and

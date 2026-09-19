@@ -1,7 +1,7 @@
 # Building and shipping guest applications
 
-These are the implemented workstation contracts for ISA 2.4 and application
-ABI 1.2. The machine is a development system with kernel-enforced application
+These are the implemented workstation contracts for ISA 2.5 and application
+ABI 1.4. The machine is a development system with kernel-enforced application
 confinement. Package files remain unsigned; installation is a trusted operation,
 and dependency management uses exact direct versions.
 
@@ -27,9 +27,13 @@ file. `edit` opens the existing graphical editor; use `ed main.t27` at a headles
 terminal. Each editor window holds up to three independent buffers: Ctrl+N
 creates one, Open uses a new one, Ctrl+Tab (or Ctrl+B) switches, and Ctrl+W closes
 a saved buffer. Each preserves its caret, selection and undo history. Documents hold
-up to 2,187 lines of 242 characters. Ctrl+H replaces all literal matches after
+up to 6,561 lines of 19,682 characters, subject to the application memory quota.
+Rows grow on demand; opening a document stages its content before replacing the
+current buffer. Ctrl+H replaces all literal matches after
 checking every resulting line fits. Undo evicts complete oldest edit groups;
-an individual action larger than the journal cannot be undone.
+an individual action larger than the journal cannot be undone. Undo and bulk
+selection replacement stage a copy; insufficient memory leaves the document and
+its undo history intact, and may prevent undo until memory is available.
 
 Unsaved buffers checkpoint to unused `/recovery/write-<pid>-<number>` files
 after an idle second and before buffer changes. Open those files after a crash
@@ -41,7 +45,11 @@ successful checkpoint may be lost. A normal save removes its checkpoint.
 `Build` is a guest shell script. The supplied script compiles both sources with
 `/system/urt.t27`, then assembles with `/system/urt.tasm`. The SDK also ships
 `/system/files.t27`, the checked replacement/copy routines used by guest tools.
-Add it to the compiler inputs when needed; it depends on `urt.t27`.
+Add it to the compiler inputs when needed; it depends on `urt.t27`. The installed
+SDK also includes `document.t27`, `session.t27`, `pixels.t27` and `utf8.t27`.
+Their source counterparts and dependencies are in `sw/ilib`, `sw/slib`,
+`sw/plib` and `sw/tlib`. Document/session helpers depend on `files.t27`;
+pixel/UTF-8 helpers depend on the runtime.
 
 `project build` captures both output streams in `build.log`. It removes a stale
 `.next`, invokes `sh -e Build`, and commits `.next` as `app` only when every step
@@ -90,7 +98,8 @@ unreadable script line fails rather than executing a truncated command.
 
 Compiler diagnostics use `comp: path:line: message`. `write --line N path` opens
 a one-based source line, clamped to the document. The graphical editor supports
-2,187 lines of up to 242 characters each and rejects files that exceed its limits.
+6,561 lines of up to 19,682 characters each and rejects files that exceed its
+limits or available memory. Wrapped display layout holds up to 59,049 rows.
 The headless editor holds 4,000 words and 400 lines; larger files are refused.
 
 On a process fault the kernel reports the program name, fault, and instruction
@@ -291,7 +300,8 @@ application. A restricted group can open two windows, allowing a document and
 its file picker. Each group has a private clipboard shared with descendants;
 it cannot read or replace the administrative desktop clipboard. Restricted read/write
 syscalls transfer at most 243 words per call; callers must check the returned
-count. The runtime's `puts()` and `warn()` finish partial writes.
+count. The runtime's `write()`, `puts()` and `warn()` finish partial writes; an
+error after a prefix still returns the count actually written.
 `heap_trim()` returns complete trailing free heap pages; it does
 not compact live allocations or reclaim interior holes.
 
@@ -392,8 +402,49 @@ Settings requests the shared background through credentialed IPC; the session
 owns `/settings/desktop`. Saved launch commands live in `/settings/workspace`.
 `/services` is publicly readable and protected against restricted writes. The
 endpoint record is discovery, not authority: privileged requests require
-kernel-supplied administrative peer credentials.
+kernel-supplied administrative peer credentials. The panel acknowledges its first
+draw before the root graphical shell accepts commands. Automatic panel restarts
+are limited to three attempts per minute, with a one-second delay.
 
 View also accepts selected-document delegation. Press E to send decoded native
 pixels to Paint through a descriptor, preserving the viewer's authority limits.
 Pictures beyond Paint's 748 by 384 canvas are refused, never silently cropped.
+
+
+### Text boundaries and directory search
+
+Native documents contain one Unicode scalar per word. External UTF-8 files
+contain one eight-bit octet per word, as do other imported binary files. Use:
+
+```
+textconv import external.txt native.txt
+textconv export native.txt external.txt
+search /directory "needle"
+```
+
+Conversion stages a sibling file and replaces the destination only after success.
+Malformed UTF-8 (including overlong encodings, surrogates, truncation and values
+above U+10FFFF) fails without replacing the destination. The converter preserves
+newlines and scalar values; it does not normalize text. `utf8::next` returns a
+scalar, -1 at EOF or -2 for malformed input/read failure. `utf8::encode` emits
+validated octets. Native indexing remains one word per character.
+
+Write's File menu offers **import UTF-8** and **export UTF-8**. Import creates an
+unsaved native document after successful conversion; export writes the external
+representation without clearing the native document's unsaved state. Write
+rejects embedded NULs. The bundled font covers ASCII and Latin-1; unsupported
+characters remain intact in documents and render as `?`. This is not a shaping,
+bidirectional-layout or input-method implementation.
+
+Files' **find text** button searches the current directory recursively for the
+literal, case-sensitive query in its search field. Results appear in a separate
+terminal as `path:line`; Files remains usable. Close that terminal to cancel.
+`search` skips runnable files, streams content in bounded chunks, yields during
+traversal, and reports partial failures with a nonzero exit status. It supports
+81 directory levels and paths shorter than 243 characters. Matching does not
+apply Unicode normalization or case folding.
+
+Host `do.py install` brings external files in as octets; convert imported text
+inside the guest. Export text first, then use the host transfer commands described
+in [TOOLS.md](TOOLS.md). Native guest sources and documents must not be mistaken
+for UTF-8 octet files.

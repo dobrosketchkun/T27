@@ -9,7 +9,7 @@ The guest workstation is implemented; its record is in [WORKSTATION.md](WORKSTAT
 The completed maturity work is tracked in [MATURITY.md](MATURITY.md).
 The completed dependability milestone is [DEPENDABILITY.md](DEPENDABILITY.md).
 The completed sustained-work milestone is [DAILY_USE.md](DAILY_USE.md).
-The active platform milestone is [PLATFORM.md](PLATFORM.md); everyday applications
+The completed platform milestone is [PLATFORM.md](PLATFORM.md); everyday applications
 are deferred for a separate discussion.
 **Started:** 2026-08-27
 **See also:** `LAYOUT.md` — repository structure and the hw/tools independence
@@ -136,10 +136,10 @@ the "don't economise" choice: Setun's 18 was picked so products fit in a host
 One **word per character**. 3.8 × 10¹² possible values against Unicode's
 1.1 × 10⁶ code points, so every scalar value fits with room to spare.
 
-There is no UTF-8, no UTF-16, no surrogate pairs, no variable-length decoding —
-a string is an array of words, indexing is O(1), and length in characters equals
-length in words. This is what "we are not on scraps" actually buys, and it
-removes an entire category of bug from the OS before it is written.
+Native strings use no UTF-8, UTF-16, surrogate pairs or variable-length
+decoding: a string is an array of words, indexing is O(1), and length in scalar
+values equals length in words. Explicit boundary helpers convert external UTF-8
+octets to and from native scalar words.
 
 (For reference: 13 trits would already cover all of Unicode. We use 27 because
 uniformity is worth more to us than the space.)

@@ -316,3 +316,25 @@ Concurrent test jobs should set distinct `T27_BUILD_TAG` values (single director
 names). Generated assembly and guest disks then live under `build/<tag>/`;
 Cargo output remains shared and locked by Cargo. The soak isolates its generated
 artifacts automatically. Fixture output is retained alongside those artifacts.
+
+
+## Platform text and image-building tools
+
+`textconv import input output` decodes an external UTF-8 octet file into native
+character words; `textconv export input output` performs the reverse. Both run in
+the guest and replace the destination only after complete successful conversion.
+`search directory query` recursively streams native documents and prints matching
+`path:line` results. A terminal opened with `term /system/search directory query`
+keeps the result visible until Enter; closing it cancels the worker.
+
+The guest image builder accepts either `mkimg kernel.texe file...` or
+`mkimg kernel.texe --manifest list`. A manifest contains one native pathname per
+line, preserving spaces without shell quoting. Paths must fit the image builder's
+239-character limit; at most 243 files can be included. The full guest rebuild
+uses a manifest so the installed system is not limited by shell command length.
+
+The current platform is ISA 2.5 / application ABI 1.4. The installed SDK adds
+record/module/local-array language support, credentialed IPC and descriptor
+passing, readiness sets, session/document clients, native pixel transfer and
+UTF-8 boundary helpers. See [APPLICATIONS.md](APPLICATIONS.md) and
+[LANGUAGE.md](LANGUAGE.md) for contracts and limits.
