@@ -22,7 +22,7 @@
 
 const MOST = 243                       // entries shown from one directory
 const TREE_MOST = 81                   // directories in the tree
-const MENU_MOST = 8
+const MENU_MOST = 11
 
 const VIEW_DETAILS = 0
 const VIEW_ICONS = 1
@@ -43,7 +43,7 @@ var found = 0
 var entry[DIR_ENTRY_WORDS]
 var path[PATH_MAX_WORDS]
 var other[PATH_MAX_WORDS]
-var command[PATH_MAX_WORDS]
+var command[729]
 var scratch[PATH_MAX_WORDS]
 
 // ── the tree ─────────────────────────────────────────────────────────────
@@ -84,7 +84,7 @@ var main_list = -1
 var status = -1
 var menu = -1
 
-var status_text[81]
+var status_text[729]
 
 // Asking for a name. It used to be the search box, on the grounds that there
 // was already a box -- and then renaming meant typing the new name into the
@@ -179,6 +179,9 @@ func is_root(at) -> word {
 // `into` = `directory` + separator + `name`, without doubling the separator
 // at the root.
 func join(into, directory, name) {
+    if length_of(directory) + length_of(name) + 2 > PATH_MAX_WORDS {
+        warn("files: path too long; operation stopped\n") exit(2)
+    }
     ui_copy(into, directory)
     if is_root(directory) == 0 {
         ui_append(into, "/")

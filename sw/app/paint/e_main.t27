@@ -4,30 +4,7 @@
 // system and a second one would be a second one to keep in step. It puts what
 // was chosen on the clipboard and stops.
 func choose_file(how) -> word {
-    ui_copy(command, "files --choose ")
-    ui_append(command, how)
-    if @path != 0 {
-        ui_append(command, " ")
-        ui_append(command, path)
-    }
-    let pid = spawn("files", command, -1, -1, -1)
-    if pid < 0 {
-        return -1
-    }
-    if wait(pid) != 0 {
-        return -1                       // cancelled, which is not a failure
-    }
-    let n = clip_get(clip, 200)
-    if n <= 0 {
-        return -1
-    }
-    var i = 0
-    while i < n {
-        @(path + i * 3) = clip[i]
-        i = i + 1
-    }
-    @(path + n * 3) = 0
-    return 0
+    return ui_choose_file(how, path, path)
 }
 
 func save_picture() {

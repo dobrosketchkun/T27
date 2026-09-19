@@ -8,10 +8,10 @@
 func run_and_wait(program, first, second) -> word {
     ui_copy(command, program)
     ui_append(command, " ")
-    ui_append(command, first)
+    if quote_word(command, first, 729) < 0 { return -1 }
     if second != 0 {
         ui_append(command, " ")
-        ui_append(command, second)
+        if quote_word(command, second, 729) < 0 { return -1 }
     }
     @said = 0
     // Down a pipe, not into whatever terminal this was started from. With -1
@@ -99,6 +99,7 @@ func open_row(row) {
         ui_show(status)
         return
     }
+    ui_recent_file(path)
     ui_copy(status_text, "opened with ")
     ui_append(status_text, program)
     wid_label[status] = status_text
@@ -131,9 +132,13 @@ func build_menu() {
     ui_copy(menu_item_of(MENU_CUT), "cut")
     ui_copy(menu_item_of(MENU_PASTE), "paste")
     ui_copy(menu_item_of(MENU_RENAME), "rename")
-    ui_copy(menu_item_of(MENU_DELETE), "delete")
+    ui_copy(menu_item_of(MENU_DELETE), "Move to Trash")
     ui_copy(menu_item_of(MENU_NEW), "new folder")
-    menu_count = 7
+    ui_copy(menu_item_of(7), "Restore from Trash")
+    ui_copy(menu_item_of(8), "Properties")
+    ui_copy(menu_item_of(9), "Open With...")
+    ui_copy(menu_item_of(10), "Delete permanently")
+    menu_count = 11
     ui_list_floats(menu)
     ui_list_rows(menu, menu_at, menu_count)
 }
@@ -162,69 +167,26 @@ func hide_menu() {
 // ── what the menu does ───────────────────────────────────────────────────
 
 func hold(cut) {
-    if chosen_path(held_path) < 0 {
-        say("choose something first")
-        return
-    }
-    have_held = 1
-    held_cut = cut
-    // On the system clipboard as well, so the path can be pasted into a
-    // terminal or an editor. What is held here is a file; what is on the
-    // clipboard is its name, which is the useful thing to paste elsewhere.
-    clip_put(held_path, ui_append(held_path, ""))
-    say_count()
-    present()
-}
-
-func paste() {
-    if file_copy_input >= 0 { say("copy in progress; Escape cancels") return }
-    if have_held == 0 {
-        say("nothing is being held")
-        return
-    }
-    // Into whichever folder is chosen, or into this one.
-    ui_copy(other, here)
-    let row = wid_value[main_list]
-    if row >= 0 {
-        if row < found {
-            if row_is_dir[row] != 0 {
-                join(other, here, name_at[row])
-            }
-        }
-    }
-    var program = "cp"
-    if held_cut != 0 {
-        program = "mv"
-    }
-    ui_copy(scratch, held_path)
-    var last = 0
+    if operation_active { say("Wait for the current operation") return }
+    held_count = 0
     var i = 0
-    while @(scratch + i * 3) != 0 {
-        if @(scratch + i * 3) == PATH_SEPARATOR {
-            last = i + 1
+    while i < found {
+        if selected[i] {
+            if held_count == 27 { held_count = 0 say("Select at most 27 items per operation") return }
+            join(held_paths + held_count * PATH_MAX_WORDS * 3, here, name_at[i])
+            held_count = held_count + 1
         }
         i = i + 1
     }
-    join(path, other, scratch + last * 3)
-    if held_cut == 0 {
-        if file_copy_begin(held_path, path) < 0 { say("cannot start copy") }
-        else { say("copying; Escape cancels") }
-        return
+    if held_count == 0 {
+        if chosen_path(held_paths) < 0 { say("Choose something first") return }
+        held_count = 1
     }
-    if run_and_wait(program, held_path, path) != 0 {
-        say_outcome("that did not work")
-        return
-    }
-    if held_cut != 0 {
-        have_held = 0
-    }
-    gather()
-    build_tree()
-    ui_paint(main_list)
-    ui_paint(tree_list)
-    say_count()
-    present()
+    ui_copy(held_path, held_paths) have_held = 1 held_cut = cut
+    clip_put(held_path, length_of(held_path))
+    say_count() present()
 }
+func paste() { begin_batch() }
 
 func copy_tick() {
     if file_copy_input < 0 { return }
@@ -249,34 +211,18 @@ func copy_tick() {
 }
 
 func remove_chosen() {
-    if chosen_path(path) < 0 {
-        say("choose something first")
-        return
-    }
-    let row = wid_value[main_list]
-    ui_copy(command, "ask delete ")
-    ui_append(command, name_at[row])
-    ui_append(command, "?")
-    let asking = spawn("ask", command, -1, -1, -1)
-    if asking >= 0 {
-        if wait(asking) != 0 {
-            return
+    var has_chosen = 0 var i = 0
+    while i < found { if selected[i] { has_chosen = 1 } i = i + 1 }
+    if has_chosen == 0 && wid_value[main_list] >= 0 { selected[wid_value[main_list]] = 1 }
+    i = 0
+    while i < found {
+        if selected[i] {
+            join(path, here, name_at[i])
+            if trash_store(path) < 0 { say("Cannot trash item; remaining items kept") return }
         }
+        i = i + 1
     }
-    var program = "rm"
-    if row_is_dir[row] != 0 {
-        program = "rmdir"
-    }
-    if run_and_wait(program, path, 0) != 0 {
-        say_outcome("cannot delete that")
-        return
-    }
-    gather()
-    build_tree()
-    ui_paint(main_list)
-    ui_paint(tree_list)
-    say_count()
-    present()
+    gather() build_tree() ui_draw() say("Moved to Trash; choose Trash then Restore")
 }
 
 // ── being asked to pick a file ───────────────────────────────────────────
@@ -297,7 +243,14 @@ func choose_done() {
         join(path, here, field_at(name_field))
     }
     let n = ui_append(path, "")
-    clip_put(path, n)
+    var info[DIR_ENTRY_WORDS]
+    let exists = stat(path, info)
+    if exists > 0 && info[DIR_OFF_KIND / 3] == KIND_DIRECTORY { go_to(path) return }
+    if choosing == CHOOSE_OPEN && exists <= 0 { say("Choose an existing file") return }
+    if choosing == CHOOSE_SAVE && exists > 0 {
+        if ui_confirm("Replace this file?", path, "Replace") == 0 { return }
+    }
+    if write(FD_STDOUT, path, n) != n { exit(1) }
     exit(0)
 }
 
@@ -394,6 +347,10 @@ func name_given() {
         present()
         return
     }
+    if want == 3 {
+        if chosen_path(path) >= 0 && ui_launch(scratch, here, path) < 0 { say("Cannot launch that application") }
+        return
+    }
     if want == ASK_FOLDER {
         join(path, here, scratch)
         if run_and_wait("mkdir", path, 0) != 0 {
@@ -409,7 +366,8 @@ func name_given() {
             return
         }
         join(other, here, scratch)
-        if rename(path, other) < 0 {
+        if stat(other, entry) > 0 { say("That name already exists") return }
+        if rename(path, other) < 0 || sync() < 0 {
             say("cannot rename that")
             present()
             return
@@ -439,6 +397,17 @@ func new_folder() {
 
 func menu_chose(item) {
     hide_menu()
+    if item == 7 { restore_chosen() return }
+    if item == 8 { properties() return }
+    if item == 9 { ask_for_name(3, "Open with application (for this file)", "write") return }
+    if item == 10 {
+        if chosen_path(path) < 0 { return }
+        if ui_confirm("Permanently delete?", path, "Delete permanently") == 0 { return }
+        let program = "rm"
+        if row_is_dir[wid_value[main_list]] { say("Restore folder first; use rm -r to remove permanently") return }
+        if run_and_wait(program, path, 0) != 0 { say_outcome("Delete failed") return }
+        gather() ui_draw() return
+    }
     if item == MENU_OPEN {
         open_row(wid_value[main_list])
     }

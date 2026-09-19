@@ -75,6 +75,7 @@ var field_used = 0
 
 // A list's rows: an array of string addresses the program owns.
 var list_rows[WIDGETS]                 // address of an array of addresses
+var list_selection[WIDGETS]             // optional caller-owned selection flags
 var list_empty[WIDGETS]
 var list_count[WIDGETS]
 var list_top[WIDGETS]                  // first visible row
@@ -678,6 +679,17 @@ func ui_event_within(ms) -> word {
         // the program while it is typing in a box, or there is no way out of
         // one but the mouse.
         ui_key = c
+        if c == KEY_F1 {
+            var context_path[243] var help_command[324]
+            arg(0, context_path, 243)
+            var context = context_path var context_at = 0
+            while context_path[context_at] != 0 { if context_path[context_at] == PATH_SEPARATOR { context = context_path + (context_at + 1) * 3 } context_at = context_at + 1 }
+            if ui_same(context, "help") == 0 {
+                ui_copy(help_command, "runapp /system/help ")
+                if quote_word(help_command, context, 324) >= 0 { session::launch(help_command) }
+            }
+            ui_key = 0 return UI_NOTHING
+        }
         if c == 9 && ui_alt() == 0 && ui_control() == 0 && (wid_focus < 0 || wid_kind[wid_focus] != KIND_AREA) { ui_traverse() return UI_NOTHING }
         if wid_focus < 0 { return UI_NOTHING }
         if wid_enabled[wid_focus] == 0 { return UI_NOTHING }

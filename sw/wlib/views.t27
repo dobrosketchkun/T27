@@ -304,6 +304,7 @@ func ui_row_at(id, row, ry) {
     if row == wid_value[id] {
         behind = ui_choice
     }
+    if list_selection[id] != 0 && @(list_selection[id] + row * 3) != 0 { behind = ui_choice }
     let left = row_left(id, row)
     let width = item_width(id)
     fill(left, ry, width, row_height[id], behind)

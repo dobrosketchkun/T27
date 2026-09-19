@@ -432,7 +432,7 @@ func typed_impl(c) -> word {
         typing_run = 0
         delete_selection()
         if document_error != 0 { return 0 }
-        split_line()
+        indented_newline()
         drop_mark()
         return 1
     }
@@ -441,7 +441,7 @@ func typed_impl(c) -> word {
         typing_run = 0
         delete_selection()
         if document_error != 0 { return 0 }
-        split_line()
+        indented_newline()
         drop_mark()
         return 1
     }

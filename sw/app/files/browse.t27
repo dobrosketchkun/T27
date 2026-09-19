@@ -22,6 +22,8 @@ func kind_of(index) -> word {
 // list of things that are here is a row that gets opened by accident.
 func gather() -> word {
     found = 0
+    var clear = 0 while clear < MOST { selected[clear] = 0 clear = clear + 1 }
+    selection_anchor = -1
     let fd = open(here, OPEN_READ)
     if fd < 0 {
         return -1
@@ -58,6 +60,7 @@ func take_entry() {
     name_at[found] = into
     let directory = @(entry + DIR_OFF_KIND) == KIND_DIRECTORY
     row_is_dir[found] = directory
+    row_size[found] = @(entry + DIR_OFF_LENGTH)
     size_at[found] = size_of(found)
     kind_at[found] = kind_of(found)
     if directory != 0 {
@@ -98,6 +101,8 @@ func in_order(a, b) -> word {
     if row_is_dir[a] != row_is_dir[b] {
         return row_is_dir[a]           // a folder comes first
     }
+    if sort_mode == 1 && row_size[a] != row_size[b] { return row_size[a] > row_size[b] }
+    if sort_mode == 2 { return ui_before(name_at[b], name_at[a]) }
     if ui_before(name_at[a], name_at[b]) != 0 {
         return 1
     }
@@ -105,6 +110,7 @@ func in_order(a, b) -> word {
 }
 
 func swap_rows(a, b) {
+    let amount = row_size[a] row_size[a] = row_size[b] row_size[b] = amount
     let name = name_at[a]
     name_at[a] = name_at[b]
     name_at[b] = name
@@ -214,6 +220,9 @@ func add_children(where, depth) {
     if fd < 0 {
         return
     }
+    let child_names = try_alloc(TREE_MOST * DIR_NAME_WORDS * 3)
+    let child_path = try_alloc(PATH_MAX_WORDS * 3)
+    if child_names == 0 || child_path == 0 { free(child_names) free(child_path) close(fd) return }
     var count = 0
     while count < TREE_MOST {
         if read_entry(fd, entry) == 0 {
@@ -225,23 +234,24 @@ func add_children(where, depth) {
         if @(entry + DIR_OFF_KIND) != KIND_DIRECTORY {
             continue
         }
-        ui_copy(walk_name + count * DIR_NAME_WORDS * 3, entry + DIR_OFF_NAME)
+        ui_copy(child_names + count * DIR_NAME_WORDS * 3, entry + DIR_OFF_NAME)
         count = count + 1
     }
     close(fd)
 
     var i = 0
     while i < count {
-        let name = walk_name + i * DIR_NAME_WORDS * 3
-        join(walk_full, where, name)
-        add_tree_row(name, walk_full, depth)
-        if is_opened(walk_full) != 0 {
+        let name = child_names + i * DIR_NAME_WORDS * 3
+        join(child_path, where, name)
+        add_tree_row(name, child_path, depth)
+        if is_opened(child_path) != 0 {
             // Its own name is safe now: this row has been added, and the next
             // level uses a buffer of its own by being one call deeper.
-            add_children(walk_full, depth + 1)
+            add_children(child_path, depth + 1)
         }
         i = i + 1
     }
+    free(child_names) free(child_path)
 }
 
 func build_tree() {
@@ -273,13 +283,10 @@ func mark_tree_row() {
 // ── going somewhere ──────────────────────────────────────────────────────
 
 func go_to(where) {
-    let fd = open(where, OPEN_READ)
-    if fd < 0 {
-        say("there is no such directory")
-        return
-    }
-    close(fd)
-    ui_copy(here, where)
+    if chdir(where) < 0 { say("Cannot open this folder") return }
+    getcwd(here, PATH_MAX_WORDS)
+    remember_visit()
+    if back_button >= 0 { build_crumbs() }
     copy_line(field_at(path_field), here, FIELD_MAX)
     field_length[path_field] = ui_append(field_at(path_field), "")
     field_reset(path_field)
@@ -299,7 +306,7 @@ func go_to(where) {
     ui_paint(path_field)
     ui_paint(tree_list)
     ui_paint(main_list)
-    present()
+    ui_draw()
 }
 
 func say_count() {

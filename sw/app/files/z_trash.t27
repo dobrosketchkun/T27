@@ -1,0 +1,42 @@
+// Each item owns a durable origin record before its atomic rename into Trash.
+// A failure may leave an empty record; it never removes the original content.
+func trash_store(source) -> word {
+    if ui_same(source, "/") || ui_same(source, "/trash") { return -1 }
+    var i = 0
+    while i < 7 { if @(source + i * 3) != @("/trash/" + i * 3) { break } i = i + 1 }
+    if i == 7 { return -1 }
+    var info[DIR_ENTRY_WORDS] var container[243] var origin[243] var item[243]
+    if stat("/trash", info) == 0 && mkdir("/trash") < 0 { return -1 }
+    var trial = 0
+    while trial < 729 {
+        ui_copy(container, "/trash/item-") ui_number(container, length_of(container), getpid())
+        ui_append(container, "-") ui_number(container, length_of(container), trial)
+        if stat(container, info) == 0 { break }
+        trial = trial + 1
+    }
+    if trial == 729 || mkdir(container) < 0 { return -1 }
+    join(origin, container, "origin") join(item, container, "content")
+    if file_save(origin, source, length_of(source)) < 0 { return -1 }
+    if rename(source, item) < 0 { delete(origin) rmdir(container) return -1 }
+    return sync()
+}
+func trash_restore(container) -> word {
+    var origin[243] var item[243] var target[243] var info[DIR_ENTRY_WORDS]
+    join(origin, container, "origin") join(item, container, "content")
+    let fd = open(origin, OPEN_READ)
+    if fd < 0 { return -1 }
+    let got = read(fd, target, 242) close(fd)
+    if got <= 0 || got >= 242 { return -1 }
+    target[got] = 0
+    if target[0] != PATH_SEPARATOR || stat(target, info) != 0 { return -1 }
+    if rename(item, target) < 0 { return -1 }
+    if sync() < 0 { return -1 }
+    delete(origin) rmdir(container)
+    return sync()
+}
+func restore_chosen() {
+    if ui_same(here, "/trash") == 0 { say("Open Trash and select an item to restore") return }
+    if chosen_path(path) < 0 { return }
+    if trash_restore(path) < 0 { say("Restore failed: original path may exist or parent is missing") return }
+    gather() build_tree() ui_draw() say("Restored to its original folder")
+}

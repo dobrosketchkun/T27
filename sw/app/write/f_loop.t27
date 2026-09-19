@@ -4,6 +4,14 @@ var save_button = -1
 
 func lay_out() {
     let bottom = win_h - FOOT
+    var b = 0
+    while b < 3 {
+        wid_x[document_tabs[b]] = PAD + b * divide(win_w - PAD * 2, 3)
+        wid_y[document_tabs[b]] = 48 wid_w[document_tabs[b]] = divide(win_w - PAD * 2, 3) - 4
+        b = b + 1
+    }
+    wid_x[recovery_button] = wid_x[view_button] + wid_w[view_button] + 8
+    wid_y[recovery_button] = 8
     wid_x[save_button] = win_w - 100 - PAD
     wid_y[save_button] = 8
     wid_x[file_button] = PAD
@@ -194,6 +202,9 @@ func build_window() {
     view_button = ui_button_fit(0, 0, "View")
     save_button = ui_button(0, 8, 100, 32, "Save")
     wid_value[save_button] = 1
+    recovery_button = ui_button_fit(0, 0, "Recover...")
+    var b = 0
+    while b < 3 { document_tabs[b] = ui_button(0, 48, 180, 32, "Untitled") b = b + 1 }
     page = ui_area(0, 0, 100, 100)
     status = ui_label(PAD, 0, "")
     menu = ui_list(0, 0, 160, 100)
@@ -317,6 +328,8 @@ func main() {
         if what == UI_CLOSED { request_close() continue }
         if what == UI_RESIZED { lay_out() page_geometry() ui_draw() redraw_all() continue }
         if what == save_button { do_save() continue }
+        if what == recovery_button { open_recovery() continue }
+        var b = 0 while b < 3 { if what == document_tabs[b] { switch_document(b) } b = b + 1 }
 
         if asking_for != ASK_NOTHING {
             in_the_box(what)

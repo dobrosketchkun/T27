@@ -7,8 +7,10 @@
 
 func page_geometry() {
     page_x = wid_x[page] + LIST_EDGE + 4
+    if line_numbers { page_x = page_x + cell_w * 5 }
     page_y = wid_y[page] + LIST_EDGE + 2
     page_cols = divide(wid_w[page] - LIST_EDGE * 2 - BAR - 8, cell_w)
+    if line_numbers { page_cols = page_cols - 5 }
     page_rows = divide(wid_h[page] - LIST_EDGE * 2 - BAR - 4, cell_h)
     if page_cols < 1 {
         page_cols = 1
@@ -77,6 +79,7 @@ func wrap_after(l, at) -> word {
 // How many columns of a document line the display line `which` holds.
 func shown_length(which) -> word {
     let l = shown_line[which]
+
     var run = row_len[l] - shown_from[which]
     if wrapping != 0 {
         // To wherever the next piece of the same line starts, which is where
@@ -164,6 +167,12 @@ func scroll_into_view() {
 // a selection that lies about what it holds.
 func draw_shown(which, y) {
     let l = shown_line[which]
+    if line_numbers {
+        var number[12]
+        ui_number(number, 0, l + 1)
+        fill(wid_x[page] + LIST_EDGE, y, cell_w * 5, cell_h, ui_face)
+        if shown_from[which] == 0 { draw_text(wid_x[page] + 6, y, number, ui_dim, -1) }
+    }
     let start = shown_from[which] + left_col
     var run = shown_length(which)
     if wrapping == 0 {

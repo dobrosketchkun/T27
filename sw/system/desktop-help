@@ -1,0 +1,103 @@
+WELCOME
+This desktop is for native documents, programming, pictures and Gemini reading.
+Press F1 in an application for its help. Search matches text without case sensitivity.
+Clear the search and press Enter to read the entire guide.
+
+DESKTOP
+Applications opens the launcher. Type part of an application name to find it.
+Ctrl+Alt+T opens Terminal. Alt+Tab switches windows. Alt+F4 requests close.
+Alt+F9 minimizes; Alt+F10 maximizes. The panel restores minimized windows.
+Settings changes appearance and saves your workspace. The clock displays UTC.
+The bell recalls the latest notification. The monitor button shows the desktop.
+
+FILES
+Files: double-click or Enter opens an item. Home opens /workspace; Up opens its parent.
+Files: Back/Forward and Alt+Left/Right revisit folders; breadcrumbs open ancestors.
+Files: Ctrl+L selects the path. Ctrl+F selects the filename filter.
+Files: Search contents runs recursive literal search in a separate terminal.
+Files: Ctrl-click selects multiple items; Shift-click selects a range; Ctrl+A selects all.
+Files: Ctrl+C copies, Ctrl+X cuts, Ctrl+V pastes (up to 27 items per batch).
+Files: paste targets the selected folder, or the current folder when no folder is selected.
+Files: existing destinations are refused; rename them before copying or moving.
+Files: Escape cancels copying. Completed files remain; a new folder may be partial.
+Files: Delete moves selected files/folders to Trash. It does not erase their content.
+Files: open Trash, choose an item and use Restore from Trash in its context menu.
+Files: Trash/content holds the original item; origin records its original full path.
+Files: restore refuses an existing original path or a missing parent directory.
+Files: right-click for Properties, Open With, Rename (F2), or New folder (F7).
+Files: Bookmark saves the current folder. Places opens bookmarks; Delete removes one.
+Files: Recent opens recently used documents. Sort switches name, size and reverse name.
+Files: filename associations live in /system/openwith; /openwith overrides them.
+Files: Open/Save pickers preserve your clipboard and ask before replacing a file.
+
+WRITE
+Write: click document tabs to switch; Ctrl+N creates one; up to three can be open.
+Write: Ctrl+S saves, Ctrl+O opens, Ctrl+W closes a saved document, Ctrl+Tab switches.
+Write: File offers Save As and explicit UTF-8 import/export.
+Write: documents store native Unicode scalar words, not UTF-8 octets.
+Write: Ctrl+F finds, F3 finds next, Ctrl+H replaces all. Edit offers Go to line.
+Write: Ctrl+Z undoes; Ctrl+A selects all; Ctrl+C/X/V copy, cut and paste.
+Write: View controls wrapping, line numbers and automatic indentation.
+Write: Tab inserts four spaces; Enter retains leading spaces when auto-indent is on.
+Write: unsaved buffers checkpoint after an idle second. Recover opens checkpoints.
+Write: recovered copies are unsaved; Save As chooses where to keep them.
+Write: recovery files preserve text, not undo or the original destination name.
+Write: closing asks Save, Discard or Keep editing for every dirty document.
+Write: save failures keep your work. A sync failure means durability is uncertain.
+
+BROWSE
+Browse reads Gemini capsules and local saved pages; it is not a web browser.
+Browse: type gemini://host/path in the address field. Ctrl+L selects the address.
+Browse: Back/Forward retain history. Bookmark saves the current location.
+Browse: Bookmarks opens saved locations. Save page writes the downloaded octets.
+Browse: local:/path opens a saved UTF-8 Gemini page; local links resolve beside it.
+Browse: the status identifies local documents and remote responses.
+Browse: certificate changes are refused. Check the capsule before changing its pin.
+Browse: unsupported responses can be saved, but are not rendered as Gemini text.
+Browse: oversized or interrupted responses are errors, never successful partial pages.
+
+VIEW
+View: Fit scales the whole picture into the window; 1:1 shows actual pixels.
+View: +/- zooms, arrows and wheel pan; Rotate turns clockwise without changing the file.
+View: Previous/Next opens neighboring PNG/JPEG files when folder access is permitted.
+View: Properties shows dimensions and path; E opens an editable copy in Paint.
+View: delegated file access does not grant access to neighboring pictures.
+View: Paint accepts pictures up to 748 by 384 pixels; larger images are refused.
+
+CALCULATOR
+Calculator: enter an expression and press Enter. Parentheses and unary minus work.
+Calculator: + - * / % ^, sqrt(x), abs(x), sin(x), cos(x), ln(x), exp(x).
+Calculator: angles are radians. pi is 3.142. ans recalls the last successful result.
+Calculator: decimal precision is three places; magnitude is limited to 999999.999.
+Calculator: powers require an integer exponent from -27 to 27.
+Calculator: 0t introduces balanced ternary digits 1, 0 and T (minus one).
+Calculator: the ternary display represents the result's integer part, rounded toward zero.
+Calculator: choose a history row to reuse its result; Copy copies the decimal result.
+
+ARCHIVE MANAGER
+Archive Manager: choose a native .t27ar archive, then Inspect to list its entries.
+Archive Manager: Create stores a folder in the archive path; keep archives outside it.
+Archive Manager: Extract requires a NEW destination folder, preserving existing folders.
+Archive Manager: operations use the same guest archive command as the terminal.
+Archive Manager: Cancel stops work; completed files or staging files may remain.
+Archive Manager: validation detects malformed paths and accidental checksum corruption.
+Archive Manager: archives are not compressed or authenticated.
+Archive Manager: a backup on the same disk is not independent; export a copy off-machine.
+
+SETTINGS AND TASKS
+Settings: Appearance controls theme, text size and desktop background.
+Settings: Save workspace records window locations and launch commands for next startup.
+Settings: Shut down asks applications to close; unresolved unsaved work cancels shutdown.
+Settings: storage figures are native sectors/words, not host bytes.
+Tasks: inspect a process before stopping it. Stop is forceful and loses unsaved work.
+Tasks: ready/input/window/network states explain what a process is waiting for.
+Tasks: memory and I/O figures describe emulated guest resources, not host RAM or CPU.
+
+TROUBLESHOOTING
+Cannot save: check free space and the destination folder; keep the document open.
+Cannot copy: check destination collisions, permission scope, path length and free space.
+Unexpected stop: reopen recovery files, then Save As. Unsynced changes may be lost.
+Damaged disk: make an external copy, then use fsck; repair only after reviewing output.
+Missing glyphs: text preserves Unicode; bundled fonts cover ASCII and Latin-1 only.
+Terminal: manual | pager shows command documentation. edit is the terminal editor.
+Share: export a backup using the documented guest/host file-transfer workflow.

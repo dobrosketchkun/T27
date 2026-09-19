@@ -1,0 +1,78 @@
+// Shared picker transport preserves the user's clipboard.
+func ui_choose_file(how, suggestion, result) -> word {
+    var launch[729]
+    var ends[2]
+    copy_line(launch, "files --choose ", 729)
+    if quote_word(launch, how, 729) < 0 { return -1 }
+    let n = length_of(launch)
+    launch[n] = 32 launch[n + 1] = 0
+    if quote_word(launch, suggestion, 729) < 0 { return -1 }
+    if pipe(ends) < 0 { return -1 }
+    let child = spawn("/system/files", launch, -1, ends[1], -1)
+    close(ends[1])
+    if child < 0 { close(ends[0]) return -1 }
+    // A path fits in the pipe. Read before wait to keep the transport bounded.
+    var used = 0
+    while used < PATH_MAX_WORDS - 1 {
+        let got = read(ends[0], result + used * 3, PATH_MAX_WORDS - 1 - used)
+        if got < 0 { close(ends[0]) wait(child) return -1 }
+        if got == 0 { break }
+        used = used + got
+    }
+    close(ends[0])
+    @(result + used * 3) = 0
+    if wait(child) != 0 || used == 0 { return -1 }
+    return 0
+}
+
+// Shared explicit decision. Escape and window-close always cancel.
+func ui_confirm(title, detail_text, action) -> word {
+    let count = wid_count let focus = wid_focus
+    let previous_first = ui_modal_first let previous_last = ui_modal_last
+    if count + 5 > WIDGETS { return 0 }
+    let box = ui_panel((win_w - 480) / 2, (win_h - 140) / 2, 480, 140)
+    let heading = ui_label(wid_x[box] + 16, wid_y[box] + 16, title)
+    let detail = ui_label(wid_x[box] + 16, wid_y[box] + 48, detail_text)
+    wid_w[heading] = 448 wid_w[detail] = 448
+    let cancel = ui_button(wid_x[box] + 16, wid_y[box] + 94, 140, 32, "Cancel")
+    let accept = ui_button(wid_x[box] + 240, wid_y[box] + 94, 220, 32, action)
+    wid_focus = cancel ui_modal(box, accept)
+    ui_draw()
+    var answer = 0
+    while 1 {
+        let event = ui_event()
+        if event == accept { answer = 1 break }
+        if event == cancel || event == UI_CLOSED || ui_key == KEY_ESCAPE { break }
+        if event == UI_RESIZED { ui_draw() }
+    }
+    var i = count
+    while i < wid_count { wid_kind[i] = KIND_NONE i = i + 1 }
+    wid_count = count wid_focus = focus ui_modal(previous_first, previous_last)
+    ui_draw()
+    return answer
+}
+
+func ui_recent_file(path) {
+    if @path != PATH_SEPARATOR { return }
+    // Confined applications keep their own recent list in their workspace.
+    var name = "/settings/recent-files"
+    if syscall(SYS_AUTHORITY, 0) % 3 != 1 { return }
+    let data = try_alloc(27 * PATH_MAX_WORDS * 3)
+    if data == 0 { return }
+    var count = 1
+    copy_line(data, path, PATH_MAX_WORDS)
+    let fd = open(name, OPEN_READ)
+    if fd >= 0 {
+        var stored_path[PATH_MAX_WORDS]
+        while count < 27 {
+            let n = read(fd, stored_path, PATH_MAX_WORDS)
+            if n != PATH_MAX_WORDS { break }
+            stored_path[PATH_MAX_WORDS - 1] = 0
+            if ui_same(stored_path, path) == 0 { copy_line(data + count * PATH_MAX_WORDS * 3, stored_path, PATH_MAX_WORDS) count = count + 1 }
+        }
+        close(fd)
+    }
+    mkdir("/settings")
+    file_save(name, data, count * PATH_MAX_WORDS)
+    free(data)
+}

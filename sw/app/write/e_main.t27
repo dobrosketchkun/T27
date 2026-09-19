@@ -9,34 +9,7 @@
 // one is always the worse.
 
 func choose_file(how, suggestion) -> word {
-    ui_copy(command, "files --choose ")
-    ui_append(command, how)
-    if @suggestion != 0 {
-        ui_append(command, " ")
-        if quote_word(command, suggestion, PATH_MAX_WORDS) < 0 { say("path too long for dialog") return -1 }
-    }
-    let pid = spawn("/system/files", command, -1, -1, -1)
-    if pid < 0 {
-        say("cannot start the file browser")
-        return -1
-    }
-    if wait(pid) != 0 {
-        return -1                      // cancelled, which is not a failure
-    }
-    let n = clip_get(clip, PATH_MAX_WORDS - 1)
-    if n <= 0 {
-        return -1
-    }
-    var i = 0
-    while i < n {
-        if i >= PATH_MAX_WORDS - 1 {
-            break
-        }
-        @(scratch + i * 3) = clip[i]
-        i = i + 1
-    }
-    @(scratch + i * 3) = 0
-    return 0
+    return ui_choose_file(how, suggestion, scratch)
 }
 
 func set_title() {
@@ -50,6 +23,7 @@ func set_title() {
         ui_append(heading, path)
     }
     window_rename(win_id, heading)
+    document_tabs_draw()
 }
 
 // Anything that moves every row: the page scrolled, the number of display
@@ -75,6 +49,8 @@ func page_moved(was_count, was_top, was_left) -> word {
 // one before it, and a new file with the same number of display lines as the
 // old one would slip through that as "nothing moved".
 func redraw_all() {
+    document_tabs_draw()
+    page_geometry()
     relayout()
     scroll_into_view()
     draw_page()
@@ -119,7 +95,7 @@ func show_where() {
         say("cannot fit or read text; document kept")
         return
     }
-    ui_copy(status_text, "line ")
+    ui_copy(status_text, "Native | line ")
     ui_number(status_text, ui_append(status_text, ""), caret_line + 1)
     ui_append(status_text, ", column ")
     ui_number(status_text, ui_append(status_text, ""), caret_col + 1)
@@ -153,6 +129,7 @@ func do_open() {
         return
     }
     ui_copy(path, scratch)
+    ui_recent_file(path)
     top_shown = 0
     left_col = 0
     set_title()
@@ -163,8 +140,10 @@ func do_save_as() {
     if choose_file("save", path) < 0 {
         return
     }
-    ui_copy(path, scratch)
+    var old_path[PATH_MAX_WORDS]
+    ui_copy(old_path, path) ui_copy(path, scratch)
     do_save()
+    if changed { ui_copy(path, old_path) set_title() }
 }
 
 func do_save() {
@@ -178,6 +157,7 @@ func do_save() {
         return
     }
     buffer_saved()
+    ui_recent_file(path)
     set_title()
     say("saved")
     present()
@@ -247,7 +227,9 @@ func set_menu(which) {
         } else {
             ui_copy(menu_item_of(0), "wrap")
         }
-        menu_count = 1
+        ui_copy(menu_item_of(1), "Line numbers")
+        ui_copy(menu_item_of(2), "Auto indentation")
+        menu_count = 3
     }
     ui_list_rows(menu, menu_at, menu_count)
 }
@@ -334,6 +316,8 @@ func chose_from_menu(item) {
         return
     }
     if which == MENU_VIEW {
+        if item == 1 { line_numbers = 1 - line_numbers redraw_all() return }
+        if item == 2 { auto_indent = 1 - auto_indent say("Auto indentation toggled; Tab inserts four spaces") return }
         wrapping = 1 - wrapping
         left_col = 0
         after_change()

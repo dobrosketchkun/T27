@@ -1,0 +1,32 @@
+var assertion = 0
+func verify(ok) { assertion = assertion + 1 if ok == 0 { puts("FAIL GUI files ") putnum(assertion) puts("\n") exit(1) } }
+func main() {
+    verify(mkdir("/work") == 0)
+    verify(file_save("/work/a note", "kept", 4) == 0)
+    verify(trash_store("/work/a note") == 0)
+    var info[DIR_ENTRY_WORDS]
+    verify(stat("/work/a note", info) == 0)
+    var folder[243]
+    ui_copy(folder, "/trash/item-") ui_number(folder, length_of(folder), getpid()) ui_append(folder, "-0")
+    verify(file_save("/work/a note", "new", 3) == 0)
+    verify(trash_restore(folder) < 0)
+    verify(delete("/work/a note") == 0)
+    verify(trash_restore(folder) == 0)
+    let fd = open("/work/a note", OPEN_READ)
+    var body[5] verify(read(fd, body, 4) == 4 && body[0] == 107) close(fd)
+    verify(trash_store("/trash") < 0)
+    verify(mkdir("/work/sub") == 0)
+    verify(file_save("/work/sub/inside", "ok", 2) == 0)
+    verify(trash_store("/work/sub") == 0)
+    verify(trash_restore(folder) == 0)
+    verify(stat("/work/sub/inside", info) > 0)
+    ui_copy(here, "/work") remember_visit()
+    ui_copy(here, "/work/sub") remember_visit()
+    verify(visit_count == 2 && visit_index == 1)
+    visit_index = 0 ui_copy(here, "/trash") remember_visit()
+    verify(visit_count == 2 && ui_same(visit_at(1), "/trash"))
+    ui_recent_file("/work/a note") ui_recent_file("/work/sub/inside") ui_recent_file("/work/a note")
+    verify(load_locations("/settings/recent-files", recents) == 2)
+    verify(ui_same(recents, "/work/a note"))
+    puts("GUI file workflow checks passed\n") exit(0)
+}

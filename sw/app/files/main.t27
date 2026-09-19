@@ -1,7 +1,7 @@
 // main.t27 — the explorer's window, and its loop.
 
 const TREE_WIDE = 200
-const TOP_HIGH = 56
+const TOP_HIGH = 132
 const FOOT_HIGH = 40
 
 // Everything is placed from the window's size rather than from numbers, so
@@ -26,6 +26,17 @@ func content_search() {
 
 func lay_out() {
     let inner_top = TOP_HIGH
+    var action_x = PAD
+    var controls[7]
+    controls[0] = back_button controls[1] = forward_button controls[2] = bookmark_button
+    controls[3] = places_button controls[4] = recent_button controls[5] = trash_button controls[6] = sort_button
+    var control = 0
+    while control < 7 {
+        let id = controls[control]
+        wid_x[id] = action_x wid_y[id] = 52 action_x = action_x + wid_w[id] + 4
+        control = control + 1
+    }
+    build_crumbs()
     // The status line keeps the foot; the picking strip goes above it, and the
     // lists give up the room. Both used to sit at the same height, one on top
     // of the other.
@@ -124,6 +135,7 @@ func read_arguments() {
             i = i + 1
         }
         ui_copy(suggested, an_arg + last * 3)
+        if last > 0 { parent_of(start_in, an_arg) }
     }
 }
 
@@ -158,6 +170,7 @@ func in_the_list() {
         return
     }
     if ui_what == UI_CHOSE {
+        select_row(ui_row)
         if choosing != CHOOSE_NOTHING {
             chose_while_picking(ui_row)
         }
@@ -196,7 +209,15 @@ func a_key() {
     if ui_control() > 0 && (ui_key == 6 || ui_key == 102 || ui_key == 70) {
         wid_focus = search_field field_anchor[search_field] = 0 field_cursor[search_field] = field_length[search_field] ui_show(search_field) return
     }
+    if ui_alt() > 0 && ui_key == KEY_LEFT { history_go(-1) return }
+    if ui_alt() > 0 && ui_key == KEY_RIGHT { history_go(1) return }
     if wid_focus >= 0 && wid_kind[wid_focus] == KIND_FIELD { return }
+    if ui_control() > 0 {
+        if ui_key == 97 || ui_key == 1 { var i = 0 while i < found { selected[i] = 1 i = i + 1 } ui_show(main_list) return }
+        if ui_key == 99 || ui_key == 3 { hold(0) return }
+        if ui_key == 120 || ui_key == 24 { hold(1) return }
+        if ui_key == 118 || ui_key == 22 { paste() return }
+    }
     // What these keys do elsewhere. A file manager where the only way to make
     // a folder is a menu is a file manager somebody has to be shown.
     if ui_key == KEY_F2 {
@@ -224,12 +245,22 @@ func main() {
         warn("explorer: no window")
         exit(1)
     }
-    ui_minimum(560, 320)
+    ui_minimum(820, 420)
     load_rules()
     read_arguments()
     if choosing == CHOOSE_OPEN { window_rename(win_id, "Open file") }
     if choosing == CHOOSE_SAVE { window_rename(win_id, "Save file") }
 
+    back_button = ui_button_fit(0, 0, "Back")
+    forward_button = ui_button_fit(0, 0, "Forward")
+    bookmark_button = ui_button_fit(0, 0, "Bookmark")
+    places_button = ui_button_fit(0, 0, "Places")
+    recent_button = ui_button_fit(0, 0, "Recent")
+    trash_button = ui_button_fit(0, 0, "Trash")
+    sort_button = ui_button_fit(0, 0, "Sort: name")
+    var crumb = 0
+    while crumb < 9 { crumb_buttons[crumb] = ui_button_fit(0, 0, "/") ui_hide(crumb_buttons[crumb]) crumb = crumb + 1 }
+    bookmark_count = load_locations("/settings/file-bookmarks", bookmarks)
     home_button = ui_button_fit(PAD, PAD, "Home")
     up_button = ui_button_fit(PAD, PAD, "Up")
     path_field = ui_field(0, 0, 200)
@@ -239,13 +270,15 @@ func main() {
     main_list = ui_list(0, 0, 100, 100)
     row_height[tree_list] = 28 row_height[main_list] = 28
     ui_list_icons(main_list, icons)
+    if choosing == CHOOSE_NOTHING { list_selection[main_list] = selected }
     status = ui_label(PAD, 0, "")
     // Made with the longer of the two words it will ever say: a button that
     // fits its first label and not its second clips the second.
     view_button = ui_button_fit(0, 0, "Details")
     content_search_button = ui_button_fit(0, 0, "Search contents")
     // Last, so they are on top for both drawing and pressing -- see ui_at.
-    menu = ui_list(0, 0, 150, 100)
+    places = ui_list(0, 0, 600, 300) ui_hide(places)
+    menu = ui_list(0, 0, 220, 100)
     build_menu()
     ui_hide(menu)
     ask_panel = ui_panel(0, 0, 360, 110)
@@ -289,14 +322,49 @@ func main() {
 
     while 1 == 1 {
         var what = UI_NOTHING
-        if file_copy_input >= 0 { what = ui_event_within(0) }
+        if operation_active || file_copy_input >= 0 { what = ui_event_within(20) }
         else { what = ui_event() }
         if what == UI_CLOSED {
+            if operation_pid >= 0 { kill(operation_pid) wait(operation_pid) }
             file_copy_cancel()
             exit(0)
         }
         if what == UI_RESIZED { lay_out() ui_draw() continue }
-        copy_tick()
+        if operation_active { batch_tick() } else { copy_tick() }
+        if ui_hidden(places) == 0 {
+            if ui_key == KEY_ESCAPE { close_places() continue }
+            let row = wid_value[places]
+            if ui_key == KEY_DELETE && places_mode == 0 && row >= 0 && row < bookmark_count {
+                var i = row while i + 1 < bookmark_count { ui_copy(bookmarks + i * PATH_MAX_WORDS * 3, bookmarks + (i + 1) * PATH_MAX_WORDS * 3) i = i + 1 }
+                bookmark_count = bookmark_count - 1
+                if file_save("/settings/file-bookmarks", bookmarks, bookmark_count * PATH_MAX_WORDS) < 0 { say("Cannot save bookmarks") }
+                show_places(0) continue
+            }
+            if what == places && ui_what == UI_OPENED && row >= 0 {
+                ui_copy(path, place_rows[row]) close_places()
+                if places_mode == 0 { go_to(path) }
+                else { if ui_launch(opener_for(path), 0, path) < 0 { say("Cannot open recent file") } }
+            }
+            continue
+        }
+        if what == back_button { history_go(-1) }
+        if what == forward_button { history_go(1) }
+        if what == bookmark_button { add_bookmark() }
+        if what == places_button { show_places(0) continue }
+        if what == recent_button { show_places(1) continue }
+        if what == trash_button { mkdir("/trash") go_to("/trash") }
+        if what == sort_button {
+            sort_mode = modulo(sort_mode + 1, 3)
+            if sort_mode == 0 { wid_label[sort_button] = "Sort: name" }
+            if sort_mode == 1 { wid_label[sort_button] = "Sort: size" }
+            if sort_mode == 2 { wid_label[sort_button] = "Sort: Z-A" }
+            gather() ui_draw()
+        }
+        crumb = 0
+        while crumb < crumb_count {
+            if what == crumb_buttons[crumb] { go_to(crumb_paths + crumb * PATH_MAX_WORDS * 3) break }
+            crumb = crumb + 1
+        }
 
         // The box asking for a name is on top of everything and takes the
         // whole window until it is answered: that is what asking means.
