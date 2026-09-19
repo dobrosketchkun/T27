@@ -124,7 +124,18 @@ func script_main() {
 }
 func shell_jobs(block, command) {
     var argument[32] var requested = -1 last_status = 0
-    if word_of(command, 1, argument, 32) >= 0 { requested = cli_number(argument) }
+    let parsed = word_of(command, 1, argument, 32)
+    if parsed >= 0 && same_line(argument, "--help") { puts("jobs [pid] lists children; wait [pid] collects their exit status\n") return }
+    if parsed == -2 || word_of(command, 2, token, PATH_MAX_WORDS) != -1 { warn("sh: expected one optional pid\n") last_status = 2 return }
+    if parsed >= 0 {
+        requested = 0 var digit = 0
+        if parsed == 0 { warn("sh: invalid pid\n") last_status = 2 return }
+        while argument[digit] != 0 {
+            let c = argument[digit]
+            if c < 48 || c > 57 || requested > 1000000 { warn("sh: invalid pid\n") last_status = 2 return }
+            requested = requested * 10 + c - 48 digit = digit + 1
+        }
+    }
     var found = 0 var i = 0
     while i < job_capacity {
         if jobs[i] > 0 && (requested < 0 || requested == jobs[i]) {
