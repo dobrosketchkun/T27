@@ -391,20 +391,42 @@ The kernel starts the guest `session` service for a graphical boot. It applies
 shared settings, starts the panel, and restores the explicitly saved workspace.
 Desktop launches belong to the session, so restarting the panel preserves apps.
 Use `sessionctl save`, `restart-panel`, `status`, or `shutdown`; shutdown saves
-the workspace, requests window closure, then allows five seconds for checkpoints
-before closing remaining processes. `sessionctl launch /system/program` and
+the workspace and requests normal window closure. Unsaved-document decisions
+remain interactive; if a window is still open after thirty seconds, shutdown is
+cancelled without killing the work. `sessionctl launch /system/program` and
 `sessionctl open /system/write /path` use the same managed launch path as Files.
-Workspace restoration reopens launch commands; it does not reconstruct cursor
+Workspace restoration reopens launch commands with their normal rectangle,
+maximized/snapped state and minimized state. It does not reconstruct cursor
 positions or replace the editor recovery files. Missing programs/documents fail
 individually without preventing the rest of the desktop from starting.
 
-Settings requests the shared background through credentialed IPC; the session
-owns `/settings/desktop`. Saved launch commands live in `/settings/workspace`.
+Settings controls the shared background, light/dark appearance and interface
+text size through credentialed IPC. It also offers Save workspace and Shut down.
+The session owns `/settings/desktop` and `/settings/appearance`; saved launch
+commands and geometry live in `/settings/workspace`.
 `/services` is publicly readable and protected against restricted writes. The
 endpoint record is discovery, not authority: privileged requests require
 kernel-supplied administrative peer credentials. The panel acknowledges its first
-draw before the root graphical shell accepts commands. Automatic panel restarts
-are limited to three attempts per minute, with a one-second delay.
+draw before desktop launch requests proceed. Graphical boot has no initial
+terminal; Ctrl+Alt+T opens one. Automatic panel restarts are limited to three
+attempts per minute, with a one-second delay, then a recovery terminal opens.
+A failed session opens a usable recovery shell. Headless and rescue boot still
+start the shell directly.
+
+The launcher lists runnable files with adjacent `.desktop` metadata in `/apps`
+and `/system`. The first line is a friendly title (up to 80 characters), the
+second a description (up to 161); the executable is the metadata basename.
+Search matches either line without ASCII case sensitivity. `.app` manifests
+still govern authority, quotas and workspace policy. Adding presentation metadata
+does not grant permissions. Short notifications use `session::notify` (at most
+27 characters) and appear as dismissible panel messages.
+
+The shared toolkit supplies nested edge packing, minimum window dimensions,
+modal focus, Tab/Shift+Tab navigation and editable proportional text fields.
+Fields support selection, clipboard operations, Home/End and word navigation.
+The guest renders Inter interface text and Noto Sans Mono document/terminal text
+from native coverage data; the bitmap font remains the rescue display. No host
+font service draws the desktop. See [GUI.md](GUI.md) for controls and evidence.
 
 View also accepts selected-document delegation. Press E to send decoded native
 pixels to Paint through a descriptor, preserving the viewer's authority limits.
@@ -436,7 +458,7 @@ rejects embedded NULs. The bundled font covers ASCII and Latin-1; unsupported
 characters remain intact in documents and render as `?`. This is not a shaping,
 bidirectional-layout or input-method implementation.
 
-Files' **find text** button searches the current directory recursively for the
+Files' **Search contents** button searches the current directory recursively for the
 literal, case-sensitive query in its search field. Results appear in a separate
 terminal as `path:line`; Files remains usable. Close that terminal to cancel.
 `search` skips runnable files, streams content in bounded chunks, yields during

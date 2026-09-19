@@ -1,7 +1,7 @@
 # Ternary Machine — Project Charter
 
 
-The active desktop maturity milestone is [GUI.md](GUI.md).
+The completed desktop maturity milestone is [GUI.md](GUI.md).
 A balanced-ternary computer, emulated on a modern PC, built up to a graphical
 operating system.
 

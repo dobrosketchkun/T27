@@ -21,7 +21,7 @@ OUT = ROOT / "docs" / "screenshots"
 
 # Where paint puts things, so a script can click them by name rather than by
 # a number somebody has to work out again after every change.
-PAINT_X, PAINT_Y = 79, 134                      # its window, on the screen
+PAINT_X, PAINT_Y = 80, 156                      # its window, on the screen
 PICTURE_X, PICTURE_Y = PAINT_X + 139, PAINT_Y + 61
 
 
@@ -91,7 +91,7 @@ def shot_shell(s: Shot) -> None:
 
 def shot_files(s: Shot) -> None:
     s.wait(320)
-    s.click((816, 637), after=200)                  # the icons/details toggle
+    s.wait(200)
 
 
 def shot_write(s: Shot) -> None:
@@ -128,15 +128,11 @@ def shot_view(s: Shot) -> None:
     s.wait(700)                                     # 950 by 700, decoded here
 
 
-# The one picture here that needs the internet: it is the machine reading a
-# real capsule, and a local stand-in would be a picture of a stand-in.
+# A local protocol fixture keeps the screenshot reproducible without depending
+# on an external capsule. DNS, TLS, page parsing and drawing remain guest work;
+# the README identifies the pictured page as a local test capsule.
 def shot_browse(s: Shot) -> None:
-    s.wait(1500)
-
-
-def shot_launcher(s: Shot) -> None:
-    s.wait(260)
-    s.click((66, 18), after=120)                    # the panel's programs menu
+    s.wait(2400)
 
 
 SHOTS = [
@@ -145,13 +141,16 @@ SHOTS = [
     ("write", "write /notes.txt &\n", shot_write),
     ("paint", "paint &\n", shot_paint),
     ("view", "view /system/tall.png &\n", shot_view),
-    ("launcher", "view /system/testcard.png &\n", shot_launcher),
+    ("launcher", "", lambda s: s.wait(400)),
+    ("desktop", "", lambda s: s.wait(200)),
+    ("settings", "", lambda s: s.wait(500)),
+    ("settings-dark", "", lambda s: s.wait(1000)),
     ("browse", "browse gemini://geminiprotocol.net/ &\n", shot_browse),
 ]
 
-# All the same shape, so they tile. Everything worth seeing in these shots is
-# in the top left of a 1280 by 720 screen.
-CROP = (0, 0, 896, 672)
+# Keep the full guest frame so the desktop, panel and window placement remain
+# visible and every screenshot has the same shape.
+CROP = (0, 0, 1280, 720)
 
 
 def read_ppm(path: Path) -> tuple[int, int, bytes]:
@@ -185,11 +184,34 @@ def take(gui: Path, rom: Path, disk: Path, name: str, typed: str, build) -> Path
     build(s)
     s.wait(60)
     ppm = ROOT / "build" / "shot.ppm"
+    import do
+    typed_script = "".join(s.keys)
+    mouse_script = ";".join(s.steps)
+    frames = len(s.steps) + 4
+    if name in ("desktop", "launcher", "settings", "settings-dark"):
+        typed_script = "\0" * 80
+        if name != "desktop":
+            typed_script += "\x1b[32;3u"
+            if name.startswith("settings"):
+                typed_script += "\0" * 100 + "settings\n"
+            if name == "settings-dark":
+                spaced = "\0" * 10
+                typed_script += "\0" * 120 + spaced.join(["\t", "\t", "\r", "\t", "\t", "\r", "\t", "\r"])
+                typed_script += "\0" * 100 + spaced.join(["\t", "\x1b[B", "\x1b[9;2u", "\r"])
+    else:
+        if name != "shell":
+            from tas.generated import isa
+            typed_script += "\x1b[9;3u" + "\0" * 10 + f"\x1b[{isa.KEY_F9};3u" + "\0" * 60
+            mouse_script += ";" + ";".join(["1200,700,-"] * 72)
+            frames += 72
+        typed_script = do.desktop_keys(typed_script)
+        mouse_script = do.desktop_mouse(mouse_script)
+        frames += 140
     result = subprocess.run(
         [str(gui), "--rom", str(rom), "--disk", str(disk),
-         "--frames", str(len(s.steps) + 4), "--screenshot", str(ppm),
-         "--mouse", ";".join(s.steps)],
-        input="".join(s.keys).encode("utf-8"),
+         "--frames", str(frames), "--screenshot", str(ppm),
+         "--mouse", mouse_script],
+        input=typed_script.encode("utf-8"),
         capture_output=True,
         timeout=900,
     )
@@ -209,6 +231,30 @@ def take_all(gui: Path, rom: Path, disk: Path, wanted: list[str]) -> int:
     for name, typed, build in SHOTS:
         if wanted and name not in wanted:
             continue
-        out = take(gui, rom, disk, name, typed, build)
+        servers = []
+        if name == "browse":
+            import do
+            resolver, _, servers = do._dns_and_greeting("capsule.test", "127.0.0.1", b"")
+            port, capsule = do._gemini_capsule(
+                "20 text/gemini\r\n# T27 documentation\n\n"
+                "A desktop for a balanced-ternary computer.\n\n"
+                "## Getting started\n"
+                "=> /desktop Desktop and keyboard shortcuts\n"
+                "=> /files Working with files\n"
+                "=> /development Build programs on this machine\n\n"
+                "## Inside the system\n"
+                "The guest resolved this address, negotiated TLS,\n"
+                "and rendered the page into its own window.\n\n"
+                "This is a local test capsule.\n")
+            servers += capsule
+            typed = f"echo 127.0.0.1:{resolver} > /resolver\nbrowse gemini://capsule.test:{port}/ &\n"
+        try:
+            out = take(gui, rom, disk, name, typed, build)
+        finally:
+            for server in servers:
+                try:
+                    server.shutdown()
+                except Exception:
+                    server.close()
         print(f"  {out.relative_to(ROOT)} — {out.stat().st_size // 1024}K")
     return 0

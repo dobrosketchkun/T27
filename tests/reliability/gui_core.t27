@@ -60,6 +60,10 @@ func main() {
     let button = ui_button(150, 20, 100, 32, "Continue")
     ui_traverse() verify(wid_focus == button)
     wid_enabled[field] = 0 ui_traverse() verify(wid_focus == button)
+    var task_label[WIN_TITLE_WORDS]
+    copy_line(raw_titles + win_id * WIN_TITLE_WORDS * 3, "gemini://capsule.test/", WIN_TITLE_WORDS)
+    task_title(win_id, task_label)
+    verify(ui_same(task_label, "gemini://capsule.test/"))
     ui_measure() ui_draw()
     fill(30, 60, 100, 50, ui_rgb(51, 102, 153))
     window_rename(win_id, "Renaming preserves window contents")

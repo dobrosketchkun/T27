@@ -23,11 +23,11 @@ Everything in the pictures below was written for this machine — the emulator, 
 </tr>
 <tr>
 <td width="50%"><img src="docs/screenshots/launcher.png" alt="The panel with the launcher open over a picture"><br> <sub><b>The panel and the launcher.</b> Windows are composited by the kernel; a program only ever draws into its own surface.</sub></td>
-<td width="50%"><img src="docs/screenshots/browse.png" alt="A Gemini capsule open in the browser"><br> <sub><b>The Gemini browser, on the real internet.</b> The machine resolved the name, agreed a key with X25519, and sealed and opened the ChaCha20-Poly1305 records itself.</sub></td>
+<td width="50%"><img src="docs/screenshots/browse.png" alt="A Gemini capsule open in the browser"><br> <sub><b>The Gemini browser.</b> A reproducible local test capsule: the guest resolves its name, negotiates TLS, parses the page and draws it.</sub></td>
 </tr>
 <tr>
 <td width="50%"><img src="docs/screenshots/shell.png" alt="A shell window: the assembler running on the machine"><br> <sub><b>And its own assembler.</b> <code>asm</code> is the same assembler as the one on the host, ported to the language the system is written in.</sub></td>
-<td width="50%"></td>
+<td width="50%"><img src="docs/screenshots/settings.png" alt="Appearance settings on the graphical desktop"><br> <sub><b>The desktop.</b> Light and dark appearance, readable guest-rendered fonts, persistent window geometry and keyboard navigation.</sub></td>
 </tr>
 </table>
 
@@ -65,6 +65,9 @@ independent modem connections, descriptor delegation, session restoration,
 larger documents and UTF-8 import/export are tracked in
 [docs/PLATFORM.md](docs/PLATFORM.md). Native text remains one character per word;
 Files can search document contents in a separate terminal.
+The [desktop milestone](docs/GUI.md) adds direct graphical startup, a searchable
+launcher, shared appearance settings, window snapping and a consistent toolkit.
+Use Alt+Space for Applications and Ctrl+Alt+T for Terminal.
 Only current contracts are supported. Rebuild obsolete disks, executables,
 packages and snapshots rather than retaining migration or compatibility modes.
 

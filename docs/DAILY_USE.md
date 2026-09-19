@@ -126,3 +126,8 @@ restored its memory baseline. Worst editor redraw completion was
 
 Guest/hardware/spec source SHA-256 throughout the soak:
 `e6d82ed699d9e56f1dc6a0303c4be33df8b31415373a0efda53469225d81365b`.
+
+The current graphical desktop is documented in [GUI.md](GUI.md). It boots into
+the session without an initial terminal, and Settings offers appearance changes,
+Save workspace and Shut down. The session restores saved normal geometry and
+snap/minimize state. Recovery remains available if the graphical session fails.

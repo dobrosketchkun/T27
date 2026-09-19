@@ -228,6 +228,7 @@ func task_title(id, into) {
     let raw = raw_titles + id * WIN_TITLE_WORDS * 3
     var last = 0 var i = 0
     while @(raw + i * 3) != 0 { if @(raw + i * 3) == 47 { last = i + 1 } i = i + 1 }
+    if last > 0 && @(raw + last * 3) == 0 { last = 0 }
     if last > 0 && @raw == 42 { ui_copy(into, "* ") ui_append(into, raw + last * 3) }
     else { copy_line(into, raw + last * 3, WIN_TITLE_WORDS) }
 }
