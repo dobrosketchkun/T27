@@ -4,9 +4,13 @@ const MANAGED = 54
 const COMMAND_WORDS = 729
 var children[MANAGED]
 var commands[MANAGED]
+var geometry[MANAGED * 6]
+var restore_pending[MANAGED]
+var window_state[13]
+var window_ids[WIN_WINDOWS]
 var packet[IPC_HEADER_WORDS + IPC_PAYLOAD_WORDS]
 var process_info[16]
-var command[COMMAND_WORDS]
+var command[COMMAND_WORDS + 162]
 var panel = -1
 var panel_ready = 0
 var panel_attempts = 0
@@ -16,6 +20,7 @@ var headless = 0
 var background = 0
 var stopping = 0
 var stop_at = 0
+var recovery_started = 0
 
 func apply_background(choice) -> word {
     if choice < 0 || choice > 4 { return -1 }
@@ -44,7 +49,7 @@ func start_command(text) -> word {
     copy_line(saved, text, COMMAND_WORDS)
     let pid = spawn(path, text, -1, -1, -1)
     if pid < 0 { free(saved) return -1 }
-    children[slot] = pid commands[slot] = saved
+    children[slot] = pid commands[slot] = saved restore_pending[slot] = 0
     return pid
 }
 
@@ -57,6 +62,23 @@ func save_workspace() -> word {
     while i < MANAGED {
         if children[i] >= 0 {
             let text = commands[i]
+            let window = managed_window(children[i])
+            var shape[6]
+            if window >= 0 {
+                window_control(window, 0, window_state)
+                var field = 0
+                while field < 4 { shape[field] = window_state[9 + field] field = field + 1 }
+                shape[4] = window_state[4] shape[5] = window_state[5]
+            }
+            var prefix[162]
+            prefix[0] = 0
+            var column = 0
+            while column < 6 {
+                append_number(prefix, shape[column])
+                let end = length_of(prefix) prefix[end] = 32 prefix[end + 1] = 0
+                column = column + 1
+            }
+            if write(fd, prefix, length_of(prefix)) != length_of(prefix) { bad = 1 break }
             let size = length_of(text)
             if write(fd, text, size) != size || write(fd, "\n", 1) != 1 { bad = 1 break }
         }
@@ -76,10 +98,10 @@ func restore_workspace() {
     while read(fd, c, 1) == 1 {
         if c[0] == 10 {
             command[count] = 0
-            if bad == 0 && count > 0 { start_command(command) }
+            if bad == 0 && count > 0 { restore_command() }
             count = 0 bad = 0
         } else {
-            if c[0] == 0 || count >= COMMAND_WORDS - 1 { bad = 1 }
+            if c[0] == 0 || count >= COMMAND_WORDS + 161 { bad = 1 }
             else { command[count] = c[0] count = count + 1 }
         }
     }
@@ -93,7 +115,15 @@ func panel_tick() {
         wait(panel) panel = -1 panel_ready = 0 panel_due = ticks() + 1000
     }
     if ticks() - panel_since >= 60000 { panel_since = ticks() panel_attempts = 0 }
-    if panel_attempts >= 3 || ticks() < panel_due { return }
+    if panel_attempts >= 3 {
+        if recovery_started == 0 {
+            recovery_started = 1
+            spawn("/system/term", "term", -1, -1, -1)
+            warn("session: panel failed repeatedly; recovery terminal opened\n")
+        }
+        return
+    }
+    if ticks() < panel_due { return }
     panel_attempts = panel_attempts + 1
     panel = spawn("/system/panel", "panel", -1, -1, -1)
     if panel < 0 { panel_due = ticks() + 1000 }
@@ -104,7 +134,9 @@ func reap_children() {
     while i < MANAGED {
         if children[i] >= 0 {
             if proc(children[i], process_info) == 0 || process_info[0] == 4 {
-                wait(children[i]) children[i] = -1
+                let status = wait(children[i])
+                if status != 0 { notify_panel("Application failed") }
+                children[i] = -1
                 free(commands[i]) commands[i] = 0
             }
         }
@@ -114,13 +146,13 @@ func reap_children() {
 
 func begin_shutdown() -> word {
     if save_workspace() < 0 { return -1 }
-    stopping = 1 stop_at = ticks() + 5000
+    stopping = 1 stop_at = ticks() + 30000
     var windows[WIN_WINDOWS]
-    var info[6]
+    var info[13]
     let count = window_list(windows, WIN_WINDOWS)
     var i = 0
     while i < count {
-        if window_info(windows[i], info) == 0 && info[WIN_OFF_COLUMNS / 3] == 0 {
+        if window_control(windows[i], 0, info) == 0 {
             window_close(windows[i])
         }
         i = i + 1
@@ -158,6 +190,17 @@ func handle_request() {
             choice[0] = packet[8]
             if file_save("/settings/desktop", choice, 1) == 0 { result[0] = apply_background(choice[0]) }
         }
+        if operation == 11 && packet[6] >= 0 && packet[8] > 0 && packet[8] <= IPC_PAYLOAD_WORDS {
+            if seek(packet[6], 0, SEEK_START) == 0 && read(packet[6], command, packet[8]) == packet[8] {
+                command[packet[8]] = 0 notify_panel(command) result[0] = 0
+            }
+        }
+        if operation == 9 { result[0] = interface_text(3, 0) }
+        if operation == 10 && (packet[8] == 0 || packet[8] == 1 || packet[8] == 3 || packet[8] == 4) {
+            var appearance[1]
+            appearance[0] = packet[8]
+            if file_save("/settings/appearance", appearance, 1) == 0 { result[0] = interface_text(4, appearance[0]) }
+        }
         if operation == 6 { result[0] = begin_shutdown() }
         if operation == 7 && panel_ready { result[0] = panel }
         if operation == 8 && packet[1] == panel { panel_ready = 1 result[0] = 0 }
@@ -172,12 +215,18 @@ func main() {
     if arg(1, option, 32) >= 0 && same_line(option, "--headless") { headless = 1 }
     var i = 0
     while i < MANAGED { children[i] = -1 i = i + 1 }
+    mkdir("/workspace")
     mkdir("/settings")
     mkdir("/services")
     var choice[1]
     let fd = open("/settings/desktop", OPEN_READ)
     if fd >= 0 { if read(fd, choice, 1) != 1 { choice[0] = 0 } close(fd) }
     if apply_background(choice[0]) < 0 { apply_background(0) }
+    let appearance_file = open("/settings/appearance", OPEN_READ)
+    if appearance_file >= 0 {
+        if read(appearance_file, choice, 1) == 1 { interface_text(4, choice[0]) }
+        close(appearance_file)
+    }
     var endpoint[1]
     endpoint[0] = ipc_endpoint(-1)
     if file_save("/services/session", endpoint, 1) < 0 { warn("session: endpoint publication failed\n") exit(1) }
@@ -189,8 +238,22 @@ func main() {
         if wait_set(interests, 1, 250) == 1 && ipc_receive(packet) == 1 { handle_request() }
         reap_children()
         panel_tick()
+        restore_windows()
         diagnostics_poll()
-        if stopping && ticks() >= stop_at {
+        if stopping {
+            var all_windows[WIN_WINDOWS]
+            var info[13]
+            let open_windows = window_list(all_windows, WIN_WINDOWS)
+            var pending = 0
+            var window_index = 0
+            while window_index < open_windows {
+                if window_control(all_windows[window_index], 0, info) == 0 { pending = pending + 1 }
+                window_index = window_index + 1
+            }
+            if pending > 0 {
+                if ticks() >= stop_at { stopping = 0 notify_panel("Shutdown cancelled") }
+                continue
+            }
             var remaining[WIN_WINDOWS]
             let count = window_list(remaining, WIN_WINDOWS)
             i = 0
@@ -205,4 +268,91 @@ func main() {
             delete("/services/session") sync() exit(0)
         }
     }
+}
+
+func append_number(text, value) {
+    var n = value
+    var digits[27]
+    var count = 0
+    if n < 0 { n = 0 - n }
+    while n > 0 { digits[count] = modulo(n, 10) + 48 count = count + 1 n = divide(n, 10) }
+    var at = length_of(text)
+    if value < 0 { @(text + at * 3) = 45 at = at + 1 }
+    if count == 0 { @(text + at * 3) = 48 at = at + 1 }
+    while count > 0 { count = count - 1 @(text + at * 3) = digits[count] at = at + 1 }
+    @(text + at * 3) = 0
+}
+
+func belongs_to(owner, parent) -> word {
+    var pid = owner var depth = 0
+    var resources[4]
+    while depth < 81 {
+        if pid == parent { return 1 }
+        if syscall(SYS_RESOURCES, pid, resources) != 1 || resources[2] == pid || resources[2] < 0 { return 0 }
+        pid = resources[2] depth = depth + 1
+    }
+    return 0
+}
+
+func managed_window(pid) -> word {
+    let count = window_list(window_ids, WIN_WINDOWS)
+    var i = 0
+    while i < count {
+        if window_control(window_ids[i], 0, window_state) == 0 && belongs_to(window_state[6], pid) { return window_ids[i] }
+        i = i + 1
+    }
+    return -1
+}
+
+func restore_command() {
+    var shape[6] var token[32]
+    var i = 0 var offset = 0
+    while i < 6 {
+        if word_of(command, i, token, 32) < 0 { return }
+        shape[i] = number_of(token)
+        while command[offset] != 0 && command[offset] != 32 { offset = offset + 1 }
+        while command[offset] == 32 { offset = offset + 1 }
+        i = i + 1
+    }
+    let pid = start_command(command + offset * 3)
+    if pid < 0 || shape[2] <= 0 || shape[3] <= 0 { return }
+    i = 0
+    while i < MANAGED {
+        if children[i] == pid {
+            var field = 0
+            while field < 6 { geometry[i * 6 + field] = shape[field] field = field + 1 }
+            restore_pending[i] = ticks() + 30000 return
+        }
+        i = i + 1
+    }
+}
+
+func restore_windows() {
+    var i = 0
+    while i < MANAGED {
+        if restore_pending[i] > 0 {
+            if children[i] < 0 || ticks() >= restore_pending[i] { restore_pending[i] = 0 }
+            else {
+                let window = managed_window(children[i])
+                if window >= 0 {
+                    window_control(window, 6, geometry + i * 18)
+                    let mode = geometry[i * 6 + 4]
+                    if mode == 1 { window_control(window, 2, 0) }
+                    if mode == 2 { window_control(window, 4, 0) }
+                    if mode == 3 { window_control(window, 5, 0) }
+                    if geometry[i * 6 + 5] { window_control(window, 1, 0) }
+                    restore_pending[i] = 0
+                }
+            }
+        }
+        i = i + 1
+    }
+}
+
+func notify_panel(message) {
+    if panel < 0 { warn(message) warn("\n") return }
+    let endpoint = ipc_endpoint(panel)
+    if endpoint <= 0 { return }
+    let size = length_of(message)
+    if size > 0 && size <= IPC_PAYLOAD_WORDS { ipc_send(endpoint, 0, message, size, -1) }
 }

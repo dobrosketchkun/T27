@@ -154,16 +154,25 @@ func main() {
     name_at = alloc(task_capacity * 3)
     icons = alloc(task_capacity * 3)
     pids = alloc(task_capacity * 3)
-    if ui_open("tasks", 460, 380) < 0 {
+    if ui_open("Tasks", 460, 380) < 0 {
         warn("tasks: no window\n")
         exit(1)
     }
-    heading = ui_label(PAD * 2, PAD * 2, "")
-    list = ui_list(PAD * 2, 40, 436, 240)
-    stop_button = ui_button_fit(PAD * 2, 296, "stop")
-    close_button = ui_button_fit(wid_x[stop_button] + wid_w[stop_button] + PAD,
-                                 296, "close")
-    status = ui_label(PAD * 2, 344, "")
+    ui_minimum(400, 320)
+    heading = ui_heading(0, 0, "Running tasks")
+    ui_pack(heading, -1, 1, 32)
+    status = ui_label(0, 0, "")
+    ui_pack(status, -1, 2, 24)
+    let actions = ui_panel(0, 0, 100, 44)
+    ui_pack(actions, -1, 2, 44)
+    stop_button = ui_button(0, 0, 140, 32, "Stop task")
+    ui_pack(stop_button, actions, 3, 140)
+    close_button = ui_button(0, 0, 120, 32, "Close")
+    ui_pack(close_button, actions, 4, 120)
+    list = ui_list(0, 0, 400, 200)
+    ui_pack(list, -1, 0, 0)
+    list_empty[list] = "No tasks"
+    ui_layout()
     gather()
     ui_draw()
 

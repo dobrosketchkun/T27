@@ -1,8 +1,8 @@
 // main.t27 — the explorer's window, and its loop.
 
 const TREE_WIDE = 200
-const TOP_HIGH = 40
-const FOOT_HIGH = 28
+const TOP_HIGH = 56
+const FOOT_HIGH = 40
 
 // Everything is placed from the window's size rather than from numbers, so
 // that resizing it puts things where they should be instead of leaving them
@@ -10,6 +10,7 @@ const FOOT_HIGH = 28
 const PICK_HIGH = 38                   // the strip with the name and the buttons
 
 var content_search_button = -1
+var home_button = -1
 
 func content_search() {
     let query = field_at(search_field)
@@ -45,17 +46,19 @@ func lay_out() {
         wid_y[choose_cancel] = bottom + 2
     }
 
-    wid_x[up_button] = PAD
-    wid_y[up_button] = PAD
+    wid_x[home_button] = PAD
+    wid_y[home_button] = 12
+    wid_x[up_button] = wid_w[home_button] + PAD * 2
+    wid_y[up_button] = 12
 
     let path_x = wid_x[up_button] + wid_w[up_button] + PAD
     let search_wide = 200
     wid_x[path_field] = path_x
-    wid_y[path_field] = PAD
+    wid_y[path_field] = 12
     wid_w[path_field] = win_w - path_x - search_wide - PAD * 2
 
     wid_x[search_field] = win_w - search_wide - PAD
-    wid_y[search_field] = PAD
+    wid_y[search_field] = 12
     wid_w[search_field] = search_wide
 
     wid_x[tree_list] = PAD
@@ -187,6 +190,13 @@ func in_the_tree() {
 // A key nothing else wanted. The ones a file manager is expected to answer,
 // and nothing more.
 func a_key() {
+    if ui_control() > 0 && (ui_key == 12 || ui_key == 108 || ui_key == 76) {
+        wid_focus = path_field field_anchor[path_field] = 0 field_cursor[path_field] = field_length[path_field] ui_show(path_field) return
+    }
+    if ui_control() > 0 && (ui_key == 6 || ui_key == 102 || ui_key == 70) {
+        wid_focus = search_field field_anchor[search_field] = 0 field_cursor[search_field] = field_length[search_field] ui_show(search_field) return
+    }
+    if wid_focus >= 0 && wid_kind[wid_focus] == KIND_FIELD { return }
     // What these keys do elsewhere. A file manager where the only way to make
     // a folder is a menu is a file manager somebody has to be shown.
     if ui_key == KEY_F2 {
@@ -210,24 +220,30 @@ func a_key() {
 }
 
 func main() {
-    if ui_open("files", 900, 560) < 0 {
+    if ui_open("Files", 960, 560) < 0 {
         warn("explorer: no window")
         exit(1)
     }
+    ui_minimum(560, 320)
     load_rules()
     read_arguments()
+    if choosing == CHOOSE_OPEN { window_rename(win_id, "Open file") }
+    if choosing == CHOOSE_SAVE { window_rename(win_id, "Save file") }
 
-    up_button = ui_button_fit(PAD, PAD, "up")
+    home_button = ui_button_fit(PAD, PAD, "Home")
+    up_button = ui_button_fit(PAD, PAD, "Up")
     path_field = ui_field(0, 0, 200)
     search_field = ui_field(0, 0, 200)
+    field_hint[search_field] = "Search files"
     tree_list = ui_list(0, 0, TREE_WIDE, 100)
     main_list = ui_list(0, 0, 100, 100)
+    row_height[tree_list] = 28 row_height[main_list] = 28
     ui_list_icons(main_list, icons)
     status = ui_label(PAD, 0, "")
     // Made with the longer of the two words it will ever say: a button that
     // fits its first label and not its second clips the second.
-    view_button = ui_button_fit(0, 0, "details")
-    content_search_button = ui_button_fit(0, 0, "find text")
+    view_button = ui_button_fit(0, 0, "Details")
+    content_search_button = ui_button_fit(0, 0, "Search contents")
     // Last, so they are on top for both drawing and pressing -- see ui_at.
     menu = ui_list(0, 0, 150, 100)
     build_menu()
@@ -236,11 +252,11 @@ func main() {
     ask_label = ui_label(0, 0, "")
     ask_field = ui_field(0, 0, 300)
     ask_ok = ui_button_fit(0, 0, "yes")
-    ask_cancel = ui_button_fit(0, 0, "cancel")
-    choose_label = ui_label(0, 0, "name")
+    ask_cancel = ui_button_fit(0, 0, "Cancel")
+    choose_label = ui_label(0, 0, "Name")
     name_field = ui_field(0, 0, 200)
     choose_ok = ui_button_fit(0, 0, choose_text)
-    choose_cancel = ui_button_fit(0, 0, "cancel")
+    choose_cancel = ui_button_fit(0, 0, "Cancel")
     if choosing == CHOOSE_NOTHING {
         ui_hide(choose_label)
         ui_hide(name_field)
@@ -249,7 +265,7 @@ func main() {
     } else {
         ui_copy(field_at(name_field), suggested)
         field_length[name_field] = ui_append(field_at(name_field), "")
-    field_reset(name_field)
+        field_reset(name_field)
         // Ready to type in. Somebody asked to pick a file; the box for its
         // name is the one thing they are certain to want.
         wid_focus = name_field
@@ -262,7 +278,8 @@ func main() {
 
     apply_view()
     lay_out()
-    ui_copy(here, "/")
+    ui_copy(here, "/workspace")
+    if stat(here, entry) == 0 { ui_copy(here, "/") }
     if syscall(SYS_AUTHORITY, 0) % 3 != 1 { getcwd(here, PATH_MAX_WORDS) }
     if @start_in != 0 {
         ui_copy(here, start_in)
@@ -278,6 +295,7 @@ func main() {
             file_copy_cancel()
             exit(0)
         }
+        if what == UI_RESIZED { lay_out() ui_draw() continue }
         copy_tick()
 
         // The box asking for a name is on top of everything and takes the
@@ -322,9 +340,9 @@ func main() {
             if ui_clicked != 0 {
                 hide_menu()
             }
-            if ui_key != 0 {
+            if ui_key == KEY_ESCAPE || ui_key != 0 && wid_focus != menu {
                 hide_menu()
-            }
+            } else { if ui_key != 0 { continue } }
         }
 
         if choosing != CHOOSE_NOTHING && ui_key == KEY_ESCAPE { exit(1) }
@@ -337,6 +355,7 @@ func main() {
         if what == choose_cancel {
             exit(1)                    // cancelled, and whoever asked is told
         }
+        if what == home_button { go_to("/workspace") }
         if what == up_button {
             parent_of(other, here)
             go_to(other)

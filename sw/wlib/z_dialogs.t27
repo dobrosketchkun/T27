@@ -1,0 +1,49 @@
+// A modal range constrains pointer and keyboard focus to the active dialog.
+var ui_modal_first = -1
+var ui_modal_last = -1
+
+func ui_modal(first, last) { ui_modal_first = first ui_modal_last = last }
+
+func ui_minimum(width, height) {
+    var dimensions[2]
+    dimensions[0] = width dimensions[1] = height
+    window_control(win_id, 7, dimensions)
+}
+
+// Returns 1 to save, -1 to discard, 0 to keep editing. Callers redraw custom
+// content after this returns; the original widgets and focus remain intact.
+func ui_confirm_changes(name) -> word {
+    let count = wid_count let focus = wid_focus
+    if count + 6 > WIDGETS { return 0 }
+    let box = ui_panel((win_w - 460) / 2, (win_h - 132) / 2, 460, 132)
+    let label = ui_label(wid_x[box] + 20, wid_y[box] + 16, "Save changes before closing?")
+    let detail = ui_label(wid_x[box] + 20, wid_y[box] + 44, name)
+    wid_w[detail] = 420
+    let discard = ui_button(wid_x[box] + 20, wid_y[box] + 84, 128, 32, "Discard changes")
+    let cancel = ui_button(wid_x[box] + 164, wid_y[box] + 84, 120, 32, "Keep editing")
+    let save = ui_button(wid_x[box] + 300, wid_y[box] + 84, 140, 32, "Save and close")
+    if save < 0 { wid_count = count return 0 }
+    wid_value[save] = 1 wid_focus = save ui_modal(box, save)
+    var i = box
+    while i <= save { ui_paint(i) i = i + 1 }
+    present()
+    var result = 0
+    while 1 {
+        let what = ui_event()
+        if what == UI_RESIZED {
+            let dx = (win_w - 460) / 2 - wid_x[box]
+            let dy = (win_h - 132) / 2 - wid_y[box]
+            i = box
+            while i <= save { wid_x[i] = wid_x[i] + dx wid_y[i] = wid_y[i] + dy i = i + 1 }
+            ui_draw()
+        }
+        if what == save { result = 1 break }
+        if what == discard { result = -1 break }
+        if what == cancel || what == UI_CLOSED || ui_key == KEY_ESCAPE { break }
+    }
+    ui_modal(-1, -1)
+    i = count
+    while i < wid_count { wid_kind[i] = KIND_NONE i = i + 1 }
+    wid_count = count wid_focus = focus
+    return result
+}

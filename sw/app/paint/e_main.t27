@@ -103,9 +103,10 @@ func set_menu(which) {
 func show_menu(which, x) {
     set_menu(which)
     wid_value[menu] = -1
-    wid_h[menu] = menu_count * cell_h + LIST_EDGE * 2
+    wid_h[menu] = menu_count * row_height[menu] + LIST_EDGE * 2
     ui_place(menu, x, TOP_HIGH)
     ui_unhide(menu)
+    wid_focus = menu
     ui_paint(menu)
     present()
 }
@@ -239,6 +240,7 @@ func crop_here() {
 // is the same pair of numbers.
 func ask_size(what) {
     asking = what
+    ui_modal(size_panel, size_cancel)
     ui_copy(ask_text, "how big a canvas")
     if what == ASK_STRETCH {
         ui_copy(ask_text, "stretch it to")
@@ -289,6 +291,7 @@ func put_number_in(id, value) {
 
 func stop_asking() {
     asking = 0
+    ui_modal(-1, -1)
     let x = wid_x[size_panel]
     let y = wid_y[size_panel]
     let w = wid_w[size_panel]
@@ -660,10 +663,11 @@ func main() {
     // A name on the command line is where `save` will put it, so a picture
     // can be made and kept without touching the file browser.
     arg(1, path, 200)
-    if ui_open("paint", WIN_W, WIN_H) < 0 {
+    if ui_open("Paint", WIN_W, WIN_H) < 0 {
         warn("paint: no window\n")
         exit(1)
     }
+    ui_minimum(WIN_W, WIN_H)
     pixels = alloc(MAX_W * MAX_H * 3)
     before = alloc(MAX_W * MAX_H * 3)
     lifted = alloc(MAX_W * MAX_H * 3)
@@ -698,6 +702,7 @@ func main() {
 
     while 1 == 1 {
         let what = ui_event()
+        if what == UI_RESIZED { show_all() paint_tools() paint_bars() present() continue }
         if what == UI_CLOSED {
             exit(0)
         }
@@ -713,9 +718,9 @@ func main() {
             if ui_clicked != 0 {
                 hide_menu()
             }
-            if ui_key != 0 {
+            if ui_key == KEY_ESCAPE || ui_key != 0 && wid_focus != menu {
                 hide_menu()
-            }
+            } else { if ui_key != 0 { continue } }
         }
         if what == file_button {
             show_menu(MENU_FILE, wid_x[file_button])

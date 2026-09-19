@@ -176,7 +176,11 @@ func edit_picture() {
 
 func main() {
     if arg(1, path, PATH_MAX_WORDS) < 0 {
-        complain("which picture?")
+        let chooser = spawn("/system/files", "files --choose open", -1, -1, -1)
+        if chooser < 0 || wait(chooser) != 0 { exit(0) }
+        let size = clip_get(path, PATH_MAX_WORDS - 1)
+        if size <= 0 { exit(0) }
+        path[size] = 0
     }
     var loaded = -1
     if same_line(path, "--document") {
@@ -225,6 +229,7 @@ func main() {
             var child[16]
             if proc(painter, child) == 0 || child[0] == 4 { wait(painter) painter = -1 }
         }
+        if what == UI_RESIZED { settle() paint() continue }
         if what == UI_CLOSED {
             exit(0)
         }

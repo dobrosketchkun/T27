@@ -18,9 +18,10 @@ from mkimage import _words
 def compile_font(source: Path) -> bytes:
     data = [isa.UFONT_MAGIC, isa.UFONT_VERSION, isa.UFONT_STYLES,
             isa.UFONT_FIRST, isa.UFONT_COUNT, 0] + [0] * (isa.UFONT_STYLES * isa.UFONT_STYLE_WORDS)
-    for style, (size, height) in enumerate(((14, 22), (16, 24), (22, 30))):
-        font = ImageFont.truetype(str(source), size)
-        font.set_variation_by_axes([14, 400])
+    for style, (size, height) in enumerate(((14, 22), (16, 24), (22, 30), (16, 20))):
+        mono = style == 3
+        font = ImageFont.truetype(str(source.with_name("NotoSansMono.ttf") if mono else source), size)
+        font.set_variation_by_axes([400, 100] if mono else [14, 400])
         table = len(data)
         base = isa.UFONT_HEADER_WORDS + style * isa.UFONT_STYLE_WORDS
         data[base:base + 3] = [height, table, size]
@@ -29,12 +30,13 @@ def compile_font(source: Path) -> bytes:
             text = chr(glyph + isa.UFONT_FIRST)
             if 127 <= ord(text) < 160:
                 text = "?"
-            advance = max(1, round(font.getlength(text)))
-            width = min(isa.UFONT_CELL, max(advance, font.getbbox(text)[2] + 1))
+            advance = 12 if mono else max(1, round(font.getlength(text)))
+            width = 12 if mono else min(isa.UFONT_CELL, max(advance, font.getbbox(text)[2] + 1))
             canvas = Image.new("L", (width, height))
             ascent, descent = font.getmetrics()
             baseline = (height - ascent - descent) // 2 + ascent
-            ImageDraw.Draw(canvas).text((0, baseline), text, font=font,
+            origin = round((12 - font.getlength(text)) / 2) if mono else 0
+            ImageDraw.Draw(canvas).text((origin, baseline), text, font=font,
                                         fill=255, anchor="ls")
             entry = table + glyph * isa.UFONT_ENTRY_WORDS
             data[entry:entry + 3] = [advance, width, len(data)]

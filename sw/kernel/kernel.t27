@@ -72,6 +72,7 @@ var path_buffer[243]
 var path_other[243]
 var first_program = "sh"
 var desktop_program = "session"
+var desktop_owner = -1
 
 // ── physical pages ───────────────────────────────────────────────────────
 //
@@ -916,6 +917,7 @@ func finish(slot, status) {
         child = child + 1
     }
     if proc_parent[slot] < 0 { proc_state[slot] = FREE }
+    if slot == desktop_owner && status != 0 { desktop_owner = -1 desktop_recovery() }
 }
 
 // A process that died says where, because "bad address" without one is a
@@ -1707,6 +1709,9 @@ func sys_surface(slot, title, w, h) -> word {
     if id < 0 {
         return -1
     }
+    var background = gui_rgb(247, 249, 252)
+    if ui_appearance / 3 == 1 { background = gui_rgb(33, 41, 54) }
+    blit_fill(win_base[id], win_w[id], win_h[id], win_stride(id), background)
     win_composite()
     return id
 }
@@ -2494,6 +2499,7 @@ func handle_syscall(slot, number) {
         saved[base + SLOT_A0] = -1
         if screen_base != 0 {
             desktop = a0
+            desktop_render()
             win_composite()
             screen_flush()
             saved[base + SLOT_A0] = 0
@@ -2644,6 +2650,22 @@ func kernel_trap_work() {
 
 // ── start-up ─────────────────────────────────────────────────────────────
 
+func desktop_recovery() {
+    let ref = search_dir("system", first_program)
+    if ref < 0 { return }
+    let slot = load_program(ref, first_program, -1)
+    if slot < 0 { return }
+    proc_dir[slot] = fs_root
+    let window = win_open(slot, "Desktop recovery", 760, 460)
+    if window >= 0 {
+        system_console = con_open(window)
+        stream_console[console_stream] = system_console
+    }
+    fd_put(slot, FD_STDIN, console_stream) fd_put(slot, FD_STDOUT, console_stream) fd_put(slot, FD_STDERR, console_stream)
+    console_write("The desktop session stopped unexpectedly.\nYour files remain on disk. Use crashes, fsck, or session to recover.\n")
+    win_composite()
+}
+
 func kernel_main() {
     // How far memory goes. The machine is asked rather than assumed, because
     // the answer changes with --ram and a kernel that guesses high writes off
@@ -2687,7 +2709,7 @@ func kernel_main() {
     stream_refs[console_stream] = 1
     stream_console[console_stream] = -1
     var startup = first_program
-    if graphical != 0 && boot_rescue == 0 && spawn_search(desktop_program) >= 0 { startup = desktop_program }
+    if graphical != 0 && ufont != 0 && boot_rescue == 0 && spawn_search(desktop_program) >= 0 { startup = desktop_program }
     if graphical != 0 && startup == first_program {
         let id = win_open(0, "Terminal", 760, 460)
         if id >= 0 {
@@ -2733,6 +2755,7 @@ func kernel_main() {
             stream_console[console_stream] = system_console
             win_composite()
         }
+        startup = first_program
         slot = load_program(spawn_search(first_program), first_program, -1)
     }
     if slot < 0 {
@@ -2740,6 +2763,7 @@ func kernel_main() {
         return
     }
     proc_dir[slot] = fs_root
+    if startup == desktop_program { desktop_owner = slot }
     // The first process gets the console for all three, and every child of it
     // inherits them until somebody deliberately does otherwise.
     fd_put(slot, FD_STDIN, console_stream)

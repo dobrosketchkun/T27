@@ -148,7 +148,7 @@ func row_top(id, row) -> word {
     if line >= ui_rows_shown(id) {
         return -1
     }
-    return wid_y[id] + LIST_EDGE + line * cell_h
+    return wid_y[id] + LIST_EDGE + line * row_height[id]
 }
 
 func row_left(id, row) -> word {
@@ -159,7 +159,7 @@ func row_left(id, row) -> word {
 func item_at(id, x, y) -> word {
     // Floor, or a click in the lower half of a row lands on the next one --
     // which is what chose `cut` when somebody aimed at `copy`.
-    let line = divide(y - wid_y[id] - LIST_EDGE, cell_h)
+    let line = divide(y - wid_y[id] - LIST_EDGE, row_height[id])
     if line < 0 {
         return -1
     }
@@ -282,7 +282,7 @@ func draw_twist(id, row, x, y) {
     if state == 0 {
         return                         // nothing under it; no mark at all
     }
-    let middle = y + divide(cell_h, 2)
+    let middle = y + divide(row_height[id], 2)
     var i = 0
     while i < 5 {
         if state > 0 {
@@ -306,7 +306,7 @@ func ui_row_at(id, row, ry) {
     }
     let left = row_left(id, row)
     let width = item_width(id)
-    fill(left, ry, width, cell_h, behind)
+    fill(left, ry, width, row_height[id], behind)
 
     // The pad is measured from the list's frame, not from the row's fill, so
     // a row sits exactly where it always did. Two pixels, and every screen
@@ -323,7 +323,7 @@ func ui_row_at(id, row, ry) {
     }
     if list_kinds[id] != 0 {
         let kind = @(list_kinds[id] + row * 3)
-        ui_icon_on(kind, text_x, ry + divide(cell_h - ICON_SIDE, 2), ui_ink, behind)
+        ui_icon_on(kind, text_x, ry + divide(row_height[id] - ICON_SIDE, 2), ui_ink, behind)
         text_x = text_x + ICON_SIDE + 6
         room = room - ICON_SIDE - 6
     }
@@ -336,17 +336,17 @@ func ui_row_at(id, row, ry) {
         if row_third[id] != 0 {
             let third = @(row_third[id] + row * 3)
             let third_wide = cell_w * 10
-            draw_text_within(right - third_wide, ry, third, third_wide, ui_dim)
+            draw_text_within(right - third_wide, ry + (row_height[id] - 22) / 2, third, third_wide, ui_dim)
             right = right - third_wide
         }
         let second = @(row_second[id] + row * 3)
         let second_wide = cell_w * 12
-        draw_text_within(right - second_wide, ry, second, second_wide, ui_dim)
+        draw_text_within(right - second_wide, ry + (row_height[id] - 22) / 2, second, second_wide, ui_dim)
         right = right - second_wide
         room = right - text_x - LIST_PAD
     }
     if room > 0 {
-        draw_text_within(text_x, ry, @(list_rows[id] + row * 3), room, ui_ink)
+        draw_text_within(text_x, ry + (row_height[id] - 22) / 2, @(list_rows[id] + row * 3), room, ui_ink)
     }
 }
 
@@ -368,6 +368,9 @@ func draw_rows(id) {
         // reads as "above", and it costs two fills.
         fill(wid_x[id] + wid_w[id], wid_y[id] + 3, 3, wid_h[id], ui_edge)
         fill(wid_x[id] + 3, wid_y[id] + wid_h[id], wid_w[id], 3, ui_edge)
+    }
+    if list_count[id] == 0 && list_empty[id] != 0 {
+        draw_text_within(wid_x[id] + 20, wid_y[id] + 20, list_empty[id], wid_w[id] - 40, ui_dim)
     }
     let first = list_top[id] * across_of(id)
     var i = first

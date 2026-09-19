@@ -18,7 +18,11 @@ func main() {
     params[5] = 0 params[6] = 1000 params[0] = -10 params[1] = -10
     params[3] = ui_ink params[4] = ui_well
     verify(interface_text(1, params) == wide)
-    var normal[6] var state[6]
+    fill(0, 0, 12, 20, ui_well)
+    fill(6, 0, 6, 20, ui_choice)
+    draw_text(0, 0, "A", ui_ink, -1)
+    verify(pixel(0, 0) == ui_well && pixel(6, 0) == ui_choice)
+    var normal[13] var state[13]
     verify(window_control(win_id, 0, normal) == 0)
     verify(window_control(win_id, 2, 0) == 0)
     verify(window_control(win_id, 0, state) == 0 && state[4] == 1)

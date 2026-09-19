@@ -12,7 +12,7 @@ and none smaller than 120 by 80.
 
 ## The frame
 
-A two-pixel border and a title bar the compositor draws: 4 pixels of border,
+A four-pixel border and a title bar the compositor draws: 4 pixels of border,
 a 36-pixel title bar, and a 30-pixel
 close box at its right. The compositor draws it, not the program -- a window
 that draws its own frame can lie about which one has focus, and every program

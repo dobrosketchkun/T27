@@ -20,8 +20,8 @@ def run():
         shot = do.BUILD / (name + ".ppm")
         result = subprocess.run([
             str(do.FAST_GUI), "--rom", str(do.build_rom()), "--disk", str(disk),
-            "--frames", str(frames), "--mouse", mouse, "--screenshot", str(shot),
-        ], input=keys.encode("utf-8"), capture_output=True, timeout=180)
+            "--frames", str(frames + 140), "--mouse", do.desktop_mouse(mouse), "--screenshot", str(shot),
+        ], input=do.desktop_keys(keys).encode("utf-8"), capture_output=True, timeout=180)
         assert result.returncode == 0, result.stderr.decode(errors="replace")
         return shot
 
@@ -30,15 +30,15 @@ def run():
     disk.write_bytes(mkimage.install(image.read_bytes(), "search-note",
         mkimage._words([ord(c) for c in "a needle in native text\n"]), False))
     mouse = ["1100,650,-"] * 450
-    mouse[140:144] = ["700,152,l"] * 4
-    mouse[144:148] = ["700,152,-"] * 4
-    mouse[230:234] = ["680,628,l"] * 4
-    mouse[234:238] = ["680,628,-"] * 4
+    mouse[140:144] = ["850,181,l"] * 4
+    mouse[144:148] = ["850,181,-"] * 4
+    mouse[230:234] = ["900,697,l"] * 4
+    mouse[234:238] = ["900,697,-"] * 4
     command = "files /apps &\n"
     keys = command + "\0" * (165 - len(command)) + "needle"
     shot = launch("cooperation-search", disk, keys, ";".join(mouse))
     text = "\n".join(read(shot, ROOT / "sw/font/screen.tfont",
-                          at=do.window_origin(3), size=(51, 19)))
+                          at=do.window_origin(3), size=(63, 23)))
     assert "/apps/search-note:1" in text and "Finished." in text, text
 
     # A tiny real PNG goes through View's decoder and the delegated native

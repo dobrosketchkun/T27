@@ -9,7 +9,7 @@
 // the only thing that knows a window exists.
 
 func main() {
-    let fd = window("terminal", 620, 380)
+    let fd = window("Terminal", 760, 460)
     if fd < 0 {
         warn("term: no window to be had\n")
         exit(1)

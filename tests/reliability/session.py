@@ -17,10 +17,10 @@ def run():
     import mkimage
     original_disk = do._guest_disk
     def installation(programs, files):
-        names = sorted(set(programs + ["bootctl", "echo", "cat", "runapp", "crashes", "session", "docopen"]))
+        names = sorted(set(programs + ["bootctl", "echo", "cat", "runapp", "crashes", "session", "docopen", "term"]))
         tools = [(name, do.build_texe("sw/user/" + name)[1]) for name in names]
         tools += [(name, do.build_texe("sw/app/" + name)[1]) for name in ("write", "files", "browse", "panel")]
-        assets = [(name, data) for name, data in do.system_files() if name == "screen" or name.endswith(".app")]
+        assets = [(name, data) for name, data in do.system_files() if name in ("screen", "ui.font") or name.endswith(".app")]
         image = mkimage.build(do.build_texe("sw/kernel")[1], tools, assets)
         source = do.tcomp_module().compile_sources([("checkpoint.t27",
             'func main() { if sync() < 0 { exit(1) } puts("SESSION-DURABLE\\n") while 1 { yield() } }'),
@@ -41,15 +41,15 @@ def run():
     script = ("cd /work\necho func main() { let value = } > main.t27\nproject build\nproject fix\n"
         + "\0" * 700 + "\x01func main() { puts(greeting()) newline() exit(0) }\x13" + "\0" * 100)
     result = subprocess.run([str(do.FAST_GUI), "--rom", str(do.build_rom()), "--disk", str(disk),
-        "--disk-out", str(disk), "--frames", "1100", "--screenshot", str(shot), "--mouse", ""],
-        input=script.encode(), capture_output=True, timeout=180)
+        "--disk-out", str(disk), "--frames", "1240", "--screenshot", str(shot), "--mouse", ""],
+        input=do.desktop_keys(script).encode(), capture_output=True, timeout=180)
     assert result.returncode == 0, result.stderr.decode(errors="replace")
     tree = mkimage.read_tree(disk.read_bytes())
     assert "puts(greeting())" in do._guest_text(tree["work"][1], "main.t27")
     assert "comp: main.t27:" in do._guest_text(tree["work"][1], "build.log")
     from tfont.reader import read
     origin = do.window_origin(2)
-    shown = list(read(shot, ROOT / "sw/font/screen.tfont", at=(origin[0]+14, origin[1]+38), size=(13, 1)))
+    shown = list(read(shot, ROOT / "sw/font/screen.tfont", at=(origin[0]+14, origin[1]+52), size=(13, 1)))
     assert shown == ["func main() {"], shown
     case = next(c for c in do.load_toml(ROOT / "tests/network/cases.toml")["case"] if c.get("kind") == "browse")
     assert do._network_browsed(case, do.build_rom(), disk) == 0

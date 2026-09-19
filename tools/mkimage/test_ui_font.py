@@ -14,7 +14,7 @@ def test_installed_ui_font():
     for style in range(isa.UFONT_STYLES):
         height, table, size = words[6 + style * 3:9 + style * 3]
         assert 0 < size <= height <= isa.UFONT_CELL
-        assert 15 <= table < len(words) - isa.UFONT_COUNT * 3
+        assert 6 + isa.UFONT_STYLES * 3 <= table < len(words) - isa.UFONT_COUNT * 3
         advances = []
         for character in range(isa.UFONT_COUNT):
             advance, width, offset = words[table + character * 3:table + character * 3 + 3]
@@ -34,4 +34,7 @@ def test_installed_ui_font():
             if character + isa.UFONT_FIRST == ord("A"):
                 assert 0 in coverage and 26 in coverage
                 assert any(0 < alpha < 26 for alpha in coverage)
-        assert advances[ord("i") - isa.UFONT_FIRST] < advances[ord("W") - isa.UFONT_FIRST]
+        if style == 3:
+            assert height == 20 and set(advances) == {12}
+        else:
+            assert advances[ord("i") - isa.UFONT_FIRST] < advances[ord("W") - isa.UFONT_FIRST]

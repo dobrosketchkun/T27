@@ -8,6 +8,8 @@
 //! `--screenshot` writes what was presented to a PPM, so what the window shows
 //! can be checked by something other than a person looking at it.
 
+mod script;
+
 use std::num::NonZeroU32;
 use std::rc::Rc;
 
@@ -200,7 +202,7 @@ struct App {
     /// line at once tests a path nobody uses, and hides the ones they do.
     /// Each key carries whatever was held with it: a terminal sends ctrl+z as
     /// a byte, and without this there is no way to press one in a script.
-    typed_keys: std::collections::VecDeque<(i64, bool)>,
+    typed_keys: std::collections::VecDeque<(i64, u8)>,
     /// Whether a script is driving the mouse. When one is, the real one is
     /// ignored: a test that moves depending on where somebody left the pointer
     /// is not a test.
@@ -302,7 +304,7 @@ impl App {
     }
 
     fn play_keys(&mut self) {
-        let Some((key, control)) = self.typed_keys.pop_front() else {
+        let Some((key, modifiers)) = self.typed_keys.pop_front() else {
             return;
         };
         if key == 0 {
@@ -319,7 +321,9 @@ impl App {
             // arrives, which is what holding control down looks like from the
             // guest's side. It has to still be held when the kernel reads the
             // event, and the kernel reads it some time after this.
-            keyboard.set_modifier(screen::CONTROL, control);
+            keyboard.set_modifier(screen::CONTROL, modifiers & 4 != 0);
+            keyboard.set_modifier(screen::SHIFT, modifiers & 1 != 0);
+            keyboard.set_modifier(screen::ALT, modifiers & 2 != 0);
             if key < 0 {
                 keyboard.push_key(key);
             } else if let Some(c) = u32::try_from(key).ok().and_then(char::from_u32) {
@@ -632,7 +636,7 @@ fn main() -> Result<(), String> {
     // terminal front end -- the difference being that here it goes to the
     // keyboard, because that is what a person at a window would use. It makes
     // a graphical session scriptable without inventing a way to script it.
-    let mut typed_keys: Vec<(i64, bool)> = Vec::new();
+    let mut typed_keys: Vec<(i64, u8)> = Vec::new();
     if !std::io::stdin().is_terminal() {
         let mut typed = String::new();
         if std::io::Read::read_to_string(&mut std::io::stdin(), &mut typed).is_ok() {
@@ -649,19 +653,19 @@ fn main() -> Result<(), String> {
                 // mean themselves, so they are left alone.
                 let code = c as u32;
                 if code == 0 {
-                    typed_keys.push((0, false));    // a frame of nobody typing
+                    typed_keys.push((0, 0));    // a frame of nobody typing
                     i += 1;
                     continue;
                 }
                 if (1..=26).contains(&code) && !matches!(code, 8 | 9 | 10 | 13) {
-                    typed_keys.push((code as i64 + 96, true));
+                    typed_keys.push((code as i64 + 96, 4));
                     i += 1;
                     continue;
                 }
                 if c != '\u{1b}' {
                     // A terminal sends a carriage return when somebody presses
                     // enter, and the guest's line discipline expects one.
-                    typed_keys.push((if c == '\n' { '\r' as i64 } else { c as i64 }, false));
+                    typed_keys.push((if c == '\n' { '\r' as i64 } else { c as i64 }, 0));
                     i += 1;
                     continue;
                 }
@@ -669,7 +673,12 @@ fn main() -> Result<(), String> {
                 // in here, or a test cannot press it. Home, end and
                 // delete were missing, so the editor's handling of all
                 // three had never been run by anything but a person.
-                let rest: String = bytes[i..].iter().take(5).collect();
+                let rest: String = bytes[i..].iter().take(32).collect();
+                if let Some((key, modifiers, used)) = script::modified_key(&rest) {
+                    typed_keys.push((key, modifiers));
+                    i += used;
+                    continue;
+                }
                 let (code, used) = if rest.starts_with("\u{1b}[A") {
                     (isa::key::UP, 3)
                 } else if rest.starts_with("\u{1b}[B") {
@@ -709,7 +718,7 @@ fn main() -> Result<(), String> {
                 } else {
                     (isa::key::ESCAPE, 1)
                 };
-                typed_keys.push((code, false));
+                typed_keys.push((code, 0));
                 i += used;
             }
         }

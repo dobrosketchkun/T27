@@ -42,6 +42,7 @@ def read(
     margin: int = 12,
     at: tuple[int, int] | None = None,
     size: tuple[int, int] | None = None,
+    smooth: bool = True,
 ) -> list[str]:
     """The lines of text on a screenshot, trailing blanks removed.
 
@@ -72,39 +73,37 @@ def read(
             max(0, (width - left) // cell_w),
             max(0, (height - top) // cell_h),
         )
-    points = [
-        (x * scale, y * scale)
-        for y in range(metrics["height"])
-        for x in range(metrics["width"])
-    ]
-    masks = [
-        {
-            (x * scale, y * scale)
-            for y, word in enumerate(rows)
-            for x in range(metrics["width"])
-            if _trit(word, x) > 0
-        }
-        for rows in glyphs
-    ]
-    everything = set(points)
-
-    def lit(x: int, y: int) -> bool:
-        i = (y * width + x) * 3
-        return (pixels[i] + pixels[i + 1] + pixels[i + 2]) / 3 > 120
+    # Normal desktop text uses the guest's coverage font. Rescue consoles
+    # deliberately retain the independently readable bitmap asset.
+    from ui_reader import coverage
+    points = [(x, y) for y in range(cell_h) for x in range(cell_w)]
+    if smooth:
+        patterns = [coverage(chr(code), 3) for code in range(32, 256)]
+        masks = [sum(1 << i for i, (x, y) in enumerate(points) if pattern[y][x] >= 13)
+                 for pattern in patterns]
+        first = 32
+    else:
+        masks = [sum(1 << i for i, (x, y) in enumerate(points)
+                     if y // scale < len(shape) and x // scale < metrics["width"]
+                     and _trit(shape[y // scale], x // scale) > 0) for shape in glyphs]
+        first = metrics["first"]
+    everything = (1 << len(points)) - 1
 
     out: list[str] = []
     for line in range(rows):
         text = ""
         for column in range(columns):
             ox, oy = left + column * cell_w, top + line * cell_h
-            here = {(x, y) for x, y in points if lit(ox + x, oy + y)}
-            inverted = everything - here
-            best, score = 32, -1
+            brightness = [sum(pixels[((oy+y)*width+ox+x)*3:((oy+y)*width+ox+x)*3+3])
+                          for x, y in points]
+            threshold = (min(brightness) + max(brightness)) / 2
+            here = sum(1 << i for i, value in enumerate(brightness) if value > threshold)
+            inverted = everything ^ here
+            best, score = 32, len(points) + 1
             for i, mask in enumerate(masks):
-                for shape in (here, inverted):
-                    agree = len(mask & shape) + len(everything) - len(mask | shape)
-                    if agree > score:
-                        score, best = agree, i + metrics["first"]
+                distance = min((mask ^ here).bit_count(), (mask ^ inverted).bit_count())
+                if distance < score:
+                    score, best = distance, i + first
             text += chr(best)
         out.append(text.rstrip())
     while out and not out[-1]:

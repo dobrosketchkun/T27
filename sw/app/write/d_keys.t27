@@ -1,11 +1,6 @@
 // d_keys.t27 — moving about, typing, and the clipboard.
 
-// Shift is not something this machine's keyboard reports separately, so a
-// selection is made by dragging with the mouse or by holding nothing and using
-// the marks: `select all`, or clicking one place and shift-clicking another,
-// which there is no shift for. What there is: dragging, select all, and the
-// fact that any movement without a drag drops the mark, which is what makes
-// typing after a selection replace it.
+// Keyboard selection keeps its original anchor across wrapped-line movement.
 
 func moved_without_selecting() {
     typing_run = 0
@@ -331,9 +326,18 @@ func find_next() -> word {
 // Returns +1 if the document changed, so the caller knows whether the layout
 // has to be worked out again.
 func typed(c) -> word {
+    let navigation = c == KEY_LEFT || c == KEY_RIGHT || c == KEY_UP || c == KEY_DOWN || c == KEY_HOME || c == KEY_END || c == KEY_PAGE_UP || c == KEY_PAGE_DOWN
+    let anchor_line = mark_line let anchor_col = mark_col
+    if navigation && ui_shift() == 0 && has_selection() && (c == KEY_LEFT || c == KEY_RIGHT) {
+        order_selection()
+        if c == KEY_LEFT { caret_line = from_line caret_col = from_col }
+        else { caret_line = to_line caret_col = to_col }
+        moved_without_selecting() return 0
+    }
     let replacing = has_selection() && (c >= 32 || c == 8 || c == 9 || c == 10 || c == 13 || c == KEY_DELETE)
     if replacing && edit_transaction_begin() < 0 { document_error = 1 return 0 }
     let result = typed_impl(c)
+    if navigation && ui_shift() > 0 { mark_line = anchor_line mark_col = anchor_col }
     if replacing { edit_transaction_end() }
     if document_error { return 0 }
     return result

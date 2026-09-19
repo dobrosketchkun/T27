@@ -1,91 +1,66 @@
-// Shared desktop preferences are owned and persisted by the guest session.
-var chosen[24]
-var rows[6]
-var current[24]
-var status_text[81]
-
+// Preferences are persisted by the desktop owner and applied to every window.
+var rows[5]
 var list = -1
 var apply_button = -1
-var close_button = -1
+var light_button = -1
+var dark_button = -1
+var regular_button = -1
+var large_button = -1
 var status = -1
+var selected_appearance = 0
 
-func read_setting() {
-    let choice = session::request(4, 0, -1)
-    if choice >= 0 && choice < 5 { ui_copy(current, rows[choice]) }
-    else { ui_copy(current, "slate") }
-}
-
-func write_setting(name) -> word {
-    var i = 0
-    while i < 5 {
-        if ui_same(name, rows[i]) { return session::request(5, i, -1) }
-        i = i + 1
-    }
-    return -1
-}
-
-func apply() {
-    let row = wid_value[list]
-    if row < 0 {
-        return
-    }
-    if row >= 5 {
-        return
-    }
-    if write_setting(rows[row]) < 0 {
-        ui_copy(status_text, "cannot write the setting")
-    } else {
-        // Both: the file is what makes it survive, the call is what makes it
-        // happen now. Neither on its own is a setting.
-        ui_copy(current, rows[row])
-        ui_copy(status_text, "saved")
-    }
-    wid_label[status] = status_text
-    ui_show(status)
+func marks() {
+    wid_value[light_button] = 0 wid_value[dark_button] = 0
+    wid_value[regular_button] = 0 wid_value[large_button] = 0
+    if selected_appearance / 3 == 0 { wid_value[light_button] = 1 } else { wid_value[dark_button] = 1 }
+    if selected_appearance % 3 == 0 { wid_value[regular_button] = 1 } else { wid_value[large_button] = 1 }
 }
 
 func main() {
-    if ui_open("settings", 320, 300) < 0 {
-        warn("settings: no window\n")
-        exit(1)
-    }
-    rows[0] = "slate"
-    rows[1] = "ink"
-    rows[2] = "moss"
-    rows[3] = "wine"
-    rows[4] = "dust"
-
-    read_setting()
-    ui_label(12, 12, "the desktop behind the windows:")
-    list = ui_list(12, 36, 296, 160)
-    apply_button = ui_button(12, 210, 130, 32, "use this one")
-    close_button = ui_button(158, 210, 130, 32, "close")
-    status = ui_label(12, 258, "")
+    if ui_open("Settings", 520, 510) < 0 { exit(1) }
+    ui_minimum(400, 480)
+    rows[0] = "Mist" rows[1] = "Midnight" rows[2] = "Sage" rows[3] = "Lavender" rows[4] = "Sand"
+    let title = ui_heading(0, 0, "Personalize your desktop")
+    ui_pack(title, -1, 1, 32)
+    let theme = ui_panel(0, 0, 100, 52)
+    ui_pack(theme, -1, 1, 52)
+    light_button = ui_button(0, 0, 140, 36, "Light")
+    ui_pack(light_button, theme, 3, 140)
+    dark_button = ui_button(0, 0, 140, 36, "Dark")
+    ui_pack(dark_button, theme, 0, 0)
+    let text = ui_label(0, 0, "Interface text")
+    ui_pack(text, -1, 1, 24)
+    let sizes = ui_panel(0, 0, 100, 52)
+    ui_pack(sizes, -1, 1, 52)
+    regular_button = ui_button(0, 0, 140, 36, "Standard")
+    ui_pack(regular_button, sizes, 3, 140)
+    large_button = ui_button(0, 0, 140, 36, "Larger")
+    ui_pack(large_button, sizes, 0, 0)
+    let background = ui_label(0, 0, "Desktop colour")
+    ui_pack(background, -1, 1, 24)
+    status = ui_label(0, 0, "Changes apply to open windows and survive restart")
+    ui_pack(status, -1, 2, 24)
+    apply_button = ui_button(0, 0, 140, 36, "Apply preferences")
+    ui_pack(apply_button, -1, 2, 36) wid_value[apply_button] = 1
+    list = ui_list(0, 0, 200, 140)
+    ui_pack(list, -1, 0, 0) row_height[list] = 28
     ui_list_rows(list, rows, 5)
-
-    // Start on whatever is already set, so the window says what is true.
-    var i = 0
-    while i < 5 {
-        if ui_same(rows[i], current) != 0 {
-            wid_value[list] = i
-        }
-        i = i + 1
-    }
-    ui_draw()
-
-    while 1 == 1 {
+    wid_value[list] = session::request(4, 0, -1)
+    selected_appearance = session::request(9, 0, -1)
+    if selected_appearance < 0 { selected_appearance = 0 }
+    marks() ui_layout() ui_draw()
+    while 1 {
         let what = ui_event()
-        if what == UI_CLOSED {
-            exit(0)
-        }
-        if what == close_button {
-            exit(0)
-        }
+        if what == UI_CLOSED || ui_key == KEY_ESCAPE { exit(0) }
+        if what == light_button { selected_appearance = selected_appearance % 3 marks() ui_draw() }
+        if what == dark_button { selected_appearance = 3 + selected_appearance % 3 marks() ui_draw() }
+        if what == regular_button { selected_appearance = selected_appearance / 3 * 3 marks() ui_draw() }
+        if what == large_button { selected_appearance = selected_appearance / 3 * 3 + 1 marks() ui_draw() }
         if what == apply_button {
-            apply()
-        }
-        if what == UI_NOTHING {
-            // ui_event already waited. There is nothing to do here.
+            if session::request(5, wid_value[list], -1) < 0 || session::request(10, selected_appearance, -1) < 0 {
+                wid_label[status] = "Could not save preferences. Please try again."
+            } else { wid_label[status] = "Preferences saved" }
+            ui_show(status)
         }
     }
 }

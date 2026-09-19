@@ -14,7 +14,7 @@
 [limits]
 windows      = 27      # at once, across the whole machine
 per_process  = 9       # so one program cannot take the table
-title_words  = 81      # the same as a filename, for the same reason
+title_words  = 81      # document paths and friendly application names
 min_width    = 120
 min_height   = 80
 # Every window's pixels come out of a slot of this size, and slots are recycled
@@ -68,7 +68,7 @@ summary = "a window fastened to an edge, in front, without the keyboard"
 border       = 4       # pixels around the content
 title_height = 36      # pixels above it
 button       = 30      # the close box, at the right of the title bar
-summary      = "a two-pixel border and a title bar the compositor draws"
+summary      = "a four-pixel border and a title bar the compositor draws"
 
 [record]
 # What a program is told about its own window. Position is deliberately absent.

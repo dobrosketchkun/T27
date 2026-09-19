@@ -313,20 +313,21 @@ func draw_page() {
         let y = PAGE_Y + row * cell_h
         let kind = line_kind[which]
         let from = text + line_at[which] * 3
-        // A heading is marked rather than made bigger: there is one font.
+        var background = ui_paper
         if kind == LINE_HEAD1 {
-            fill(0, y, WIN_W, cell_h, ui_face_lit)
+            background = ui_face_lit
+            fill(0, y, WIN_W, cell_h, background)
         }
         if kind == LINE_ITEM {
-            draw_text(PAD_X + cell_w, y, "-", ui_ink, -1)
+            draw_text(PAD_X + cell_w, y, "-", ui_ink, background)
         }
         if kind == LINE_QUOTE {
             fill(PAD_X, y, 2, cell_h, ink_quote)
         }
         if kind == LINE_LINK {
-            draw_text(PAD_X, y, "->", ink_link, -1)
+            draw_text(PAD_X, y, "->", ink_link, background)
         }
-        draw_text(line_indent(kind), y, from, line_colour(kind), -1)
+        draw_text(line_indent(kind), y, from, line_colour(kind), background)
         row = row + 1
     }
     draw_scrollbar()

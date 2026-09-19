@@ -68,10 +68,12 @@ var field_length[WIDGETS]
 var field_cursor[WIDGETS]
 var field_anchor[WIDGETS]
 var field_scroll[WIDGETS]
+var field_hint[WIDGETS]
 var field_used = 0
 
 // A list's rows: an array of string addresses the program owns.
 var list_rows[WIDGETS]                 // address of an array of addresses
+var list_empty[WIDGETS]
 var list_count[WIDGETS]
 var list_top[WIDGETS]                  // first visible row
 var list_kinds[WIDGETS]                // an icon a row, or 0 for none
@@ -82,12 +84,14 @@ var row_depth[WIDGETS]                 // a depth a row, for a tree, or 0
 var row_open[WIDGETS]                  // +1 open, -1 shut, 0 nothing under it
 var row_second[WIDGETS]                // a second text a row, for details
 var row_third[WIDGETS]
+var row_height[WIDGETS]
 var row_across[WIDGETS]                // items across; 0 or 1 is a plain list
 var hidden_kind[WIDGETS]               // what a hidden widget was, so it can come back
 var row_float[WIDGETS]                 // +1 if it sits above the rest, like a menu
 
 // ── how it looks ─────────────────────────────────────────────────────────
 
+var ui_font_style = 0
 var ui_paper = 0
 var ui_ink = 0
 var ui_face = 0                        // a button, unpressed
@@ -111,7 +115,6 @@ var event[EVENT_WORDS]
 func ui_rgb(r, g, b) -> word { return rgb(r * 728 / 255 - 364, g * 728 / 255 - 364, b * 728 / 255 - 364) }
 
 func ui_colours() {
-    ui_icons()
     ui_paper = ui_rgb(247, 249, 252)
     ui_ink = ui_rgb(38, 50, 71)
     ui_face = ui_rgb(235, 240, 247)
@@ -121,10 +124,20 @@ func ui_colours() {
     ui_well = ui_rgb(255, 255, 255)
     ui_choice = ui_rgb(228, 236, 252)
     ui_dim = ui_rgb(108, 121, 143)
+    let appearance = interface_text(3, 0)
+    ui_font_style = appearance % 3
+    if ui_font_style < 0 || ui_font_style > 1 { ui_font_style = 0 }
+    if appearance / 3 == 1 {
+        ui_paper = ui_rgb(33, 41, 54) ui_ink = ui_rgb(232, 238, 247)
+        ui_face = ui_rgb(45, 56, 73) ui_face_lit = ui_rgb(59, 76, 104)
+        ui_face_down = ui_rgb(69, 91, 131) ui_edge = ui_rgb(64, 76, 94)
+        ui_well = ui_rgb(26, 33, 44) ui_choice = ui_rgb(54, 74, 111)
+        ui_dim = ui_rgb(164, 178, 199)
+    }
 }
 
 func ui_text_operation(operation, text, room, params) -> word {
-    @(params + 6) = text @(params + 15) = 0 @(params + 18) = room
+    @(params + 6) = text @(params + 15) = ui_font_style @(params + 18) = room
     return interface_text(operation, params)
 }
 
@@ -208,16 +221,25 @@ func ui_add(kind, x, y, w, h, label) -> word {
     wid_drawn[id] = 0
     field_of[id] = -1
     field_length[id] = 0
-    field_cursor[id] = 0 field_anchor[id] = 0 field_scroll[id] = 0
+    field_cursor[id] = 0 field_anchor[id] = 0 field_scroll[id] = 0 field_hint[id] = 0
     list_rows[id] = 0
     list_count[id] = 0
+    list_empty[id] = 0
     list_top[id] = 0
     list_kinds[id] = 0
+    row_height[id] = 28
+    layout_parent[id] = -2
     return id
 }
 
 func ui_label(x, y, text_at) -> word {
-    return ui_add(KIND_LABEL, x, y, 0, cell_h, text_at)
+    return ui_add(KIND_LABEL, x, y, 0, 24, text_at)
+}
+
+func ui_heading(x, y, text) -> word {
+    let id = ui_add(KIND_LABEL, x, y, 0, 30, text)
+    if id >= 0 { wid_value[id] = 2 }
+    return id
 }
 
 func ui_button(x, y, w, h, text_at) -> word {
@@ -261,14 +283,14 @@ func ui_field(x, y, w) -> word {
     if field_used >= FIELDS {
         return -1
     }
-    let id = ui_add(KIND_FIELD, x, y, w, cell_h + 8, 0)
+    let id = ui_add(KIND_FIELD, x, y, w, 32, 0)
     if id < 0 {
         return -1
     }
     field_of[id] = field_used
     field_used = field_used + 1
     field_length[id] = 0
-    field_cursor[id] = 0 field_anchor[id] = 0 field_scroll[id] = 0
+    field_cursor[id] = 0 field_anchor[id] = 0 field_scroll[id] = 0 field_hint[id] = 0
     @field_at(id) = 0
     return id
 }
@@ -359,7 +381,7 @@ func ui_list_rows(id, rows, count) {
 }
 
 func ui_rows_shown(id) -> word {
-    return divide(wid_h[id] - LIST_EDGE * 2, cell_h)
+    return divide(wid_h[id] - LIST_EDGE * 2, row_height[id])
 }
 
 // ── drawing ──────────────────────────────────────────────────────────────
@@ -400,6 +422,12 @@ func ui_draw_one(id) {
         if wid_w[id] > 0 {
             label_room = wid_w[id]
         }
+        if wid_value[id] >= 0 {
+            var params[7]
+            params[0] = wid_x[id] params[1] = wid_y[id] params[2] = wid_label[id]
+            params[3] = colour params[4] = -1 params[5] = wid_value[id] params[6] = label_room
+            wid_drawn[id] = interface_text(1, params) return
+        }
         wid_drawn[id] = draw_text_within(wid_x[id], wid_y[id], wid_label[id],
                                          label_room, colour)
         return
@@ -429,10 +457,13 @@ func ui_draw_one(id) {
                 }
             }
         }
+        if wid_value[id] == 1 && wid_enabled[id] { face = ui_rgb(78, 112, 196) }
         ui_round(wid_x[id], wid_y[id], wid_w[id], wid_h[id], face)
         if id == wid_focus { fill(wid_x[id] + 8, wid_y[id] + wid_h[id] - 3, wid_w[id] - 16, 2, ui_rgb(82, 123, 212)) }
         if wid_label[id] != 0 {
             var ink = ui_ink
+            if wid_value[id] == 1 { ink = ui_rgb(255, 255, 255) }
+            if wid_value[id] == 2 { ink = ui_dim }
             if wid_enabled[id] == 0 {
                 ink = ui_dim
             }
@@ -444,7 +475,7 @@ func ui_draw_one(id) {
                 width = room
             }
             let tx = wid_x[id] + (wid_w[id] - width) / 2
-            let ty = wid_y[id] + (wid_h[id] - cell_h) / 2
+            let ty = wid_y[id] + (wid_h[id] - 22 - ui_font_style * 2) / 2
             draw_text_within(tx, ty, wid_label[id], room, ink)
         }
         return
@@ -500,7 +531,10 @@ func ui_paint(id) {
         wide = wid_drawn[id]           // a label that used to be longer
     }
     if wide > 0 {
-        fill(wid_x[id], wid_y[id], wide, wid_h[id], ui_paper)
+        var behind = ui_paper
+        if layout_parent[id] >= 0 && wid_kind[layout_parent[id]] == KIND_PANEL { behind = ui_face }
+        if ui_modal_first >= 0 && id > ui_modal_first && id <= ui_modal_last { behind = ui_face }
+        fill(wid_x[id], wid_y[id], wide, wid_h[id], behind)
     }
     ui_draw_one(id)
 }
@@ -543,7 +577,7 @@ func ui_at(x, y) -> word {
     // Backwards, so the last widget added is the one on top.
     var i = wid_count - 1
     while i >= 0 {
-        if wid_kind[i] != KIND_NONE {
+        if (ui_modal_first < 0 || i >= ui_modal_first && i <= ui_modal_last) && wid_kind[i] != KIND_NONE {
             if wid_kind[i] != KIND_LABEL {
                 if x >= wid_x[i] {
                     if y >= wid_y[i] {
@@ -566,6 +600,7 @@ func ui_at(x, y) -> word {
 //
 // UI_CLOSED comes back when the window manager asked the window to go.
 const UI_NOTHING = -1
+const UI_RESIZED = -3
 const UI_CLOSED  = -2
 
 var ui_key = 0                         // the key, when one was pressed
@@ -616,9 +651,11 @@ func ui_event_within(ms) -> word {
         return UI_CLOSED
     }
     if kind == EVENT_RESIZE {
+        ui_colours()
         ui_measure()
+        ui_layout()
         ui_draw()
-        return UI_NOTHING
+        return UI_RESIZED
     }
     if kind == EVENT_KEY {
         // A field or a list eats what it is given. Anything else and the key
@@ -630,8 +667,14 @@ func ui_event_within(ms) -> word {
         // the program while it is typing in a box, or there is no way out of
         // one but the mouse.
         ui_key = c
-        if c == 9 && ui_alt() == 0 && ui_control() == 0 { ui_traverse() return UI_NOTHING }
+        if c == 9 && ui_alt() == 0 && ui_control() == 0 && (wid_focus < 0 || wid_kind[wid_focus] != KIND_AREA) { ui_traverse() return UI_NOTHING }
         if wid_focus < 0 { return UI_NOTHING }
+        if wid_enabled[wid_focus] == 0 { return UI_NOTHING }
+        if wid_kind[wid_focus] == KIND_SLIDER && (c == KEY_LEFT || c == KEY_RIGHT) {
+            var step = 1 if c == KEY_LEFT { step = -1 }
+            ui_slider_set(wid_focus, wid_value[wid_focus] + step)
+            ui_show(wid_focus) ui_what = UI_MOVED return wid_focus
+        }
         if wid_kind[wid_focus] == KIND_BUTTON && (c == 10 || c == 13 || c == 32) && wid_enabled[wid_focus] { return wid_focus }
         if wid_kind[wid_focus] == KIND_FIELD {
             return ui_typed(c)
@@ -722,9 +765,11 @@ func ui_typed(c) -> word {
             return UI_NOTHING
         }
         if c == 10 {
+            ui_row = wid_value[wid_focus] ui_what = UI_OPENED
             return wid_focus            // Enter chooses what is highlighted
         }
         if c == 13 {
+            ui_row = wid_value[wid_focus] ui_what = UI_OPENED
             return wid_focus
         }
         return UI_NOTHING
@@ -816,6 +861,10 @@ func ui_moused(x, y, buttons, wheel) -> word {
         // second press. Falling through to the press path meant a drag was
         // read as a double click, and dragging a file opened it instead.
         if wid_pressed >= 0 {
+            if wid_kind[wid_pressed] == KIND_FIELD {
+                field_cursor[wid_pressed] = field_scroll[wid_pressed] + ui_fits(field_at(wid_pressed) + field_scroll[wid_pressed] * 3, x - wid_x[wid_pressed] - PAD)
+                ui_show(wid_pressed) return UI_NOTHING
+            }
             return rows_dragged(x, y)
         }
         if bar_widget >= 0 {
@@ -1082,79 +1131,27 @@ const ICON_ADDED   = 4                 // a program somebody installed
 const ICON_ROWS    = 8
 const ICON_SIDE    = 16                // eight rows, drawn at twice the size
 
-var icon_bits[5 * ICON_ROWS]
-
-func icon_row(kind, row) -> word {
-    return icon_bits[kind * ICON_ROWS + row]
-}
-
-func ui_icons() {
-    // a folder: a tab, then the body
-    icon_bits[ICON_FOLDER * ICON_ROWS + 0] = 0
-    icon_bits[ICON_FOLDER * ICON_ROWS + 1] = 1 + 3 + 9
-    icon_bits[ICON_FOLDER * ICON_ROWS + 2] = 1 + 3 + 9 + 27 + 81 + 243
-    icon_bits[ICON_FOLDER * ICON_ROWS + 3] = 1 + 243
-    icon_bits[ICON_FOLDER * ICON_ROWS + 4] = 1 + 243
-    icon_bits[ICON_FOLDER * ICON_ROWS + 5] = 1 + 243
-    icon_bits[ICON_FOLDER * ICON_ROWS + 6] = 1 + 3 + 9 + 27 + 81 + 243
-    icon_bits[ICON_FOLDER * ICON_ROWS + 7] = 0
-
-    // a page, with a corner off it
-    icon_bits[ICON_FILE * ICON_ROWS + 0] = 1 + 3 + 9 + 27
-    icon_bits[ICON_FILE * ICON_ROWS + 1] = 1 + 81
-    icon_bits[ICON_FILE * ICON_ROWS + 2] = 1 + 81 + 243
-    icon_bits[ICON_FILE * ICON_ROWS + 3] = 1 + 729
-    icon_bits[ICON_FILE * ICON_ROWS + 4] = 1 + 729
-    icon_bits[ICON_FILE * ICON_ROWS + 5] = 1 + 729
-    icon_bits[ICON_FILE * ICON_ROWS + 6] = 1 + 729
-    icon_bits[ICON_FILE * ICON_ROWS + 7] = 1 + 3 + 9 + 27 + 81 + 243 + 729
-
-    // something to run: an arrow pointing at it
-    icon_bits[ICON_PROGRAM * ICON_ROWS + 0] = 3
-    icon_bits[ICON_PROGRAM * ICON_ROWS + 1] = 3 + 9
-    icon_bits[ICON_PROGRAM * ICON_ROWS + 2] = 3 + 9 + 27
-    icon_bits[ICON_PROGRAM * ICON_ROWS + 3] = 3 + 9 + 27 + 81
-    icon_bits[ICON_PROGRAM * ICON_ROWS + 4] = 3 + 9 + 27 + 81
-    icon_bits[ICON_PROGRAM * ICON_ROWS + 5] = 3 + 9 + 27
-    icon_bits[ICON_PROGRAM * ICON_ROWS + 6] = 3 + 9
-    icon_bits[ICON_PROGRAM * ICON_ROWS + 7] = 3
-
-    // a package: something that arrived, rather than something that was here
-    let across = 1 + 3 + 9 + 27 + 81 + 243 + 729 + 2187
-    let sides = 1 + 27 + 81 + 2187
-    icon_bits[ICON_ADDED * ICON_ROWS + 0] = 0
-    icon_bits[ICON_ADDED * ICON_ROWS + 1] = across
-    icon_bits[ICON_ADDED * ICON_ROWS + 2] = sides
-    icon_bits[ICON_ADDED * ICON_ROWS + 3] = across
-    icon_bits[ICON_ADDED * ICON_ROWS + 4] = sides
-    icon_bits[ICON_ADDED * ICON_ROWS + 5] = sides
-    icon_bits[ICON_ADDED * ICON_ROWS + 6] = sides
-    icon_bits[ICON_ADDED * ICON_ROWS + 7] = across
-}
-
-// A trit a pixel, drawn at twice the size. A blitter operation is a few device
-// register writes, so a fill for each set trit is cheaper than it looks --
-// cheaper, measured, than laying the whole square out in memory and handing it
-// over in one call, which was tried and cost four times as much.
-func ui_icon_on(kind, x, y, colour, behind) {
-    ui_icon(kind, x, y, colour)
-}
-
+// Crisp geometry, shared across lists and application surfaces.
+func ui_icon_on(kind, x, y, colour, behind) { ui_icon(kind, x, y, colour) }
 func ui_icon(kind, x, y, colour) {
-    if kind <= ICON_NONE {
+    let accent = ui_rgb(93, 139, 207)
+    if kind == ICON_FOLDER {
+        fill(x + 1, y + 2, 6, 3, accent)
+        fill(x, y + 5, 16, 10, accent)
+        fill(x + 1, y + 6, 14, 8, ui_rgb(171, 202, 241))
         return
     }
-    var row = 0
-    while row < ICON_ROWS {
-        let bits = icon_row(kind, row)
-        var col = 0
-        while col < ICON_ROWS {
-            if (bits >> col) % 3 > 0 {
-                fill(x + col * 2, y + row * 2, 2, 2, colour)
-            }
-            col = col + 1
-        }
-        row = row + 1
+    if kind == ICON_FILE {
+        fill(x + 2, y, 11, 16, ui_rgb(161, 176, 196))
+        fill(x + 3, y + 1, 9, 14, ui_well)
+        fill(x + 5, y + 6, 5, 1, accent)
+        fill(x + 5, y + 9, 5, 1, accent)
+        return
+    }
+    if kind == ICON_PROGRAM || kind == ICON_ADDED {
+        ui_round(x, y, 16, 16, accent)
+        fill(x + 4, y + 4, 3, 3, ui_well) fill(x + 9, y + 4, 3, 3, ui_well)
+        fill(x + 4, y + 9, 3, 3, ui_well) fill(x + 9, y + 9, 3, 3, ui_well)
     }
 }
 

@@ -790,9 +790,17 @@ def read_ppm(path: Path) -> tuple[int, int, bytes]:
 
 
 def window_origin(index: int) -> tuple[int, int]:
-    if index == 0:
-        return (22, 66)
-    return (22 + index * 28, 86 + index * 24)
+    # The dock is window zero in a graphical session. Rescue has no dock.
+    return (24, 60) if index == 0 else (24 + index * 28, 108 + index * 24)
+
+
+def desktop_keys(script: str) -> str:
+    """Open the real Terminal through the guest Ctrl+Alt+T shortcut first."""
+    return "\0" * 80 + "\x1b[116;7u" + "\0" * 59 + script
+
+
+def desktop_mouse(script: str = "") -> str:
+    return ";".join(["1100,650,-"] * 140) + (";" + script if script else "")
 
 
 def cmd_screen(argv: list[str]) -> int:
@@ -822,17 +830,19 @@ def cmd_screen(argv: list[str]) -> int:
     failures = 0
     for case in load_toml(manifest)["case"]:
         name = case["name"]
+        shot = BUILD / ("screen-" + re.sub(r"[^a-z0-9]+", "-", name.lower()) + ".ppm")
         command = [
             str(FAST_GUI), "--rom", str(rom), "--disk", str(image),
-            "--frames", str(case.get("frames", 4)), "--screenshot", str(shot),
+            "--frames", str(case.get("frames", 4) + (140 if case.get("start_terminal") else 0)), "--screenshot", str(shot),
             "--stats",
         ]
-        if "mouse" in case:
-            command += ["--mouse", case["mouse"]]
+        mouse = case.get("mouse", "")
+        if case.get("start_terminal"): mouse = desktop_mouse(mouse)
+        command += ["--mouse", mouse]
         result = subprocess.run(
             command,
             capture_output=True,
-            input=case.get("type", "").encode("utf-8"),
+            input=(desktop_keys(case.get("type", "")) if case.get("start_terminal") else case.get("type", "")).encode("utf-8"),
             timeout=180,
         )
         if not shot.exists():
@@ -840,6 +850,28 @@ def cmd_screen(argv: list[str]) -> int:
             print(f"       nothing was presented: {result.stderr.decode('utf-8', 'replace').strip()}")
             failures += 1
             continue
+        if result.returncode:
+            print(f"  FAIL {name}: {result.stderr.decode(errors='replace')}")
+            failures += 1
+            continue
+        if "busiest" in case:
+            report = re.search(rb"(\d+) a frame", result.stderr)
+            if not report or int(report.group(1)) > case["busiest"]:
+                print(f"  FAIL {name}: instruction budget exceeded: {result.stderr.decode(errors='replace')}")
+                failures += 1
+                continue
+        if "ui_text" in case:
+            from ui_reader import locate
+            missing = [check["text"] for check in case["ui_text"] if locate(
+                shot, check["text"], check.get("area"), check.get("style", 0),
+                tuple(check.get("ink", (38, 50, 71)))) is None]
+            if missing:
+                print(f"  FAIL {name}: proportional text missing: {missing}")
+                failures += 1
+                continue
+            if "screen" not in case and "pixel" not in case:
+                print(f"  ok   {name}")
+                continue
         # Pixels, for what has no text in it. A picture cannot be read back by
         # matching glyphs, and a case that checked the window's title instead
         # would pass whatever the picture looked like -- including nothing.
@@ -882,25 +914,6 @@ def cmd_screen(argv: list[str]) -> int:
             failures += 1
             continue
 
-        # How hard the guest worked. A case that says `busiest` is asserting
-        # that the machine had time left over -- which is the only way to catch
-        # a program that answers correctly while asking the same question a
-        # hundred thousand times a second. Every widget program did exactly
-        # that until there was something to wait on.
-        if "busiest" in case:
-            report = re.search(rb"(\d+) a frame", result.stderr)
-            if not report:
-                print(f"  FAIL {name}")
-                print("       the front end did not say how much work it did")
-                failures += 1
-                continue
-            spent = int(report.group(1))
-            if spent > case["busiest"]:
-                print(f"  FAIL {name}")
-                print(f"       {spent} instructions a frame, and it may use {case['busiest']}")
-                failures += 1
-                continue
-
         want = case["screen"].rstrip("\n")
         want = "\n".join(line.rstrip() for line in want.split("\n"))
         if got != want:
@@ -910,7 +923,7 @@ def cmd_screen(argv: list[str]) -> int:
             failures += 1
         else:
             print(f"  ok   {name}")
-        shot.unlink()
+        # Retain the actual frame for visual review and failure diagnosis.
 
     return 1 if failures else 0
 
@@ -1153,9 +1166,9 @@ def _network_browsed(case: dict, rom: Path, image: Path) -> int:
     script = case["type"].format(resolver=resolver_port, port=capsule_port)
     result = subprocess.run(
         [str(FAST_GUI), "--rom", str(rom), "--disk", str(disk),
-         "--frames", str(case.get("frames", 1500)), "--screenshot", str(shot)]
+         "--frames", str(case.get("frames", 1500) + 140), "--screenshot", str(shot)]
         + (["--disk-out", str(disk)] if case.get("persist") else []),
-        input=script.encode("utf-8"), capture_output=True,
+        input=desktop_keys(script).encode("utf-8"), capture_output=True,
         timeout=case.get("seconds", 300))
     for server in servers:
         try:
@@ -1167,7 +1180,7 @@ def _network_browsed(case: dict, rom: Path, image: Path) -> int:
         print(f"       nothing was presented: {result.stderr.decode('utf-8', 'replace')[-200:]}")
         return 1
     font = ROOT / "sw" / "font" / "screen.tfont"
-    at = tuple(case["at"])
+    at = (case["at"][0] + 2, case["at"][1] + 22)
     size = tuple(case["size"])
     got = "\n".join(read_screen(shot, font, at=at, size=size))
     want = case["screen"].strip("\n")
@@ -1918,6 +1931,10 @@ def cmd_test(argv: list[str]) -> int:
             [sys.executable, str(ROOT / "tests/reliability/workstation.py")], cwd=ROOT)),
         ("guest development", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/development.py")], cwd=ROOT)),
+        ("GUI contracts", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/gui_core.py")], cwd=ROOT)),
+        ("desktop workflows", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/gui_workflows.py")], cwd=ROOT)),
         ("restricted desktop", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/desktop.py")], cwd=ROOT)),
         ("editor latency", lambda: subprocess.call(

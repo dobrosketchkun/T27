@@ -1,0 +1,40 @@
+// Nested edge packing. A container precedes its children, preventing cycles.
+// -1 is the window; -2 opts a widget out for custom layouts such as a canvas.
+var layout_parent[WIDGETS]
+var layout_edge[WIDGETS]
+var layout_size[WIDGETS]
+var layout_left[WIDGETS + 1]
+var layout_top[WIDGETS + 1]
+var layout_right[WIDGETS + 1]
+var layout_bottom[WIDGETS + 1]
+
+func ui_pack(id, parent, edge, size) {
+    if id < 0 || id >= wid_count || parent >= id || parent < -1 || edge < 0 || edge > 4 || size < 0 { return }
+    layout_parent[id] = parent layout_edge[id] = edge layout_size[id] = size
+}
+
+func ui_layout() {
+    layout_left[WIDGETS] = 16 layout_top[WIDGETS] = 16
+    layout_right[WIDGETS] = win_w - 16 layout_bottom[WIDGETS] = win_h - 16
+    var i = 0
+    while i < wid_count {
+        if layout_parent[i] != -2 {
+            var parent = layout_parent[i]
+            if parent == -1 { parent = WIDGETS }
+            let edge = layout_edge[i] let size = layout_size[i]
+            var left = layout_left[parent] var top = layout_top[parent]
+            var right = layout_right[parent] var bottom = layout_bottom[parent]
+            if edge == 1 { bottom = top + size layout_top[parent] = bottom + PAD }
+            if edge == 2 { top = bottom - size layout_bottom[parent] = top - PAD }
+            if edge == 3 { right = left + size layout_left[parent] = right + PAD }
+            if edge == 4 { left = right - size layout_right[parent] = left - PAD }
+            wid_x[i] = left wid_y[i] = top
+            wid_w[i] = right - left wid_h[i] = bottom - top
+            if wid_w[i] < 0 { wid_w[i] = 0 }
+            if wid_h[i] < 0 { wid_h[i] = 0 }
+        }
+        layout_left[i] = wid_x[i] + PAD layout_top[i] = wid_y[i] + PAD
+        layout_right[i] = wid_x[i] + wid_w[i] - PAD layout_bottom[i] = wid_y[i] + wid_h[i] - PAD
+        i = i + 1
+    }
+}

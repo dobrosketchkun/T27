@@ -41,6 +41,8 @@ func gather() -> word {
         found = found + 1
     }
     close(fd)
+    list_empty[main_list] = "This folder is empty"
+    if @filter != 0 { list_empty[main_list] = "No files match your search" }
     sort_here()
     ui_list_rows(main_list, name_at, found)
     list_top[main_list] = 0

@@ -140,9 +140,10 @@ func build_menu() {
 
 func show_menu(x, y) {
     wid_value[menu] = -1
-    wid_h[menu] = menu_count * cell_h + LIST_EDGE * 2
+    wid_h[menu] = menu_count * row_height[menu] + LIST_EDGE * 2
     ui_place(menu, x, y)
     ui_unhide(menu)
+    wid_focus = menu
     ui_show(menu)
 }
 
@@ -325,6 +326,7 @@ func chose_while_picking(row) {
 // one to start from. Enter accepts, Escape or `cancel` does not.
 func ask_for_name(what, title, start) {
     asking_for = what
+    ui_modal(ask_panel, ask_cancel)
     ui_copy(ask_text, title)
     wid_label[ask_label] = ask_text
 
@@ -367,6 +369,7 @@ func stop_asking() {
     if asking_for == ASK_NOTHING {
         return
     }
+    ui_modal(-1, -1)
     asking_for = ASK_NOTHING
     let x = wid_x[ask_panel]
     let y = wid_y[ask_panel]

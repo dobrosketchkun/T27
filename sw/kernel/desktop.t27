@@ -1,0 +1,29 @@
+// The guest paints and caches a quiet geometric wallpaper. Compositing only
+// copies pixels; no font, gradient or desktop operation exists in the emulator.
+var desktop_pixels = 0
+
+func desktop_render() {
+    if screen_base == 0 || @FB_ATTACHED <= 0 { return }
+    if desktop_pixels == 0 {
+        desktop_pixels = reserve_trytes(screen_stride * screen_height)
+        if desktop_pixels < 0 { desktop_pixels = 0 return }
+    }
+    var y = 0
+    let pale = rgb(364, 364, 364)
+    let shade = ui_blend(desktop, rgb(-364, -364, -364), 25)
+    while y < screen_height {
+        let colour = ui_blend(desktop, pale, 24 + y * 2 / screen_height)
+        let row = desktop_pixels + y * screen_stride
+        blit_fill(row, screen_width, 1, screen_stride, colour)
+        let start = screen_width - y / 2 - screen_width / 8
+        if start < screen_width { blit_fill(row + start * PIXEL_TRYTES, screen_width - start, 1, screen_stride, desktop) }
+        let second = screen_width - y / 3 + screen_height / 9
+        if second < screen_width { blit_fill(row + second * PIXEL_TRYTES, screen_width - second, 1, screen_stride, shade) }
+        y = y + 1
+    }
+}
+
+func desktop_paint() {
+    if desktop_pixels == 0 { blit_fill(screen_base, screen_width, screen_height, screen_stride, desktop) }
+    else { blit_copy(desktop_pixels, screen_stride, screen_base, screen_stride, screen_width, screen_height) }
+}

@@ -210,15 +210,15 @@ func draw_shown(which, y) {
 
     run_line = l
     if sel_from > 0 {
-        put_run(page_x, y, start, sel_from, ui_ink, -1)
+        put_run(page_x, y, start, sel_from, ui_ink, ui_well)
     }
     if sel_to > sel_from {
         put_run(page_x + sel_from * cell_w, y, start + sel_from,
-                sel_to - sel_from, ui_paper, ui_choice)
+                sel_to - sel_from, ui_ink, ui_choice)
     }
     if run > sel_to {
         put_run(page_x + sel_to * cell_w, y, start + sel_to, run - sel_to,
-                ui_ink, -1)
+                ui_ink, ui_well)
     }
 }
 

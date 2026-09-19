@@ -16,8 +16,8 @@ def run():
     # before a real Control modifier event is delivered to the terminal.
     script = "cat | cat\n" + "\x1b" * 80 + "\x03echo resumed > /cancelled\nps > /after-cancel\nexit\n"
     result = subprocess.run([str(do.FAST_GUI), "--rom", str(do.build_rom()),
-        "--disk", str(disk), "--disk-out", str(after), "--frames", "350", "--mouse", ""],
-        input=script.encode(), capture_output=True, timeout=180)
+        "--disk", str(disk), "--disk-out", str(after), "--frames", "490", "--mouse", ""],
+        input=do.desktop_keys(script).encode(), capture_output=True, timeout=180)
     assert result.returncode == 0, result.stderr.decode(errors="replace")
     import mkimage
     tree = mkimage.read_tree(after.read_bytes())
@@ -34,13 +34,13 @@ def run():
     pressured.write_bytes(mkimage.install(disk.read_bytes(), "pressure", tas.to_texe(memory, asm.entry()), True))
     script = "pressure &\nwrite\n" + "\x1b" * 80 + "first\x0esecond\x02"
     result = subprocess.run([str(do.FAST_GUI), "--rom", str(do.build_rom()),
-        "--disk", str(pressured), "--disk-out", str(recovered), "--frames", "600", "--mouse", "",
-        "--screenshot", str(shot)], input=script.encode(), capture_output=True, timeout=180)
+        "--disk", str(pressured), "--disk-out", str(recovered), "--frames", "740", "--mouse", "",
+        "--screenshot", str(shot)], input=do.desktop_keys(script).encode(), capture_output=True, timeout=180)
     assert result.returncode == 0, result.stderr.decode(errors="replace")
     from tfont.reader import read
     origin = do.window_origin(2)
     actual = "\n".join(read(shot, ROOT / "sw/font/screen.tfont",
-        at=(origin[0] + 14, origin[1] + 38), size=(5, 1)))
+        at=(origin[0] + 14, origin[1] + 52), size=(5, 1)))
     assert actual == "first", actual
     tree = mkimage.read_tree(recovered.read_bytes())
     recovery = tree["recovery"][1]

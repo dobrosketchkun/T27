@@ -25,6 +25,9 @@ var page = 0
 var more_button = -1
 var previous[SEEN]
 var previous_count = 0
+var previous_state[SEEN]
+var raw_titles[SEEN * WIN_TITLE_WORDS]
+var fresh_title[WIN_TITLE_WORDS]
 
 var clock_text[24]
 var clock_when[2]
@@ -34,6 +37,11 @@ var fresh[SEEN]
 var launch_button = -1
 var term_button = -1
 var files_button = -1
+var notice_button = -1
+var notice_text[243]
+var notice_until = 0
+var notification[IPC_HEADER_WORDS + IPC_PAYLOAD_WORDS]
+var manager_endpoint = -1
 var clock_label = -1
 
 func title_of(index) -> word {
@@ -52,16 +60,30 @@ func rebuild() {
     let count = window_list(fresh, SEEN)
     previous_count = count
     var copy = 0
-    while copy < count { previous[copy] = fresh[copy] copy = copy + 1 }
+    while copy < count {
+        previous[copy] = fresh[copy]
+        if fresh[copy] != win_id {
+            previous_state[fresh[copy]] = window_flags(fresh[copy])
+            window_title(fresh[copy], raw_titles + fresh[copy] * WIN_TITLE_WORDS * 3)
+        }
+        copy = copy + 1
+    }
     ui_forget()
     launch_button = ui_button(8, 4, BUTTON, HEIGHT - 8, "Applications")
     term_button = ui_button(8 + BUTTON + 4, 4, BUTTON, HEIGHT - 8, "Terminal")
     files_button = ui_button(8 + (BUTTON + 4) * 2, 4, BUTTON, HEIGHT - 8, "Files")
 
     var at = 8 + (BUTTON + 4) * 3 + 16
+    notice_button = -1
+    if notice_until > ticks() {
+        notice_button = ui_button(at, 4, win_w - at - 90, HEIGHT - 8, notice_text)
+        shown_count = 0 more_button = -1
+        clock_label = ui_label(win_w - 76, (HEIGHT - cell_h) / 2, clock_text)
+        return
+    }
     shown_count = 0
     total_count = 0
-    var capacity = (win_w - 90 - BUTTON - at) / (BUTTON + 4)
+    var capacity = divide(win_w - 90 - BUTTON - at, BUTTON + 4)
     if capacity < 1 { capacity = 1 }
     if page * capacity >= count - 1 { page = 0 }
     more_button = -1
@@ -70,10 +92,12 @@ func rebuild() {
         let id = fresh[i]
         if id != win_id {
             if total_count >= page * capacity && shown_count < capacity {
-                window_title(id, title_of(shown_count))
+                task_title(id, title_of(shown_count))
                 ids[shown_count] = id
                 buttons[shown_count] = ui_button(at, 4, BUTTON, HEIGHT - 8,
                                                  title_of(shown_count))
+                if previous_state[id] % 3 == 1 { wid_value[buttons[shown_count]] = 1 }
+                if previous_state[id] / 3 == 1 { wid_value[buttons[shown_count]] = 2 }
                 at = at + BUTTON + 4
                 shown_count = shown_count + 1
             }
@@ -93,6 +117,11 @@ func moved_on() -> word {
     var i = 0
     while i < count {
         if previous[i] != fresh[i] { return 1 }
+        if fresh[i] != win_id {
+            if window_flags(fresh[i]) != previous_state[fresh[i]] { return 1 }
+            window_title(fresh[i], fresh_title)
+            if ui_same(fresh_title, raw_titles + fresh[i] * WIN_TITLE_WORDS * 3) == 0 { return 1 }
+        }
         i = i + 1
     }
     return 0
@@ -123,6 +152,8 @@ func start(name) {
         warn("panel: cannot start ")
         warn(name)
         warn("\n")
+        copy_line(notice_text, "Could not start application", 243)
+        notice_until = ticks() + 8000 rebuild() ui_draw()
     }
 }
 
@@ -131,6 +162,8 @@ func main() {
         warn("panel: no screen\n")
         exit(1)
     }
+    let service = open("/services/session", OPEN_READ)
+    if service >= 0 { var endpoint[1] if read(service, endpoint, 1) == 1 { manager_endpoint = endpoint[0] } close(service) }
     tick()
     rebuild()
     ui_draw()
@@ -140,6 +173,16 @@ func main() {
         // Shorter than the toolkit's own patience: this one has a clock, and a
         // window may have opened or closed without anybody touching this one.
         let what = ui_event_within(250)
+        if ipc_receive(notification) == 1 {
+            if notification[0] == manager_endpoint && notification[5] > 0 && notification[5] <= IPC_PAYLOAD_WORDS {
+                var character = 0
+                while character < notification[5] { notice_text[character] = notification[7 + character] character = character + 1 }
+                notice_text[character] = 0 notice_until = ticks() + 8000 rebuild() ui_draw()
+            }
+            if notification[6] >= 0 { close(notification[6]) }
+        }
+        if notice_until > 0 && (ticks() >= notice_until || notice_button >= 0 && what == notice_button) { notice_until = 0 rebuild() ui_draw() }
+        if what == UI_RESIZED { rebuild() ui_draw() }
         if what == UI_CLOSED {
             exit(0)
         }
@@ -173,4 +216,18 @@ func main() {
             }
         }
     }
+}
+
+func window_flags(id) -> word {
+    var state[13] var record_info[6]
+    if window_control(id, 0, state) < 0 || window_info(id, record_info) < 0 { return 0 }
+    return record_info[WIN_OFF_FOCUS / 3] + state[5] * 3
+}
+
+func task_title(id, into) {
+    let raw = raw_titles + id * WIN_TITLE_WORDS * 3
+    var last = 0 var i = 0
+    while @(raw + i * 3) != 0 { if @(raw + i * 3) == 47 { last = i + 1 } i = i + 1 }
+    if last > 0 && @raw == 42 { ui_copy(into, "* ") ui_append(into, raw + last * 3) }
+    else { copy_line(into, raw + last * 3, WIN_TITLE_WORDS) }
 }

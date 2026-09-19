@@ -121,7 +121,7 @@ func main() {
         warn("chat: this machine is not on a network\n")
         exit(1)
     }
-    if ui_open("chat", 460, 400) < 0 {
+    if ui_open("Chat", 460, 400) < 0 {
         warn("chat: no window\n")
         exit(1)
     }
@@ -133,15 +133,25 @@ func main() {
 
     ui_copy(heading_text, "this machine is ")
     ui_number(heading_text, ui_append(heading_text, ""), facts[1])
-    heading = ui_label(PAD * 2, PAD * 2, heading_text)
-    list = ui_list(PAD * 2, 40, 436, 240)
+    ui_minimum(400, 320)
+    heading = ui_heading(0, 0, heading_text)
+    ui_pack(heading, -1, 1, 32)
+    status = ui_label(0, 0, "")
+    ui_pack(status, -1, 2, 24)
+    let actions = ui_panel(0, 0, 100, 44)
+    ui_pack(actions, -1, 2, 44)
+    send_button = ui_button(0, 0, 140, 32, "Send message")
+    ui_pack(send_button, actions, 3, 140)
+    close_button = ui_button(0, 0, 120, 32, "Close")
+    ui_pack(close_button, actions, 4, 120)
+    field = ui_field(0, 0, 400)
+    ui_pack(field, -1, 2, 32)
+    wid_focus = field
+    list = ui_list(0, 0, 400, 200)
+    ui_pack(list, -1, 0, 0)
+    list_empty[list] = "Messages on this network appear here"
+    ui_layout()
     ui_list_icons(list, kinds)
-    field = ui_field(PAD * 2, 292, 436)
-    send_button = ui_button_fit(PAD * 2, 336, "send")
-    close_button = ui_button_fit(wid_x[send_button] + wid_w[send_button] + PAD,
-                                 336, "close")
-    status = ui_label(PAD * 2, 380, "")
-
     var i = 0
     while i < SHOWN {
         line_at[i] = line_of(i)

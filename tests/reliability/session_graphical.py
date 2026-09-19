@@ -26,21 +26,24 @@ def run():
     rebooted = do.BUILD / "session-graphical-reboot.timg"
     disk.write_bytes(mkimage.install(image.read_bytes(), "sessioncheck", tas.to_texe(memory, asm.entry()), True))
     command = [str(do.FAST_GUI), "--rom", str(do.build_rom()), "--disk", str(disk),
-               "--disk-out", str(after), "--frames", "650", "--mouse", ""]
-    result = subprocess.run(command, input=b"sessioncheck\n" + b"\0" * 360 + b"X\x13", capture_output=True, timeout=150)
+               "--disk-out", str(after), "--frames", "790", "--mouse", ""]
+    result = subprocess.run(command, input=do.desktop_keys("sessioncheck\n" + "\0" * 360 + "X\x13").encode(), capture_output=True, timeout=150)
     assert result.returncode == 0, result.stderr.decode(errors="replace")
     tree = mkimage.read_tree(after.read_bytes())
     assert do._guest_text(tree, "session-tested") == "ok", tree.keys()
     assert do._guest_text(tree, "session-note") == "Xseed"
-    assert "docopen" in do._guest_text(tree["settings"][1], "workspace")
+    assert "180 170 700 420 3 0 docopen" in do._guest_text(tree["settings"][1], "workspace")
     command[command.index(str(disk))] = str(after)
     command[command.index(str(after), command.index("--disk-out"))] = str(rebooted)
-    result = subprocess.run(command, input=b"\0" * 360 + b"Y\x13", capture_output=True, timeout=150)
+    command[command.index("--frames") + 1] = "1100"
+    keys = "\0" * 360 + "Y\x13" + "\0" * 80 + do.desktop_keys("sessioncheck\n")
+    result = subprocess.run(command, input=keys.encode(), capture_output=True, timeout=150)
     assert result.returncode == 0, result.stderr.decode(errors="replace")
     restored = mkimage.read_tree(rebooted.read_bytes())
     assert do._guest_text(restored, "session-note") == "YXseed"
+    assert do._guest_text(restored, "geometry-tested") == "ok"
     assert mkimage._word_at(restored["settings"][1]["desktop"][1], 0) == 3
-    print("ok: panel restart preserves editor; reboot restores selected document and shared settings")
+    print("ok: panel restart preserves editor; reboot restores document, normal geometry, snap state and shared settings")
     return 0
 
 

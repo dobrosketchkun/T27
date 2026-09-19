@@ -1,5 +1,7 @@
 // Window policy lives in the guest compositor, shared by mouse, keyboard and
 // privileged desktop requests. A minimized window retains its event queue.
+var win_minw[WIN_WINDOWS]
+var win_minh[WIN_WINDOWS]
 var win_hidden[WIN_WINDOWS]
 var win_mode[WIN_WINDOWS]
 var win_normal[WIN_WINDOWS * 4]
@@ -14,10 +16,10 @@ func win_remember(id) {
 func win_set_geometry(id, x, y, w, h) {
     win_work_area()
     var width = w var height = h
+    if width < win_minw[id] { width = win_minw[id] }
+    if height < win_minh[id] { height = win_minh[id] }
     if width > work_w - WIN_BORDER * 2 { width = work_w - WIN_BORDER * 2 }
     if height > work_h - WIN_TITLE_HEIGHT - WIN_BORDER * 2 { height = work_h - WIN_TITLE_HEIGHT - WIN_BORDER * 2 }
-    if width < WIN_MIN_WIDTH { width = WIN_MIN_WIDTH }
-    if height < WIN_MIN_HEIGHT { height = WIN_MIN_HEIGHT }
     var px = x var py = y
     if px < work_x + WIN_BORDER { px = work_x + WIN_BORDER }
     if py < work_y + WIN_TITLE_HEIGHT + WIN_BORDER { py = work_y + WIN_TITLE_HEIGHT + WIN_BORDER }
@@ -32,7 +34,10 @@ func win_action(id, operation) {
     if id < 0 || id >= WIN_WINDOWS || win_state[id] != WINDOW_LIVE || win_is_dock(id) { return }
     if operation == 1 {
         win_hidden[id] = 1
-        if win_focus == id { win_focus = win_topmost() }
+        if win_focus == id {
+            win_post(id, EVENT_FOCUS, -1, 0, 0) win_focus = win_topmost()
+            if win_focus >= 0 { win_post(win_focus, EVENT_FOCUS, 1, 0, 0) }
+        }
         win_composite() return
     }
     win_hidden[id] = 0
@@ -64,9 +69,21 @@ func sys_window_control(slot, id, operation, data) -> word {
     if win_owner[id] != slot && permitted(slot, AUTH_ADMIN) == 0 { return -1 }
     let root = proc_root[slot]
     if operation == 0 {
+        win_remember(id)
         user_write(root, data, win_x[id]) user_write(root, data + 3, win_y[id])
         user_write(root, data + 6, win_w[id]) user_write(root, data + 9, win_h[id])
         user_write(root, data + 12, win_mode[id]) user_write(root, data + 15, win_hidden[id])
+        user_write(root, data + 18, win_owner[id])
+        user_write(root, data + 21, win_minw[id]) user_write(root, data + 24, win_minh[id])
+        var i = 0
+        while i < 4 { user_write(root, data + 27 + i * 3, @(win_normal + id * 12 + i * 3)) i = i + 1 }
+        return 0
+    }
+    if operation == 7 {
+        let w = user_word(root, data) let h = user_word(root, data + 3)
+        if w < WIN_MIN_WIDTH || w > WIN_MAX_WIDTH || h < WIN_MIN_HEIGHT || h > WIN_MAX_HEIGHT { return -1 }
+        win_minw[id] = w win_minh[id] = h
+        win_set_geometry(id, win_x[id], win_y[id], win_w[id], win_h[id])
         return 0
     }
     if operation >= 1 && operation <= 5 { win_action(id, operation) return 0 }

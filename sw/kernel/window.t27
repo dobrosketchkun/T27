@@ -276,6 +276,10 @@ func win_open(owner, title, w, h) -> word {
         height = WIN_MAX_HEIGHT
     }
 
+    win_work_area()
+    if width > work_w - WIN_BORDER * 2 { width = work_w - WIN_BORDER * 2 }
+    if height > work_h - WIN_TITLE_HEIGHT - WIN_BORDER * 2 { height = work_h - WIN_TITLE_HEIGHT - WIN_BORDER * 2 }
+    if width <= 0 || height <= 0 { return -1 }
     var id = 0
     while id < WIN_WINDOWS {
         if win_state[id] == WINDOW_FREE {
@@ -293,6 +297,7 @@ func win_open(owner, title, w, h) -> word {
 
     win_state[id] = WINDOW_LIVE
     win_hidden[id] = 0 win_mode[id] = 0
+    win_minw[id] = WIN_MIN_WIDTH win_minh[id] = WIN_MIN_HEIGHT
     win_head[id] = 0
     win_count_of[id] = 0
     win_owner[id] = owner
@@ -307,8 +312,10 @@ func win_open(owner, title, w, h) -> word {
     // Stepped down and across from the last one, the way a pile of paper
     // lands, and inside what the docks have left.
     let step = win_count
-    let first_x = work_x + 20 + WIN_BORDER
-    let first_y = work_y + 20 + WIN_TITLE_HEIGHT + WIN_BORDER
+    var first_x = work_x + 20 + WIN_BORDER
+    var first_y = work_y + 20 + WIN_TITLE_HEIGHT + WIN_BORDER
+    if first_x + width + WIN_BORDER > work_x + work_w { first_x = work_x + WIN_BORDER }
+    if first_y + height + WIN_BORDER > work_y + work_h { first_y = work_y + WIN_TITLE_HEIGHT + WIN_BORDER }
     win_x[id] = first_x + step * 28
     win_y[id] = first_y + step * 24
     if win_x[id] + width + WIN_BORDER > work_x + work_w {
@@ -423,12 +430,15 @@ func win_draw_frame(id) {
     if win_is_dock(id) { return }
     let fx = win_frame_x(id) let fy = win_frame_y(id)
     let width = win_frame_w(id) let height = win_frame_h(id)
-    let edge = gui_rgb(211, 219, 232)
-    let face = gui_rgb(247, 249, 252)
+    var edge = gui_rgb(211, 219, 232)
+    var face = gui_rgb(247, 249, 252)
+    if ui_appearance / 3 == 1 { edge = gui_rgb(64, 76, 94) face = gui_rgb(33, 41, 54) }
     var lettering = gui_rgb(114, 126, 145)
     if id == win_focus { lettering = gui_rgb(38, 50, 71) }
+    if ui_appearance / 3 == 1 { lettering = gui_rgb(177, 190, 211) if id == win_focus { lettering = gui_rgb(232, 238, 247) } }
     // Soft outer edge, a fine inner border and a quiet title surface.
-    let shadow = gui_rgb(194, 205, 224)
+    var shadow = gui_rgb(194, 205, 224)
+    if ui_appearance / 3 == 1 { shadow = gui_rgb(19, 24, 32) }
     blit_fill(screen_at(fx + 1, fy + 1), width - 2, WIN_TITLE_HEIGHT + WIN_BORDER - 1, screen_stride, edge)
     blit_fill(screen_at(fx + 1, win_y[id]), WIN_BORDER - 1, win_h[id], screen_stride, edge)
     blit_fill(screen_at(win_x[id] + win_w[id], win_y[id]), WIN_BORDER - 1, win_h[id], screen_stride, edge)
@@ -449,9 +459,16 @@ func win_draw_frame(id) {
         draw_base = screen_base draw_stride = screen_stride draw_w = screen_width draw_h = screen_height
         var params[7]
         params[0] = fx + 16 params[1] = fy + 9 params[2] = win_title_at(id)
-        params[3] = lettering params[4] = face params[5] = 0
+        params[3] = lettering params[4] = face params[5] = ui_appearance % 3
         params[6] = width - WIN_BUTTON * 3 - 36
         ui_font_run(1, params)
+    } else {
+        var character = 0
+        let title = win_title_at(id)
+        while @(title + character * 3) != 0 && character * cell_w < width - WIN_BUTTON * 3 - 36 {
+            draw_screen_glyph(@(title + character * 3), fx + 16 + character * cell_w, fy + 9, lettering)
+            character = character + 1
+        }
     }
 }
 
@@ -479,7 +496,7 @@ func win_draw_close(id, lettering) {
 // front -- an edge is not in that argument.
 func win_composite() {
     hide_pointer()
-    blit_fill(screen_base, screen_width, screen_height, screen_stride, desktop)
+    desktop_paint()
     var pass = 0
     while pass < 2 {
         var i = 0
@@ -869,11 +886,11 @@ func win_repair() {
 func win_resize(id, w, h) {
     var width = w
     var height = h
-    if width < WIN_MIN_WIDTH {
-        width = WIN_MIN_WIDTH
+    if width < win_minw[id] {
+        width = win_minw[id]
     }
-    if height < WIN_MIN_HEIGHT {
-        height = WIN_MIN_HEIGHT
+    if height < win_minh[id] {
+        height = win_minh[id]
     }
     if width > WIN_MAX_WIDTH {
         width = WIN_MAX_WIDTH
@@ -894,7 +911,10 @@ func win_resize(id, w, h) {
     }
     win_w[id] = width
     win_h[id] = height
-    blit_fill(win_base[id], width, height, width * PIXEL_TRYTES, paper)
+    var background = gui_rgb(247, 249, 253)
+    if ui_appearance / 3 == 1 { background = gui_rgb(29, 35, 46) }
+    if win_console[id] >= 0 { background = paper }
+    blit_fill(win_base[id], width, height, width * PIXEL_TRYTES, background)
     let con = win_console[id]
     if con >= 0 {
         con_relayout(con)

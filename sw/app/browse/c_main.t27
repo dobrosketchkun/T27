@@ -272,10 +272,11 @@ func in_the_box(what) {
 }
 
 func main() {
-    if ui_open("browse", WIN_W, WIN_H) < 0 {
+    if ui_open("Browse", WIN_W, WIN_H) < 0 {
         warn("browse: no window\n")
         exit(1)
     }
+    ui_minimum(WIN_W, WIN_H)
     body = alloc(BODY_MAX * 3)
     text = alloc(TEXT_MAX * 3)
     link_url = alloc(LINKS_MAX * URL_MAX_BYTES * 3)
@@ -304,6 +305,7 @@ func main() {
 
     while 1 == 1 {
         let what = ui_event()
+        if what == UI_RESIZED { draw_page() continue }
         if what == UI_CLOSED {
             exit(0)
         }

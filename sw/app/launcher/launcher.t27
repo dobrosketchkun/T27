@@ -1,149 +1,125 @@
-// launcher.t27 — what there is to run.
-//
-// It reads the disk. Every name in this window came out of a directory a
-// moment ago, and a program copied onto the disk after this was built appears
-// in it without anything being recompiled. That is the whole point of the
-// window: a menu somebody typed out is a picture of a system, and this is the
-// system.
-//
-// A file is offered if the directory says it may be executed. That is a
-// permission, not a kind -- see spec/filesystem.toml -- so the test is the
-// same one the kernel applies before it will load anything.
-//
-// It reads the same two directories the kernel searches, in the same order,
-// and marks them differently: a program that came with the system and a
-// program somebody installed are not the same thing to the person looking at
-// the list, even though they start the same way.
-
-const MOST = 81                        // programs it will show
-
-var names[MOST * DIR_NAME_WORDS]
-var name_at[MOST]
-var icons[MOST]
+// Desktop entries describe graphical applications beside their executables.
+const MOST = 81
+var titles[MOST * 81]
+var descriptions[MOST * 162]
+var paths[MOST * PATH_MAX_WORDS]
+var visible[MOST]
+var names[MOST]
 var found = 0
-
+var shown = 0
 var entry[DIR_ENTRY_WORDS]
+var metadata[243]
+var path[PATH_MAX_WORDS]
 var list = -1
+var search = -1
 var run_button = -1
-var close_button = -1
 var status = -1
-var status_text[81]
-var heading[48]
-var launch_path[PATH_MAX_WORDS]
+var query[81]
 
-func name_of(index) -> word {
-    return names + index * DIR_NAME_WORDS * 3
-}
+func title_of(index) -> word { return titles + index * 81 * 3 }
+func description_of(index) -> word { return descriptions + index * 162 * 3 }
+func path_of(index) -> word { return paths + index * PATH_MAX_WORDS * 3 }
 
-var installed = 0
-
-// Everything runnable in a directory, added to what is already there. A name
-// found in the first directory searched wins, exactly as it does when the
-// kernel starts one: installing a program called `files` replaces ours, and
-// the list has to show what would actually run.
-func gather(where, mark) -> word {
-    let fd = open(where, OPEN_READ)
-    if fd < 0 {
-        return 0
-    }
-    var added = 0
-    while found < MOST {
-        if read_entry(fd, entry) == 0 {
-            break
-        }
-        if is_self_or_parent(entry) == 0 {
-            if @(entry + DIR_OFF_KIND) == KIND_FILE {
-                if is_runnable(entry) > 0 {
-                    if already(entry + DIR_OFF_NAME) == 0 {
-                        ui_copy(name_of(found), entry + DIR_OFF_NAME)
-                        name_at[found] = name_of(found)
-                        icons[found] = mark
-                        found = found + 1
-                        added = added + 1
-                    }
-                }
-            }
-        }
-    }
-    close(fd)
-    return added
-}
-
-func already(name) -> word {
+func match(text, needle) -> word {
+    if @needle == 0 { return 1 }
     var i = 0
-    while i < found {
-        if ui_same(name_at[i], name) != 0 {
-            return 1
+    while @(text + i * 3) != 0 {
+        var j = 0
+        while @(needle + j * 3) != 0 {
+            var a = @(text + (i + j) * 3) var b = @(needle + j * 3)
+            if a >= 65 && a <= 90 { a = a + 32 }
+            if b >= 65 && b <= 90 { b = b + 32 }
+            if a != b { break }
+            j = j + 1
         }
+        if @(needle + j * 3) == 0 { return 1 }
         i = i + 1
     }
     return 0
 }
 
+func gather(where) {
+    let directory = open(where, OPEN_READ)
+    if directory < 0 { return }
+    while found < MOST && read_entry(directory, entry) == 1 {
+        if @(entry + DIR_OFF_KIND) != KIND_FILE || is_runnable(entry) == 0 { continue }
+        ui_copy(path, where) ui_append(path, "/") ui_append(path, entry + DIR_OFF_NAME)
+        ui_append(path, ".desktop")
+        let fd = open(path, OPEN_READ)
+        if fd < 0 { continue }
+        let count = read(fd, metadata, 242) close(fd)
+        if count <= 0 { continue }
+        metadata[count] = 0
+        var split = 0
+        while split < count && metadata[split] != 10 { split = split + 1 }
+        if split == 0 || split >= 81 || split >= count { continue }
+        metadata[split] = 0
+        copy_line(title_of(found), metadata, 81)
+        var end = split + 1
+        while end < count && metadata[end] != 10 { end = end + 1 }
+        metadata[end] = 0
+        copy_line(description_of(found), metadata + (split + 1) * 3, 162)
+        ui_copy(path_of(found), where) ui_append(path_of(found), "/") ui_append(path_of(found), entry + DIR_OFF_NAME)
+        found = found + 1
+    }
+    close(directory)
+}
+
+func filter() {
+    copy_line(query, field_at(search), 81)
+    shown = 0
+    var i = 0
+    while i < found {
+        if match(title_of(i), query) || match(description_of(i), query) {
+            visible[shown] = i names[shown] = title_of(i) shown = shown + 1
+        }
+        i = i + 1
+    }
+    ui_list_rows(list, names, shown)
+    wid_value[list] = -1 list_top[list] = 0
+    wid_label[status] = "Select an application, or type to search"
+    if shown == 0 { wid_label[status] = "No applications match your search" }
+    ui_show(list) ui_show(status)
+}
+
 func run_chosen() {
     let row = wid_value[list]
-    if row < 0 {
-        return
-    }
-    if row >= found {
-        return
-    }
-    let what = name_at[row]
-    ui_copy(launch_path, "/system/")
-    if icons[row] == ICON_ADDED { ui_copy(launch_path, "/apps/") }
-    ui_append(launch_path, what)
-    let pid = ui_launch(launch_path, 0, 0)
-    ui_copy(status_text, "started ")
-    if pid < 0 {
-        ui_copy(status_text, "cannot start ")
-    }
-    ui_append(status_text, what)
-    wid_label[status] = status_text
-    ui_show(status)
+    if row < 0 || row >= shown { return }
+    if ui_launch(path_of(visible[row]), "/workspace", 0) < 0 {
+        wid_label[status] = "Could not start this application. Try System Monitor."
+        ui_show(status)
+    } else { exit(0) }
 }
 
 func main() {
-    if ui_open("programs", 300, 400) < 0 {
-        warn("launcher: no window\n")
-        exit(1)
-    }
-    found = 0
-    installed = gather("/apps", ICON_ADDED)
-    gather("/system", ICON_PROGRAM)
-    if found == 0 {
-        warn("launcher: cannot read the disk\n")
-        exit(1)
-    }
-
-    ui_sort_with(name_at, icons, found)
-
-    ui_number(heading, 0, found)
-    ui_append(heading, " to run, ")
-    ui_number(heading, ui_append(heading, ""), installed)
-    ui_append(heading, " installed")
-    ui_label(PAD * 2, PAD * 2, heading)
-    list = ui_list(PAD * 2, 40, 276, 276)
-    ui_list_icons(list, icons)
-    ui_list_rows(list, name_at, found)
-    run_button = ui_button_fit(PAD * 2, 328, "run")
-    close_button = ui_button_fit(wid_x[run_button] + wid_w[run_button] + PAD,
-                                 328, "close")
-    status = ui_label(PAD * 2, 372, "")
-    ui_draw()
-
-    while 1 == 1 {
+    if ui_open("Applications", 600, 480) < 0 { exit(1) }
+    ui_minimum(400, 300)
+    let heading = ui_heading(0, 0, "Applications")
+    ui_pack(heading, -1, 1, 32)
+    search = ui_field(0, 0, 400)
+    field_hint[search] = "Search applications"
+    ui_pack(search, -1, 1, 32)
+    status = ui_label(0, 0, "")
+    ui_pack(status, -1, 2, 24)
+    run_button = ui_button(0, 0, 140, 36, "Open application")
+    ui_pack(run_button, -1, 2, 36)
+    list = ui_list(0, 0, 400, 300)
+    row_height[list] = 36
+    ui_pack(list, -1, 0, 0)
+    gather("/apps") gather("/system")
+    ui_layout() filter() wid_focus = search ui_draw()
+    while 1 {
         let what = ui_event()
-        if what == UI_CLOSED {
-            exit(0)
+        if what == UI_CLOSED || ui_key == KEY_ESCAPE { exit(0) }
+        if ui_same(query, field_at(search)) == 0 { filter() }
+        if what == search {
+            if shown == 1 { wid_value[list] = 0 run_chosen() }
+            else { wid_focus = list if shown > 0 { wid_value[list] = 0 ui_show(list) } }
         }
-        if what == close_button {
-            exit(0)
-        }
-        if what == run_button {
-            run_chosen()
-        }
-        if what == UI_NOTHING {
-            // ui_event already waited. There is nothing to do here.
+        if what == run_button || what == list && (ui_what == UI_OPENED || ui_key == 10 || ui_key == 13) { run_chosen() }
+        if wid_value[list] >= 0 && wid_value[list] < shown {
+            let detail = description_of(visible[wid_value[list]])
+            if wid_label[status] != detail { wid_label[status] = detail ui_show(status) }
         }
     }
 }

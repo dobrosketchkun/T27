@@ -17,6 +17,9 @@ func field_width(id, start, end) -> word {
 func field_draw(id) {
     let room = wid_w[id] - PAD * 2
     if room <= 2 { return }
+    if field_length[id] == 0 && field_hint[id] != 0 && wid_focus != id {
+        draw_text_within(wid_x[id] + PAD, wid_y[id] + 4, field_hint[id], room, ui_dim) return
+    }
     if field_cursor[id] > field_length[id] { field_reset(id) }
     if field_scroll[id] > field_cursor[id] { field_scroll[id] = field_cursor[id] }
     while field_scroll[id] < field_cursor[id] && field_width(id, field_scroll[id], field_cursor[id]) > room - 2 {
@@ -78,6 +81,21 @@ func field_key(id, c) {
         var target = field_cursor[id]
         if c == KEY_LEFT { target = target - 1 }
         if c == KEY_RIGHT { target = target + 1 }
+        if ui_control() > 0 && c == KEY_LEFT {
+            target = field_cursor[id]
+            while target > 0 && @(field_at(id) + (target - 1) * 3) == 32 { target = target - 1 }
+            while target > 0 && @(field_at(id) + (target - 1) * 3) != 32 { target = target - 1 }
+        }
+        if ui_control() > 0 && c == KEY_RIGHT {
+            target = field_cursor[id]
+            while target < field_length[id] && @(field_at(id) + target * 3) != 32 { target = target + 1 }
+            while target < field_length[id] && @(field_at(id) + target * 3) == 32 { target = target + 1 }
+        }
+        if ui_shift() <= 0 && field_cursor[id] != field_anchor[id] && (c == KEY_LEFT || c == KEY_RIGHT) {
+            target = field_cursor[id]
+            if c == KEY_LEFT && field_anchor[id] < target { target = field_anchor[id] }
+            if c == KEY_RIGHT && field_anchor[id] > target { target = field_anchor[id] }
+        }
         if c == KEY_HOME { target = 0 }
         if c == KEY_END { target = field_length[id] }
         if target < 0 { target = 0 }
@@ -121,7 +139,7 @@ func ui_traverse() {
         if next >= wid_count { next = 0 }
         if next < 0 { next = wid_count - 1 }
         let kind = wid_kind[next]
-        if wid_enabled[next] && (kind == KIND_BUTTON || kind == KIND_FIELD || kind == KIND_LIST || kind == KIND_AREA || kind == KIND_SLIDER) {
+        if (ui_modal_first < 0 || next >= ui_modal_first && next <= ui_modal_last) && wid_enabled[next] && (kind == KIND_BUTTON || kind == KIND_FIELD || kind == KIND_LIST || kind == KIND_AREA || kind == KIND_SLIDER) {
             let previous = wid_focus wid_focus = next
             if previous >= 0 { ui_paint(previous) }
             ui_show(next) return

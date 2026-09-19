@@ -1,13 +1,17 @@
+var save_button = -1
+
 // f_loop.t27 — the window, and the loop that keeps it.
 
 func lay_out() {
     let bottom = win_h - FOOT
+    wid_x[save_button] = win_w - 100 - PAD
+    wid_y[save_button] = 8
     wid_x[file_button] = PAD
-    wid_y[file_button] = 4
+    wid_y[file_button] = 8
     wid_x[edit_button] = wid_x[file_button] + wid_w[file_button] + 4
-    wid_y[edit_button] = 4
+    wid_y[edit_button] = 8
     wid_x[view_button] = wid_x[edit_button] + wid_w[edit_button] + 4
-    wid_y[view_button] = 4
+    wid_y[view_button] = 8
 
     wid_x[page] = PAD
     wid_y[page] = TOP_HIGH
@@ -185,9 +189,11 @@ func lower_key(c) -> word {
 }
 
 func build_window() {
-    file_button = ui_button_fit(PAD, 4, "file")
-    edit_button = ui_button_fit(0, 0, "edit")
-    view_button = ui_button_fit(0, 0, "view")
+    file_button = ui_button_fit(PAD, 4, "File")
+    edit_button = ui_button_fit(0, 0, "Edit")
+    view_button = ui_button_fit(0, 0, "View")
+    save_button = ui_button(0, 8, 100, 32, "Save")
+    wid_value[save_button] = 1
     page = ui_area(0, 0, 100, 100)
     status = ui_label(PAD, 0, "")
     menu = ui_list(0, 0, 160, 100)
@@ -262,7 +268,7 @@ func main() {
             if arg(3, startup_path, PATH_MAX_WORDS) < 0 { startup_path[0] = 0 }
         } else { arg(1, startup_path, PATH_MAX_WORDS) }
     }
-    if ui_open("write", 820, 560) < 0 {
+    if ui_open("Write", 820, 560) < 0 {
         warn("write: no window")
         exit(1)
     }
@@ -274,6 +280,7 @@ func main() {
     }
     // Without it the editor still works; it just cannot take anything back.
     undo_at = try_alloc(JOURNAL * ENTRY * 3)
+    ui_minimum(480, 300)
     build_window()
     lay_out()
     page_geometry()
@@ -307,10 +314,9 @@ func main() {
 
     while 1 == 1 {
         let what = ui_event_within(1000)
-        if what == UI_CLOSED {
-            if buffers_checkpoint_all() < 0 { warn("write: recovery checkpoint failed\n") exit(1) }
-            exit(0)
-        }
+        if what == UI_CLOSED { request_close() continue }
+        if what == UI_RESIZED { lay_out() page_geometry() ui_draw() redraw_all() continue }
+        if what == save_button { do_save() continue }
 
         if asking_for != ASK_NOTHING {
             in_the_box(what)
@@ -325,9 +331,9 @@ func main() {
             if ui_clicked != 0 {
                 hide_menu()
             }
-            if ui_key != 0 {
+            if ui_key == KEY_ESCAPE || ui_key != 0 && wid_focus != menu {
                 hide_menu()
-            }
+            } else { if ui_key != 0 { continue } }
         }
 
         if what == file_button {

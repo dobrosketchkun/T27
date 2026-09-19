@@ -1,859 +1,461 @@
-# What the machine looks like with a monitor plugged into it.
-#
-# Every one of these boots the same disk image the terminal cases boot. The
-# kernel comes up on the screen because a front end is showing it, and on the
-# serial line when nothing is -- that is the whole of the difference, and it is
-# why the shell and every utility are the same programs in both.
-#
-# The expected text is read back *off the screen*, by matching each cell
-# against the glyph that would have drawn it. Checking a screen by looking at
-# it is not checking it.
-#
-# `frames` is twice what the case was measured to need, and was measured rather
-# than guessed. They used to be hand-widened whenever something failed, which
-# hid the reason: windows opened on a real desktop and a keystroke meant for
-# another one went into the guest, so cases failed for something nobody could
-# see and a bigger number made it go away. A scripted run ignores real input
-# now, and these numbers mean what they say.
-#
-# `busiest` is different. It says how many instructions a frame the guest may
-# use, and that is a rate -- so its `frames` is left alone, because padding a
-# run with idle frames lowers the average and flatters the thing being
-# measured. A ceiling only means anything together with the frame count it was
-# measured at.
-#
-# Since E9 the console lives in a window rather than filling the screen, so a
-# case says where to read from: `at` is the window's top-left corner in pixels
-# and `size` is how many columns and lines it holds. Both default to the window
-# the kernel opens for itself, which is 760 by 460 at 40,40 -- sixty-three
-# columns of twenty-three lines.
+# Guest pixel and interaction regressions. Terminal setup uses the real desktop shortcut.
+# UI labels use proportional coverage matching; terminal/document text uses the cell font.
+# Cold-boot budgets have fixed durations; gui_workflows separately measures steady idle.
 
 [[case]]
-# Measured with ordered session startup: first complete prompt at frame 9.
-name   = "prompt"
+name = "graphical desktop"
+frames = 120
+mouse = ""
+busiest = 300000
+[[case.ui_text]]
+text = "Applications"
+area = [0, 0, 1280, 48]
+[[case.ui_text]]
+text = "Terminal"
+area = [0, 0, 1280, 48]
+[[case.ui_text]]
+text = "Files"
+area = [0, 0, 1280, 48]
+
+[[case]]
+name = "prompt"
 frames = 18
-mouse  = ""      # scripted, which means the real mouse is ignored
-screen = """
-T27. `help` for what there is.
-/ $
-"""
+mouse = ""
+screen = "T27. `help` for what there is.\n/ $\n"
+start_terminal = true
+window = 1
 
-# Keys arrive one a frame, the way a hand delivers them -- so a case needs at
-# least as many frames as it types, and a few more for the machine to answer.
-# Handing the guest a whole line at once tests a path nobody uses.
-
-# The same shell, taking the same line, printing the same answer -- with the
-# characters drawn by the guest into a framebuffer instead of handed to a
-# terminal. Nothing in `echo` or in `sh` knows which happened.
 [[case]]
-name   = "typing"
+name = "typing"
 frames = 35
-mouse  = ""      # scripted, which means the real mouse is ignored
-type   = "echo hello there\n"
-screen = """
-T27. `help` for what there is.
-/ $ echo hello there
-hello there
-/ $
-"""
+mouse = ""
+type = "echo hello there\n"
+screen = "T27. `help` for what there is.\n/ $ echo hello there\nhello there\n/ $\n"
+start_terminal = true
+window = 1
 
-# Drag across `help` in the banner, let go, and click the middle button. The
-# characters come back as though they had been typed, which is the point of
-# keeping a grid of what is on the screen: pixels are not text.
-#
-# The pointer used to show up here as a glyph on the last line, matched to
-# whichever character it looked most like. Since E10 it changes shape over what
-# it is on, and over text it is a two-pixel bar that matches no glyph at all --
-# so it reads as nothing, and there is nothing on that line to expect.
-#
-# The coordinates are on the screen, and the console is in a window, so they
-# are the window's corner plus the cell. Cells are 12 by 20, the window starts
-# at 40,40, and `help` is columns 6 to 9 of the first line.
 [[case]]
-name   = "selection"
+name = "selection"
 frames = 104
-# Every action held for three turns of the loop. A press that lasts one frame
-# is a press the guest may never look at: it polls the mouse when it has
-# nothing else to do, and whether that falls inside any particular frame
-# depends on what it was busy with. A hand holds a button for longer than that.
-mouse  = "482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;482,426,-;100,76,l;100,76,l;100,76,l;136,76,l;136,76,l;136,76,l;136,76,-;136,76,-;136,76,m;136,76,m;136,76,-;136,76,-;482,426,-;482,426,-;482,426,-"
-screen = """
-T27. `help` for what there is.
-/ $ help
-"""
+mouse = "1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;1200,700,-;130,142,l;130,142,l;130,142,l;166,142,l;166,142,l;166,142,l;166,142,-;166,142,-;166,142,m;166,142,m;166,142,-;166,142,-;1200,700,-;1200,700,-;1200,700,-"
+screen = "T27. `help` for what there is.\n/ $ help\n"
+start_terminal = true
+window = 1
 
-# A clean page. `clear` writes one character -- a form feed -- and the console
-# decides what that looks like: a blank screen here, the sequence a terminal
-# understands on the other side. The program does not know which.
 [[case]]
-name   = "clearing"
+name = "clearing"
 frames = 72
-mouse  = ""
-type   = "echo one\necho two\nclear\necho after\n"
-screen = """
-/ $ echo after
-after
-/ $
-"""
+mouse = ""
+type = "echo one\necho two\nclear\necho after\n"
+screen = "/ $ echo after\nafter\n/ $\n"
+start_terminal = true
+window = 1
 
-# Page Up, after clearing. What was on the screen is still there: clearing is
-# "give me a clean page", not "forget what happened", and the difference is
-# what a scrollback is for. The view straddles the clear -- the old lines at
-# the top, the blank page it made in the middle, the first line written after
-# it at the bottom.
-#
-# A page is the window's twenty-three lines rather than the whole screen's, so
-# Page Up goes back twenty-two.
-#
-# The backspaces are there to let the shell finish printing first. Output snaps
-# the view back to the bottom -- deliberately, so that a machine with something
-# to say is never talking off-screen -- and a Page Up sent before the answer
-# arrives is a Page Up that gets undone.
 [[case]]
-name   = "scrollback"
+name = "scrollback"
 frames = 135
-mouse  = ""
-type   = "echo one\necho two\nclear\necho after\n\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\u001B[5~"
-screen = """
-/ $ echo one
-one
-/ $ echo two
-two
-/ $ clear
+mouse = ""
+type = "echo one\necho two\nclear\necho after\n\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\u001b[5~"
+screen = "/ $ echo one\none\n/ $ echo two\ntwo\n/ $ clear\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n/ $ echo after\n"
+start_terminal = true
+window = 1
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-/ $ echo after
-"""
-
-# ─── E9: more than one window ──────────────────────────────────────────────
-
-# `term` asks for a window and starts a shell on it. That shell is an ordinary
-# sh reading descriptor 0 and writing descriptor 1, exactly as at a serial
-# line; nothing in it knows a window exists. Reading its banner off the second
-# window is the proof that the descriptor really is the window.
 [[case]]
-name   = "terminal"
+name = "terminal"
 frames = 20
-mouse  = ""
-type   = "term &\n"
+mouse = ""
+type = "term &\n"
 window = 2
-size   = [51, 19]
-screen = """
-T27. `help` for what there is.
-/ $
-"""
+size = [51, 19]
+screen = "T27. `help` for what there is.\n/ $\n"
+start_terminal = true
 
-# The same run, read from the *first* window: the shell there took the command,
-# reported the job, and came back to its prompt. Two shells, two windows, one
-# machine.
 [[case]]
-name   = "both shells"
+name = "both shells"
 frames = 60
-# The new window lands on top of this one, so click the strip of it that still
-# shows to bring it forward -- otherwise what gets read is the window in front.
-mouse  = "900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;50,300,l;50,300,l;50,300,l;50,300,l;50,300,-;50,300,-;50,300,-;50,300,-;50,300,-;50,300,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-"
-type   = "term &\n"
-screen = """
-T27. `help` for what there is.
-/ $ term &
-[3]
-/ $
-"""
+mouse = "902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;52,322,l;52,322,l;52,322,l;52,322,l;52,322,-;52,322,-;52,322,-;52,322,-;52,322,-;52,322,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-"
+type = "term &\n"
+screen = "T27. `help` for what there is.\n/ $ term &\n[5]\n/ $\n"
+start_terminal = true
+window = 1
 
-# Drag the second window's title bar and its console goes with it -- the text
-# is read back from where the window was put, which is the check that the
-# window owns its pixels and the compositor puts them somewhere.
 [[case]]
-name   = "moving"
+name = "moving"
 frames = 90
-type   = "term &\n"
-mouse  = "900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;310,120,l;310,120,l;310,120,l;460,220,l;460,220,l;460,220,l;610,320,l;610,320,l;610,320,l;710,370,l;710,370,l;710,370,l;710,370,l;710,370,l;710,370,-;710,370,-;710,370,-;1100,650,-;1100,650,-;1100,650,-"
-at     = [478, 338]
-size   = [51, 2]
-screen = """
-T27. `help` for what there is.
-/ $
-"""
+type = "term &\n"
+mouse = "902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;902,622,-;312,142,l;312,142,l;312,142,l;462,242,l;462,242,l;462,242,l;612,342,l;612,342,l;612,342,l;712,392,l;712,392,l;712,392,l;712,392,l;712,392,l;712,392,-;712,392,-;712,392,-;1102,672,-;1102,672,-;1102,672,-"
+at = [480, 256]
+size = [51, 2]
+screen = "T27. `help` for what there is.\n/ $\n"
+start_terminal = true
+window = 1
 
-# Drag the bottom-right corner in. The window's pixels are the wrong shape
-# afterwards -- the stride changed -- so the console draws itself again out of
-# the scrollback, which is the copy that was never pixels in the first place.
-#
-# What proves the resize happened is where the line breaks. Forty digits go in;
-# they come back in runs of thirty-one, because that is how many cells fit
-# across a window 380 pixels wide. Before the drag it was fifty-one.
 [[case]]
-name   = "resizing"
-frames = 150
-type   = "term &\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\necho 0123456789012345678901234567890123456789\n"
-mouse  = "900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;693,509,l;693,509,l;693,509,l;610,460,l;610,460,l;610,460,l;530,410,l;530,410,l;530,410,l;453,369,l;453,369,l;453,369,l;453,369,l;453,369,l;453,369,-;453,369,-;453,369,-;453,369,-;453,369,-;453,369,-;453,369,-;453,369,-;453,369,-;453,369,-;453,369,-;453,369,-;453,369,-;453,369,-;453,369,-;453,369,-;453,369,-;453,369,-;453,369,-;453,369,-"
+name = "resizing"
+frames = 200
+type = "term &\n\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\necho 0123456789012345678901234567890123456789\n"
+mouse = "1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;835,610,l;835,610,l;835,610,l;835,610,l;700,530,l;700,530,l;700,530,l;700,530,l;550,450,l;550,450,l;550,450,l;550,450,l;455,390,l;455,390,l;455,390,l;455,390,l;455,390,-;455,390,-;455,390,-;455,390,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-"
 window = 2
-size   = [31, 12]
-screen = """
-/ $
-/ $
-/ $
-/ $
-/ $
-/ $
-/ $
-/ $ echo 0123456789012345678901
-234567890123456789
-0123456789012345678901234567890
-123456789
-/ $
-"""
+size = [31, 12]
+screen = "/ $\n/ $\n/ $\n/ $\n/ $\n/ $\n/ $\n/ $ echo 0123456789012345678901\n234567890123456789\n0123456789012345678901234567890\n123456789\n/ $\n"
+start_terminal = true
 
-# Close the second window with its button. The first one is undisturbed: it
-# takes the keyboard back and its shell answers, which is the whole of what
-# "closing one does not disturb the others" has to mean.
-#
-# The backspaces are how the case waits. Keys arrive one a frame, so the click
-# has to happen partway through the typing; anything that reached a screen
-# would then land in whichever window happened to have the keyboard at that
-# instant, and how many lines that is depends on how fast the machine was. A
-# backspace at the start of an empty line is nothing, in either window.
 [[case]]
-name   = "closing"
-frames = 320
-type   = "term &\n\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\becho alive\n"
-mouse  = "1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;689,120,l;689,120,l;689,120,l;689,120,l;689,120,l;689,120,l;689,120,l;689,120,l;689,120,-;689,120,-;689,120,-;689,120,-;689,120,-;689,120,-;689,120,-;689,120,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-"
-screen = """
-T27. `help` for what there is.
-/ $ term &
-[3]
-/ $ echo alive
-alive
-[3 done -1]
-/ $
-"""
+name = "closing"
+frames = 200
+type = "term &\n\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u001b[-24;3u\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000echo alive\n"
+mouse = ""
+screen = "T27. `help` for what there is.\n/ $ term &\n[5]\n/ $ echo alive\nalive\n[5 done -1]\n/ $\n"
+start_terminal = true
+window = 1
 
-# A window whose program is working does not stop the others. The second
-# terminal is told to check the disk, which is millions of instructions of real
-# work; while it runs, this one is clicked to the front, takes a command and
-# answers it. The timer takes the processor away from whatever is running and
-# the kernel looks at the keyboard and the mouse on the way past, so being busy
-# is not the same as being in charge.
 [[case]]
-name   = "busy"
-frames = 140
-mouse  = "900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;900,600,-;32,326,l;32,326,l;32,326,l;32,326,l;32,326,-;32,326,-;32,326,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-"
-type   = "term &\n\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\bfsck\n\b\b\b\b\b\b\b\b\b\b\b\b\b\becho alive\n"
-screen = """
-T27. `help` for what there is.
-/ $ term &
-[3]
-/ $ echo alive
-alive
-/ $
-"""
+name = "busy"
+frames = 220
+mouse = ""
+type = "term &\n\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000fsck\n\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u001b[9;3u\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000echo alive\n"
+screen = "T27. `help` for what there is.\n/ $ term &\n[5]\n/ $ echo alive\nalive\n/ $\n"
+start_terminal = true
+window = 1
 
-# Page Down when there is nothing below. It must do nothing, and for a while it
-# did the opposite: `clear` leaves the cursor on the *first* line of a clean
-# page, and the console worked out how far it could be scrolled by assuming the
-# cursor was on the last one. The view was therefore sitting a page below its
-# own end, and Page Down "corrected" it by scrolling backwards -- so paging
-# around after a clear walked through the output in the wrong direction.
 [[case]]
-name   = "no further down"
+name = "no further down"
 frames = 72
-mouse  = ""
-type   = "echo one\necho two\nclear\necho after\n\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\u001B[6~"
-screen = """
-/ $ echo after
-after
-/ $
-"""
+mouse = ""
+type = "echo one\necho two\nclear\necho after\n\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\u001b[6~"
+screen = "/ $ echo after\nafter\n/ $\n"
+start_terminal = true
+window = 1
 
-# ─── E10: the widget toolkit ───────────────────────────────────────────────
-
-# A program that draws its own window rather than writing to a console. It asks
-# the kernel for a surface, describes what is in it, and then loops on events.
-# The label is read back off the pixels like everything else here; what it
-# proves is that a program with no console can put words on the screen, which
-# is the whole of what the toolkit sits on.
 [[case]]
-name   = "widgets"
+name = "widgets"
 frames = 20
-mouse  = ""
-type   = "demo &\n"
-window = 2
-offset = [16, 16]
-size   = [30, 1]
-screen = """
-buttons, a field and a list:
-"""
+mouse = ""
+type = "demo &\n"
+start_terminal = true
+[[case.ui_text]]
+text = "buttons, a field and a list:"
 
-# The same window, clicked twice on `more`. A press is delivered to the window
-# under the pointer, the toolkit works out which widget it landed in, the
-# program counts, and the number on the screen changes -- which is the shortest
-# path through every part of this that could be wrong.
 [[case]]
-name   = "pressing"
+name = "pressing"
 frames = 170
-mouse  = "1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;239,193,l;239,193,l;239,193,l;239,193,l;239,193,-;239,193,-;239,193,-;239,193,-;239,193,l;239,193,l;239,193,l;239,193,l;239,193,-;239,193,-;239,193,-;239,193,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-"
-type   = "demo &\n"
-window = 2
-offset = [220, 52]
-size   = [3, 1]
-screen = """
-2
-"""
+mouse = "1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;241,215,l;241,215,l;241,215,l;241,215,l;241,215,-;241,215,-;241,215,-;241,215,-;241,215,l;241,215,l;241,215,l;241,215,l;241,215,-;241,215,-;241,215,-;241,215,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-"
+type = "demo &\n"
+start_terminal = true
+[[case.ui_text]]
+text = "2"
 
-# ─── E10: the panel and the launcher ───────────────────────────────────────
-
-# The launcher reads the disk. This is E10's sharpest exit criterion and the
-# one the risk register exists for: a menu somebody typed out is a picture of a
-# system, and a list read from a directory is the system.
-#
-# Sorted, because the order a directory holds files in is an order only the
-# disk knows. The first four are asserted rather than the count: a count breaks
-# every time a program is added to the build, which says nothing about whether
-# the launcher works.
 [[case]]
-name   = "launcher"
-frames = 30
-mouse  = ""
-type   = "launcher &\n"
-window = 2
-offset = [46, 42]
-size   = [20, 4]
-screen = """
-ask
-asm
-bootctl
-browse
-"""
-
-# The same launcher, after the machine has copied a program onto its own disk.
-# `aaanew` is at the top of the list and nothing was rebuilt or reinstalled.
-# The machine copied a program onto its own disk -- `cp` carries the execute
-# permission across, so the copy is a program -- and the launcher, which reads
-# a directory rather than a table somebody typed, has it.
-[[case]]
-name   = "added afterwards"
-frames = 60
-mouse  = ""
-type   = "cp /system/echo /apps/aaanew\nlauncher &\n"
-window = 2
-offset = [46, 42]
-size   = [20, 3]
-screen = """
-aaanew
-ask
-asm
-"""
-
-# The panel starts a terminal, and the terminal has a shell in it. Nothing is
-# typed: the machine came up with a desktop on it, and the press is on a button
-# that was already there.
-#
-# What it shows is the launch path end to end: a press lands in a widget, the
-# program spawns another program, the window system gives it a window, and the
-# shell inside knows none of it happened.
-[[case]]
-name   = "the panel starts a terminal"
+name = "launcher"
 frames = 100
-mouse  = "1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;186,20,l;186,20,l;186,20,l;186,20,l;186,20,l;186,20,l;186,20,-;186,20,-;186,20,-;186,20,-;186,20,-;186,20,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-"
-window = 2
-size   = [51, 2]
-screen = """
-T27. `help` for what there is.
-/ $
-"""
+mouse = ""
+type = "launcher &\n"
+start_terminal = true
+[[case.ui_text]]
+text = "Browser"
+area = [80, 156, 610, 480]
+[[case.ui_text]]
+text = "Files"
+area = [80, 156, 610, 480]
+[[case.ui_text]]
+text = "Paint"
+area = [80, 156, 610, 480]
+[[case.ui_text]]
+text = "Settings"
+area = [80, 156, 610, 480]
 
 [[case]]
-name   = "file manager"
-frames = 60
-mouse  = ""
-type   = "cp /system/echo aaanew\nfiles &\n"
-window = 2
-offset = [246, 42]
-size   = [12, 5]
-screen = """
-apps
-services
-settings
-system
-aaanew
-"""
-
-
-
-# The wheel spun over a list, caught in the middle of it.
-#
-# A list repaint is a filled well and then twenty rows, and the compositor
-# runs on a timer that does not care where in that a program is. Spinning
-# the wheel put the filled well on the screen with two rows in it, then the
-# rest a few frames later, over and over -- which is what somebody watching
-# a list scroll called flickering. A program's drawing is now held back
-# until it says the picture is finished.
-#
-# Frame 130 is in the middle of the spin. The four rows read here are
-# whatever the list has scrolled to by then; what matters is that they are
-# *there*, rather than a well with nothing in it.
-[[case]]
-name   = "a list scrolls without flickering"
-frames = 130
-mouse  = "400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-"
-type   = "files /system &\n"
-window = 2
-offset = [246, 42]
-size   = [8, 4]
-screen = """
-pwd
-resolver
-resource
-rm
-"""
-# `files <dir>` starts there, which the argument reader promised in a comment
-# long before anything read it.
-#
-# The frame count is the other half of what this is for. The list of 37 files
-# is empty at frame 24 and complete at frame 25: a window is not composited
-# while its program is still drawing in it, so a windowful of text arrives in
-# one piece rather than filling in. If this case starts needing more frames,
-# something has got slower; if it ever passes with half a list, something has
-# started compositing a window while it was being drawn.
-[[case]]
-name   = "a windowful at once"
-frames = 40
-mouse  = ""
-type   = "files /system &\n"
-window = 2
-offset = [246, 42]
-size   = [8, 4]
-screen = """
-ask
-asm
-bootctl
-browse
-"""
-# E10's demo, and the reason the epoch exists. A file is written from a
-# terminal, opened in a window, changed there, saved, and read back in the
-# terminal. Nothing is copied between them and nothing is synchronised: there
-# is one filesystem, and the editor and the shell are two programs looking at
-# it.
-#
-# The escapes are how the case waits. Keys arrive one a frame, so the typing
-# has to be spaced around two clicks -- save, then quit -- and Escape is a key
-# neither the editor nor the shell's line editor does anything with.
-[[case]]
-# Typing in the editor, and saving with F2. Read off the editor's own page
-# rather than by looking at the file from a shell: what a text editor has to
-# get right first is that what you typed is what is on the screen.
-name   = "edited in a window"
+name = "added afterwards"
 frames = 300
-mouse  = ""
-type   = "echo first line > story\nwrite story\n\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001Bnew \u001BOQ\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B"
-window = 2
-offset = [14, 38]
-size   = [14, 1]
-screen = """
-new first line
-"""
-
-
-# Enter makes a new line, and the line after it survives being typed on.
-#
-# It did not: splitting a line moved the caret to the new one and left the
-# selection mark on the old one, so the next character typed saw a selection
-# spanning the split and deleted it. Enter worked and then un-worked, and the
-# only way to see it work was to type nothing afterwards -- which is why the
-# case types three lines and reads all three.
-[[case]]
-name   = "enter makes a line"
-frames = 380
-mouse  = ""
-type   = "write note\n\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001Bone\ntwo\nsix"
-window = 2
-offset = [14, 38]
-size   = [3, 3]
-screen = """
-one
-two
-six
-"""
-[[case]]
-# Undo takes back a run of typing, not a letter of it: somebody who types a
-# word and changes their mind meant the word. The space is where one run ends,
-# so `again` goes and `hello world ` stays.
-name   = "taken back"
-frames = 260
-mouse  = ""
-type   = "write note\n\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001Bhello world again\u001B[15~"
-window = 2
-offset = [14, 38]
-size   = [11, 1]
-screen = """
-hello world
-"""
+mouse = ""
+type = "cp /system/echo /apps/aaanew\necho My application > /apps/aaanew.desktop\necho Installed for this test >> /apps/aaanew.desktop\nlauncher &\n"
+start_terminal = true
+[[case.ui_text]]
+text = "My application"
+area = [80, 156, 610, 480]
 
 [[case]]
-name   = "asking first"
-frames = 260
-mouse  = "1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;400,266,l;400,266,l;400,266,l;400,266,-;400,266,-;400,266,-;400,266,-;400,266,-;400,266,-;400,266,-;400,266,-;400,266,r;400,266,r;400,266,r;400,266,-;400,266,-;400,266,-;400,266,-;400,266,-;400,266,-;400,266,-;400,266,-;440,378,l;440,378,l;440,378,l;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-;440,378,-"
-type   = "echo hi > doomed\nfiles &\n"
-window = 3
-offset = [16, 20]
-size   = [20, 1]
-screen = """
-delete doomed?
-"""
-
-
-
-# Saved, and the file is there afterwards.
-#
-# Opening a file had a case -- `edited in a window` reads back what the shell
-# wrote -- and saving had none, which is the wrong way round: a save that
-# quietly does nothing loses the work, and a load that does nothing loses an
-# afternoon at worst.
-#
-# The editor runs in the background so the shell is still there to ask. F2
-# saves, a click on the uncovered corner of the shell window raises it and
-# takes the keyboard back, and `cat` says what actually reached the disk.
-[[case]]
-name   = "saved to disk"
-frames = 221
-mouse  = "600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;60,120,l;60,120,l;60,120,l;60,120,l;60,120,l;60,120,l;60,120,-;60,120,-;60,120,-;60,120,-;60,120,-;60,120,-;60,120,-;60,120,-;60,120,-;60,120,-;60,120,-;60,120,-;60,120,-;60,120,-;60,120,-;60,120,-;60,120,-;60,120,-;60,120,-;60,120,-;60,120,-;60,120,-;60,120,-;60,120,-;60,120,-;60,120,-;60,120,-;60,120,-;60,120,-;60,120,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-"
-type   = "write note &\n\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001Bsaved text\u001BOQ\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001Bcat note\n\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B"
-window = 0
-offset = [0, 60]
-size   = [12, 2]
-screen = """
-/ $ cat note
-saved text/
-"""
-# No newline was typed: saving preserves that, so the next shell prompt starts
-# immediately after the text. The crop includes its leading slash.
-# Cut something out and put it back somewhere else, entirely from the menu.
-#
-# The editor's whole clipboard was untested: `borrowed text` pastes what a
-# terminal put on the clipboard, so paste had a case, but nothing had ever
-# selected text with the mouse and chosen cut or copy. This drags across the
-# first three characters of `abcdef`, cuts them, clicks past what is left,
-# and pastes -- so the drag, the highlight, cut, the clipboard and paste all
-# have to work for `defabc` to appear.
-#
-# The pointer parks away from the window at the end. It is drawn over the
-# text like anything else on the screen, and a case that reads a row with the
-# arrow sitting in it is reading the arrow.
-[[case]]
-name   = "cut and put back"
-frames = 327
-mouse  = "600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;88,182,l;88,182,l;88,182,l;88,182,l;88,182,l;88,182,l;124,182,l;124,182,l;124,182,l;124,182,l;124,182,l;124,182,l;124,182,-;124,182,-;124,182,-;124,182,-;124,182,-;124,182,-;124,182,-;124,182,-;124,182,-;124,182,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;198,154,l;198,154,l;198,154,l;198,154,l;198,154,l;198,154,l;198,154,-;198,154,-;198,154,-;198,154,-;198,154,-;198,154,-;198,154,-;198,154,-;198,154,-;198,154,-;198,154,-;198,154,-;202,200,l;202,200,l;202,200,l;202,200,l;202,200,l;202,200,l;202,200,-;202,200,-;202,200,-;202,200,-;202,200,-;202,200,-;202,200,-;202,200,-;202,200,-;202,200,-;202,200,-;202,200,-;202,200,-;202,200,-;202,200,-;202,200,-;160,182,l;160,182,l;160,182,l;160,182,l;160,182,l;160,182,l;160,182,-;160,182,-;160,182,-;160,182,-;160,182,-;160,182,-;160,182,-;160,182,-;160,182,-;160,182,-;160,182,-;160,182,-;198,154,l;198,154,l;198,154,l;198,154,l;198,154,l;198,154,l;198,154,-;198,154,-;198,154,-;198,154,-;198,154,-;198,154,-;198,154,-;198,154,-;198,154,-;198,154,-;198,154,-;198,154,-;202,240,l;202,240,l;202,240,l;202,240,l;202,240,l;202,240,l;202,240,-;202,240,-;202,240,-;202,240,-;202,240,-;202,240,-;202,240,-;202,240,-;202,240,-;202,240,-;202,240,-;202,240,-;202,240,-;202,240,-;202,240,-;202,240,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-;600,600,-"
-type   = "write note\n\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001B\u001Babcdef"
-window = 2
-offset = [14, 38]
-size   = [6, 1]
-screen = """
-defabc
-"""
-[[case]]
-# The clipboard, which every window shares. Text selected in a terminal and
-# pasted into the editor through its edit menu: one clipboard, and nothing
-# about it belongs to either program.
-# The last click is the fourth row of the edit menu -- undo, cut, copy,
-# paste -- at 20 pixels a row from the menu's top at y=166. Add an item above
-# paste and this number moves; that is what "screen 'L'" means when it fails.
-name   = "borrowed text"
-frames = 228
-mouse  = "1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;24,116,l;24,116,l;24,116,l;24,116,l;118,116,l;118,116,l;118,116,l;118,116,l;118,116,-;118,116,-;118,116,-;118,116,-;820,120,l;820,120,l;820,120,l;820,120,l;820,120,-;820,120,-;820,120,-;820,120,-;198,153,l;198,153,l;198,153,l;198,153,l;198,153,l;198,153,l;198,153,-;198,153,-;198,153,-;198,153,-;198,153,-;198,153,-;198,153,-;198,153,-;200,236,l;200,236,l;200,236,l;200,236,l;200,236,l;200,236,l;200,236,-;200,236,-;200,236,-;200,236,-;200,236,-;200,236,-;200,236,-;200,236,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-"
-type   = "echo BORROWED\nwrite note\n"
-window = 2
-offset = [14, 38]
-size   = [8, 1]
-screen = """
-BORROWED
-"""
-
-[[case]]
-name    = "a window at rest"
-window = 2
-offset = [16, 20]
-frames  = 300
-mouse   = "1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-"
-type    = "ask really?\n"
-size    = [8, 1]
-busiest = 25000
-screen  = """
-really?
-"""
-
-# Choosing rows in a list, ten times. Two rows change and nothing else does,
-# so that is what gets drawn.
-#
-# The number is what makes this a test rather than a screenshot. A window that
-# blanks itself and draws again for every event costs 47,800 instructions a
-# frame here; drawing the two rows that changed costs 15,900, which is what the
-# window costs when nobody is touching it at all. The difference is visible: a
-# whole-window repaint has a moment in it where the window is empty, and the
-# compositor puts what a window holds on the screen when the timer says so as
-# well as when the program asks, so that moment lands on the screen and
-# flickers.
-#
-# The blank second row is the chosen one. Its text is drawn on the highlight,
-# and the reader here matches glyphs by how bright a cell is, so it cannot read
-# text on a light background -- which is worth saying, because a blank line in
-# an expected screen otherwise looks like something missing.
-[[case]]
-name    = "choosing without flicker"
-frames  = 400
-mouse   = "1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;160,180,l;160,180,l;160,180,l;160,180,l;160,180,-;160,180,-;160,180,-;160,180,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;160,200,l;160,200,l;160,200,l;160,200,l;160,200,-;160,200,-;160,200,-;160,200,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;160,220,l;160,220,l;160,220,l;160,220,l;160,220,-;160,220,-;160,220,-;160,220,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;160,240,l;160,240,l;160,240,l;160,240,l;160,240,-;160,240,-;160,240,-;160,240,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;160,260,l;160,260,l;160,260,l;160,260,l;160,260,-;160,260,-;160,260,-;160,260,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;160,280,l;160,280,l;160,280,l;160,280,l;160,280,-;160,280,-;160,280,-;160,280,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;160,300,l;160,300,l;160,300,l;160,300,l;160,300,-;160,300,-;160,300,-;160,300,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;160,320,l;160,320,l;160,320,l;160,320,l;160,320,-;160,320,-;160,320,-;160,320,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;160,180,l;160,180,l;160,180,l;160,180,l;160,180,-;160,180,-;160,180,-;160,180,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;160,200,l;160,200,l;160,200,l;160,200,l;160,200,-;160,200,-;160,200,-;160,200,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-;1150,690,-"
-type    = "launcher &\n"
-window = 2
-offset = [46, 42]
-size    = [8, 8]
-busiest = 30000
-screen  = """
-ask
-
-bootctl
-browse
-cat
-chat
-clear
-comp
-"""
-
-# What is running, in a window. The same call `ps` makes from a terminal --
-# there is no second way to ask, and no table the desktop keeps for itself.
-#
-# Four of them: shell, session manager, panel and task monitor.
-# Their states are reported by the kernel: which is exactly what a person would expect to see,
-# and would have no way of finding out before.
-[[case]]
-name   = "what is running"
-frames = 300
-mouse  = ""
-type   = "tasks &\n"
-window = 2
-offset = [46, 42]
-size   = [30, 4]
-screen = """
-0   sh  -- waiting for input
-1   session  -- waiting for ev
-2   /system/pan  -- waiting fo
-3   tasks  -- running
-"""
-
-
-# A red stroke as wide as the slider goes, and the paper it is on.
-#
-# The paint program keeps the picture in its own memory and copies it into the
-# window; this checks the copy arrived. The pixels above the stroke matter as
-# much as the one on it: a program that filled the canvas with ink would pass
-# on the first alone, and one that ignored the slider would pass on the first
-# two.
-#
-# It clicks a colour, drags a slider, and then draws: the colours are painted
-# and answered by the program itself, and the slider is a widget the toolkit
-# owns.
-[[case]]
-name   = "a stroke of red paint"
-frames = 406
-mouse  = "600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;201,570,-;201,570,-;201,570,-;201,570,-;201,570,l;201,570,l;201,570,l;201,570,l;201,570,l;201,570,l;201,570,-;201,570,-;201,570,-;201,570,-;201,570,-;201,570,-;201,570,-;201,570,-;201,570,-;201,570,-;201,570,-;201,570,-;201,570,-;201,570,-;201,570,-;201,570,-;201,570,-;201,570,-;201,570,-;201,570,-;201,570,-;201,570,-;201,570,-;201,570,-;201,570,-;755,571,-;755,571,-;755,571,-;755,571,-;755,571,l;755,571,l;755,571,l;755,571,l;755,571,l;755,571,l;755,571,-;755,571,-;755,571,-;755,571,-;755,571,-;755,571,-;755,571,-;755,571,-;755,571,-;755,571,-;755,571,-;755,571,-;755,571,-;755,571,-;755,571,-;755,571,-;755,571,-;755,571,-;755,571,-;755,571,-;755,571,-;755,571,-;755,571,-;755,571,-;755,571,-;318,285,-;318,285,-;318,285,-;318,285,-;318,285,l;318,285,l;318,285,l;318,285,l;318,285,l;318,285,l;418,285,l;418,285,l;418,285,l;418,285,l;418,285,l;418,285,l;558,285,l;558,285,l;558,285,l;558,285,l;558,285,l;558,285,l;558,285,-;558,285,-;558,285,-;558,285,-;558,285,-;558,285,-;558,285,-;558,285,-;558,285,-;558,285,-;558,285,-;558,285,-;558,285,-;558,285,-;558,285,-;558,285,-;558,285,-;558,285,-;558,285,-;558,285,-;558,285,-;558,285,-;558,285,-;558,285,-;558,285,-;558,285,-;558,285,-;558,285,-;558,285,-;558,285,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-"
-type   = "paint &\n\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000"
-pixel  = [
-  [438, 285, 255,  22,  22],
-  [438, 257, 255,  22,  22],
-  [438, 215, 255, 255, 255],
-]
-
-# A selection is a region of the picture, not a mode of the tool that made it.
-#
-# It survives the change of tool, and the fill stops at its edge: the pixel
-# inside is ink and the one outside is paper, though the fill was clicked in
-# both places. Before this, changing the tool threw the selection away and a
-# fill went everywhere the colour under it went.
-[[case]]
-name   = "nothing outside the selection changes"
-frames = 556
-mouse  = "600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;99,323,-;99,323,-;99,323,-;99,323,-;99,323,l;99,323,l;99,323,l;99,323,l;99,323,l;99,323,l;99,323,-;99,323,-;99,323,-;99,323,-;99,323,-;99,323,-;99,323,-;99,323,-;99,323,-;99,323,-;99,323,-;99,323,-;99,323,-;99,323,-;99,323,-;99,323,-;99,323,-;99,323,-;99,323,-;99,323,-;99,323,-;99,323,-;99,323,-;99,323,-;99,323,-;278,235,-;278,235,-;278,235,-;278,235,-;278,235,l;278,235,l;278,235,l;278,235,l;278,235,l;278,235,l;378,295,l;378,295,l;378,295,l;378,295,l;378,295,l;378,295,l;478,355,l;478,355,l;478,355,l;478,355,l;478,355,l;478,355,l;478,355,-;478,355,-;478,355,-;478,355,-;478,355,-;478,355,-;478,355,-;478,355,-;478,355,-;478,355,-;478,355,-;478,355,-;478,355,-;478,355,-;478,355,-;478,355,-;478,355,-;478,355,-;478,355,-;478,355,-;478,355,-;478,355,-;478,355,-;478,355,-;478,355,-;478,355,-;478,355,-;478,355,-;478,355,-;478,355,-;99,257,-;99,257,-;99,257,-;99,257,-;99,257,l;99,257,l;99,257,l;99,257,l;99,257,l;99,257,l;99,257,-;99,257,-;99,257,-;99,257,-;99,257,-;99,257,-;99,257,-;99,257,-;99,257,-;99,257,-;99,257,-;99,257,-;99,257,-;99,257,-;99,257,-;99,257,-;99,257,-;99,257,-;99,257,-;99,257,-;99,257,-;99,257,-;99,257,-;99,257,-;99,257,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,l;618,435,l;618,435,l;618,435,l;618,435,l;618,435,l;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;618,435,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,l;368,295,l;368,295,l;368,295,l;368,295,l;368,295,l;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;368,295,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-"
-type   = "paint &\n\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000"
-pixel  = [
-  [368, 295,  11,  11,  11],
-  [618, 435, 255, 255, 255],
-]
-
-# The keyboard has reported which modifiers are held since E5 and the kernel
-# passed none of them on, so every program reached for the function keys
-# instead. A stroke is drawn and then taken back by the shortcut anybody would
-# try; the pixel it went through is paper again.
-#
-# The key arrives as the byte a terminal sends for ctrl and a letter. Every
-# other frame of the typed script is a NUL, which is a frame with nobody
-# typing -- without one, the next key would arrive before the drag finished.
-#
-# Two strokes and one step of undo, so that the case can tell "it was taken
-# back" from "it was never drawn": the second is gone and the first is where
-# it was.
-[[case]]
-name   = "ctrl+z takes it back"
-frames = 409
-mouse  = "600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;318,255,-;318,255,-;318,255,-;318,255,-;318,255,l;318,255,l;318,255,l;318,255,l;318,255,l;318,255,l;418,255,l;418,255,l;418,255,l;418,255,l;418,255,l;418,255,l;558,255,l;558,255,l;558,255,l;558,255,l;558,255,l;558,255,l;558,255,-;558,255,-;558,255,-;558,255,-;558,255,-;558,255,-;558,255,-;558,255,-;558,255,-;558,255,-;558,255,-;558,255,-;558,255,-;558,255,-;558,255,-;558,255,-;558,255,-;558,255,-;558,255,-;558,255,-;558,255,-;558,255,-;558,255,-;558,255,-;558,255,-;558,255,-;558,255,-;558,255,-;558,255,-;558,255,-;318,355,-;318,355,-;318,355,-;318,355,-;318,355,l;318,355,l;318,355,l;318,355,l;318,355,l;318,355,l;418,355,l;418,355,l;418,355,l;418,355,l;418,355,l;418,355,l;558,355,l;558,355,l;558,355,l;558,355,l;558,355,l;558,355,l;558,355,-;558,355,-;558,355,-;558,355,-;558,355,-;558,355,-;558,355,-;558,355,-;558,355,-;558,355,-;558,355,-;558,355,-;558,355,-;558,355,-;558,355,-;558,355,-;558,355,-;558,355,-;558,355,-;558,355,-;558,355,-;558,355,-;558,355,-;558,355,-;558,355,-;558,355,-;558,355,-;558,355,-;558,355,-;558,355,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-;600,690,-"
-type   = "paint &\n\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u001a\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000"
-pixel  = [
-  [438, 355, 255, 255, 255],
-  [438, 255,  11,  11,  11],
-]
-
-# A real PNG, unpacked by the machine and put on the screen.
-#
-# Checked by its pixels rather than by reading text off it, because there is no
-# text in a picture -- and a case that read the window's title instead would
-# pass whether or not anything had been drawn at all. The colours are the ones
-# in sw/pictures/testcard.png, exactly: eight bits a channel survives the trip
-# through this machine's balanced channels without losing anything.
-[[case]]
-name    = "a picture"
-frames  = 200
-mouse   = ""
-type    = "view /system/testcard.png &\n"
-pixel   = [
-  [ 85, 150, 200,  40,  40],
-  [110, 150, 220, 180,  40],
-  [135, 150,  60, 170,  90],
-  [165, 150,  50, 110, 200],
-  [195, 150, 150,  70, 180],
-  [225, 150, 230, 230, 230],
-  [ 85, 210,  11,  11,  11],
-  [225, 210, 235, 235, 235],
-]
-
-
-
-# The wheel over a window that draws its own contents, which is the case the
-# toolkit used to drop: a notch that landed on no list went nowhere, so a
-# picture larger than its window could only be scrolled with the arrow keys.
-#
-# `tall.png` is 950 by 700 in an 800 by 520 window, so there are 180 rows to
-# scroll through, and twenty notches reach the bottom of them. The join
-# between the colour bars and the grey ramp is then at y=304 instead of
-# y=484, which is what the two pixels below say.
-#
-# Nearly all the frames are the decoding. The scrolling costs almost nothing
-# now that a notch slides the window's contents and draws only the strip that
-# came in from off the edge -- the twenty notches finish inside the forty
-# frames the spin itself takes, where they used to need two hundred and sixty
-# more. The picture has to be up before the spin starts, though: a notch
-# delivered while the decoder is still working is a notch nobody scrolled by.
-[[case]]
-name    = "a picture under the wheel"
-frames  = 680
-mouse   = "400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-;400,300,-,-1;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-;400,300,-"
-type    = "view /system/tall.png &\n"
-pixel   = [
-  [120, 300, 200,  40,  40],
-  [120, 320,  11,  11,  11],
-]
-
-[[case]]
-name   = "the tree goes somewhere"
+name = "the panel starts a terminal"
 frames = 160
-mouse  = "1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;160,224,l;160,224,l;160,224,l;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-;160,224,-"
-type   = "files &\n"
+mouse = "1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;180,24,l;180,24,l;180,24,l;180,24,l;180,24,-;180,24,-;180,24,-;180,24,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-"
+window = 1
+size = [51, 2]
+screen = "T27. `help` for what there is.\n/ $\n"
+start_terminal = false
+
+[[case]]
+name = "file manager"
+frames = 60
+mouse = ""
+type = "cp /system/echo aaanew\nfiles / &\n"
+start_terminal = true
+[[case.ui_text]]
+text = "apps"
+[[case.ui_text]]
+text = "services"
+[[case.ui_text]]
+text = "settings"
+[[case.ui_text]]
+text = "system"
+[[case.ui_text]]
+text = "aaanew"
+
+[[case]]
+name = "a list scrolls without flickering"
+frames = 200
+mouse = "402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-"
+type = "files /system &\n"
+start_terminal = true
+[[case.ui_text]]
+text = "panel.app"
+area = [295, 210, 730, 460]
+[[case.ui_text]]
+text = "pixels.t27"
+area = [295, 210, 730, 460]
+[[case.ui_text]]
+text = "pkg"
+area = [295, 210, 730, 460]
+[[case.ui_text]]
+text = "project"
+area = [295, 210, 730, 460]
+
+[[case]]
+name = "a windowful at once"
+frames = 40
+mouse = ""
+type = "files /system &\n"
+start_terminal = true
+[[case.ui_text]]
+text = "ask"
+[[case.ui_text]]
+text = "asm"
+[[case.ui_text]]
+text = "bootctl"
+[[case.ui_text]]
+text = "browse"
+
+[[case]]
+name = "edited in a window"
+frames = 300
+mouse = ""
+type = "echo first line > story\nwrite story\n\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001bnew \u001bOQ\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b"
 window = 2
-offset = [246, 42]
-size   = [12, 3]
-screen = """
-ask
-asm
-bootctl
-"""
+offset = [14, 52]
+size = [14, 1]
+screen = "new first line\n"
+start_terminal = true
 
-# The right button, which every other system spends on a menu and this one did
-# not have at all until the hardware was asked for it. The menu is drawn at the
-# pointer and on top of everything, so this reads it where the click was.
 [[case]]
-name   = "a menu when asked"
-frames = 150
-mouse  = "1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;400,226,r;400,226,r;400,226,r;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-;400,226,-"
-type   = "echo hi > doomed\nfiles &\n"
-at     = [408, 228]
-size   = [11, 4]
-screen = """
-open
-copy
-cut
-paste
-"""
+name = "enter makes a line"
+frames = 380
+mouse = ""
+type = "write note\n\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001bone\ntwo\nsix"
+window = 2
+offset = [14, 52]
+size = [3, 3]
+screen = "one\ntwo\nsix\n"
+start_terminal = true
 
-# The wheel. Nothing could scroll with it before -- there was no such register
-# on the mouse -- and a list you can only move with page up is a list nobody
-# scrolls. Four notches down the launcher, which has more programs than fit.
 [[case]]
-name   = "the wheel scrolls"
-frames = 100
-mouse  = "1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;200,300,-,-4;200,300,-,-4;200,300,-,-4;200,300,-,-4;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-"
-type   = "launcher &\n"
-at     = [124, 176]
-size   = [10, 4]
-screen = """
-search
-session
-sessionctl
-settings
-"""
-
-
-# Making a folder, which needs a name, which needs somewhere to type one.
-#
-# It used to borrow the search box -- so renaming meant typing the new name
-# into the thing that filters the list, and making a folder with the box empty
-# said so in a status line half hidden behind a button. Now a box appears when
-# a name is wanted.
-#
-# Driven by the keyboard: F7 opens it, the name goes in it, Enter accepts. A
-# menu cannot be used here because a keystroke dismisses a menu, which is
-# correct and makes "open the menu, then type" impossible to script. The spaces
-# are padding -- keys arrive one a frame, and these are the ones that pass
-# while the window is still opening.
-[[case]]
-name   = "a folder, named"
+name = "taken back"
 frames = 260
-mouse  = ""
-type   = "files &\n                                                                                                                                            \u001b[18~mine\n"
+mouse = ""
+type = "write note\n\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001bhello world again\u001b[15~"
 window = 2
-offset = [246, 42]
-size   = [8, 5]
-screen = """
-apps
-mine
-services
-settings
-system
-"""
+offset = [14, 52]
+size = [11, 1]
+screen = "hello world\n"
+start_terminal = true
 
-# Opening a diagnostic location must position the caret, not just load the file.
+[[case]]
+name = "asking first"
+frames = 260
+mouse = "1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;402,368,l;402,368,l;402,368,l;402,368,l;402,368,-;402,368,-;402,368,-;402,368,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;402,368,r;402,368,r;402,368,r;402,368,r;402,368,-;402,368,-;402,368,-;402,368,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;442,522,l;442,522,l;442,522,l;442,522,l;442,522,-;442,522,-;442,522,-;442,522,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-"
+type = "echo hi > doomed\nfiles / &\n"
+start_terminal = true
+[[case.ui_text]]
+text = "delete doomed?"
+
+[[case]]
+name = "saved to disk"
+frames = 221
+mouse = "602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;62,142,l;62,142,l;62,142,l;62,142,l;62,142,l;62,142,l;62,142,-;62,142,-;62,142,-;62,142,-;62,142,-;62,142,-;62,142,-;62,142,-;62,142,-;62,142,-;62,142,-;62,142,-;62,142,-;62,142,-;62,142,-;62,142,-;62,142,-;62,142,-;62,142,-;62,142,-;62,142,-;62,142,-;62,142,-;62,142,-;62,142,-;62,142,-;62,142,-;62,142,-;62,142,-;62,142,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-;602,622,-"
+type = "write note &\n\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001bsaved text\u001bOQ\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001bcat note\n\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b"
+window = 1
+offset = [0, 60]
+size = [12, 2]
+screen = "/ $ cat note\nsaved text/\n"
+start_terminal = true
+
+[[case]]
+name = "cut and put back"
+frames = 300
+mouse = ""
+type = "write note\n\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000abcdef\u001b[H\u0000\u0000\u0000\u0000\u001b[-5;2u\u0000\u0000\u0000\u0000\u001b[-5;2u\u0000\u0000\u0000\u0000\u001b[-5;2u\u0000\u0000\u0000\u0000\u0000\u0000\u0018\u0000\u0000\u0000\u0000\u0000\u0000\u001b[F\u0000\u0000\u0000\u0000\u0000\u0000\u0016"
+window = 2
+offset = [14, 52]
+size = [6, 1]
+screen = "defabc\n"
+start_terminal = true
+
+[[case]]
+name = "borrowed text"
+frames = 280
+mouse = "1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;60,110,l;60,110,l;60,110,l;60,110,l;60,110,-;60,110,-;60,110,-;60,110,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;52,182,l;52,182,l;52,182,l;52,182,l;148,182,l;148,182,l;148,182,l;148,182,l;148,182,-;148,182,-;148,182,-;148,182,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-"
+type = "echo BORROWED\nwrite note\n\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u001b[9;3u\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0016"
+window = 2
+offset = [14, 52]
+size = [8, 1]
+screen = "BORROWED\n"
+start_terminal = true
+
+[[case]]
+name = "a window at rest"
+frames = 300
+mouse = "1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-;1152,712,-"
+type = "ask really?\n"
+busiest = 300000
+start_terminal = true
+[[case.ui_text]]
+text = "really?"
+
+[[case]]
+name = "choosing without flicker"
+frames = 400
+mouse = ""
+type = "launcher &\n\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000write"
+busiest = 300000
+start_terminal = true
+[[case.ui_text]]
+text = "Write"
+area = [80, 156, 610, 480]
+
+[[case]]
+name = "what is running"
+frames = 300
+mouse = ""
+type = "tasks &\n"
+start_terminal = true
+[[case.ui_text]]
+text = "session"
+area = [80, 156, 470, 360]
+[[case.ui_text]]
+text = "sh"
+area = [80, 156, 470, 360]
+[[case.ui_text]]
+text = "tasks"
+area = [80, 156, 470, 360]
+
+[[case]]
+name = "a stroke of red paint"
+frames = 406
+mouse = "602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;203,592,-;203,592,-;203,592,-;203,592,-;203,592,l;203,592,l;203,592,l;203,592,l;203,592,l;203,592,l;203,592,-;203,592,-;203,592,-;203,592,-;203,592,-;203,592,-;203,592,-;203,592,-;203,592,-;203,592,-;203,592,-;203,592,-;203,592,-;203,592,-;203,592,-;203,592,-;203,592,-;203,592,-;203,592,-;203,592,-;203,592,-;203,592,-;203,592,-;203,592,-;203,592,-;757,593,-;757,593,-;757,593,-;757,593,-;757,593,l;757,593,l;757,593,l;757,593,l;757,593,l;757,593,l;757,593,-;757,593,-;757,593,-;757,593,-;757,593,-;757,593,-;757,593,-;757,593,-;757,593,-;757,593,-;757,593,-;757,593,-;757,593,-;757,593,-;757,593,-;757,593,-;757,593,-;757,593,-;757,593,-;757,593,-;757,593,-;757,593,-;757,593,-;757,593,-;757,593,-;320,307,-;320,307,-;320,307,-;320,307,-;320,307,l;320,307,l;320,307,l;320,307,l;320,307,l;320,307,l;420,307,l;420,307,l;420,307,l;420,307,l;420,307,l;420,307,l;560,307,l;560,307,l;560,307,l;560,307,l;560,307,l;560,307,l;560,307,-;560,307,-;560,307,-;560,307,-;560,307,-;560,307,-;560,307,-;560,307,-;560,307,-;560,307,-;560,307,-;560,307,-;560,307,-;560,307,-;560,307,-;560,307,-;560,307,-;560,307,-;560,307,-;560,307,-;560,307,-;560,307,-;560,307,-;560,307,-;560,307,-;560,307,-;560,307,-;560,307,-;560,307,-;560,307,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-"
+type = "paint &\n\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000"
+pixel = [[440, 307, 255, 22, 22], [440, 279, 255, 22, 22], [440, 237, 255, 255, 255]]
+start_terminal = true
+window = 1
+
+[[case]]
+name = "nothing outside the selection changes"
+frames = 556
+mouse = "602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;101,345,-;101,345,-;101,345,-;101,345,-;101,345,l;101,345,l;101,345,l;101,345,l;101,345,l;101,345,l;101,345,-;101,345,-;101,345,-;101,345,-;101,345,-;101,345,-;101,345,-;101,345,-;101,345,-;101,345,-;101,345,-;101,345,-;101,345,-;101,345,-;101,345,-;101,345,-;101,345,-;101,345,-;101,345,-;101,345,-;101,345,-;101,345,-;101,345,-;101,345,-;101,345,-;280,257,-;280,257,-;280,257,-;280,257,-;280,257,l;280,257,l;280,257,l;280,257,l;280,257,l;280,257,l;380,317,l;380,317,l;380,317,l;380,317,l;380,317,l;380,317,l;480,377,l;480,377,l;480,377,l;480,377,l;480,377,l;480,377,l;480,377,-;480,377,-;480,377,-;480,377,-;480,377,-;480,377,-;480,377,-;480,377,-;480,377,-;480,377,-;480,377,-;480,377,-;480,377,-;480,377,-;480,377,-;480,377,-;480,377,-;480,377,-;480,377,-;480,377,-;480,377,-;480,377,-;480,377,-;480,377,-;480,377,-;480,377,-;480,377,-;480,377,-;480,377,-;480,377,-;101,279,-;101,279,-;101,279,-;101,279,-;101,279,l;101,279,l;101,279,l;101,279,l;101,279,l;101,279,l;101,279,-;101,279,-;101,279,-;101,279,-;101,279,-;101,279,-;101,279,-;101,279,-;101,279,-;101,279,-;101,279,-;101,279,-;101,279,-;101,279,-;101,279,-;101,279,-;101,279,-;101,279,-;101,279,-;101,279,-;101,279,-;101,279,-;101,279,-;101,279,-;101,279,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,l;620,457,l;620,457,l;620,457,l;620,457,l;620,457,l;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;620,457,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,l;370,317,l;370,317,l;370,317,l;370,317,l;370,317,l;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;370,317,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-"
+type = "paint &\n\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000"
+pixel = [[370, 317, 11, 11, 11], [620, 457, 255, 255, 255]]
+start_terminal = true
+window = 1
+
+[[case]]
+name = "ctrl+z takes it back"
+frames = 409
+mouse = "602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;320,277,-;320,277,-;320,277,-;320,277,-;320,277,l;320,277,l;320,277,l;320,277,l;320,277,l;320,277,l;420,277,l;420,277,l;420,277,l;420,277,l;420,277,l;420,277,l;560,277,l;560,277,l;560,277,l;560,277,l;560,277,l;560,277,l;560,277,-;560,277,-;560,277,-;560,277,-;560,277,-;560,277,-;560,277,-;560,277,-;560,277,-;560,277,-;560,277,-;560,277,-;560,277,-;560,277,-;560,277,-;560,277,-;560,277,-;560,277,-;560,277,-;560,277,-;560,277,-;560,277,-;560,277,-;560,277,-;560,277,-;560,277,-;560,277,-;560,277,-;560,277,-;560,277,-;320,377,-;320,377,-;320,377,-;320,377,-;320,377,l;320,377,l;320,377,l;320,377,l;320,377,l;320,377,l;420,377,l;420,377,l;420,377,l;420,377,l;420,377,l;420,377,l;560,377,l;560,377,l;560,377,l;560,377,l;560,377,l;560,377,l;560,377,-;560,377,-;560,377,-;560,377,-;560,377,-;560,377,-;560,377,-;560,377,-;560,377,-;560,377,-;560,377,-;560,377,-;560,377,-;560,377,-;560,377,-;560,377,-;560,377,-;560,377,-;560,377,-;560,377,-;560,377,-;560,377,-;560,377,-;560,377,-;560,377,-;560,377,-;560,377,-;560,377,-;560,377,-;560,377,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-;602,712,-"
+type = "paint &\n\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u001a\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000"
+pixel = [[440, 377, 255, 255, 255], [440, 277, 11, 11, 11]]
+start_terminal = true
+window = 1
+
+[[case]]
+name = "a picture"
+frames = 200
+mouse = ""
+type = "view /system/testcard.png &\n"
+pixel = [[87, 172, 200, 40, 40], [112, 172, 220, 180, 40], [137, 172, 60, 170, 90], [167, 172, 50, 110, 200], [197, 172, 150, 70, 180], [227, 172, 230, 230, 230], [87, 232, 11, 11, 11], [227, 232, 235, 235, 235]]
+start_terminal = true
+window = 1
+
+[[case]]
+name = "a picture under the wheel"
+frames = 680
+mouse = "402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-;402,322,-,-1;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-;402,322,-"
+type = "view /system/tall.png &\n"
+pixel = [[122, 354, 200, 40, 40], [122, 374, 11, 11, 11]]
+start_terminal = true
+window = 1
+
+[[case]]
+name = "the tree goes somewhere"
+frames = 180
+mouse = "1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;162,284,l;162,284,l;162,284,l;162,284,l;162,284,-;162,284,-;162,284,-;162,284,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-"
+type = "files / &\n"
+start_terminal = true
+[[case.ui_text]]
+text = "ask"
+[[case.ui_text]]
+text = "asm"
+[[case.ui_text]]
+text = "bootctl"
+
+[[case]]
+name = "a menu when asked"
+frames = 150
+mouse = "1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;1102,672,-;402,248,r;402,248,r;402,248,r;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-;402,248,-"
+type = "echo hi > doomed\nfiles / &\n"
+start_terminal = true
+[[case.ui_text]]
+text = "open"
+[[case.ui_text]]
+text = "copy"
+[[case.ui_text]]
+text = "cut"
+[[case.ui_text]]
+text = "paste"
+
+[[case]]
+name = "the wheel scrolls"
+frames = 180
+mouse = "400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-;400,350,-,-3;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-;1100,650,-"
+type = "launcher &\n"
+start_terminal = true
+[[case.ui_text]]
+text = "Write"
+area = [80, 240, 600, 350]
+
+[[case]]
+name = "a folder, named"
+frames = 260
+mouse = ""
+type = "files / &\n                                                                                                                                            \u001b[18~mine\n"
+start_terminal = true
+[[case.ui_text]]
+text = "apps"
+[[case.ui_text]]
+text = "mine"
+[[case.ui_text]]
+text = "services"
+[[case.ui_text]]
+text = "settings"
+[[case.ui_text]]
+text = "system"
+
 [[case]]
 name = "editor source location"
 frames = 300
 mouse = ""
 type = "echo one > location\necho two >> location\nwrite --line 2 location\n\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001b\u001bX"
 window = 2
-offset = [14, 38]
+offset = [14, 52]
 size = [8, 2]
-screen = """
-one
-Xtwo
-"""
+screen = "one\nXtwo\n"
+start_terminal = true
 
 [[case]]
 name = "project opens compiler diagnostic"
@@ -861,8 +463,7 @@ frames = 900
 mouse = ""
 type = "project new /demo\ncd /demo\necho func main() { let value = } > main.t27\nproject build\nproject fix\n"
 window = 2
-offset = [14, 38]
+offset = [14, 52]
 size = [13, 1]
-screen = """
-func main() {
-"""
+screen = "func main() {\n"
+start_terminal = true

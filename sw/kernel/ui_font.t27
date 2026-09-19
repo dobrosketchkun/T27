@@ -1,5 +1,6 @@
 // Proportional coverage fonts are native data. The guest builds the glyph
 // cache using the blitter; the emulator knows neither fonts nor letters.
+var ui_appearance = 0
 var ufont = 0
 var ufont_words = 0
 var ufont_cache = 0
@@ -12,7 +13,7 @@ func load_ui_font() -> word {
     let ref = search_dir("system", "ui.font")
     if ref < 0 { return -1 }
     let size = @(entry_at(ref) + DIR_OFF_LENGTH)
-    if size < UFONT_HEADER_WORDS || size > 200000 { return -1 }
+    if size < UFONT_HEADER_WORDS + UFONT_STYLES * UFONT_STYLE_WORDS || size > 200000 { return -1 }
     let storage = reserve_trytes(size * 3)
     if storage < 0 { return -1 }
     let stream = stream_open_file(ref, OPEN_READ)
@@ -74,13 +75,14 @@ func ui_blend(ink_colour, paper_colour, coverage) -> word {
 
 func ui_cached_glyph(style, character, ink_colour, paper_colour) -> word {
     let entry = ui_font_entry(style, character)
-    var index = 0
-    while index < UFONT_CACHE {
+    let first = floor_rem(entry / 3 + ink_colour + paper_colour + style, UFONT_CACHE / 4) * 4
+    var index = first
+    while index < first + 4 {
         let probe = ufont_keys + index * 12
         if ufont_valid[index] && @probe == entry && @(probe + 3) == style && @(probe + 6) == ink_colour && @(probe + 9) == paper_colour { return ufont_cache + index * UFONT_CELL * UFONT_CELL * PIXEL_TRYTES }
         index = index + 1
     }
-    index = ufont_next ufont_next = floor_rem(ufont_next + 1, UFONT_CACHE)
+    index = first + floor_rem(ufont_next, 4) ufont_next = floor_rem(ufont_next + 1, UFONT_CACHE)
     let key = ufont_keys + index * 12
     @key = entry @(key + 3) = style @(key + 6) = ink_colour @(key + 9) = paper_colour
     let base = ufont_cache + index * UFONT_CELL * UFONT_CELL * PIXEL_TRYTES
@@ -135,6 +137,17 @@ func ui_font_run(operation, params) -> word {
 }
 
 func sys_ui_text(slot, operation, address) -> word {
+    if operation == 3 { return ui_appearance }
+    if operation == 4 {
+        if permitted(slot, AUTH_ADMIN) == 0 || (address != 0 && address != 1 && address != 3 && address != 4) { return -1 }
+        ui_appearance = address
+        var window = 0
+        while window < WIN_WINDOWS {
+            if win_state[window] == WINDOW_LIVE { win_post(window, EVENT_RESIZE, win_w[window], win_h[window], 0) }
+            window = window + 1
+        }
+        win_composite() return 0
+    }
     if operation < 0 || operation > 2 { return -1 }
     var params[7]
     var i = 0
@@ -145,4 +158,33 @@ func sys_ui_text(slot, operation, address) -> word {
     let width = ui_font_run(operation, params)
     if operation == 1 && width > 0 { win_touch(slot, params[0], params[1], width, ui_font_height(params[5])) }
     return width
+}
+
+// Transparent document text blends each covered pixel with its actual surface.
+// Opaque runs use the glyph cache; applications should supply their known paper.
+func ui_transparent_glyph(style, character, x, y, ink_colour) {
+    let entry = ui_font_entry(style, character)
+    var offset = @(entry + 6) var row = 0
+    while row < ui_font_height(style) {
+        var column = 0
+        while 1 {
+            let run = @(ufont + offset * 3) offset = offset + 1
+            if run == 0 { break }
+            let count = floor_div(run, 27) let coverage = floor_rem(run, 27)
+            if coverage == UFONT_ALPHA {
+                blit_fill(draw_at(x + column, y + row), count, 1, draw_stride, ink_colour)
+            } else {
+                if coverage > 0 {
+                    var pixel = 0
+                    while pixel < count {
+                        let colour = ui_blend(ink_colour, sys_pixel(x + column + pixel, y + row), coverage)
+                        blit_fill(draw_at(x + column + pixel, y + row), 1, 1, draw_stride, colour)
+                        pixel = pixel + 1
+                    }
+                }
+            }
+            column = column + count
+        }
+        row = row + 1
+    }
 }

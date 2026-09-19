@@ -1,4 +1,24 @@
+func editor_window() -> word {
+    var ids[WIN_WINDOWS] var state[13] var info[6]
+    let count = window_list(ids, WIN_WINDOWS)
+    var i = 0
+    while i < count {
+        if window_control(ids[i], 0, state) == 0 && window_info(ids[i], info) == 0 && info[WIN_OFF_COLUMNS / 3] == 0 && state[7] >= 480 { return ids[i] }
+        i = i + 1
+    }
+    return -1
+}
 func main() {
+    let previous = open("/session-tested", OPEN_READ)
+    if previous >= 0 {
+        close(previous)
+        let restored = editor_window()
+        var state[13]
+        if restored < 0 || window_control(restored, 0, state) < 0 { exit(10) }
+        if state[4] != 3 || state[9] != 180 || state[10] != 170 || state[11] != 700 || state[12] != 420 { exit(11) }
+        file_save("/geometry-tested", "ok", 2)
+        exit(0)
+    }
     if file_save("/session-note", "seed", 4) < 0 { exit(1) }
     let first = session::request(7, 0, -1)
     if first < 0 { exit(2) }
@@ -17,6 +37,14 @@ func main() {
         wait_set(0, 0, 10) tries = tries + 1
     }
     if tries == 3000 { exit(6) }
+    tries = 0
+    while editor_window() < 0 && tries < 3000 { wait_set(0, 0, 10) tries = tries + 1 }
+    let editor = editor_window()
+    if editor < 0 { exit(9) }
+    var geometry[4]
+    geometry[0] = 180 geometry[1] = 170 geometry[2] = 700 geometry[3] = 420
+    window_control(editor, 6, geometry)
+    window_control(editor, 5, 0)
     if session::request(2, 0, -1) < 0 { exit(7) }
     if session::request(5, 3, -1) < 0 { exit(8) }
     file_save("/session-tested", "ok", 2)

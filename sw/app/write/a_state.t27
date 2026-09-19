@@ -133,8 +133,8 @@ var page_cols = 0
 var page_rows = 0
 
 const BAR = 12                         // a scrollbar's thickness
-const TOP_HIGH = 34                    // the row of menu buttons
-const FOOT = 26                        // the status line
+const TOP_HIGH = 48                    // the row of menu buttons
+const FOOT = 32                        // the status line
 
 func line_at(index) -> word {
     return text[index] + 3

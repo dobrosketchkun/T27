@@ -30,7 +30,7 @@ def run():
         [(p.as_posix(), p.read_text()) for p in paths if p.suffix == ".tasm"], origin=tas.generated.isa.PROGRAM_BASE)
     import mkimage
     image = mkimage.build(do.build_texe("sw/kernel")[1], [("sh", do.build_texe("sw/user/sh")[1])],
-        [(name, data) for name, data in do.system_files() if name == "screen"])
+        [(name, data) for name, data in do.system_files() if name in ("screen", "ui.font")])
     image = mkimage.install(image, "latency", tas.to_texe(memory, asm.entry()), True)
     worker_paths = [Path(__file__).with_name("latwork.t27"), ROOT / "sw/ulib/urt.t27"]
     worker = do.tcomp_module().compile_sources([(p.as_posix(), p.read_text()) for p in worker_paths])

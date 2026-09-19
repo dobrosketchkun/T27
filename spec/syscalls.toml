@@ -679,7 +679,7 @@ summary = "unmap complete trailing heap pages and return their frames; returns n
 name = "API"
 number = 168
 args = "a0 = three-word output [ABI major, minor, feature mask]"
-summary = "discover supported application contract; features 1 authority, 2 limits, 4 heap trim, 8 error detail, 16 boot control, 32 resumable checking, 64 process measurements, 128 local IPC and wait sets. Returns 0"
+summary = "discover supported application contract; features 1 authority, 2 limits, 4 heap trim, 8 error detail, 16 boot control, 32 resumable checking, 64 process measurements, 128 local IPC and wait sets, 256 graphical desktop controls and proportional text. Returns 0"
 
 [[calls]]
 name = "ERROR"
@@ -741,12 +741,12 @@ summary = "return first ready pair index plus one, 0 timeout or -1 invalid. Kind
 [[calls]]
 name = "UI_TEXT"
 number = 178
-args = "a0 = operation (0 measure width, 1 draw, 2 count fitting characters); a1 = seven words [x, y, text, ink, paper, style, width limit]"
-summary = "proportional antialiased UI text, up to 242 scalars, styles 0 small/1 regular/2 heading. Whole glyphs only; drawing is clipped to the caller's surface. Paper -1 samples the uniform background at the text origin; otherwise draws on explicit opaque paper. Missing glyph uses ?. Returns width, fitting scalar count for op 2, or -1. Drawing requires desktop authority; measurement does not. Font data is guest-loaded and glyphs are guest-rasterized"
+args = "a0 = operation (0 measure width, 1 draw, 2 count fitting characters); a1 = seven words [x, y, text, ink, paper, style, width limit]. Op 3 queries appearance; op 4 sets a1 appearance value (0/1 light standard/larger, 3/4 dark standard/larger)"
+summary = "proportional antialiased UI text, up to 242 scalars, styles 0 small/1 regular/2 heading/3 fixed 12x20. Whole glyphs only; drawing is clipped to the caller's surface. Paper -1 samples the uniform background at the text origin; otherwise draws on explicit opaque paper. Missing glyph uses ?. Returns width, fitting scalar count for op 2, or -1. Drawing requires desktop authority; measurement does not. Appearance changes require administrator authority and broadcast resize events for repaint. Font data is guest-loaded and glyphs are guest-rasterized"
 
 
 [[calls]]
 name = "WINDOW_CONTROL"
 number = 179
-args = "a0 window id; a1 operation: 0 query, 1 minimize, 2 toggle maximize, 3 restore, 4 snap left, 5 snap right, 6 set geometry; a2 record"
-summary = "owner or administrative desktop only. Query writes [x,y,width,height,mode,hidden]; mode 0 normal/1 maximized/2 left/3 right. Set reads [x,y,width,height], clamps to work area and minimum sizes. Minimized windows remain live and listed; raise restores visibility. Restore preserves the previous normal geometry. Returns 0/-1"
+args = "a0 window id; a1 operation: 0 query, 1 minimize, 2 toggle maximize, 3 restore, 4 snap left, 5 snap right, 6 set geometry, 7 set minimum size; a2 record"
+summary = "owner or administrative desktop only. Query writes 13 words [x,y,width,height,mode,hidden,owner,min_width,min_height,normal_x,normal_y,normal_width,normal_height]; mode 0 normal/1 maximized/2 left/3 right. Set reads [x,y,width,height], clamps to work area and minimum sizes. Minimum size reads [width,height]. Minimized windows remain live and listed; raise restores visibility. Restore preserves the previous normal geometry. Returns 0/-1"

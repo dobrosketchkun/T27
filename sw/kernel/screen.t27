@@ -140,6 +140,14 @@ func render_atlas() {
 
 func ensure_glyph(glyph) {
     if glyph_ready[glyph] { return }
+    if ufont != 0 {
+        var source = ui_cached_glyph(3, glyph + font_first, ink, paper)
+        blit_copy(source, UFONT_CELL * PIXEL_TRYTES, atlas_at(glyph * cell_w, 0), atlas_stride, cell_w, cell_h)
+        source = ui_cached_glyph(3, glyph + font_first, paper, ink)
+        blit_copy(source, UFONT_CELL * PIXEL_TRYTES, atlas_at(glyph * cell_w, cell_h), atlas_stride, cell_w, cell_h)
+        glyph_ready[glyph] = 1
+        return
+    }
     blit_fill(atlas_at(glyph * cell_w, 0), cell_w, cell_h, atlas_stride, paper)
     blit_fill(atlas_at(glyph * cell_w, cell_h), cell_w, cell_h, atlas_stride, ink)
     var y = 0
@@ -598,6 +606,15 @@ func draw_text_glyph(c, x, y, ink_colour, paper_colour) -> word {
     if y + cell_h > draw_h {
         return cell_w
     }
+    if ufont != 0 {
+        if paper_colour < 0 {
+            ui_transparent_glyph(3, glyph + font_first, x, y, ink_colour)
+            return cell_w
+        }
+        let source = ui_cached_glyph(3, glyph + font_first, ink_colour, paper_colour)
+        blit_copy(source, UFONT_CELL * PIXEL_TRYTES, draw_at(x, y), draw_stride, cell_w, cell_h)
+        return cell_w
+    }
     if paper_colour >= 0 {
         blit_fill(draw_at(x, y), cell_w, cell_h, draw_stride, paper_colour)
     }
@@ -734,6 +751,15 @@ func sys_text(slot, x, y, string, ink_colour, paper_colour) -> word {
     }
     if count == 0 {
         return 0
+    }
+    if ufont != 0 {
+        var smooth_index = 0
+        while smooth_index < count {
+            draw_text_glyph(text_buffer[smooth_index], x + smooth_index * cell_w, y, ink_colour, paper_colour)
+            smooth_index = smooth_index + 1
+        }
+        win_touch(draw_slot, x, y, count * cell_w, cell_h)
+        return count * cell_w
     }
     let top = ink_row_top(atlas_row_for(ink_colour))
     fill_text_paper(x, y, count, paper_colour)

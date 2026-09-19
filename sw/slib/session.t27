@@ -33,10 +33,13 @@ func request(operation, value, descriptor) -> word {
     return -1
 }
 
-func launch(command) -> word {
+func launch(command) -> word { return session::submit(1, command, 729) }
+func notify(message) -> word { return session::submit(11, message, IPC_PAYLOAD_WORDS + 1) }
+
+func submit(operation, command, limit) -> word {
     if syscall(SYS_AUTHORITY, 0) % 3 != 1 { return -1 }
     let size = length_of(command)
-    if size <= 0 || size >= 729 || file_sibling(".launch") < 0 { return -1 }
+    if size <= 0 || size >= limit || file_sibling(".launch") < 0 { return -1 }
     let output = open(file_temp, OPEN_WRITE)
     if output < 0 { return -1 }
     let wrote = write(output, command, size)
@@ -44,7 +47,7 @@ func launch(command) -> word {
     if wrote != size || ended < 0 { delete(file_temp) return -1 }
     let input = open(file_temp, OPEN_READ)
     if input < 0 { delete(file_temp) return -1 }
-    let result = session::request(1, size, input)
+    let result = session::request(operation, size, input)
     close(input) delete(file_temp)
     return result
 }

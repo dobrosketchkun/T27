@@ -255,9 +255,10 @@ func set_menu(which) {
 func show_menu(which, x) {
     set_menu(which)
     wid_value[menu] = -1
-    wid_h[menu] = menu_count * cell_h + LIST_EDGE * 2
+    wid_h[menu] = menu_count * row_height[menu] + LIST_EDGE * 2
     ui_place(menu, x, TOP_HIGH)
     ui_unhide(menu)
+    wid_focus = menu
     ui_paint(menu)
     present()
 }
@@ -343,6 +344,7 @@ func chose_from_menu(item) {
 
 func ask_for(what, title) {
     asking_for = what
+    ui_modal(ask_panel, ask_cancel)
     ui_copy(ask_text, title)
     wid_label[ask_label] = ask_text
     let wide = 340
@@ -382,6 +384,7 @@ func stop_asking() {
     if asking_for == ASK_NOTHING {
         return
     }
+    ui_modal(-1, -1)
     asking_for = ASK_NOTHING
     let x = wid_x[ask_panel]
     let y = wid_y[ask_panel]
@@ -445,4 +448,28 @@ func do_export_utf8() {
     if choose_file("save", "") < 0 { return }
     if export_utf8(scratch) < 0 { say("cannot export UTF-8; destination kept") }
     else { say("exported UTF-8; native document unchanged") }
+}
+
+// Every dirty buffer is a deliberate choice; cancelling keeps the active work.
+func request_close() {
+    buffer_store()
+    var b = 0
+    while b < 3 {
+        if buffer_text[b] != 0 {
+            buffer_restore(b)
+            if changed {
+                set_title() redraw_all()
+                var name = path
+                if @name == 0 { name = "Untitled document" }
+                let answer = ui_confirm_changes(name)
+                ui_draw() redraw_all()
+                if answer == 0 { return }
+                if answer == 1 { do_save() if changed { return } }
+                if answer == -1 { buffer_saved() changed = 0 }
+                buffer_store()
+            }
+        }
+        b = b + 1
+    }
+    exit(0)
 }
