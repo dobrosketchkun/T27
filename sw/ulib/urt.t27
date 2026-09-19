@@ -1171,3 +1171,8 @@ func put_when(low, high) {
     putc(58)
     put_two(modulo(rest, 60))
 }
+
+// Proportional interface text; native document/terminal text keeps draw_text.
+func interface_text(operation, params) -> word { return syscall(SYS_UI_TEXT, operation, params) }
+
+func window_control(id, operation, data) -> word { return syscall(SYS_WINDOW_CONTROL, id, operation, data) }

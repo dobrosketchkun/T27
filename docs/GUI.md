@@ -43,4 +43,19 @@ rendered guest screenshots, not the mockups, are the final visual evidence.
 
 ## Evidence and remaining limits
 
-Implementation in progress. Record completed work and measured results here.
+Implementation in progress. The first integrated guest screenshot is
+`build/gui-foundation/desktop.png`: graphical boot without a shell, Files opened
+from the panel, proportional Inter text, light controls and new decorations.
+The font is an OFL asset rasterized and cached by the guest; three sizes are
+available. `tools/mkimage/test_ui_font.py` validates every installed glyph.
+
+`tests/reliability/gui_core.py` passes guest checks for proportional measurement,
+whole-glyph fitting, clipped drawing, maximize/restore, both snaps, minimize and
+raise, and title updates preserving content. It also exercises field insertion,
+selection replacement, clipboard cut/copy/paste, horizontal scrolling and focus
+traversal past disabled controls. Full workflow and performance checks remain.
+
+Panel overflow is paged; Alt+Space opens Applications, Ctrl+Alt+T opens Terminal,
+Alt+Tab switches windows, Alt+F4 closes, Alt+F9 minimizes, Alt+F10 toggles maximize,
+and Alt+Left/Right/Down snaps or restores. Persisted geometry, desktop metadata,
+appearance integration and the application redesign remain in progress.

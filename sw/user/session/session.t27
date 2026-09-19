@@ -19,11 +19,11 @@ var stop_at = 0
 
 func apply_background(choice) -> word {
     if choice < 0 || choice > 4 { return -1 }
-    var colour = rgb(-300, -290, -250)
-    if choice == 1 { colour = rgb(-350, -350, -340) }
-    if choice == 2 { colour = rgb(-300, -250, -290) }
-    if choice == 3 { colour = rgb(-250, -300, -280) }
-    if choice == 4 { colour = rgb(-250, -260, -280) }
+    var colour = rgb(276, 299, 338)
+    if choice == 1 { colour = rgb(-305, -288, -254) }
+    if choice == 2 { colour = rgb(261, 302, 280) }
+    if choice == 3 { colour = rgb(299, 278, 322) }
+    if choice == 4 { colour = rgb(320, 299, 275) }
     if headless == 0 && set_desktop(colour) < 0 { return -1 }
     background = choice
     return 0

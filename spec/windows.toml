@@ -14,22 +14,22 @@
 [limits]
 windows      = 27      # at once, across the whole machine
 per_process  = 9       # so one program cannot take the table
-title_words  = 24      # the same as a filename, for the same reason
+title_words  = 81      # the same as a filename, for the same reason
 min_width    = 120
 min_height   = 80
 # Every window's pixels come out of a slot of this size, and slots are recycled
 # as windows close. One size for all of them means a slot freed by any window
 # fits any other, which is the whole of the allocator: no fragmentation, and
 # nothing to compact. A window may be smaller and may not be larger.
-max_width    = 800
-max_height   = 520
+max_width    = 1280
+max_height   = 720
 # Events waiting for a window whose program has not asked lately. A queue, not
 # a slot: a mouse drag is a run of events and only the run says where it went,
 # so keeping the newest and dropping the rest turns a drag into a jump. When it
 # does fill, the *oldest* go -- what a program most needs is where things are
 # now, and a program that has stopped reading has stopped caring about both.
 events       = 81
-summary      = "27 windows, 9 to a process, none larger than 800 by 520"
+summary      = "27 windows, 9 to a process, none larger than 1280 by 720"
 
 [dock]
 # A window fastened to an edge of the screen: a panel, a dock, a strip of
@@ -65,9 +65,9 @@ summary = "a window fastened to an edge, in front, without the keyboard"
 # Drawn by the compositor, not by the program: a window that draws its own
 # frame can lie about which one has focus, and every program then has to agree
 # about what a frame looks like.
-border       = 2       # pixels around the content
-title_height = 24      # pixels above it
-button       = 20      # the close box, at the right of the title bar
+border       = 4       # pixels around the content
+title_height = 36      # pixels above it
+button       = 30      # the close box, at the right of the title bar
 summary      = "a two-pixel border and a title bar the compositor draws"
 
 [record]

@@ -284,6 +284,7 @@ func put_number_in(id, value) {
     let end = ui_number(field_at(id), 0, value)
     @(field_at(id) + end * 3) = 0
     field_length[id] = end
+    field_reset(id)
 }
 
 func stop_asking() {

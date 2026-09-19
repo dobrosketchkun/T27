@@ -630,8 +630,8 @@ sandbox = 327
 
 [api]
 major = 1
-minor = 4
-features = 255
+minor = 5
+features = 511
 
 [ipc]
 payload_words = 27
@@ -736,3 +736,17 @@ args = "a0 = pairs [kind, handle]; a1 = count 0..27; a2 = timeout milliseconds (
 summary = "return first ready pair index plus one, 0 timeout or -1 invalid. Kinds: 1 descriptor readable/EOF, 2 writable/broken pipe, 3 own mailbox, 4 direct child finished, 5 own selected window event, 6 own modem data/disconnect, 7 relative timer ms 0..60000, 8 endpoint disconnected. Pairs are copied at entry; readiness consumes nothing. Timers and timeout start once and survive blocked retries. Empty sets require a finite timeout"
 
 # Numbers 11..99 and 178.. are unassigned.
+
+
+[[calls]]
+name = "UI_TEXT"
+number = 178
+args = "a0 = operation (0 measure width, 1 draw, 2 count fitting characters); a1 = seven words [x, y, text, ink, paper, style, width limit]"
+summary = "proportional antialiased UI text, up to 242 scalars, styles 0 small/1 regular/2 heading. Whole glyphs only; drawing is clipped to the caller's surface. Paper -1 samples the uniform background at the text origin; otherwise draws on explicit opaque paper. Missing glyph uses ?. Returns width, fitting scalar count for op 2, or -1. Drawing requires desktop authority; measurement does not. Font data is guest-loaded and glyphs are guest-rasterized"
+
+
+[[calls]]
+name = "WINDOW_CONTROL"
+number = 179
+args = "a0 window id; a1 operation: 0 query, 1 minimize, 2 toggle maximize, 3 restore, 4 snap left, 5 snap right, 6 set geometry; a2 record"
+summary = "owner or administrative desktop only. Query writes [x,y,width,height,mode,hidden]; mode 0 normal/1 maximized/2 left/3 right. Set reads [x,y,width,height], clamps to work area and minimum sizes. Minimized windows remain live and listed; raise restores visibility. Restore preserves the previous normal geometry. Returns 0/-1"

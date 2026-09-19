@@ -1,0 +1,131 @@
+// Proportional text fields keep logical positions independent of visible pixels.
+func field_reset(id) {
+    field_cursor[id] = field_length[id]
+    field_anchor[id] = field_cursor[id]
+    field_scroll[id] = 0
+}
+
+func field_width(id, start, end) -> word {
+    let text = field_at(id)
+    let saved = @(text + end * 3)
+    @(text + end * 3) = 0
+    let width = string_width(text + start * 3)
+    @(text + end * 3) = saved
+    return width
+}
+
+func field_draw(id) {
+    let room = wid_w[id] - PAD * 2
+    if room <= 2 { return }
+    if field_cursor[id] > field_length[id] { field_reset(id) }
+    if field_scroll[id] > field_cursor[id] { field_scroll[id] = field_cursor[id] }
+    while field_scroll[id] < field_cursor[id] && field_width(id, field_scroll[id], field_cursor[id]) > room - 2 {
+        field_scroll[id] = field_scroll[id] + 1
+    }
+    let start = field_scroll[id]
+    let finish = start + ui_fits(field_at(id) + start * 3, room)
+    let x = wid_x[id] + PAD let y = wid_y[id] + 4
+    var left = field_anchor[id] var right = field_cursor[id]
+    if left > right { let swap = left left = right right = swap }
+    if left < start { left = start }
+    if right > finish { right = finish }
+    draw_text_within(x, y, field_at(id) + start * 3, room, ui_ink)
+    if id == wid_focus && right > left {
+        let offset = field_width(id, start, left)
+        let width = field_width(id, left, right)
+        fill(x + offset, y, width, 22, ui_choice)
+        draw_text_within(x + offset, y, field_at(id) + left * 3, width, ui_ink)
+    }
+    if id == wid_focus { fill(x + field_width(id, start, field_cursor[id]), y, 1, 22, ui_ink) }
+}
+
+func field_remove(id) {
+    var left = field_anchor[id] var right = field_cursor[id]
+    if left > right { let swap = left left = right right = swap }
+    let text = field_at(id)
+    var at = right
+    while at <= field_length[id] { @(text + (at - right + left) * 3) = @(text + at * 3) at = at + 1 }
+    field_length[id] = field_length[id] - right + left
+    field_cursor[id] = left field_anchor[id] = left
+}
+
+func field_key(id, c) {
+    if ui_control() > 0 && (c == 3 || c == 99 || c == 67 || c == 24 || c == 120 || c == 88) {
+        var left = field_anchor[id] var right = field_cursor[id]
+        if left > right { let swap = left left = right right = swap }
+        if right > left {
+            clip_put(field_at(id) + left * 3, right - left)
+            if c == 24 || c == 120 || c == 88 { field_remove(id) ui_show(id) }
+        }
+        return
+    }
+    if ui_control() > 0 && (c == 22 || c == 118 || c == 86) {
+        var text[FIELD_MAX]
+        let count = clip_get(text, FIELD_MAX - 1)
+        if count <= 0 { return }
+        field_remove(id)
+        var i = 0
+        while i < count && field_length[id] < FIELD_MAX - 1 {
+            if text[i] >= 32 && text[i] != 127 { field_insert(id, text[i]) }
+            i = i + 1
+        }
+        ui_show(id) return
+    }
+    if ui_control() > 0 && (c == 1 || c == 97 || c == 65) {
+        field_anchor[id] = 0 field_cursor[id] = field_length[id] ui_show(id) return
+    }
+    if c == KEY_LEFT || c == KEY_RIGHT || c == KEY_HOME || c == KEY_END {
+        var target = field_cursor[id]
+        if c == KEY_LEFT { target = target - 1 }
+        if c == KEY_RIGHT { target = target + 1 }
+        if c == KEY_HOME { target = 0 }
+        if c == KEY_END { target = field_length[id] }
+        if target < 0 { target = 0 }
+        if target > field_length[id] { target = field_length[id] }
+        field_cursor[id] = target
+        if ui_shift() <= 0 { field_anchor[id] = target }
+        ui_show(id) return
+    }
+    if c == 8 || c == 127 || c == KEY_DELETE {
+        if field_anchor[id] == field_cursor[id] {
+            if c == 8 && field_cursor[id] > 0 { field_anchor[id] = field_cursor[id] - 1 }
+            if c != 8 && field_cursor[id] < field_length[id] { field_anchor[id] = field_cursor[id] + 1 }
+        }
+        field_remove(id) ui_show(id) return
+    }
+    if ui_control() > 0 || ui_alt() > 0 { return }
+    if c >= 32 && c != 127 {
+        if field_cursor[id] != field_anchor[id] { field_remove(id) }
+        if field_length[id] >= FIELD_MAX - 1 { return }
+        field_insert(id, c)
+        ui_show(id)
+    }
+}
+
+func field_insert(id, c) {
+    let text = field_at(id)
+    var at = field_length[id]
+    while at >= field_cursor[id] { @(text + (at + 1) * 3) = @(text + at * 3) at = at - 1 }
+    @(text + field_cursor[id] * 3) = c
+    field_length[id] = field_length[id] + 1
+    field_cursor[id] = field_cursor[id] + 1 field_anchor[id] = field_cursor[id]
+}
+
+func ui_traverse() {
+    var next = wid_focus
+    var step = 1
+    if ui_shift() > 0 { step = -1 }
+    var checked = 0
+    while checked < wid_count {
+        next = next + step
+        if next >= wid_count { next = 0 }
+        if next < 0 { next = wid_count - 1 }
+        let kind = wid_kind[next]
+        if wid_enabled[next] && (kind == KIND_BUTTON || kind == KIND_FIELD || kind == KIND_LIST || kind == KIND_AREA || kind == KIND_SLIDER) {
+            let previous = wid_focus wid_focus = next
+            if previous >= 0 { ui_paint(previous) }
+            ui_show(next) return
+        }
+        checked = checked + 1
+    }
+}

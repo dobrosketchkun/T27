@@ -7,13 +7,13 @@ nothing else may touch it: a program is given a surface of its own, told how
 big it is and never told *where* it is -- which is what lets a window be
 moved without the program in it knowing or caring.
 
-27 windows, 9 to a process, none larger than 800 by 520, titles up to 24 characters,
+27 windows, 9 to a process, none larger than 1280 by 720, titles up to 81 characters,
 and none smaller than 120 by 80.
 
 ## The frame
 
-A two-pixel border and a title bar the compositor draws: 2 pixels of border,
-a 24-pixel title bar, and a 20-pixel
+A two-pixel border and a title bar the compositor draws: 4 pixels of border,
+a 36-pixel title bar, and a 30-pixel
 close box at its right. The compositor draws it, not the program -- a window
 that draws its own frame can lie about which one has focus, and every program
 then has to agree about what a frame looks like.

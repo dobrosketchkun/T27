@@ -21,7 +21,7 @@ var win_w[27]
 var win_h[27]
 var win_base[27]                       // its pixels
 var win_console[27]                    // which console draws in it, or -1
-var win_title[648]                     // 27 x 24 words
+var win_title[WIN_WINDOWS * WIN_TITLE_WORDS]                     // 27 x 24 words
 var win_order[27]                      // bottom to top; win_count entries
 var win_count = 0
 var win_focus = -1
@@ -104,7 +104,9 @@ func win_raise(id) {
         i = i + 1
     }
     win_order[win_count - 1] = id
-    win_focus = id
+    let previous = win_focus
+    win_hidden[id] = 0 win_focus = id
+    if previous != id { if previous >= 0 { win_post(previous, EVENT_FOCUS, -1, 0, 0) } win_post(id, EVENT_FOCUS, 1, 0, 0) }
     screen_dirty = 1
 }
 
@@ -133,7 +135,7 @@ func win_topmost() -> word {
     var i = win_count - 1
     while i >= 0 {
         let id = win_order[i]
-        if win_state[id] == WINDOW_LIVE {
+        if win_state[id] == WINDOW_LIVE && win_hidden[id] == 0 {
             if win_is_dock(id) == 0 {
                 return id
             }
@@ -290,6 +292,7 @@ func win_open(owner, title, w, h) -> word {
     }
 
     win_state[id] = WINDOW_LIVE
+    win_hidden[id] = 0 win_mode[id] = 0
     win_head[id] = 0
     win_count_of[id] = 0
     win_owner[id] = owner
@@ -314,7 +317,9 @@ func win_open(owner, title, w, h) -> word {
     if win_y[id] + height + WIN_BORDER > work_y + work_h {
         win_y[id] = first_y
     }
-    name_copy(win_title_at(id), title)
+    var title_index = 0
+    while title_index < WIN_TITLE_WORDS - 1 && @(title + title_index * 3) != 0 { @(win_title_at(id) + title_index * 3) = @(title + title_index * 3) title_index = title_index + 1 }
+    @(win_title_at(id) + title_index * 3) = 0
 
     blit_fill(base, width, height, width * PIXEL_TRYTES, paper)
     win_order[win_count] = id
@@ -412,44 +417,41 @@ func win_frame_h(id) -> word {
 // The title bar, and the close box at the right of it. Drawn by the
 // compositor: a window that draws its own frame can say it has the focus when
 // it has not, and then the frame stops meaning anything.
+func gui_rgb(r, g, b) -> word { return rgb(r * 728 / 255 - 364, g * 728 / 255 - 364, b * 728 / 255 - 364) }
+
 func win_draw_frame(id) {
-    if win_is_dock(id) != 0 {
-        return
-    }
-    var colour = frame_ink
-    var lettering = frame_dim
-    if id == win_focus {
-        colour = frame_focus
-        lettering = frame_text
-    }
-    let fx = win_frame_x(id)
-    let fy = win_frame_y(id)
-    blit_fill(screen_at(fx, fy), win_frame_w(id), WIN_TITLE_HEIGHT + WIN_BORDER,
-              screen_stride, colour)
-    blit_fill(screen_at(fx, win_y[id] + win_h[id]), win_frame_w(id), WIN_BORDER,
-              screen_stride, colour)
-    blit_fill(screen_at(fx, win_y[id]), WIN_BORDER, win_h[id], screen_stride, colour)
-    blit_fill(screen_at(win_x[id] + win_w[id], win_y[id]), WIN_BORDER, win_h[id],
-              screen_stride, colour)
-
+    if win_is_dock(id) { return }
+    let fx = win_frame_x(id) let fy = win_frame_y(id)
+    let width = win_frame_w(id) let height = win_frame_h(id)
+    let edge = gui_rgb(211, 219, 232)
+    let face = gui_rgb(247, 249, 252)
+    var lettering = gui_rgb(114, 126, 145)
+    if id == win_focus { lettering = gui_rgb(38, 50, 71) }
+    // Soft outer edge, a fine inner border and a quiet title surface.
+    let shadow = gui_rgb(194, 205, 224)
+    blit_fill(screen_at(fx + 1, fy + 1), width - 2, WIN_TITLE_HEIGHT + WIN_BORDER - 1, screen_stride, edge)
+    blit_fill(screen_at(fx + 1, win_y[id]), WIN_BORDER - 1, win_h[id], screen_stride, edge)
+    blit_fill(screen_at(win_x[id] + win_w[id], win_y[id]), WIN_BORDER - 1, win_h[id], screen_stride, edge)
+    blit_fill(screen_at(fx + 1, win_y[id] + win_h[id]), width - 2, 1, screen_stride, edge)
+    blit_fill(screen_at(fx + 1, win_y[id] + win_h[id] + 1), width - 2, WIN_BORDER - 1, screen_stride, shadow)
+    blit_fill(screen_at(fx + 2, fy + 2), width - 4, WIN_TITLE_HEIGHT + WIN_BORDER - 2, screen_stride, face)
+    blit_fill(screen_at(fx + 4, win_y[id] - 1), width - 8, 1, screen_stride, edge)
     win_draw_close(id, lettering)
-
-    // The title, lettered onto the bar rather than copied out of the console's
-    // atlas, and given room at the left instead of starting in the corner.
-    let top = fy + (WIN_TITLE_HEIGHT + WIN_BORDER - cell_h) / 2
-    let room = win_frame_w(id) - WIN_BUTTON - 20
-    var col = 0
-    let title = win_title_at(id)
-    while col < WIN_TITLE_WORDS {
-        let c = @(title + col * 3)
-        if c == 0 {
-            return
-        }
-        if (col + 1) * cell_w > room {
-            return
-        }
-        draw_screen_glyph(c, fx + 10 + col * cell_w, top, lettering)
-        col = col + 1
+    let controls = fx + width - WIN_BORDER
+    let middle = fy + (WIN_TITLE_HEIGHT + WIN_BORDER) / 2
+    blit_fill(screen_at(controls - WIN_BUTTON * 3 + 9, middle + 4), 12, 1, screen_stride, lettering)
+    let bx = controls - WIN_BUTTON * 2 + 10
+    blit_fill(screen_at(bx, middle - 5), 10, 1, screen_stride, lettering)
+    blit_fill(screen_at(bx, middle + 4), 10, 1, screen_stride, lettering)
+    blit_fill(screen_at(bx, middle - 5), 1, 10, screen_stride, lettering)
+    blit_fill(screen_at(bx + 9, middle - 5), 1, 10, screen_stride, lettering)
+    if ufont != 0 {
+        draw_base = screen_base draw_stride = screen_stride draw_w = screen_width draw_h = screen_height
+        var params[7]
+        params[0] = fx + 16 params[1] = fy + 9 params[2] = win_title_at(id)
+        params[3] = lettering params[4] = face params[5] = 0
+        params[6] = width - WIN_BUTTON * 3 - 36
+        ui_font_run(1, params)
     }
 }
 
@@ -459,10 +461,10 @@ func win_draw_close(id, lettering) {
     let x = win_frame_x(id) + win_frame_w(id) - WIN_BUTTON - WIN_BORDER
     let y = win_frame_y(id) + (WIN_TITLE_HEIGHT + WIN_BORDER - WIN_BUTTON) / 2
     var i = 0
-    let arm = WIN_BUTTON - 12
+    let arm = 9
     while i < arm {
-        blit_fill(screen_at(x + 6 + i, y + 6 + i), 2, 2, screen_stride, lettering)
-        blit_fill(screen_at(x + 6 + arm - i - 1, y + 6 + i), 2, 2, screen_stride,
+        blit_fill(screen_at(x + 10 + i, y + 10 + i), 1, 1, screen_stride, lettering)
+        blit_fill(screen_at(x + 10 + arm - i - 1, y + 10 + i), 1, 1, screen_stride,
                   lettering)
         i = i + 1
     }
@@ -483,7 +485,7 @@ func win_composite() {
         var i = 0
         while i < win_count {
             let id = win_order[i]
-            if win_state[id] == WINDOW_LIVE {
+            if win_state[id] == WINDOW_LIVE && win_hidden[id] == 0 {
                 if win_is_dock(id) == pass {
                     win_draw_frame(id)
                     blit_copy(win_base[id], win_stride(id),
@@ -515,7 +517,7 @@ func win_under_layer(x, y, docked) -> word {
     var i = win_count - 1
     while i >= 0 {
         let id = win_order[i]
-        if win_state[id] == WINDOW_LIVE {
+        if win_state[id] == WINDOW_LIVE && win_hidden[id] == 0 {
             if win_is_dock(id) == docked {
                 if x >= win_frame_x(id) {
                     if y >= win_frame_y(id) {
@@ -765,7 +767,7 @@ func win_repair() {
     while i < win_count {
         let id = win_order[i]
         if win_dirty[id] != 0 {
-            if win_state[id] == WINDOW_LIVE {
+            if win_state[id] == WINDOW_LIVE && win_hidden[id] == 0 {
                 let wx0 = win_x[id] + win_dx0[id]
                 let wy0 = win_y[id] + win_dy0[id]
                 let wx1 = win_x[id] + win_dx1[id]
@@ -809,7 +811,7 @@ func win_repair() {
         var k = 0
         while k < win_count {
             let w = win_order[k]
-            if win_state[w] == WINDOW_LIVE {
+            if win_state[w] == WINDOW_LIVE && win_hidden[w] == 0 {
                 if win_frame_touched(w, x0, y0, x1, y1) != 0 {
                     if win_frame_x(w) < x0 {
                         x0 = win_frame_x(w)
@@ -842,7 +844,7 @@ func win_repair() {
         i = 0
         while i < win_count {
             let over = win_order[i]
-            if win_state[over] == WINDOW_LIVE {
+            if win_state[over] == WINDOW_LIVE && win_hidden[over] == 0 {
                 if win_is_dock(over) == layer {
                     if win_frame_touched(over, x0, y0, x1, y1) != 0 {
                         win_draw_frame(over)

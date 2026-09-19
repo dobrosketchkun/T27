@@ -112,6 +112,7 @@ func say() {
     remember(said, ICON_PROGRAM)
     @text = 0
     field_length[field] = 0
+    field_reset(field)
     ui_show(field)
 }
 

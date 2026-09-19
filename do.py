@@ -407,6 +407,8 @@ def system_files() -> list[tuple[str, bytes]]:
 
         for source in sorted(fonts.glob("*.tfont")):
             out.append((source.stem, tfont.compile_path(source)))
+        for source in sorted(fonts.glob("*.ufont")):
+            out.append((source.stem + ".font", source.read_bytes()))
     return out
 
 

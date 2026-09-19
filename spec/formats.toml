@@ -196,3 +196,23 @@ summary     = "one trit a pixel"
 # anyone having to guess what relocation kinds a compiler will want. E3 knows;
 # we do not (CLAUDE.md, "Build late, specify early").
 status = "reserved"
+
+
+# Antialiased proportional UI font, prepared as data; drawn by the guest.
+[ufont]
+magic = 19684
+version = 1
+styles = 3
+first = 32
+count = 224
+header_words = 6
+style_words = 3
+entry_words = 3
+cell = 32
+cache = 128
+alpha = 26
+# Header: magic, version, styles, first, count, total words.
+# Style: line height, glyph table word offset, pixel size.
+# Glyph: advance, bitmap width, RLE word offset. Rows end with zero;
+# a positive run is length*27 + alpha (0..26). No run crosses a row.
+# Styles: 0 regular 14px/22px line, 1 regular 16px/24px, 2 22px/30px.

@@ -363,6 +363,7 @@ func ask_for(what, title) {
     wid_y[ask_cancel] = wid_y[ask_ok]
     @field_at(ask_field) = 0
     field_length[ask_field] = 0
+    field_reset(ask_field)
     wid_focus = ask_field
     ui_unhide(ask_panel)
     ui_unhide(ask_label)

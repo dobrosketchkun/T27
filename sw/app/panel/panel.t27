@@ -12,14 +12,19 @@
 // first terminal anybody opened covered it up. A taskbar you cannot see is not
 // a taskbar.
 
-const SEEN   = 12                      // windows it will show buttons for
-const HEIGHT = 40
+const SEEN   = WIN_WINDOWS                      // windows it will show buttons for
+const HEIGHT = 48
 const BUTTON = 116
 
 var titles[SEEN * WIN_TITLE_WORDS]
 var ids[SEEN]
 var buttons[SEEN]
 var shown_count = 0
+var total_count = 0
+var page = 0
+var more_button = -1
+var previous[SEEN]
+var previous_count = 0
 
 var clock_text[24]
 var clock_when[2]
@@ -45,18 +50,26 @@ func title_of(index) -> word {
 // than throwing them away.
 func rebuild() {
     let count = window_list(fresh, SEEN)
+    previous_count = count
+    var copy = 0
+    while copy < count { previous[copy] = fresh[copy] copy = copy + 1 }
     ui_forget()
-    launch_button = ui_button(8, 4, BUTTON, HEIGHT - 8, "programs")
-    term_button = ui_button(8 + BUTTON + 4, 4, BUTTON, HEIGHT - 8, "terminal")
-    files_button = ui_button(8 + (BUTTON + 4) * 2, 4, BUTTON, HEIGHT - 8, "files")
+    launch_button = ui_button(8, 4, BUTTON, HEIGHT - 8, "Applications")
+    term_button = ui_button(8 + BUTTON + 4, 4, BUTTON, HEIGHT - 8, "Terminal")
+    files_button = ui_button(8 + (BUTTON + 4) * 2, 4, BUTTON, HEIGHT - 8, "Files")
 
     var at = 8 + (BUTTON + 4) * 3 + 16
     shown_count = 0
+    total_count = 0
+    var capacity = (win_w - 90 - BUTTON - at) / (BUTTON + 4)
+    if capacity < 1 { capacity = 1 }
+    if page * capacity >= count - 1 { page = 0 }
+    more_button = -1
     var i = 0
     while i < count {
         let id = fresh[i]
         if id != win_id {
-            if at + BUTTON < win_w - 90 {
+            if total_count >= page * capacity && shown_count < capacity {
                 window_title(id, title_of(shown_count))
                 ids[shown_count] = id
                 buttons[shown_count] = ui_button(at, 4, BUTTON, HEIGHT - 8,
@@ -64,9 +77,11 @@ func rebuild() {
                 at = at + BUTTON + 4
                 shown_count = shown_count + 1
             }
+            total_count = total_count + 1
         }
         i = i + 1
     }
+    if total_count > capacity { more_button = ui_button(at, 4, BUTTON, HEIGHT - 8, "More windows") }
     clock_label = ui_label(win_w - 76, (HEIGHT - cell_h) / 2, clock_text)
 }
 
@@ -74,21 +89,11 @@ func rebuild() {
 // quarter second whether or not anything had happened.
 func moved_on() -> word {
     let count = window_list(fresh, SEEN)
-    var wanted = 0
+    if count != previous_count { return 1 }
     var i = 0
     while i < count {
-        if fresh[i] != win_id {
-            if wanted < shown_count {
-                if ids[wanted] != fresh[i] {
-                    return 1
-                }
-            }
-            wanted = wanted + 1
-        }
+        if previous[i] != fresh[i] { return 1 }
         i = i + 1
-    }
-    if wanted != shown_count {
-        return 1
     }
     return 0
 }
@@ -138,6 +143,9 @@ func main() {
         if what == UI_CLOSED {
             exit(0)
         }
+        if ui_alt() > 0 && ui_key == 32 { start("launcher") }
+        if ui_alt() > 0 && ui_control() > 0 && (ui_key == 116 || ui_key == 84 || ui_key == 20) { start("term") }
+        if more_button >= 0 && what == more_button { page = page + 1 rebuild() ui_draw() }
         if what == launch_button {
             start("launcher")
         }

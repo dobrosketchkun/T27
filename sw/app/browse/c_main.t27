@@ -50,6 +50,7 @@ func open_url(url) {
     // we get there.
     ui_copy(field_at(address), here)
     field_length[address] = text_bytes(here)
+    field_reset(address)
     ui_paint(address)
     say_two("looking up ", here)
 
@@ -187,6 +188,7 @@ func ask_for(prompt) {
     ui_place(ask_cancel, x + PAD * 2 + wid_w[ask_ok] + PAD, y + high - 40)
     @field_at(ask_field) = 0
     field_length[ask_field] = 0
+    field_reset(ask_field)
     wid_focus = ask_field
     ui_unhide(ask_panel)
     ui_unhide(ask_label)

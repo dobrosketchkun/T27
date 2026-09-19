@@ -65,6 +65,9 @@ const FIELDS = 9
 var field_text[FIELDS * FIELD_MAX]
 var field_of[WIDGETS]                  // which field buffer, or -1
 var field_length[WIDGETS]
+var field_cursor[WIDGETS]
+var field_anchor[WIDGETS]
+var field_scroll[WIDGETS]
 var field_used = 0
 
 // A list's rows: an array of string addresses the program owns.
@@ -105,17 +108,24 @@ var metrics[3]
 var info[WIN_RECORD_WORDS]
 var event[EVENT_WORDS]
 
+func ui_rgb(r, g, b) -> word { return rgb(r * 728 / 255 - 364, g * 728 / 255 - 364, b * 728 / 255 - 364) }
+
 func ui_colours() {
     ui_icons()
-    ui_paper     = rgb(-250, -244, -228)
-    ui_ink       = rgb(292, 316, 292)
-    ui_face      = rgb(-150, -140, -110)
-    ui_face_lit  = rgb(-90, -80, -40)
-    ui_face_down = rgb(-40, 60, 140)
-    ui_edge      = rgb(-330, -330, -320)
-    ui_well      = rgb(-300, -296, -280)
-    ui_choice    = rgb(-40, 60, 140)
-    ui_dim       = rgb(60, 66, 60)
+    ui_paper = ui_rgb(247, 249, 252)
+    ui_ink = ui_rgb(38, 50, 71)
+    ui_face = ui_rgb(235, 240, 247)
+    ui_face_lit = ui_rgb(222, 232, 249)
+    ui_face_down = ui_rgb(200, 216, 247)
+    ui_edge = ui_rgb(216, 225, 237)
+    ui_well = ui_rgb(255, 255, 255)
+    ui_choice = ui_rgb(228, 236, 252)
+    ui_dim = ui_rgb(108, 121, 143)
+}
+
+func ui_text_operation(operation, text, room, params) -> word {
+    @(params + 6) = text @(params + 15) = 0 @(params + 18) = room
+    return interface_text(operation, params)
 }
 
 // ── starting ─────────────────────────────────────────────────────────────
@@ -198,6 +208,7 @@ func ui_add(kind, x, y, w, h, label) -> word {
     wid_drawn[id] = 0
     field_of[id] = -1
     field_length[id] = 0
+    field_cursor[id] = 0 field_anchor[id] = 0 field_scroll[id] = 0
     list_rows[id] = 0
     list_count[id] = 0
     list_top[id] = 0
@@ -226,18 +237,9 @@ func ui_button_fit(x, y, text_at) -> word {
 
 // How many characters of a string fit in a given width.
 func ui_fits(text_at, room) -> word {
-    if cell_w <= 0 {
-        return 0
-    }
-    var n = room / cell_w
-    let have = string_width(text_at) / cell_w
-    if n > have {
-        n = have
-    }
-    if n < 0 {
-        n = 0
-    }
-    return n
+    var params[7]
+    if room < 0 { return 0 }
+    return ui_text_operation(2, text_at, room, params)
 }
 
 // A string, drawn no wider than it is allowed to be. Anything that does not
@@ -245,17 +247,10 @@ func ui_fits(text_at, room) -> word {
 var clipped[128]
 
 func draw_text_within(x, y, text_at, room, ink_colour) -> word {
-    let n = ui_fits(text_at, room)
-    var i = 0
-    while i < n {
-        if i >= 127 {
-            break
-        }
-        @(clipped + i * 3) = @(text_at + i * 3)
-        i = i + 1
-    }
-    @(clipped + i * 3) = 0
-    return draw_text(x, y, clipped, ink_colour, -1)
+    var params[7]
+    params[0] = x params[1] = y params[3] = ink_colour params[4] = -1
+    if room < 0 { return 0 }
+    return ui_text_operation(1, text_at, room, params)
 }
 
 func ui_panel(x, y, w, h) -> word {
@@ -273,6 +268,7 @@ func ui_field(x, y, w) -> word {
     field_of[id] = field_used
     field_used = field_used + 1
     field_length[id] = 0
+    field_cursor[id] = 0 field_anchor[id] = 0 field_scroll[id] = 0
     @field_at(id) = 0
     return id
 }
@@ -368,12 +364,22 @@ func ui_rows_shown(id) -> word {
 
 // ── drawing ──────────────────────────────────────────────────────────────
 
+func ui_round(x, y, w, h, colour) {
+    if w < 12 || h < 12 { fill(x, y, w, h, colour) return }
+    fill(x + 5, y, w - 10, 1, colour)
+    fill(x + 3, y + 1, w - 6, 1, colour)
+    fill(x + 2, y + 2, w - 4, 1, colour)
+    fill(x + 1, y + 3, w - 2, 2, colour)
+    fill(x, y + 5, w, h - 10, colour)
+    fill(x + 1, y + h - 5, w - 2, 2, colour)
+    fill(x + 2, y + h - 3, w - 4, 1, colour)
+    fill(x + 3, y + h - 2, w - 6, 1, colour)
+    fill(x + 5, y + h - 1, w - 10, 1, colour)
+}
+
 func ui_frame(x, y, w, h, face) {
-    fill(x, y, w, h, face)
-    fill(x, y, w, 2, ui_edge)
-    fill(x, y + h - 2, w, 2, ui_edge)
-    fill(x, y, 2, h, ui_edge)
-    fill(x + w - 2, y, 2, h, ui_edge)
+    ui_round(x, y, w, h, ui_edge)
+    ui_round(x + 1, y + 1, w - 2, h - 2, face)
 }
 
 func ui_draw_one(id) {
@@ -423,7 +429,8 @@ func ui_draw_one(id) {
                 }
             }
         }
-        ui_frame(wid_x[id], wid_y[id], wid_w[id], wid_h[id], face)
+        ui_round(wid_x[id], wid_y[id], wid_w[id], wid_h[id], face)
+        if id == wid_focus { fill(wid_x[id] + 8, wid_y[id] + wid_h[id] - 3, wid_w[id] - 16, 2, ui_rgb(82, 123, 212)) }
         if wid_label[id] != 0 {
             var ink = ui_ink
             if wid_enabled[id] == 0 {
@@ -434,7 +441,7 @@ func ui_draw_one(id) {
             let room = wid_w[id] - PAD
             var width = string_width(wid_label[id])
             if width > room {
-                width = ui_fits(wid_label[id], room) * cell_w
+                width = room
             }
             let tx = wid_x[id] + (wid_w[id] - width) / 2
             let ty = wid_y[id] + (wid_h[id] - cell_h) / 2
@@ -444,11 +451,8 @@ func ui_draw_one(id) {
     }
     if kind == KIND_FIELD {
         ui_frame(wid_x[id], wid_y[id], wid_w[id], wid_h[id], ui_well)
-        draw_text(wid_x[id] + PAD, wid_y[id] + 4, field_at(id), ui_ink, -1)
-        if id == wid_focus {
-            let caret = wid_x[id] + PAD + field_length[id] * cell_w
-            fill(caret, wid_y[id] + 4, 2, cell_h, ui_ink)
-        }
+        if id == wid_focus { fill(wid_x[id] + 5, wid_y[id] + wid_h[id] - 2, wid_w[id] - 10, 1, ui_rgb(82, 123, 212)) }
+        field_draw(id)
         return
     }
     if kind == KIND_LIST {
@@ -463,11 +467,8 @@ func ui_draw_one(id) {
 }
 
 func string_width(at) -> word {
-    var n = 0
-    while @(at + n * 3) != 0 {
-        n = n + 1
-    }
-    return n * cell_w
+    var params[7]
+    return ui_text_operation(0, at, 100000, params)
 }
 
 // Everything, on a clean background. For the first paint and after a resize --
@@ -629,9 +630,9 @@ func ui_event_within(ms) -> word {
         // the program while it is typing in a box, or there is no way out of
         // one but the mouse.
         ui_key = c
-        if wid_focus < 0 {
-            return UI_NOTHING
-        }
+        if c == 9 && ui_alt() == 0 && ui_control() == 0 { ui_traverse() return UI_NOTHING }
+        if wid_focus < 0 { return UI_NOTHING }
+        if wid_kind[wid_focus] == KIND_BUTTON && (c == 10 || c == 13 || c == 32) && wid_enabled[wid_focus] { return wid_focus }
         if wid_kind[wid_focus] == KIND_FIELD {
             return ui_typed(c)
         }
@@ -737,22 +738,7 @@ func ui_typed(c) -> word {
     if c == 13 {
         return wid_focus
     }
-    if c == 8 {
-        if field_length[wid_focus] > 0 {
-            field_length[wid_focus] = field_length[wid_focus] - 1
-            @(field_at(wid_focus) + field_length[wid_focus] * 3) = 0
-            ui_show(wid_focus)
-        }
-        return UI_NOTHING
-    }
-    if c >= 32 {
-        if field_length[wid_focus] < FIELD_MAX - 1 {
-            @(field_at(wid_focus) + field_length[wid_focus] * 3) = c
-            field_length[wid_focus] = field_length[wid_focus] + 1
-            @(field_at(wid_focus) + field_length[wid_focus] * 3) = 0
-            ui_show(wid_focus)
-        }
-    }
+    field_key(wid_focus, c)
     return UI_NOTHING
 }
 
@@ -848,6 +834,10 @@ func ui_moused(x, y, buttons, wheel) -> word {
                     }
                 }
                 if wid_kind[over] == KIND_FIELD {
+                    field_cursor[over] = field_scroll[over] + ui_fits(field_at(over) + field_scroll[over] * 3, x - wid_x[over] - PAD)
+                    if field_cursor[over] < 0 { field_cursor[over] = 0 }
+                    field_anchor[over] = field_cursor[over]
+                    touched = over
                     if wid_focus != over {
                         let leaving = wid_focus
                         wid_focus = over

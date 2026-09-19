@@ -314,6 +314,7 @@ func chose_while_picking(row) {
     }
     ui_copy(field_at(name_field), name_at[row])
     field_length[name_field] = ui_append(field_at(name_field), "")
+    field_reset(name_field)
     ui_paint(name_field)
     present()
 }
@@ -346,6 +347,7 @@ func ask_for_name(what, title, start) {
 
     ui_copy(field_at(ask_field), start)
     field_length[ask_field] = ui_append(field_at(ask_field), "")
+    field_reset(ask_field)
     wid_focus = ask_field
 
     ui_unhide(ask_panel)

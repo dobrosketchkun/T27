@@ -1,0 +1,113 @@
+// Window policy lives in the guest compositor, shared by mouse, keyboard and
+// privileged desktop requests. A minimized window retains its event queue.
+var win_hidden[WIN_WINDOWS]
+var win_mode[WIN_WINDOWS]
+var win_normal[WIN_WINDOWS * 4]
+
+func win_remember(id) {
+    if win_mode[id] != 0 { return }
+    let at = win_normal + id * 12
+    @at = win_x[id] @(at + 3) = win_y[id]
+    @(at + 6) = win_w[id] @(at + 9) = win_h[id]
+}
+
+func win_set_geometry(id, x, y, w, h) {
+    win_work_area()
+    var width = w var height = h
+    if width > work_w - WIN_BORDER * 2 { width = work_w - WIN_BORDER * 2 }
+    if height > work_h - WIN_TITLE_HEIGHT - WIN_BORDER * 2 { height = work_h - WIN_TITLE_HEIGHT - WIN_BORDER * 2 }
+    if width < WIN_MIN_WIDTH { width = WIN_MIN_WIDTH }
+    if height < WIN_MIN_HEIGHT { height = WIN_MIN_HEIGHT }
+    var px = x var py = y
+    if px < work_x + WIN_BORDER { px = work_x + WIN_BORDER }
+    if py < work_y + WIN_TITLE_HEIGHT + WIN_BORDER { py = work_y + WIN_TITLE_HEIGHT + WIN_BORDER }
+    if px + width + WIN_BORDER > work_x + work_w { px = work_x + work_w - width - WIN_BORDER }
+    if py + height + WIN_BORDER > work_y + work_h { py = work_y + work_h - height - WIN_BORDER }
+    win_x[id] = px win_y[id] = py
+    win_resize(id, width, height)
+    win_composite()
+}
+
+func win_action(id, operation) {
+    if id < 0 || id >= WIN_WINDOWS || win_state[id] != WINDOW_LIVE || win_is_dock(id) { return }
+    if operation == 1 {
+        win_hidden[id] = 1
+        if win_focus == id { win_focus = win_topmost() }
+        win_composite() return
+    }
+    win_hidden[id] = 0
+    if operation == 2 && win_mode[id] == 1 { win_action(id, 3) return }
+    if operation == 3 {
+        if win_mode[id] != 0 {
+            let old = win_normal + id * 12
+            win_mode[id] = 0
+            win_set_geometry(id, @old, @(old + 3), @(old + 6), @(old + 9))
+        }
+        win_raise(id) win_composite() return
+    }
+    win_remember(id)
+    win_work_area()
+    var width = work_w var x = work_x
+    win_mode[id] = 1
+    if operation == 4 || operation == 5 {
+        width = floor_div(work_w, 2)
+        win_mode[id] = operation - 2
+        if operation == 5 { x = x + width width = work_w - width }
+    }
+    win_set_geometry(id, x + WIN_BORDER, work_y + WIN_TITLE_HEIGHT + WIN_BORDER,
+                     width - WIN_BORDER * 2, work_h - WIN_TITLE_HEIGHT - WIN_BORDER * 2)
+    win_raise(id) win_composite()
+}
+
+func sys_window_control(slot, id, operation, data) -> word {
+    if id < 0 || id >= WIN_WINDOWS || win_state[id] != WINDOW_LIVE || win_is_dock(id) { return -1 }
+    if win_owner[id] != slot && permitted(slot, AUTH_ADMIN) == 0 { return -1 }
+    let root = proc_root[slot]
+    if operation == 0 {
+        user_write(root, data, win_x[id]) user_write(root, data + 3, win_y[id])
+        user_write(root, data + 6, win_w[id]) user_write(root, data + 9, win_h[id])
+        user_write(root, data + 12, win_mode[id]) user_write(root, data + 15, win_hidden[id])
+        return 0
+    }
+    if operation >= 1 && operation <= 5 { win_action(id, operation) return 0 }
+    if operation == 6 {
+        win_mode[id] = 0
+        win_set_geometry(id, user_word(root, data), user_word(root, data + 3), user_word(root, data + 6), user_word(root, data + 9))
+        return 0
+    }
+    return -1
+}
+
+func win_shortcut(key, modifiers) -> word {
+    let alt = (modifiers >> 2) % 3 let control = (modifiers >> 1) % 3
+    if alt > 0 && control > 0 && (key == 116 || key == 84 || key == 20) || alt > 0 && key == 32 {
+        var dock_id = 0
+        while dock_id < WIN_WINDOWS {
+            if win_state[dock_id] == WINDOW_LIVE && win_is_dock(dock_id) {
+                win_post(dock_id, EVENT_KEY, key, modifiers, 0) return 1
+            }
+            dock_id = dock_id + 1
+        }
+    }
+    if alt <= 0 { return 0 }
+    if key == 9 {
+        var index = win_count - 2
+        if modifiers % 3 > 0 { index = 0 }
+        var checked = 0
+        while checked < win_count {
+            if index < 0 { index = win_count - 1 }
+            let other = win_order[index]
+            if other != win_focus && win_is_dock(other) == 0 && win_hidden[other] == 0 { win_raise(other) win_composite() return 1 }
+            index = index - 1 checked = checked + 1
+        }
+        return 1
+    }
+    if win_focus < 0 { return 0 }
+    if key == KEY_F4 { win_ask_close(win_focus) return 1 }
+    if key == KEY_F10 { win_action(win_focus, 2) return 1 }
+    if key == KEY_F9 { win_action(win_focus, 1) return 1 }
+    if key == KEY_LEFT { win_action(win_focus, 4) return 1 }
+    if key == KEY_RIGHT { win_action(win_focus, 5) return 1 }
+    if key == KEY_DOWN { win_action(win_focus, 3) return 1 }
+    return 0
+}

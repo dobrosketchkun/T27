@@ -271,6 +271,7 @@ func screen_start() -> word {
     if @FB_ATTACHED <= 0 {
         return -1                  // nothing is showing it, so this is a terminal
     }
+    load_ui_font()
     screen_dirty = 1
     screen_flush()
     return 0
@@ -904,9 +905,8 @@ func screen_keys() {
         if event == 0 {
             return
         }
-        if win_focus < 0 {
-            return
-        }
+        if win_shortcut(event, @KBD_MODIFIERS) { continue }
+        if win_focus < 0 { continue }
         let con = win_console[win_focus]
         if con < 0 {
             // A window a program draws itself gets the key as an event, and
@@ -1141,6 +1141,10 @@ func mouse_press(x, y) {
         return
     }
     if win_in_title(id, x, y) != 0 {
+        let button_edge = win_frame_x(id) + win_frame_w(id) - WIN_BORDER
+        if x >= button_edge - WIN_BUTTON * 2 { win_action(id, 2) return }
+        if x >= button_edge - WIN_BUTTON * 3 { win_action(id, 1) return }
+        if win_mode[id] != 0 { win_action(id, 3) }
         drag_id = id
         drag_dx = x - win_x[id]
         drag_dy = y - win_y[id]
@@ -1221,6 +1225,12 @@ func mouse_drag(x, y) {
 }
 
 func mouse_release() {
+    if drag_id >= 0 {
+        win_work_area()
+        if pointer_y <= work_y + 8 { win_action(drag_id, 2) }
+        else { if pointer_x <= work_x + 8 { win_action(drag_id, 4) }
+        else { if pointer_x >= work_x + work_w - 8 { win_action(drag_id, 5) } } }
+    }
     drag_id = -1
     size_id = -1
     if mouse_id >= 0 {

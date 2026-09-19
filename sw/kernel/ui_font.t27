@@ -1,0 +1,148 @@
+// Proportional coverage fonts are native data. The guest builds the glyph
+// cache using the blitter; the emulator knows neither fonts nor letters.
+var ufont = 0
+var ufont_words = 0
+var ufont_cache = 0
+var ufont_next = 0
+var ufont_keys[UFONT_CACHE * 4]
+var ufont_valid[UFONT_CACHE]
+var ufont_text[243]
+
+func load_ui_font() -> word {
+    let ref = search_dir("system", "ui.font")
+    if ref < 0 { return -1 }
+    let size = @(entry_at(ref) + DIR_OFF_LENGTH)
+    if size < UFONT_HEADER_WORDS || size > 200000 { return -1 }
+    let storage = reserve_trytes(size * 3)
+    if storage < 0 { return -1 }
+    let stream = stream_open_file(ref, OPEN_READ)
+    if stream < 0 { return -1 }
+    stream_refs[stream] = 1
+    let got = read_into_kernel(stream, storage, size)
+    stream_release(stream)
+    if got != size || @storage != UFONT_MAGIC || @(storage + 3) != UFONT_VERSION || @(storage + 6) != UFONT_STYLES || @(storage + 9) != UFONT_FIRST || @(storage + 12) != UFONT_COUNT || @(storage + 15) != size { return -1 }
+    // Validate all references and row lengths before permitting cached draws.
+    var style = 0
+    while style < UFONT_STYLES {
+        let style_data = storage + (UFONT_HEADER_WORDS + style * UFONT_STYLE_WORDS) * 3
+        let height = @style_data let table = @(style_data + 3)
+        if height <= 0 || height > UFONT_CELL || table < 0 || table + UFONT_COUNT * UFONT_ENTRY_WORDS > size { return -1 }
+        var glyph = 0
+        while glyph < UFONT_COUNT {
+            let entry = storage + (table + glyph * UFONT_ENTRY_WORDS) * 3
+            let advance = @entry let width = @(entry + 3)
+            var next = @(entry + 6)
+            if advance <= 0 || advance > UFONT_CELL || width <= 0 || width > UFONT_CELL || next < 0 { return -1 }
+            var row = 0
+            while row < height {
+                var used = 0
+                while 1 {
+                    if next >= size { return -1 }
+                    let run = @(storage + next * 3) next = next + 1
+                    if run == 0 { break }
+                    if run < 27 { return -1 }
+                    used = used + floor_div(run, 27)
+                    if used > width { return -1 }
+                }
+                if used != width { return -1 }
+                row = row + 1
+            }
+            glyph = glyph + 1
+        }
+        style = style + 1
+    }
+    ufont_cache = reserve_trytes(UFONT_CACHE * UFONT_CELL * UFONT_CELL * PIXEL_TRYTES)
+    if ufont_cache < 0 { return -1 }
+    ufont = storage ufont_words = size
+    return 0
+}
+
+func ui_font_height(style) -> word { return @(ufont + (UFONT_HEADER_WORDS + style * UFONT_STYLE_WORDS) * 3) }
+func ui_font_entry(style, character) -> word {
+    var c = character
+    if c < UFONT_FIRST || c >= UFONT_FIRST + UFONT_COUNT { c = 63 }
+    let table = @(ufont + (UFONT_HEADER_WORDS + style * UFONT_STYLE_WORDS + 1) * 3)
+    return ufont + (table + (c - UFONT_FIRST) * UFONT_ENTRY_WORDS) * 3
+}
+
+func ui_blend(ink_colour, paper_colour, coverage) -> word {
+    let r = ((ink_colour >> 12) % 729 * coverage + (paper_colour >> 12) % 729 * (UFONT_ALPHA - coverage)) / UFONT_ALPHA
+    let g = ((ink_colour >> 6) % 729 * coverage + (paper_colour >> 6) % 729 * (UFONT_ALPHA - coverage)) / UFONT_ALPHA
+    let b = (ink_colour % 729 * coverage + paper_colour % 729 * (UFONT_ALPHA - coverage)) / UFONT_ALPHA
+    return rgb(r, g, b)
+}
+
+func ui_cached_glyph(style, character, ink_colour, paper_colour) -> word {
+    let entry = ui_font_entry(style, character)
+    var index = 0
+    while index < UFONT_CACHE {
+        let probe = ufont_keys + index * 12
+        if ufont_valid[index] && @probe == entry && @(probe + 3) == style && @(probe + 6) == ink_colour && @(probe + 9) == paper_colour { return ufont_cache + index * UFONT_CELL * UFONT_CELL * PIXEL_TRYTES }
+        index = index + 1
+    }
+    index = ufont_next ufont_next = floor_rem(ufont_next + 1, UFONT_CACHE)
+    let key = ufont_keys + index * 12
+    @key = entry @(key + 3) = style @(key + 6) = ink_colour @(key + 9) = paper_colour
+    let base = ufont_cache + index * UFONT_CELL * UFONT_CELL * PIXEL_TRYTES
+    let stride = UFONT_CELL * PIXEL_TRYTES
+    let height = ui_font_height(style)
+    blit_fill(base, UFONT_CELL, height, stride, paper_colour)
+    var row = 0 var next = @(entry + 6)
+    var shades[27]
+    var alpha = 0
+    while alpha <= UFONT_ALPHA { shades[alpha] = ui_blend(ink_colour, paper_colour, alpha) alpha = alpha + 1 }
+    while row < height {
+        var x = 0
+        while 1 {
+            let run = @(ufont + next * 3) next = next + 1
+            if run == 0 { break }
+            let count = floor_div(run, 27) let coverage = floor_rem(run, 27)
+            if coverage > 0 { blit_fill(base + row * stride + x * PIXEL_TRYTES, count, 1, stride, shades[coverage]) }
+            x = x + count
+        }
+        row = row + 1
+    }
+    ufont_valid[index] = 1
+    return base
+}
+
+// Target and text are kernel-owned; also used by trusted window decorations.
+func ui_font_run(operation, params) -> word {
+    let x = @params let y = @(params + 3) let text = @(params + 6)
+    let ink_colour = @(params + 9) let paper_colour = @(params + 12)
+    let style = @(params + 15) let limit = @(params + 18)
+    if ufont == 0 || style < 0 || style >= UFONT_STYLES || limit < 0 { return -1 }
+    var paper_value = paper_colour
+    if operation == 1 && paper_value == -1 { paper_value = sys_pixel(x, y) }
+    var width = 0 var count = 0
+    let height = ui_font_height(style)
+    while count < 242 && @(text + count * 3) != 0 {
+        let character = @(text + count * 3)
+        let entry = ui_font_entry(style, character)
+        let advance = @entry
+        if width + advance > limit { break }
+        if operation == 1 {
+            let source = ui_cached_glyph(style, character, ink_colour, paper_value)
+            if clip(x + width, y, advance, height) == 0 {
+                blit_copy(source + (clip_y - y) * UFONT_CELL * PIXEL_TRYTES + (clip_x - x - width) * PIXEL_TRYTES,
+                    UFONT_CELL * PIXEL_TRYTES, draw_at(clip_x, clip_y), draw_stride, clip_w, clip_h)
+            }
+        }
+        width = width + advance count = count + 1
+    }
+    if operation == 2 { return count }
+    return width
+}
+
+func sys_ui_text(slot, operation, address) -> word {
+    if operation < 0 || operation > 2 { return -1 }
+    var params[7]
+    var i = 0
+    while i < 7 { params[i] = user_word(proc_root[slot], address + i * 3) i = i + 1 }
+    if operation == 1 && draw_target(slot) < 0 { return -1 }
+    copy_in(proc_root[slot], params[2], ufont_text, 243)
+    params[2] = ufont_text
+    let width = ui_font_run(operation, params)
+    if operation == 1 && width > 0 { win_touch(slot, params[0], params[1], width, ui_font_height(params[5])) }
+    return width
+}

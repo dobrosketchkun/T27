@@ -914,6 +914,7 @@ def gen_python(
         f"PROGRAM_BASE = {layout['program_base']}",
         f"ARGS_BASE = {layout['args_base']}",
     ]
+    out += [f"UFONT_{key.upper()} = {value}" for key, value in formats["ufont"].items()]
     font = formats["tfont"]
     out += [
         f"TFONT_MAGIC = {font['magic']}",
@@ -986,6 +987,7 @@ def gen_python(
         "TFONT_PAPER",
         "TFONT_TRANSPARENT",
     ]
+    format_names += [f"UFONT_{key.upper()}" for key in formats["ufont"]]
     format_names += [f"TFONT_OFF_{f['name']}" for f in formats["tfont"]["fields"]]
     field_names = []
     for f in texe["fields"]:

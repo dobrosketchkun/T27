@@ -1,0 +1,67 @@
+var checks = 0
+func verify(ok) {
+    checks = checks + 1
+    if ok == 0 { puts("GUI FAIL ") putnum(checks) newline() exit(1) }
+}
+func main() {
+    verify(ui_open("Desktop contract verification", 500, 300) >= 0)
+    var params[7]
+    params[2] = "iii" params[6] = 1000
+    let narrow = interface_text(0, params)
+    params[2] = "WWW"
+    let wide = interface_text(0, params)
+    verify(narrow > 0 && wide > narrow)
+    params[6] = wide - 1
+    verify(interface_text(2, params) == 2)
+    params[5] = UFONT_STYLES
+    verify(interface_text(0, params) == -1)
+    params[5] = 0 params[6] = 1000 params[0] = -10 params[1] = -10
+    params[3] = ui_ink params[4] = ui_well
+    verify(interface_text(1, params) == wide)
+    var normal[6] var state[6]
+    verify(window_control(win_id, 0, normal) == 0)
+    verify(window_control(win_id, 2, 0) == 0)
+    verify(window_control(win_id, 0, state) == 0 && state[4] == 1)
+    verify(state[2] > normal[2] && state[3] > normal[3])
+    verify(window_control(win_id, 2, 0) == 0)
+    verify(window_control(win_id, 0, state) == 0 && state[4] == 0)
+    verify(state[0] == normal[0] && state[1] == normal[1] && state[2] == normal[2] && state[3] == normal[3])
+    verify(window_control(win_id, 4, 0) == 0)
+    verify(window_control(win_id, 0, state) == 0 && state[4] == 2)
+    let left = state[0]
+    verify(window_control(win_id, 5, 0) == 0)
+    verify(window_control(win_id, 0, state) == 0 && state[4] == 3 && state[0] > left)
+    verify(window_control(win_id, 1, 0) == 0)
+    verify(window_control(win_id, 0, state) == 0 && state[5] == 1)
+    verify(window_raise(win_id) == 0)
+    verify(window_control(win_id, 0, state) == 0 && state[5] == 0)
+    verify(window_control(win_id, 3, 0) == 0)
+    let field = ui_field(20, 20, 100)
+    wid_focus = field
+    field_key(field, 97) field_key(field, 99)
+    field_key(field, KEY_LEFT) field_key(field, 98)
+    verify(ui_same(field_at(field), "abc"))
+    field_key(field, KEY_HOME) field_key(field, KEY_DELETE)
+    verify(ui_same(field_at(field), "bc"))
+    ui_mods = 1 field_key(field, KEY_RIGHT) ui_mods = 0
+    field_key(field, 88)
+    verify(ui_same(field_at(field), "Xc"))
+    ui_mods = 3 field_key(field, 1) field_key(field, 3) field_key(field, 24)
+    verify(field_length[field] == 0)
+    field_key(field, 22) ui_mods = 0
+    verify(ui_same(field_at(field), "Xc"))
+    var i = 0
+    while i < 30 { field_key(field, 87) i = i + 1 }
+    verify(field_scroll[field] > 0)
+    let button = ui_button(150, 20, 100, 32, "Continue")
+    ui_traverse() verify(wid_focus == button)
+    wid_enabled[field] = 0 ui_traverse() verify(wid_focus == button)
+    ui_measure() ui_draw()
+    fill(30, 60, 100, 50, ui_rgb(51, 102, 153))
+    window_rename(win_id, "Renaming preserves window contents")
+    present()
+    verify(file_save("/gui-tested", "ok", 2) == 0)
+    sync()
+    while 1 { wait_event(event, 1000) }
+}
+

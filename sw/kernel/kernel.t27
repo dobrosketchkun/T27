@@ -1673,6 +1673,7 @@ func sys_window_info(slot, which, into) -> word {
     if id == win_focus {
         focus = 1
     }
+    if win_hidden[id] { focus = 0 }
     user_write(root, into + WIN_OFF_FOCUS, focus)
     let con = win_console[id]
     var columns = 0
@@ -2479,6 +2480,8 @@ func handle_syscall(slot, number) {
         saved[base + SLOT_A0] = sys_clip_get(slot, a0, a1)
         return
     }
+    if number == SYS_WINDOW_CONTROL { saved[base + SLOT_A0] = sys_window_control(slot, a0, a1, a2) return }
+    if number == SYS_UI_TEXT { saved[base + SLOT_A0] = sys_ui_text(slot, a0, a1) return }
     if number == SYS_FONT {
         saved[base + SLOT_A0] = sys_font(slot, a0)
         return
@@ -2683,8 +2686,10 @@ func kernel_main() {
     stream_kind[console_stream] = STREAM_CONSOLE
     stream_refs[console_stream] = 1
     stream_console[console_stream] = -1
-    if graphical != 0 {
-        let id = win_open(0, "shell", 760, 460)
+    var startup = first_program
+    if graphical != 0 && boot_rescue == 0 && spawn_search(desktop_program) >= 0 { startup = desktop_program }
+    if graphical != 0 && startup == first_program {
+        let id = win_open(0, "Terminal", 760, 460)
         if id >= 0 {
             system_console = con_open(id)
             stream_console[console_stream] = system_console
@@ -2710,7 +2715,7 @@ func kernel_main() {
     // Down the search path, like anything else: a shell somebody installed
     // replaces ours, which is the difference between a system you can change
     // and a system that happens to be written in a language you have.
-    var ref = spawn_search(first_program)
+    var ref = spawn_search(startup)
     if boot_rescue != 0 {
         console_write("rescue: use fsck, cp and bootctl status/rollback/resume\n")
         ref = search_dir("system", first_program)
@@ -2719,7 +2724,17 @@ func kernel_main() {
         console_write("kernel: no sh on the disk\n")
         return
     }
-    let slot = load_program(ref, first_program, -1)
+    var slot = load_program(ref, startup, -1)
+    if slot < 0 && startup == desktop_program {
+        console_write("kernel: desktop could not start; opening recovery terminal\n")
+        let recovery = win_open(0, "Recovery terminal", 760, 460)
+        if recovery >= 0 {
+            system_console = con_open(recovery)
+            stream_console[console_stream] = system_console
+            win_composite()
+        }
+        slot = load_program(spawn_search(first_program), first_program, -1)
+    }
     if slot < 0 {
         console_write("kernel: sh will not load\n")
         return
@@ -2730,28 +2745,6 @@ func kernel_main() {
     fd_put(slot, FD_STDIN, console_stream)
     fd_put(slot, FD_STDOUT, console_stream)
     fd_put(slot, FD_STDERR, console_stream)
-
-    // On a screen, the session as well: a desktop somebody has to know to type
-    // the name of is a desktop with an instruction in front of it, and the
-    // second thing E10 asks for is that there is not one.
-    //
-    // The kernel starts it rather than the shell, because the kernel is what
-    // knows there is a screen. What it starts is an ordinary program, and if it
-    // is not on the disk the machine still comes up with a shell in a window --
-    // which is what a session failing should look like.
-    if graphical != 0 && boot_rescue == 0 {
-        let session = spawn_search(desktop_program)
-        if session >= 0 {
-            let running = load_program(session, desktop_program, -1)
-            if running >= 0 {
-                proc_dir[running] = fs_root
-                proc_parent[running] = running
-                fd_put(running, FD_STDIN, console_stream)
-                fd_put(running, FD_STDOUT, console_stream)
-                fd_put(running, FD_STDERR, console_stream)
-            }
-        }
-    }
 
     // A slice, in nanoseconds; the machine runs at 100 ns an instruction, so
     // this is 20000 of them. Long enough that saving and restoring 27

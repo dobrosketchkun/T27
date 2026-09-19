@@ -249,6 +249,7 @@ func main() {
     } else {
         ui_copy(field_at(name_field), suggested)
         field_length[name_field] = ui_append(field_at(name_field), "")
+    field_reset(name_field)
         // Ready to type in. Somebody asked to pick a file; the box for its
         // name is the one thing they are certain to want.
         wid_focus = name_field

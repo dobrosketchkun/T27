@@ -145,6 +145,7 @@ func sys_limits(slot, op, into) -> word {
 
 func authority_check(slot, number, a0, a1) -> word {
     if authority[slot] == AUTH_ALL && authority_root[slot] == 0 { return 1 }
+    if number == SYS_UI_TEXT { return a0 != 1 || permitted(slot, AUTH_DESKTOP) }
     if number == SYS_KILL {
         if a0 >= 0 && a0 < NPROC && (a0 == slot || proc_parent[a0] == slot || permitted(slot, AUTH_ADMIN)) { return 1 }
         return 0
