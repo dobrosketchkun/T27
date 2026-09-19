@@ -354,7 +354,8 @@ func tls_read_record() -> word {
         return 0
     }
     if kind != REC_DATA {
-        return 0                         // an alert in the clear, most likely
+        tls_fault = TLS_FAULT_DECRYPT
+        return -1                        // post-handshake alerts must be authenticated
     }
     if length < TLS_TAG_BYTES + 1 {
         return -1
@@ -867,7 +868,8 @@ func tls_recv(into, limit) -> word {
         return -1
     }
     if tls_body_type == REC_ALERT {
-        return 0                         // close_notify, or a complaint
+        if tls_body_bytes == 2 && tls_alert_reason == 0 { return 0 }
+        return -1                        // a fatal alert is not a complete response
     }
     if tls_body_type != REC_DATA {
         return tls_recv(into, limit)     // a session ticket, or a key update

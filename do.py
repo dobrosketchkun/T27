@@ -1054,7 +1054,7 @@ def _dns_and_greeting(name: str, answer: str, greeting: bytes) -> tuple[int, int
     return resolver.server_address[1], greeter.server_address[1], [resolver, greeter]
 
 
-def _gemini_capsule(page: str, certificate: str = "rsa") -> tuple[int, list]:
+def _gemini_capsule(page: str, certificate: str = "rsa", clean_shutdown: bool = True) -> tuple[int, list]:
     """A Gemini server on this computer: TLS 1.3, one page, one visitor.
 
     Python's own TLS, so what is being tested is the client the machine
@@ -1094,6 +1094,13 @@ def _gemini_capsule(page: str, certificate: str = "rsa") -> tuple[int, list]:
                 with context.wrap_socket(raw, server_side=True) as tls:
                     tls.recv(2048)
                     tls.sendall(page.encode("utf-8"))
+                    # EOF in Gemini is TLS close_notify. Closing only the TCP
+                    # socket would test an interrupted response, not completion.
+                    if clean_shutdown:
+                        try:
+                            tls.unwrap().close()
+                        except (ssl.SSLError, OSError):
+                            pass  # peer may close TCP after receiving close_notify
             except ssl.SSLError as error:
                 print(f"       TLS test server: {error}", flush=True)
             except Exception:
@@ -1108,7 +1115,7 @@ def _network_gemini(case: dict, emulator: Path, rom: Path, image: Path) -> int:
     resolver_port, _, servers = _dns_and_greeting(
         case["name_to_resolve"], "127.0.0.1", b""
     )
-    capsule_port, more = _gemini_capsule(case["page"], case.get("certificate", "rsa"))
+    capsule_port, more = _gemini_capsule(case["page"], case.get("certificate", "rsa"), case.get("clean_shutdown", True))
     servers += more
     disk = BUILD / "net-gemini.timg"
     disk.write_bytes(image.read_bytes())
@@ -1159,7 +1166,7 @@ def _network_browsed(case: dict, rom: Path, image: Path) -> int:
     resolver_port, _, servers = _dns_and_greeting(
         case["name_to_resolve"], "127.0.0.1", b""
     )
-    capsule_port, more = _gemini_capsule(case["page"], case.get("certificate", "rsa"))
+    capsule_port, more = _gemini_capsule(case["page"], case.get("certificate", "rsa"), case.get("clean_shutdown", True))
     servers += more
     disk = BUILD / "net-browse.timg"
     disk.write_bytes(image.read_bytes())

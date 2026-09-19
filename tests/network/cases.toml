@@ -201,3 +201,21 @@ a capsule on this computer
 It answered over TLS the machi
 ->there is more
 """
+
+
+[[case]]
+kind = "browse"
+certificate = "p256"
+clean_shutdown = false
+name = "interrupted capsule is not a completed page"
+name_to_resolve = "capsule.test"
+frames = 2000
+seconds = 400
+page = "20 text/gemini\r\n# Incomplete response\n"
+type = """
+echo 127.0.0.1:{resolver} > /resolver
+runapp /system/browse gemini://capsule.test:{port}/ &
+"""
+at = [86, 634]
+size = [40, 1]
+screen = "Response interrupted; nothing saved"
