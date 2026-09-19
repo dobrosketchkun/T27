@@ -49,6 +49,14 @@ def run(image=None):
     shot, _, _, _ = launch("desktop-single-menu", repeated, frames=450)
     assert locate(shot, "Applications", [0, 60, 1280, 660]) is None
 
+    # Shutdown from the menu saves work without restoring the menu itself.
+    menu_shutdown = "\0" * 80 + key(32, 3) + "\0" * 100
+    menu_shutdown += key(9, 2) + "\0" * 10 + key(9, 2) + "\0" * 10 + "\r"
+    shot, menu_disk, tree, _ = launch("desktop-menu-shutdown", menu_shutdown, frames=650)
+    assert "launcher" not in do._guest_text(tree["settings"][1], "workspace")
+    shot, _, _, _ = launch("desktop-menu-reboot", source=menu_disk, frames=200)
+    assert locate(shot, "Applications", [0, 60, 1280, 660]) is None
+
     # All application starts go through the graphical launcher. There is no
     # shell command or host-authored document in this workflow.
     start = "\0" * 80 + key(32, 3) + "\0" * 100 + "write\n" + "\0" * 120
@@ -79,6 +87,9 @@ def run(image=None):
     assert mkimage._word_at(tree["settings"][1]["appearance"][1], 0) == 4
     assert mkimage._word_at(tree["settings"][1]["desktop"][1], 0) == 1
     assert locate(shot, "Interface text", style=1, ink=(232, 238, 247))
+    # The running Settings task has its sliders symbol, not the generic app grid.
+    # This also catches truncated /system/... process identities in the kernel.
+    assert max(abs(a-b) for a,b in zip(Image.open(shot).getpixel((383, 19)), (232, 238, 247))) <= 2
     shot, _, tree, _ = launch("desktop-dark-reboot", settings, source=dark_disk, frames=600)
     assert locate(shot, "Interface text", style=1, ink=(232, 238, 247))
     workspace_keys = settings + controls + "\0" * 80 + spaced.join(["\t", "\t", "\r"])

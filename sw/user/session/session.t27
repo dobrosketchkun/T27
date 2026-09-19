@@ -66,6 +66,11 @@ func save_workspace() -> word {
             var shape[6]
             if window >= 0 {
                 window_control(window, 0, window_state)
+                // The application menu is session UI, not a workspace document.
+                // In particular, shutting down from it must not reopen it at boot.
+                if proc(window_state[6], process_info) == 1 && same_line(process_info + 6, "launcher") {
+                    i = i + 1 continue
+                }
                 var field = 0
                 while field < 4 { shape[field] = window_state[9 + field] field = field + 1 }
                 shape[4] = window_state[4] shape[5] = window_state[5]
