@@ -1,5 +1,6 @@
 var checks = 0
 var test_sig[512]
+var test_sig_bytes = 0
 func check(ok) {
     checks = checks + 1
     if ok == 0 { puts("FAIL network check ") putnum(checks) puts("\n") exit(1) }
@@ -15,12 +16,12 @@ func unhex(s, into, n) {
 func main() {
     check(tls_begin() == 0)
     fixture()
-    check(certificate_verify(tls_cert, tls_cert_bytes, test_sig, 256, tls_hash) == 1)
+    check(certificate_verify(tls_cert, tls_cert_bytes, 2052, test_sig, 256, tls_hash) == 1)
     test_sig[0] = xor8(test_sig[0], 1)
-    check(certificate_verify(tls_cert, tls_cert_bytes, test_sig, 256, tls_hash) == 0)
+    check(certificate_verify(tls_cert, tls_cert_bytes, 2052, test_sig, 256, tls_hash) == 0)
     fixture()
     tls_hash[0] = xor8(tls_hash[0], 1)
-    check(certificate_verify(tls_cert, tls_cert_bytes, test_sig, 256, tls_hash) == 0)
+    check(certificate_verify(tls_cert, tls_cert_bytes, 2052, test_sig, 256, tls_hash) == 0)
     check(certificate_rsa(tls_cert, tls_cert_bytes - 1) < 0)
     // Every truncation must reject without reading beyond the message.
     var i = 0
@@ -28,7 +29,43 @@ func main() {
         check(certificate_rsa(tls_cert, i) < 0)
         i = i + 1
     }
+    fixture_ec()
+    check(certificate_verify(tls_cert, tls_cert_bytes, 1027, test_sig, test_sig_bytes, tls_hash) == 1)
+    check(certificate_verify(tls_cert, tls_cert_bytes, 2052, test_sig, test_sig_bytes, tls_hash) == 0)
+    check(certificate_verify(tls_cert, tls_cert_bytes, 2055, test_sig, test_sig_bytes, tls_hash) == 0)
+    i = 0
+    while i < tls_cert_bytes { check(certificate_p256(tls_cert, i) < 0) i = i + 1 }
+    i = 0
+    while i < test_sig_bytes { check(certificate_ecdsa(test_sig, i) < 0) i = i + 1 }
+    // A wrong curve OID and invalid curve point must not become trusted keys.
+    check(certificate_p256(tls_cert, tls_cert_bytes) == 0)
+    @(cert_ec_key - 15) = 8
+    check(certificate_p256(tls_cert, tls_cert_bytes) < 0)
+    fixture_ec() check(certificate_p256(tls_cert, tls_cert_bytes) == 0)
+    @cert_ec_key = xor8(@cert_ec_key, 1)
+    check(certificate_verify(tls_cert, tls_cert_bytes, 1027, test_sig, test_sig_bytes, tls_hash) == 0)
+    fixture_ec()
+    test_sig[test_sig_bytes - 1] = xor8(test_sig[test_sig_bytes - 1], 1)
+    check(certificate_verify(tls_cert, tls_cert_bytes, 1027, test_sig, test_sig_bytes, tls_hash) == 0)
+    fixture_ec() tls_hash[0] = xor8(tls_hash[0], 1)
+    check(certificate_verify(tls_cert, tls_cert_bytes, 1027, test_sig, test_sig_bytes, tls_hash) == 0)
+    // Non-canonical DER integers: negative, zero, unnecessary sign padding.
+    unhex("3006020180020101", test_sig, 8) check(certificate_ecdsa(test_sig, 8) < 0)
+    unhex("3006020100020101", test_sig, 8) check(certificate_ecdsa(test_sig, 8) < 0)
+    unhex("300702020001020101", test_sig, 9) check(certificate_ecdsa(test_sig, 9) < 0)
+    fixture_ec()
+    text_copy(tls_transcript, "fixture handshake transcript") tls_transcript_at = 28
+    tls_body = tls_in tls_body_bytes = 8 + test_sig_bytes tls_stage = 3
+    @(tls_body + 12) = 4 @(tls_body + 15) = 3
+    @(tls_body + 18) = 0 @(tls_body + 21) = test_sig_bytes
+    i = 0 while i < test_sig_bytes { @(tls_body + (8 + i) * 3) = test_sig[i] i = i + 1 }
+    check(tls_accept_handshake(HS_CERTIFICATE_VERIFY) == 0 && tls_stage == 4)
+    tls_stage = 3
+    let last_signature = tls_body + (tls_body_bytes - 1) * 3
+    @last_signature = xor8(@last_signature, 1)
+    check(tls_accept_handshake(HS_CERTIFICATE_VERIFY) < 0 && tls_stage == 3 && tls_fault == TLS_FAULT_SIGNATURE)
     fixture()
+    check(certificate_verify(tls_cert, tls_cert_bytes, 2052, test_sig, 256, tls_hash) == 1)
     check(tofu_check("capsule.test", tls_cert, tls_cert_bytes) == TOFU_NEW)
     check(tofu_check("capsule.test", tls_cert, tls_cert_bytes) == TOFU_KNOWN)
     @tls_cert = xor8(@tls_cert, 1)

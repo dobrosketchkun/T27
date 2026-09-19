@@ -1,4 +1,4 @@
-// Bounded DER extraction of an rsaEncryption SubjectPublicKeyInfo. TOFU
+// Bounded DER extraction of RSA or named-curve P-256 public keys. TOFU
 // decides trust in the complete certificate; CertificateVerify proves that
 // the peer possesses this key. No CA-chain or validity-date claim is made.
 var der_start = 0
@@ -28,16 +28,13 @@ func der_take(data, at, end, tag) -> word {
     return 0
 }
 
-var cert_modulus = 0
-var cert_modulus_bytes = 0
-
-func certificate_rsa(cert, size) -> word {
-    cert_modulus = 0
-    cert_modulus_bytes = 0
+// Locate SubjectPublicKeyInfo within a bounded TBSCertificate.
+func certificate_spki(cert, size) -> word {
     if der_take(cert, 0, size, 48) < 0 || der_end != size { return -1 }
     if der_take(cert, der_start, der_end, 48) < 0 { return -1 }
     let end = der_end
     var at = der_start
+    if at >= end { return -1 }
     if @(cert + at * 3) == 160 {
         if der_take(cert, at, end, 160) < 0 { return -1 }
         at = der_end
@@ -52,6 +49,16 @@ func certificate_rsa(cert, size) -> word {
         i = i + 1
     }
     if der_take(cert, at, end, 48) < 0 { return -1 }
+    return 0
+}
+
+var cert_modulus = 0
+var cert_modulus_bytes = 0
+
+func certificate_rsa(cert, size) -> word {
+    cert_modulus = 0
+    cert_modulus_bytes = 0
+    if certificate_spki(cert, size) < 0 { return -1 }
     let spki_end = der_end
     if der_take(cert, der_start, spki_end, 48) < 0 { return -1 }
     let algorithm_end = der_end
@@ -82,10 +89,65 @@ func certificate_rsa(cert, size) -> word {
     return 0
 }
 
+var cert_ec_key = 0
+var cert_r[16]
+var cert_s[16]
+var cert_ec_oid[7] = {42, 134, 72, 206, 61, 2, 1}
+var cert_p256_oid[8] = {42, 134, 72, 206, 61, 3, 1, 7}
+
+func certificate_p256(cert, size) -> word {
+    cert_ec_key = 0
+    if certificate_spki(cert, size) < 0 { return -1 }
+    let end = der_end
+    if der_take(cert, der_start, end, 48) < 0 { return -1 }
+    let algorithm_end = der_end
+    if der_take(cert, der_start, algorithm_end, 6) < 0 || der_end - der_start != 7 { return -1 }
+    if same_bytes(cert + der_start * 3, cert_ec_oid, 7) == 0 { return -1 }
+    if der_take(cert, der_end, algorithm_end, 6) < 0 || der_end - der_start != 8 { return -1 }
+    if der_end != algorithm_end || same_bytes(cert + der_start * 3, cert_p256_oid, 8) == 0 { return -1 }
+    if der_take(cert, algorithm_end, end, 3) < 0 || der_end != end || der_end - der_start != 66 { return -1 }
+    if @(cert + der_start * 3) != 0 || @(cert + (der_start + 1) * 3) != 4 { return -1 }
+    cert_ec_key = cert + (der_start + 2) * 3
+    return 0
+}
+
+// Positive, minimally encoded DER INTEGER, at most 256 bits.
+func certificate_scalar(data, at, end, out) -> word {
+    if der_take(data, at, end, 2) < 0 { return -1 }
+    var start = der_start
+    let stop = der_end
+    if start == stop || @(data + start * 3) >= 128 { return -1 }
+    if @(data + start * 3) == 0 {
+        if stop - start < 2 || @(data + (start + 1) * 3) < 128 { return -1 }
+        start = start + 1
+    }
+    if stop - start > 32 { return -1 }
+    p256_zero(out)
+    var i = 0
+    while i < stop - start {
+        let cell = out + udiv(i, 2) * 3
+        var value = @(data + (stop - 1 - i) * 3)
+        if umod(i, 2) != 0 { value = value * 256 }
+        @cell = @cell + value i = i + 1
+    }
+    return stop
+}
+
+func certificate_ecdsa(signature, size) -> word {
+    if der_take(signature, 0, size, 48) < 0 || der_end != size { return -1 }
+    let next = certificate_scalar(signature, der_start, size, cert_r)
+    if next < 0 { return -1 }
+    if certificate_scalar(signature, next, size, cert_s) != size { return -1 }
+    return 0
+}
+
 var cert_signed[130]
 var cert_hash[32]
-func certificate_verify(cert, size, signature, sig_size, transcript_hash) -> word {
-    if certificate_rsa(cert, size) < 0 { return 0 }
+func certificate_verify(cert, size, scheme, signature, sig_size, transcript_hash) -> word {
+    if scheme == 2052 { if certificate_rsa(cert, size) < 0 { return 0 } }
+    else {
+        if scheme != 1027 || certificate_p256(cert, size) < 0 || certificate_ecdsa(signature, sig_size) < 0 { return 0 }
+    }
     var i = 0
     while i < 64 { cert_signed[i] = 32 i = i + 1 }
     let context = "TLS 1.3, server CertificateVerify"
@@ -95,5 +157,6 @@ func certificate_verify(cert, size, signature, sig_size, transcript_hash) -> wor
     i = 0
     while i < 32 { cert_signed[98 + i] = @(transcript_hash + i * 3) i = i + 1 }
     sha256(cert_signed, 130, cert_hash)
+    if scheme == 1027 { return p256_verify(cert_ec_key, cert_r, cert_s, cert_hash) }
     return rsa_pss_verify(cert_modulus, cert_modulus_bytes, signature, sig_size, cert_hash)
 }

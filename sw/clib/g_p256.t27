@@ -1,0 +1,141 @@
+// Public ECDSA P-256/SHA-256 verification, SEC 1 and SEC 2 secp256r1.
+// Uses the existing base-65536 Montgomery engine with 16 limbs. These are
+// public operations, not constant-time signing or private-key operations.
+// Jacobian a=-3 doubling and mixed addition: EFD dbl-2001-b / madd-2004-hmv.
+// Parameters: https://www.secg.org/sec2-v2.pdf section 2.4.2.
+// Formulas: https://www.hyperelliptic.org/EFD/g1p/auto-shortw-jacobian-3.html
+var p256_p[16] = {65535, 65535, 65535, 65535, 65535, 65535, 0, 0, 0, 0, 0, 0, 1, 0, 65535, 65535}
+var p256_n[16] = {9553, 64611, 51906, 62393, 40580, 42775, 64173, 48358, 65535, 65535, 65535, 65535, 0, 0, 65535, 65535}
+var p256_b[16] = {24651, 10194, 15422, 15310, 45302, 52307, 1712, 25885, 34492, 30360, 48469, 46059, 37863, 43578, 13784, 23238}
+var p256_gx[16] = {49814, 55448, 14661, 62625, 13216, 11755, 32129, 30467, 16626, 25508, 59109, 63676, 16967, 57644, 53746, 27415}
+var p256_gy[16] = {20981, 14271, 16488, 52150, 24270, 27441, 13143, 11214, 40470, 31759, 60234, 36583, 32667, 65050, 17122, 20451}
+
+var p256_unit[16]
+var p256_one[16]
+var p256_x[16]
+var p256_y[16]
+var p256_z[16]
+
+func p256_copy(out, a) { var i = 0 while i < 16 { @(out + i * 3) = @(a + i * 3) i = i + 1 } }
+func p256_zero(out) { var i = 0 while i < 16 { @(out + i * 3) = 0 i = i + 1 } }
+func p256_is_zero(a) -> word {
+    var i = 0 while i < 16 { if @(a + i * 3) != 0 { return 0 } i = i + 1 } return 1
+}
+func p256_equal(a, b) -> word {
+    var i = 0 while i < 16 { if @(a + i * 3) != @(b + i * 3) { return 0 } i = i + 1 } return 1
+}
+func p256_load(out, bytes) {
+    var i = 0
+    while i < 16 { @(out + i * 3) = @(bytes + (31 - i * 2) * 3) + @(bytes + (30 - i * 2) * 3) * 256 i = i + 1 }
+}
+func p256_mont(a) { var i = 0 while i < 256 { rsa_double(a) i = i + 1 } }
+func p256_modulus(n) {
+    rsa_k = 16 p256_copy(rsa_n, n)
+    var inverse = 1 var i = 0
+    while i < 4 { inverse = umod(inverse * (65538 - umod(rsa_n[0] * inverse, 65536)), 65536) i = i + 1 }
+    rsa_inverse = 65536 - inverse
+    p256_zero(p256_unit) p256_unit[0] = 1
+    p256_copy(p256_one, p256_unit) p256_mont(p256_one)
+}
+func p256_add(out, a, b) {
+    var carry = 0 var i = 0
+    while i < 16 {
+        let v = @(a + i * 3) + @(b + i * 3) + carry
+        carry = udiv(v, 65536) @(out + i * 3) = v - carry * 65536 i = i + 1
+    }
+    if carry != 0 || rsa_ge(out) { rsa_sub(out) }
+}
+func p256_sub(out, a, b) {
+    var borrow = 0 var i = 0
+    while i < 16 {
+        var v = @(a + i * 3) - @(b + i * 3) - borrow
+        borrow = 0 if v < 0 { v = v + 65536 borrow = 1 }
+        @(out + i * 3) = v i = i + 1
+    }
+    if borrow {
+        var carry = 0 i = 0
+        while i < 16 {
+            let sum = @(out + i * 3) + rsa_n[i] + carry
+            carry = udiv(sum, 65536) @(out + i * 3) = sum - carry * 65536 i = i + 1
+        }
+    }
+}
+func p256_bit(a, bit) -> word { return umod(udiv(@(a + udiv(bit, 16) * 3), two_power[umod(bit, 16)]), 2) }
+// Input/output in Montgomery form. Both supported moduli are prime.
+func p256_inverse(out, a) {
+    var exponent[16] var base[16]
+    p256_copy(exponent, rsa_n) exponent[0] = exponent[0] - 2
+    p256_copy(base, a) p256_copy(out, p256_one)
+    var bit = 255
+    while bit >= 0 {
+        rsa_multiply(out, out, out)
+        if p256_bit(exponent, bit) { rsa_multiply(out, base, out) }
+        bit = bit - 1
+    }
+}
+func p256_double() {
+    if p256_is_zero(p256_z) { return }
+    var d[16] var g[16] var b[16] var a[16]
+    var x[16] var z[16] var y[16] var t[16]
+    rsa_multiply(p256_z, p256_z, d) rsa_multiply(p256_y, p256_y, g)
+    rsa_multiply(p256_x, g, b)
+    p256_sub(a, p256_x, d) p256_add(x, p256_x, d) rsa_multiply(a, x, a)
+    p256_add(x, a, a) p256_add(a, x, a)
+    rsa_multiply(a, a, x)
+    p256_add(t, b, b) p256_add(t, t, t) p256_add(t, t, t) p256_sub(x, x, t)
+    p256_add(z, p256_y, p256_z) rsa_multiply(z, z, z) p256_sub(z, z, g) p256_sub(z, z, d)
+    p256_add(y, b, b) p256_add(y, y, y) p256_sub(y, y, x) rsa_multiply(a, y, y)
+    rsa_multiply(g, g, t) p256_add(t, t, t) p256_add(t, t, t) p256_add(t, t, t) p256_sub(y, y, t)
+    p256_copy(p256_x, x) p256_copy(p256_y, y) p256_copy(p256_z, z)
+}
+func p256_point_add(qx, qy) {
+    if p256_is_zero(p256_z) { p256_copy(p256_x, qx) p256_copy(p256_y, qy) p256_copy(p256_z, p256_one) return }
+    var h[16] var r[16] var v[16] var j[16] var x[16] var z[16]
+    rsa_multiply(p256_z, p256_z, h) rsa_multiply(h, p256_z, r)
+    rsa_multiply(h, qx, h) p256_sub(h, h, p256_x)
+    rsa_multiply(r, qy, r) p256_sub(r, r, p256_y)
+    if p256_is_zero(h) {
+        if p256_is_zero(r) { p256_double() } else { p256_zero(p256_z) }
+        return
+    }
+    rsa_multiply(p256_z, h, z)
+    rsa_multiply(h, h, v) rsa_multiply(v, h, j) rsa_multiply(v, p256_x, v)
+    rsa_multiply(r, r, x) p256_sub(x, x, v) p256_sub(x, x, v) p256_sub(x, x, j)
+    p256_sub(v, v, x) rsa_multiply(v, r, v) rsa_multiply(j, p256_y, j) p256_sub(v, v, j)
+    p256_copy(p256_x, x) p256_copy(p256_y, v) p256_copy(p256_z, z)
+}
+// SEC 1 uncompressed key coordinates (64 octets), raw r/s limbs, SHA-256 digest.
+func p256_verify(key, r, s, digest) -> word {
+    var u[16] var v[16] var w[16] var qx[16] var qy[16]
+    var gx[16] var gy[16] var t[16] var b[16]
+    p256_modulus(p256_n)
+    if p256_is_zero(r) || p256_is_zero(s) || rsa_ge(r) || rsa_ge(s) { return 0 }
+    p256_copy(w, s) p256_mont(w) p256_inverse(w, w)
+    p256_load(u, digest) if rsa_ge(u) { rsa_sub(u) } p256_mont(u)
+    p256_copy(v, r) p256_mont(v)
+    rsa_multiply(u, w, u) rsa_multiply(v, w, v)
+    rsa_multiply(u, p256_unit, u) rsa_multiply(v, p256_unit, v)
+    p256_modulus(p256_p)
+    p256_load(qx, key) p256_load(qy, key + 96)
+    if rsa_ge(qx) || rsa_ge(qy) { return 0 }
+    p256_mont(qx) p256_mont(qy)
+    // Reject invalid points before using them. P-256 has cofactor one.
+    rsa_multiply(qx, qx, t) rsa_multiply(t, qx, t)
+    p256_sub(t, t, qx) p256_sub(t, t, qx) p256_sub(t, t, qx)
+    p256_copy(b, p256_b) p256_mont(b) p256_add(t, t, b)
+    rsa_multiply(qy, qy, w) if p256_equal(t, w) == 0 { return 0 }
+    p256_copy(gx, p256_gx) p256_copy(gy, p256_gy) p256_mont(gx) p256_mont(gy)
+    p256_zero(p256_z)
+    var bit = 255
+    while bit >= 0 {
+        p256_double()
+        if p256_bit(u, bit) { p256_point_add(gx, gy) }
+        if p256_bit(v, bit) { p256_point_add(qx, qy) }
+        bit = bit - 1
+    }
+    if p256_is_zero(p256_z) { return 0 }
+    p256_inverse(w, p256_z) rsa_multiply(w, w, w) rsa_multiply(p256_x, w, w)
+    rsa_multiply(w, p256_unit, w)
+    p256_modulus(p256_n) if rsa_ge(w) { rsa_sub(w) }
+    return p256_equal(w, r)
+}

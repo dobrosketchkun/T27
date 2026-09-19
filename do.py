@@ -1054,7 +1054,7 @@ def _dns_and_greeting(name: str, answer: str, greeting: bytes) -> tuple[int, int
     return resolver.server_address[1], greeter.server_address[1], [resolver, greeter]
 
 
-def _gemini_capsule(page: str) -> tuple[int, list]:
+def _gemini_capsule(page: str, certificate: str = "rsa") -> tuple[int, list]:
     """A Gemini server on this computer: TLS 1.3, one page, one visitor.
 
     Python's own TLS, so what is being tested is the client the machine
@@ -1069,7 +1069,10 @@ def _gemini_capsule(page: str) -> tuple[int, list]:
 
     where = ROOT / "tests" / "network" / "tls"
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    context.load_cert_chain(where / "cert.pem", where / "key.pem")
+    if certificate not in ("rsa", "p256"):
+        raise ValueError(f"unsupported TLS test certificate: {certificate}")
+    prefix = "ec-" if certificate == "p256" else ""
+    context.load_cert_chain(where / (prefix + "cert.pem"), where / (prefix + "key.pem"))
     context.minimum_version = ssl.TLSVersion.TLSv1_3
     # Asking for a client certificate, as real capsules do: a client that
     # ignores the request must still answer it, and one that does not is
@@ -1105,7 +1108,7 @@ def _network_gemini(case: dict, emulator: Path, rom: Path, image: Path) -> int:
     resolver_port, _, servers = _dns_and_greeting(
         case["name_to_resolve"], "127.0.0.1", b""
     )
-    capsule_port, more = _gemini_capsule(case["page"])
+    capsule_port, more = _gemini_capsule(case["page"], case.get("certificate", "rsa"))
     servers += more
     disk = BUILD / "net-gemini.timg"
     disk.write_bytes(image.read_bytes())
@@ -1156,7 +1159,7 @@ def _network_browsed(case: dict, rom: Path, image: Path) -> int:
     resolver_port, _, servers = _dns_and_greeting(
         case["name_to_resolve"], "127.0.0.1", b""
     )
-    capsule_port, more = _gemini_capsule(case["page"])
+    capsule_port, more = _gemini_capsule(case["page"], case.get("certificate", "rsa"))
     servers += more
     disk = BUILD / "net-browse.timg"
     disk.write_bytes(image.read_bytes())
@@ -1901,6 +1904,8 @@ def cmd_test(argv: list[str]) -> int:
         ("network", lambda: cmd_network([])),
         ("guest reliability", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/run.py")], cwd=ROOT)),
+        ("P-256 vectors", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/p256.py")], cwd=ROOT)),
         ("RSA vectors", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/rsa.py")], cwd=ROOT)),
         ("compiler semantics", lambda: subprocess.call(

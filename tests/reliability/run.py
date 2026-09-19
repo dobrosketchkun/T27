@@ -60,13 +60,18 @@ def editor():
 
 def network():
     import json
-    vector = json.loads(Path(__file__).with_name("certificate_vector.json").read_text())
-    extra = "\nfunc fixture() {\n"
-    for field, into in [("certificate", "tls_cert"), ("signature", "test_sig"), ("transcript", "tls_hash")]:
-        value = vector[field]
-        extra += f'unhex("{value}", {into}, {len(value)//2})\n'
-    extra += f'tls_cert_bytes = {len(vector["certificate"])//2}\n}}\n'
-    return guest_test("sw/user/gem", "gem.t27", "network", "network checks passed", extra)
+    extra = ""
+    for file, function in [("certificate_vector.json", "fixture"), ("certificate_ec_vector.json", "fixture_ec")]:
+        vector = json.loads(Path(__file__).with_name(file).read_text())
+        extra += f"\nfunc {function}() {{\n"
+        for field, into in [("certificate", "tls_cert"), ("signature", "test_sig"), ("transcript", "tls_hash")]:
+            value = vector[field]
+            extra += f'unhex("{value}", {into}, {len(value)//2})\n'
+        extra += f'tls_cert_bytes = {len(vector["certificate"])//2}\n'
+        extra += f'test_sig_bytes = {len(vector["signature"])//2}\n}}\n'
+    return guest_test("sw/user/gem", "gem.t27", "network", "network checks passed", extra,
+                      max_steps=4000000000)
+
 
 
 if __name__ == "__main__":

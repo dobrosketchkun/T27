@@ -13,7 +13,7 @@
 //   * decrypts what follows, checks the server's Finished, and sends its own
 //   * carries application data both ways after that
 //
-// CertificateVerify is checked in guest code with RSA-PSS/SHA-256.
+// CertificateVerify is checked in guest code with RSA-PSS or ECDSA P-256/SHA-256.
 // TOFU pins the certificate after proof of key ownership; it does not replace
 // signature verification. Only supported signature schemes are advertised.
 
@@ -442,11 +442,12 @@ func tls_client_hello(host) -> word {
     out_fill(group_list)
     out_fill(groups)
 
-    // rsa_pss_rsae_sha256 is the only implemented signature scheme.
+    // Only signature schemes which the guest actually verifies.
     out_short(13)
     let sigs = out_hold()
     let sig_list = out_hold()
     out_short(2052)                      // rsa_pss_rsae_sha256
+    out_short(1027)                      // ecdsa_secp256r1_sha256
     out_fill(sig_list)
     out_fill(sigs)
 
@@ -676,9 +677,9 @@ func tls_accept_handshake(kind) -> word {
         if tls_body_bytes < 8 { return -1 }
         let scheme = @(tls_body + 12) * 256 + @(tls_body + 15)
         let count = @(tls_body + 18) * 256 + @(tls_body + 21)
-        if scheme != 2052 || count != tls_body_bytes - 8 { return -1 }
+        if (scheme != 2052 && scheme != 1027) || count != tls_body_bytes - 8 { return -1 }
         tls_transcript_hash(tls_hash)
-        if certificate_verify(tls_cert, tls_cert_bytes, tls_body + 24, count, tls_hash) == 0 { return -1 }
+        if certificate_verify(tls_cert, tls_cert_bytes, scheme, tls_body + 24, count, tls_hash) == 0 { return -1 }
         tls_fault = 0
         tls_stage = 4
         return 0
@@ -892,6 +893,7 @@ func tls_close() {
 var tls_why[80]
 
 func tls_fault_text() -> word {
+    if tls_fault == TLS_FAULT_ALERT && tls_alert_reason == 40 { return "TLS handshake rejected (40): no acceptable security parameters" }
     if tls_fault == TLS_FAULT_SIGNATURE { return "invalid or unsupported certificate signature" }
     text_copy(tls_why, "something unexplained")
     if tls_fault == TLS_FAULT_DIAL {

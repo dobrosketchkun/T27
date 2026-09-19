@@ -157,3 +157,47 @@ a capsule on this computer
 It answered over TLS the machi
 ->there is more
 """
+
+
+[[case]]
+kind    = "gemini"
+certificate = "p256"
+name    = "an ECDSA capsule fetched over TLS"
+name_to_resolve = "capsule.test"
+seconds = 120
+page    = "20 text/gemini\r\n# a capsule on this computer\n\nIt answered over TLS the machine did itself.\n"
+type    = """
+echo 127.0.0.1:{resolver} > /resolver
+gem gemini://capsule.test:{port}/
+gem gemini://capsule.test:{port}/again
+exit
+"""
+expect  = """
+first visit to capsule.test; its certificate is now remembered
+# a capsule on this computer
+It answered over TLS the machine did itself.
+"""
+
+
+[[case]]
+kind    = "browse"
+certificate = "p256"
+name    = "an ECDSA capsule in a window"
+persist = true
+private_pins = true
+name_to_resolve = "capsule.test"
+frames  = 2000
+seconds = 400
+page    = "20 text/gemini\r\n# a capsule on this computer\n\nIt answered over TLS the machine did itself.\n=> /more.gmi   there is more\n"
+type    = """
+echo 127.0.0.1:{resolver} > /resolver
+runapp /system/browse gemini://capsule.test:{port}/ &
+"""
+at      = [86, 172]
+size    = [30, 4]
+screen  = """
+a capsule on this computer
+
+It answered over TLS the machi
+->there is more
+"""
