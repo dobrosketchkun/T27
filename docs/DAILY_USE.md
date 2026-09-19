@@ -131,3 +131,6 @@ The current graphical desktop is documented in [GUI.md](GUI.md). It boots into
 the session without an initial terminal, and Settings offers appearance changes,
 Save workspace and Shut down. The session restores saved normal geometry and
 snap/minimize state. Recovery remains available if the graphical session fails.
+
+Terminal workflows, command reference, full-screen editing, backups and shell
+automation are documented in [Working in the terminal](TERMINAL.md).

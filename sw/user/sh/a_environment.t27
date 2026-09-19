@@ -1,7 +1,8 @@
+const LINE_WORDS = 729
 var expanded[729]
 var expand_used = 0
 var environment_name[24]
-var environment_value[81]
+var environment_value[729]
 
 func expand_char(c) -> word {
     if expand_used >= 728 { return -1 }
@@ -41,7 +42,18 @@ func expand_environment() -> word {
         if c == 36 && quote != 39 {
             var count = 0
             var end = at + 1
-            if input[end] == 63 {
+            if script_mode && (input[end] >= 48 && input[end] <= 57 || input[end] == 35) {
+                if input[end] == 35 {
+                    var argc = 0 var argument[729]
+                    while arg(argc + 3, argument, 729) >= 0 { argc = argc + 1 }
+                    line_length = 0 emit_number(argc) line[line_length] = 0 copy_line(environment_value, line, 81)
+                } else {
+                    let number = input[end] - 48
+                    let size = arg(number + 2, environment_value, 729)
+                    if size == -2 { return -1 } if size < 0 { environment_value[0] = 0 }
+                }
+                end = end + 1
+            } else { if input[end] == 63 {
                 line_length = 0 emit_number(last_status) line[line_length] = 0
                 var copied = 0
                 while copied <= line_length { environment_value[copied] = line[copied] copied = copied + 1 }
@@ -58,6 +70,7 @@ func expand_environment() -> word {
                 let result = syscall(SYS_ENVIRONMENT, 0, environment_name, environment_value, 81)
                 if result == -1 { environment_value[0] = 0 }
                 else { if result < 0 { return -1 } }
+            }
             }
             if quote == 0 && environment_value[0] == 0 {
                 if expand_char(34) < 0 || expand_char(34) < 0 { return -1 }

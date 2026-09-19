@@ -43,7 +43,7 @@ Arguments in `a0..a5`, result in `a0`.
 | `DESKTOP` | 127 | a0 = colour | what shows between the windows. Returns 0, or -1 if there is no screen |
 | `PRESENT` | 124 | none | put what has been drawn on the screen. Returns 0 |
 | `WINDOW` | 130 | a0 = title, a1 = width, a2 = height | ask for a window with a console in it; returns a descriptor for that console, or -1 |
-| `WINDOW_INFO` | 131 | a0 = a window, or -1 for this process's own; a1 = a buffer of six words | what a window is, as spec/windows.toml lays it out. Returns 0, or -1 if there is no such window |
+| `WINDOW_INFO` | 131 | a0 = window id, -1 for own window, -2 for stdout terminal; a1 = six-word buffer | what a window is, as spec/windows.toml lays it out. Returns 0, or -1 if there is no such window |
 | `EVENT` | 132 | a0 = a buffer of six words | the next thing that happened to this window; returns 1, or 0 if nothing has |
 | `MODE` | 116 | a0 = path, a1 = the permission word | set what may be done with a file. Returns 0, or -1 |
 | `SURFACE` | 133 | a0 = title, a1 = width, a2 = height | ask for a window with nothing in it; returns its id, or -1 |

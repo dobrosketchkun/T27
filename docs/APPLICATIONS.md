@@ -1,7 +1,7 @@
 # Building and shipping guest applications
 
 These are the implemented workstation contracts for ISA 2.5 and application
-ABI 1.4. The machine is a development system with kernel-enforced application
+ABI 1.6. The machine is a development system with kernel-enforced application
 confinement. Package files remain unsigned; installation is a trusted operation,
 and dependency management uses exact direct versions.
 
@@ -23,8 +23,7 @@ resources
 
 `new` refuses an existing destination and creates `main.t27`, `helper.t27`,
 `Build`, and `Package`. The initial program calls a function in the second source
-file. `edit` opens the existing graphical editor; use `ed main.t27` at a headless
-terminal. Each editor window holds up to three independent buffers: Ctrl+N
+file. `edit` opens the existing graphical editor; use `edit main.t27` at a terminal. Each editor window holds up to three independent buffers: Ctrl+N
 creates one, Open uses a new one, Ctrl+Tab (or Ctrl+B) switches, and Ctrl+W closes
 a saved buffer. Each preserves its caret, selection and undo history. Documents hold
 up to 6,561 lines of 19,682 characters, subject to the application memory quota.
@@ -91,7 +90,8 @@ arg_tail() preserves spelling for forwarding. `set NAME value` and `unset NAME`
 manage nine inherited variables (23-character names, 56-character values).
 `$NAME` and `$?` expand outside single quotes; values remain literal arguments
 and cannot introduce operators. Children receive independent environment copies.
-There are no conditionals or command substitutions. Quote paths containing
+The shell supports conditional chains, if/else blocks, while and for loops;
+see [TERMINAL.md](TERMINAL.md) for syntax. Command substitution is not implemented. Quote paths containing
 spaces in build scripts. Command lines
 hold at most 728 characters, with at most nine pipeline stages. An overlong or
 unreadable script line fails rather than executing a truncated command.
@@ -100,7 +100,8 @@ Compiler diagnostics use `comp: path:line: message`. `write --line N path` opens
 a one-based source line, clamped to the document. The graphical editor supports
 6,561 lines of up to 19,682 characters each and rejects files that exceed its
 limits or available memory. Wrapped display layout holds up to 59,049 rows.
-The headless editor holds 4,000 words and 400 lines; larger files are refused.
+The full-screen terminal `edit` holds 531441 words and 81 undo edits. The
+line-oriented recovery `ed` retains its 4000-word/400-line limit.
 
 On a process fault the kernel reports the program name, fault, and instruction
 address. Resolve the address using the map from the same successful build:
@@ -120,7 +121,7 @@ without expression evaluation, variable inspection, or reverse execution.
 
 Foreground pipelines and descendants form a job group. Terminal Ctrl+C
 terminates it and returns to the shell. Partial pipeline startup also cancels
-started stages. Background jobs are reaped when the prompt resumes; there is
+started stages. Background jobs retain completion statuses for `jobs` and `wait`; there is
 no suspend/resume job-control interface.
 
 The address above is an example; use the actual address from the fault report.

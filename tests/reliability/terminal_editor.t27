@@ -1,0 +1,27 @@
+var editor_checks = 0
+func editor_need(ok) { editor_checks = editor_checks + 1 if ok == 0 { warn("FAIL terminal editor ") putnum(editor_checks) putc(10) exit(1) } }
+func editor_equals(expected) -> word {
+    if edit_length != length_of(expected) { return 0 }
+    var i = 0 while i < edit_length { if @(edit_text + i * 3) != @(expected + i * 3) { return 0 } i = i + 1 } return 1
+}
+func main() {
+    edit_text = alloc(EDIT_LIMIT * 3)
+    editor_need(edit_splice(0, 0, "first\nsecond\n", 13, 1))
+    edit_cursor = 2 edit_move_vertical(1) editor_need(edit_cursor == 8)
+    edit_move_vertical(-1) editor_need(edit_cursor == 2)
+    edit_mark = 0 edit_cursor = 5 edit_copy(1) editor_need(editor_equals("\nsecond\n"))
+    edit_key(25) editor_need(editor_equals("first\nsecond\n"))
+    edit_undo() editor_need(editor_equals("\nsecond\n"))
+    edit_undo() editor_need(editor_equals("first\nsecond\n"))
+    copy_line(edit_query, "second", 243) editor_need(edit_find(0))
+    edit_insert("next", 4) editor_need(editor_equals("first\nnext\n"))
+    edit_undo() editor_need(editor_equals("first\nsecond\n"))
+    copy_line(edit_path, "/edited", PATH_MAX_WORDS) edit_key(19) editor_need(edit_dirty == 0)
+    let fd = open(edit_path, OPEN_READ) var saved[32] let n = read(fd, saved, 31) close(fd) saved[n] = 0
+    editor_need(same_line(saved, "first\nsecond\n"))
+    edit_key(120) editor_need(edit_dirty != 0)
+    editor_need(edit_key(17) == 1 && edit_key(17) == 0)
+    copy_line(edit_path, "/missing/file", PATH_MAX_WORDS) edit_key(19) editor_need(edit_dirty != 0)
+    copy_line(edit_query, "not here", 243) editor_need(edit_find(0) == 0)
+    puts("terminal editor checks passed\n") exit(0)
+}

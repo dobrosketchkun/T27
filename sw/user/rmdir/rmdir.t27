@@ -1,17 +1,18 @@
 // rmdir.t27 — remove an empty directory.
 var name[243]
 func main() {
-    if arg(1, name, 243) < 0 {
+    if cli_arg(1, name, 243) < 0 {
         warn("rmdir: which one?\n")
-        exit(1)
+        exit(2)
     }
+    if same_line(name, "--help") { cli_text("rmdir path ...\n") exit(0) }
     var which = 1
-    while arg(which, name, 243) >= 0 {
+    while cli_arg(which, name, 243) >= 0 {
         if rmdir(name) < 0 {
             warn("rmdir: ")
             warn(name)
             warn(": not an empty directory\n")
-            exit(1)
+            exit(2)
         }
         which = which + 1
     }

@@ -10,6 +10,17 @@ func command(program, arguments, expected, status) {
     let n = read(fd, result, 2186) need(n >= 0) result[n] = 0 close(fd)
     need(same_line(result, expected))
 }
+func hostile_archive() {
+    var data[24] var i = 0 let magic = "T27AR1" let path = "../escape"
+    while i < 6 { data[i] = @(magic + i * 3) i = i + 1 }
+    data[6] = KIND_FILE data[7] = 9 data[8] = 3 data[9] = 4
+    i = 0 while i < 9 { data[10 + i] = @(path + i * 3) i = i + 1 }
+    data[19] = 98 data[20] = 97 data[21] = 100 data[22] = 0
+    var hash = 0 i = 0
+    while i < 23 { hash = (hash * 257 + data[i]) % 1000000007 if hash < 0 { hash = hash + 1000000007 } i = i + 1 }
+    data[23] = hash
+    let fd = open("/hostile.arc", OPEN_WRITE) need(fd >= 0) need(write(fd, data, 24) == 24) close(fd)
+}
 func main() {
     fixture("/input", "pear\napple\napple\nbanana")
     command("cat", "cat", "pear\napple\napple\nbanana", 0)
@@ -51,6 +62,33 @@ func main() {
     command("rm", "rm -r /backup", "", 0)
     var info[DIR_ENTRY_WORDS] need(stat("/backup", info) == 0)
     command("rm", "rm -r /", "", 2)
+    command("archive", "archive create /backup.arc /tree", "", 0)
+    command("archive", "archive list /backup.arc", "sub\nsub/a\n", 0)
+    command("archive", "archive extract /backup.arc /restored", "", 0)
+    command("cmp", "cmp /tree/sub/a /restored/sub/a", "", 0)
+    command("archive", "archive extract /backup.arc /restored", "", 2)
+    let corrupt = open("/backup.arc", OPEN_APPEND) need(corrupt >= 0)
+    need(write(corrupt, "x", 1) == 1) close(corrupt)
+    command("archive", "archive extract /backup.arc /corrupt", "", 2)
+    need(stat("/corrupt", info) == 0)
+    fixture("/script", "if false\necho wrong\nelse\necho right\nfi\nfor ITEM first second\necho $ITEM\ndone\necho $1 $#\nfalse && echo wrong\nfalse || echo recovered\n")
+    command("sh", "sh -e /script argument", "right\nfirst\nsecond\nargument 1\nrecovered\n", 0)
+    fixture("/flag", "yes")
+    fixture("/script", "while test -e /flag\necho once\nrm /flag\ndone\nif true\nfor ITEM x y\nif false\necho wrong\nelse\necho $ITEM\nfi\ndone\nfi\n")
+    command("sh", "sh -e /script", "once\nx\ny\n", 0)
+    fixture("/script", "if true\necho unclosed\n")
+    command("sh", "sh -e /script", "unclosed\n", 2)
+    fixture("/script", "echo 'a||b'\ntrue && echo good\n")
+    command("sh", "sh -e /script", "a||b\ngood\n", 0)
+    hostile_archive()
+    command("archive", "archive extract /hostile.arc /unsafe", "", 2)
+    need(stat("/unsafe", info) == 0 && stat("/escape", info) == 0)
+    // Long lines must not compare equal merely because their prefixes match.
+    var long_text[404] var at = 0 while at < 200 { long_text[at] = 120 at = at + 1 }
+    long_text[200] = 10 at = 201 while at < 401 { long_text[at] = 120 at = at + 1 }
+    long_text[400] = 121 long_text[401] = 10 long_text[402] = 0
+    fixture("/input", long_text)
+    command("uniq", "uniq", long_text, 0)
     // Force a real output failure: stdout refers to a read-only file.
     let bad = open("/input", OPEN_READ)
     let pid = spawn("cat", "cat /input", -1, bad, -1) close(bad)

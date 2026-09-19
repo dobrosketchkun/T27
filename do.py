@@ -1902,6 +1902,14 @@ def cmd_test(argv: list[str]) -> int:
         ("conformance", lambda: cmd_conformance([])),
         ("screen", lambda: cmd_screen([])),
         ("network", lambda: cmd_network([])),
+        ("terminal commands", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/terminal.py")], cwd=ROOT)),
+        ("terminal editor", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/terminal_editor.py")], cwd=ROOT)),
+        ("terminal presentation", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/terminal_graphical.py")], cwd=ROOT)),
+        ("terminal shell", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/terminal_shell.py")], cwd=ROOT)),
         ("guest reliability", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/run.py")], cwd=ROOT)),
         ("P-256 vectors", lambda: subprocess.call(

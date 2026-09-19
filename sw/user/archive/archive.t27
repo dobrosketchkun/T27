@@ -1,0 +1,157 @@
+// Native archive v1. Validate the complete stream before extracting any entry.
+var archive_fd = -1 var archive_hash = 0
+var archive_header[4] var archive_buffer[243] var archive_path[PATH_MAX_WORDS]
+var archive_mode = 0 var archive_target[PATH_MAX_WORDS]
+func archive_digest(data, count) {
+    var i = 0
+    while i < count {
+        archive_hash = (archive_hash * 257 + @(data + i * 3) % 1000000007) % 1000000007
+        if archive_hash < 0 { archive_hash = archive_hash + 1000000007 }
+        i = i + 1
+    }
+}
+func archive_write(data, count) { archive_digest(data, count) cli_write(archive_fd, data, count) }
+func archive_read(data, count) {
+    var done = 0
+    while done < count {
+        let n = read(archive_fd, data + done * 3, count - done)
+        if n <= 0 { cli_fail("archive: truncated or unreadable input") }
+        done = done + n
+    }
+    archive_digest(data, count)
+}
+func archive_safe(path) -> word {
+    if @path == 0 || @path == PATH_SEPARATOR { return 0 }
+    var at = 0 var start = 0
+    while 1 {
+        let c = @(path + at * 3)
+        if c == 0 || c == PATH_SEPARATOR {
+            let n = at - start
+            if n == 0 { return 0 }
+            if @(path + start * 3) == 46 && (n == 1 || (n == 2 && @(path + (start + 1) * 3) == 46)) { return 0 }
+            if c == 0 { return 1 } start = at + 1
+        } else { if c < 32 || c == 92 { return 0 } }
+        at = at + 1
+    }
+    return 0
+}
+func archive_add(root, relative, depth) {
+    if depth > 81 { cli_fail("archive: directory nesting exceeds 81") }
+    let full = alloc(PATH_MAX_WORDS * 3) path_join(full, root, relative)
+    let info = alloc(DIR_ENTRY_WORDS * 3)
+    if stat(full, info) <= 0 { cli_fail("archive: cannot inspect source") }
+    if archive_safe(relative) == 0 { cli_fail("archive: unsafe source name") }
+    let kind = @(info + DIR_OFF_KIND) let size = @(info + DIR_OFF_LENGTH) let mode = @(info + DIR_OFF_MODE) free(info)
+    archive_header[0] = kind
+    archive_header[1] = length_of(relative)
+    archive_header[2] = 0
+    if archive_header[0] == KIND_FILE { archive_header[2] = size }
+    archive_header[3] = mode
+    archive_write(archive_header, 4) archive_write(relative, archive_header[1])
+    if kind == KIND_DIRECTORY {
+        let child = alloc(PATH_MAX_WORDS * 3) let entry = alloc(DIR_ENTRY_WORDS * 3)
+        var fd = cli_input(full)
+        while path_entry(fd, entry) {
+            path_join(child, relative, entry) let resume = seek(fd, 0, SEEK_CURRENT) cli_close(fd)
+            if resume < 0 { cli_fail("archive: directory seek failed") }
+            archive_add(root, child, depth + 1)
+            fd = cli_input(full) if seek(fd, resume, SEEK_START) < 0 { cli_fail("archive: directory seek failed") }
+        }
+        cli_close(fd) free(child) free(entry)
+    } else {
+        let input = cli_input(full) var left = size
+        while left > 0 {
+            var wanted = left if wanted > 243 { wanted = 243 }
+            let n = read(input, archive_buffer, wanted)
+            if n <= 0 { cli_fail("archive: source changed or read failed") }
+            archive_write(archive_buffer, n) left = left - n
+        }
+        if read(input, archive_buffer, 1) != 0 { cli_fail("archive: source changed") }
+        cli_close(input)
+    }
+    free(full)
+}
+func archive_create(destination, root) {
+    var info[DIR_ENTRY_WORDS]
+    if stat(root, info) <= 0 || info[DIR_OFF_KIND / 3] != KIND_DIRECTORY { cli_fail("archive create: source must be a directory") }
+    if path_within(root, destination) { cli_fail("archive: output must be outside source tree") }
+    if file_sibling(destination) < 0 { cli_fail("archive: cannot stage output") }
+    archive_fd = open(file_temp, OPEN_WRITE)
+    if archive_fd < 0 { cli_fail("archive: cannot create output") }
+    archive_hash = 0 archive_write("T27AR1", 6)
+    let entry = alloc(DIR_ENTRY_WORDS * 3) var fd = cli_input(root)
+    while path_entry(fd, entry) {
+        let resume = seek(fd, 0, SEEK_CURRENT) cli_close(fd)
+        if resume < 0 { cli_fail("archive: directory seek failed") }
+        archive_add(root, entry, 0)
+        fd = cli_input(root) if seek(fd, resume, SEEK_START) < 0 { cli_fail("archive: directory seek failed") }
+    }
+    cli_close(fd) free(entry)
+    archive_header[0] = 0 archive_write(archive_header, 1)
+    archive_header[0] = archive_hash cli_write(archive_fd, archive_header, 1)
+    cli_close(archive_fd)
+    if file_commit(destination, (1 << PERM_READ) + (1 << PERM_WRITE)) < 0 { cli_fail("archive: commit failed") }
+}
+func archive_scan(action) {
+    if seek(archive_fd, 0, SEEK_START) < 0 { cli_fail("archive: input must be seekable") }
+    archive_hash = 0 archive_read(archive_buffer, 6) archive_buffer[6] = 0
+    if same_line(archive_buffer, "T27AR1") == 0 { cli_fail("archive: invalid format") }
+    var full[PATH_MAX_WORDS] var info[DIR_ENTRY_WORDS]
+    while 1 {
+        archive_read(archive_header, 1)
+        let kind = archive_header[0]
+        if kind == 0 { break }
+        if kind != KIND_FILE && kind != KIND_DIRECTORY { cli_fail("archive: invalid entry type") }
+        archive_read(archive_header + 3, 3)
+        let namesize = archive_header[1] var left = archive_header[2] let mode = archive_header[3]
+        if namesize < 1 || namesize >= PATH_MAX_WORDS || left < 0 || mode < -13 || mode > 13 { cli_fail("archive: invalid entry header") }
+        if kind == KIND_DIRECTORY && left != 0 { cli_fail("archive: directory has data") }
+        archive_read(archive_path, namesize) archive_path[namesize] = 0
+        if length_of(archive_path) != namesize || archive_safe(archive_path) == 0 { cli_fail("archive: unsafe entry path") }
+        if action == 1 { cli_text(archive_path) cli_text("\n") }
+        var output = -1
+        if action == 2 {
+            path_join(full, archive_target, archive_path)
+            if stat(full, info) != 0 { cli_fail("archive: duplicate or existing destination") }
+            if kind == KIND_DIRECTORY { if mkdir(full) < 0 { cli_fail("archive: cannot create directory") } }
+            else {
+                if file_sibling(full) < 0 { cli_fail("archive: cannot stage file") }
+                output = open(file_temp, OPEN_WRITE) if output < 0 { cli_fail("archive: cannot create file") }
+            }
+        }
+        while left > 0 {
+            var n = left if n > 243 { n = 243 }
+            archive_read(archive_buffer, n)
+            if output >= 0 { cli_write(output, archive_buffer, n) }
+            left = left - n
+        }
+        if output >= 0 {
+            cli_close(output) if file_commit(full, mode) < 0 { cli_fail("archive: cannot commit restored file") }
+        }
+    }
+    let expected = archive_hash
+    if read(archive_fd, archive_buffer, 1) != 1 || archive_buffer[0] != expected { cli_fail("archive: checksum mismatch") }
+    if read(archive_fd, archive_buffer, 1) != 0 { cli_fail("archive: trailing data or read failure") }
+}
+func main() {
+    var command[32] var path[PATH_MAX_WORDS] var argument[PATH_MAX_WORDS] var absolute[PATH_MAX_WORDS]
+    if cli_arg(1, command, 32) < 0 || same_line(command, "--help") {
+        cli_text("archive create archive-file directory\narchive list archive-file\narchive extract archive-file NEW-directory\nNative words, checksum checked before extraction; destination must not exist.\n") exit(0)
+    }
+    if cli_arg(2, argument, PATH_MAX_WORDS) < 0 { cli_fail("archive: missing archive file") } path_absolute(path, argument)
+    if same_line(command, "create") {
+        if cli_arg(3, argument, PATH_MAX_WORDS) < 0 { cli_fail("archive: missing source directory") }
+        path_absolute(absolute, argument) archive_create(path, absolute) exit(0)
+    }
+    if same_line(command, "list") == 0 && same_line(command, "extract") == 0 { cli_fail("archive: unknown action") }
+    archive_fd = cli_input(path) archive_scan(0)
+    if same_line(command, "list") { archive_scan(1) }
+    else {
+        if cli_arg(3, argument, PATH_MAX_WORDS) < 0 { cli_fail("archive: missing destination") }
+        path_absolute(archive_target, argument)
+        var info[DIR_ENTRY_WORDS] if stat(archive_target, info) != 0 { cli_fail("archive: extraction requires a new directory") }
+        if mkdir(archive_target) < 0 { cli_fail("archive: cannot create destination") }
+        archive_scan(2)
+    }
+    cli_close(archive_fd) if sync() < 0 { cli_fail("archive: sync failed") } exit(0)
+}

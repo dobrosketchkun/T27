@@ -1,0 +1,22 @@
+func main() {
+    var a[PATH_MAX_WORDS] var b[PATH_MAX_WORDS] var c[PATH_MAX_WORDS] var info[DIR_ENTRY_WORDS]
+    if cli_arg(1, a, PATH_MAX_WORDS) < 0 { exit(1) }
+    if same_line(a, "--help") { cli_text("test -e|-f|-d path | test -n|-z text | test text =|!= text; 0 true, 1 false, 2 error\n") exit(0) }
+    if cli_arg(2, b, PATH_MAX_WORDS) < 0 { if a[0] != 0 { exit(0) } exit(1) }
+    var ok = 0
+    if same_line(a, "-e") || same_line(a, "-f") || same_line(a, "-d") {
+        let result = stat(b, info) if result < 0 { cli_fail("test: cannot inspect path") }
+        ok = result > 0
+        if same_line(a, "-f") { ok = ok && info[DIR_OFF_KIND / 3] == KIND_FILE }
+        if same_line(a, "-d") { ok = ok && info[DIR_OFF_KIND / 3] == KIND_DIRECTORY }
+    } else {
+        if same_line(a, "-n") { ok = b[0] != 0 }
+        else { if same_line(a, "-z") { ok = b[0] == 0 }
+        else {
+            if cli_arg(3, c, PATH_MAX_WORDS) < 0 { cli_fail("test: missing comparison operand") }
+            if same_line(b, "=") { ok = same_line(a, c) }
+            else { if same_line(b, "!=") { ok = same_line(a, c) == 0 } else { cli_fail("test: unsupported operator") } }
+        } }
+    }
+    if ok { exit(0) } exit(1)
+}

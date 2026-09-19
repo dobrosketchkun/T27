@@ -44,5 +44,13 @@ self-hosting validation. Status below records evidence, not intended capability.
 - Recursive cp/rm, directory destinations and multi-source cp/mv, find implemented.
 - `tests/reliability/terminal.py` passes guest pipelines, error statuses, write
   failure, recursive copy/removal and self-copy/root-removal rejection.
-- Remaining: editor, archive/restore, shell automation/ergonomics, expanded UI
-  tests, integration documentation and full/self-hosted build validation.
+- Full-screen edit, archive/restore and shell automation/ergonomics implemented.
+- Editor model, selection/undo/save tests and real graphical editor/piped-pager
+  tests pass. Graphical checks caught and fixed Ctrl-letter and paging-key delivery.
+- Script tests cover nested if/for/while, positional arguments and guarded failures.
+- ABI 1.6 identifies the extended terminal contract; obsolete binaries are rebuilt.
+- Remaining validation: expanded edge cases, existing regression suites and the
+  complete host/guest self-hosted build. See TERMINAL.md for explicit limits.
+- Foreground transfer and suspend/resume were assessed: the current kernel only
+  supports cancellation. This implementation provides jobs/wait with retained
+  statuses; it does not claim suspend/resume.

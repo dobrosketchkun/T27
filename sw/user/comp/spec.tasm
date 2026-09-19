@@ -203,7 +203,7 @@ spec_symbol_value:
         .word 1, 0, -1, 0
         .word 1, 2, 3, 4
         .word 5, 6, 1093, 327
-        .word 1, 5, 511, 0
+        .word 1, 6, 511, 0
         .word 1, 2, 3, 4
         .word 5, 27, 27, 7
         .word 1, 2, 3, 4

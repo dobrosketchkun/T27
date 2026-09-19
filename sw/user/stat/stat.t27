@@ -29,17 +29,18 @@ func trit_name(mode, which) -> word {
 }
 
 func main() {
-    if arg(1, name, 243) < 0 {
+    if cli_arg(1, name, 243) < 0 {
         warn("stat: which file?\n")
-        exit(1)
+        exit(2)
     }
+    if same_line(name, "--help") { cli_text("stat path ...\n") exit(0) }
     var which = 1
-    while arg(which, name, 243) >= 0 {
-        if stat(name, entry) == 0 {
+    while cli_arg(which, name, 243) >= 0 {
+        if stat(name, entry) <= 0 {
             warn("stat: ")
             warn(name)
             warn(": no such thing\n")
-            exit(1)
+            exit(2)
         }
         puts(entry)
         newline()

@@ -643,3 +643,6 @@ From a terminal, `textconv import external.txt native.txt` and
 Import/export preserves Unicode scalar values and rejects malformed encodings.
 The current font displays ASCII and Latin-1; other characters are preserved but
 display as question marks. See [APPLICATIONS.md](APPLICATIONS.md) for limits.
+
+Terminal workflows, command reference, full-screen editing, backups and shell
+automation are documented in [Working in the terminal](TERMINAL.md).

@@ -1,8 +1,8 @@
 TERMINAL COMMAND REFERENCE -- manual [text] filters this index. Pipe into pager to browse.
 Files: ls [directory ...]; cat [file ...]; cp source target; mv source target; rm file ...; mkdir directory; rmdir directory; pwd; stat path; df.
 Text: wc [file] counts newlines and native words, not lexical words. textconv import|export input output converts UTF-8. search directory text recursively reports path:line for literal matches.
-Reading: pager [file|-] scrolls native text (531441-word limit); arrows/j/k, space/b, / search, n next, g/G, q. Long lines are clipped at 58 columns.
-Editing: ed file: a append, i N insert, d N delete, p print, w save, q quit; a second q discards changes.
+Reading: pager [file|-] scrolls native text (531441-word limit); arrows/j/k, space/b, / search, n next, g/G, q. Left/right arrows scroll long lines.
+Recovery editing: ed file: a append, i N insert, d N delete, p print, w save, q quit; a second q discards changes.
 Shell: cd directory; set NAME value; unset NAME; kill PID; exit. Quoting, $NAME, $?; pipelines |; redirections < > >>; trailing &. sh -e script fails on command errors.
 Development: project new|build|run|edit|errors|fix; comp and asm compile guest sources; mkimg builds images; debug debugs programs; locate maps program addresses to source.
 Administration: ps lists processes; resources reports limits; fsck checks storage; pkg manages packages; bootctl manages boot releases; crashes inspects collected failures; sandbox restricts execution.
@@ -14,3 +14,8 @@ Filters: head/tail [-n count] [file|-]; sort [file|-]; uniq [file|-]; cut -f num
 Search: search [-n|-c|-l] text [file ...|-] emits matching text, numbered lines, counts or filenames. Literal and case-sensitive. Status 1 means no match.
 Trees: cp [-r] [-n] source ... destination; mv [-n] source ... destination; rm [-r] [--] path ...; find [root] [-name substring] [-type f|d] [-0]. -n keeps existing files; -0 emits NUL-separated paths.
 Comparison: cmp first second compares native words exactly; diff first second reports line changes (native report, not patch syntax). Status 0 equal, 1 different, 2 error.
+Editor: edit file opens a full-screen terminal editor. Arrows/Home/End/PageUp/PageDown navigate; Ctrl+S save, Ctrl+Q quit, Ctrl+Z undo, Ctrl+F find, Ctrl+G next, Ctrl+R replace, Ctrl+B mark selection, Ctrl+W copy, Ctrl+K cut, Ctrl+Y paste. Limit 531441 words, 81 undo edits. Ctrl+C cancels the process; it is not Copy.
+Archive: archive create file directory; archive list file; archive extract file NEW-directory. Checksums are validated before extraction. Native word payloads and file modes are preserved; corrupt archives never overwrite an existing restore root.
+Automation: sh -e script [arguments ...]; $0..$9 and $#; if command / else / fi; while command / done; for NAME [in] value ... / done. Each control line is separate; up to 16 nested blocks. && and || run conditional commands. No command substitution or wildcard expansion.
+Interaction: Tab completes command/path names; Up/Down recall 24 full-length commands, saved to /settings/shell-history. A leading space excludes a command from history. jobs lists running/completed children; wait [pid] collects their statuses. Ctrl+C cancels foreground jobs; suspend/resume is not implemented.
+Shell builtins cannot be piped, redirected or backgrounded; use external tools for stream output. History is shared per disk; concurrent terminals use last-writer-wins persistence. Background commands remain disabled in sh -e scripts.

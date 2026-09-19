@@ -179,9 +179,9 @@ T27. `help` for what there is.
 the disk remembers
 and again
 /notes $ wc note
-2       29      
+2 29
 /notes $ cat note | wc
-2       29      
+2 29
 /notes $ mv note record
 /notes $ cat record
 the disk remembers
@@ -204,7 +204,7 @@ written with the editor
 / $ rmdir notes
 / $ ls notes
 ls: notes: no such directory
-[1]
+[2]
 / $ fsck
 lost       0
 shared     0

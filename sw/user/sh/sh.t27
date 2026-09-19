@@ -14,13 +14,13 @@
 // the same number across to a new process (ARGS_WORDS), and a line that
 // arrives shorter than it was typed is the worst kind of limit -- nothing
 // says so.
-const LINE_WORDS = 729
+
 
 var input[LINE_WORDS]
-var token[64]
+var token[PATH_MAX_WORDS]
 var stage[LINE_WORDS]
-var in_name[64]
-var out_name[64]
+var in_name[PATH_MAX_WORDS]
+var out_name[PATH_MAX_WORDS]
 var out_append = 0
 var redirect_error = 0
 var ends[2]
@@ -35,7 +35,7 @@ var script_mode = 0
 
 func streq(a, b) -> word {
     var i = 0
-    while i < 64 {
+    while 1 {
         let x = @(a + i * 3)
         let y = @(b + i * 3)
         if x != y {
@@ -50,7 +50,7 @@ func streq(a, b) -> word {
 }
 
 func help() {
-    puts("built in:  cd <dir>  exit  kill <pid>  set NAME value  unset NAME  help\n")
+    puts("built in:  cd <dir>  exit  kill <pid>  set NAME value  unset NAME  jobs  wait [pid]  help\n")
     puts("manual [topic] searches the installed command reference\n")
     puts("programs:  `ls /system` came with it, `ls /apps` was added\n")
     puts("a name starts that program, with its arguments after it\n")
@@ -58,6 +58,7 @@ func help() {
     puts("  cmd > file      write to a file, replacing it\n")
     puts("  cmd >> file     write to the end of a file\n")
     puts("  one | two       send the output of one into the input of two\n")
+    puts("  one && two / one || two   conditional commands\n")
     puts("  cmd &           start it and do not wait\n")
     puts("up and down recall what you typed; `clear` gives a clean page\n")
     puts("page up and page down look back at what has scrolled off\n")
@@ -97,7 +98,7 @@ func take_background(command) -> word {
 }
 
 func scan_name(p, into) -> word {
-    if parse_word(p, into, 64) < 0 { return 0 }
+    if parse_word(p, into, PATH_MAX_WORDS) < 0 { return 0 }
     return word_next
 }
 
@@ -139,7 +140,7 @@ func take_redirects(text) {
 
 func do_cd(command) {
     last_status = 0
-    if word_of(command, 1, token, 64) < 0 {
+    if word_of(command, 1, token, PATH_MAX_WORDS) < 0 {
         chdir("/")
         return
     }
@@ -153,7 +154,7 @@ func do_cd(command) {
 
 func do_kill(command) {
     last_status = 0
-    if word_of(command, 1, token, 64) < 0 {
+    if word_of(command, 1, token, PATH_MAX_WORDS) < 0 {
         warn("kill: which one?\n")
         last_status = 1
         return
@@ -172,11 +173,17 @@ func do_kill(command) {
 
 // Returns 1 if it dealt with the line itself.
 func builtin(command) -> word {
-    if word_of(command, 0, token, 64) < 0 {
+    if word_of(command, 0, token, PATH_MAX_WORDS) < 0 {
         return 1
     }
+    if streq(token, "true") { last_status = 0 return 1 }
+    if streq(token, "false") { last_status = 1 return 1 }
+    if streq(token, "jobs") { shell_jobs(0, command) return 1 }
+    if streq(token, "wait") { shell_jobs(1, command) return 1 }
     if streq(token, "exit") != 0 {
-        puts("bye\n")
+        var exit_value[32]
+        if word_of(command, 1, exit_value, 32) >= 0 { last_status = cli_number(exit_value) }
+        if script_mode == 0 { puts("bye\n") }
         if sync() < 0 { last_status = 1 }
         exit(last_status)
     }
@@ -218,7 +225,7 @@ func start_stage(text, feed, last) -> word {
         if feed >= 0 { close(feed) }
         warn("sh: invalid redirection\n") return -1
     }
-    if word_of(text, 0, token, 64) < 0 {
+    if word_of(text, 0, token, PATH_MAX_WORDS) < 0 {
         if feed >= 0 { close(feed) }
         return -1
     }
@@ -375,9 +382,7 @@ func run(command, background) {
     syscall(SYS_JOB_GROUP, -1)
     if status != 0 {
         last_status = status
-        puts("[")
-        putnum(status)
-        puts("]\n")
+        if script_mode == 0 { warn("[") line_length = 0 emit_number(status) line[line_length] = 0 warn(line) warn("]\n") }
     }
 }
 
@@ -404,7 +409,7 @@ func script_line(fd) -> word {
     return used
 }
 
-func execute_line() {
+func execute_simple() {
     var p = input
     while @p == 32 || @p == 9 { p = p + 3 }
     if @p == 0 || @p == 35 { last_status = 0 return }
@@ -423,44 +428,12 @@ func execute_line() {
         last_status = 1
         return
     }
-    if builtin(input) == 0 { run(input, background) }
-}
-
-func script_main() {
-    var digits[17]
-    script_mode = 1
-    let fd = open(script_path, OPEN_READ)
-    if fd < 0 { warn("sh: cannot read script\n") exit(1) }
-    var line = 0
-    while 1 == 1 {
-        let n = script_line(fd)
-        if n == -1 { break }
-        line = line + 1
-        if n < -1 { warn("sh: script read error or line too long\n") close(fd) exit(1) }
-        execute_line()
-        if last_status != 0 {
-            warn("sh: script failed: ")
-            warn(script_path)
-            warn(":")
-            var value = line
-            var at = 16
-            digits[16] = 0
-            while value > 0 {
-                var digit = value % 10
-                value = value / 10
-                if digit < 0 { digit = digit + 10 value = value - 1 }
-                at = at - 1
-                digits[at] = digit + 48
-            }
-            warn(digits + at * 3)
-            warn("\n")
-            close(fd)
-            exit(last_status)
-        }
+    word_of(input, 0, token, PATH_MAX_WORDS)
+    let local = streq(token, "cd") || streq(token, "set") || streq(token, "unset") || streq(token, "exit") || streq(token, "help") || streq(token, "kill") || streq(token, "jobs") || streq(token, "wait") || streq(token, "true") || streq(token, "false")
+    if local && (background != 0 || @operator_at(input, 60, 62) != 0 || @operator_at(input, 124, 124) != 0) {
+        warn("sh: builtins cannot be piped, redirected or backgrounded\n") last_status = 2 return
     }
-    close(fd)
-    if sync() < 0 { exit(1) }
-    exit(0)
+    if builtin(input) == 0 { run(input, background) }
 }
 
 // ── background jobs ──────────────────────────────────────────────────────
@@ -469,6 +442,8 @@ func script_main() {
 // whoever started it has to come back for it -- and the shell is the only one
 // who knows it exists.
 
+var job_done = 0
+var job_status = 0
 var jobs = 0
 var job_capacity = 0
 var entry[16]
@@ -476,7 +451,8 @@ var entry[16]
 func remember(pid) {
     var i = 0
     while i < job_capacity {
-        if jobs[i] == 0 {
+        if jobs[i] == 0 || @(job_done + i * 3) != 0 {
+            @(job_done + i * 3) = 0
             jobs[i] = pid
             return
         }
@@ -489,12 +465,13 @@ func remember(pid) {
 func reap() {
     var i = 0
     while i < job_capacity {
-        if jobs[i] != 0 {
+        if jobs[i] != 0 && @(job_done + i * 3) == 0 {
             if proc(jobs[i], entry) == 0 {
-                jobs[i] = 0
+                @(job_done + i * 3) = 1 @(job_status + i * 3) = -1
             } else {
                 if entry[0] == 4 {
                     let status = wait(jobs[i])
+                    @(job_status + i * 3) = status @(job_done + i * 3) = 1
                     puts("[")
                     putnum(jobs[i])
                     puts(" done")
@@ -503,7 +480,6 @@ func reap() {
                         putnum(status)
                     }
                     puts("]\n")
-                    jobs[i] = 0
                 }
             }
         }
@@ -525,9 +501,10 @@ func main() {
     syscall(SYS_RESOURCES, -1, capacity)
     job_capacity = capacity[2]
     jobs = alloc(job_capacity * 3)
+    job_done = alloc(job_capacity * 3) job_status = alloc(job_capacity * 3)
     var job = 0
-    while job < job_capacity { jobs[job] = 0 job = job + 1 }
-    if arg(1, token, 64) >= 0 {
+    while job < job_capacity { jobs[job] = 0 @(job_done + job * 3) = 0 @(job_status + job * 3) = 0 job = job + 1 }
+    if arg(1, token, PATH_MAX_WORDS) >= 0 {
         if streq(token, "-e") != 0 {
             if arg(2, script_path, 243) < 0 { warn("usage: sh -e <script>\n") exit(1) }
             script_main()
@@ -538,12 +515,13 @@ func main() {
     var display[4]
     screen(display)
     if display[3] == 1 && getpid() == 0 { await_desktop() }
+    shell_history_load()
     puts("T27. `help` for what there is.\n")
     while 1 == 1 {
         reap()
         if display[3] != 1 { diagnostics_poll() }
         prompt()
-        let n = readline(input, LINE_WORDS)
+        let n = shell_readline()
         if n < 0 {
             // Input ended. A shell whose input has run out has nothing left to
             // do, which is as true of a piped script as of a closed terminal.
@@ -552,6 +530,7 @@ func main() {
             exit(0)
         }
         if n > 0 {
+            shell_history_save()
             execute_line()
         }
     }

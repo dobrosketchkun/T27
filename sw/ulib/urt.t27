@@ -40,7 +40,7 @@ func length_of(s) -> word {
 func putc(c) {
     var one[1]
     one[0] = c
-    write(FD_STDOUT, one, 1)
+    if write(FD_STDOUT, one, 1) != 1 { exit(2) }
 }
 
 func urt_put_text(fd, s) {
@@ -48,7 +48,7 @@ func urt_put_text(fd, s) {
     var at = s
     while left > 0 {
         let written = write(fd, at, left)
-        if written <= 0 { return }
+        if written <= 0 { exit(2) }
         at = at + written * 3
         left = left - written
     }
@@ -314,14 +314,15 @@ func getchar() -> word {
 // separate address spaces, and a list of shell commands is no use to an editor.
 
 const HISTORY_LINES = 24
-const HISTORY_WIDTH = 128
+const HISTORY_WIDTH = 729
 
-var history[3072]
+var history = 0
 var history_total = 0                  // lines ever added; the ring keeps the last few
 var history_at = 0                     // how far back the arrows have got
-var history_draft[128]                 // the half-typed line the arrows moved off
+var history_draft[729]                 // the half-typed line the arrows moved off
 
 func history_slot(index) -> word {
+    if history == 0 { history = alloc(HISTORY_LINES * HISTORY_WIDTH * 3) }
     return history + modulo(index, HISTORY_LINES) * HISTORY_WIDTH * 3
 }
 
@@ -348,7 +349,7 @@ func copy_line(into, from, limit) -> word {
 
 func same_line(a, b) -> word {
     var i = 0
-    while i < HISTORY_WIDTH {
+    while 1 {
         let x = @(a + i * 3)
         let y = @(b + i * 3)
         if x != y {
@@ -407,7 +408,7 @@ func history_back(buffer, limit, shown) -> word {
     }
     if history_at == history_total {
         @(buffer + shown * 3) = 0
-        copy_line(history_draft, buffer, 128)
+        copy_line(history_draft, buffer, HISTORY_WIDTH)
     }
     history_at = history_at - 1
     let want = history_slot(history_at)

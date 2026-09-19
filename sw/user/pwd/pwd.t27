@@ -5,11 +5,12 @@
 // a directory renamed underneath you still reports correctly.
 var here[243]
 func main() {
+    if cli_arg(1, here, 243) >= 0 && same_line(here, "--help") { cli_text("pwd: print current directory\n") exit(0) }
     if getcwd(here, 243) < 0 {
         warn("pwd: the path will not fit\n")
-        exit(1)
+        exit(2)
     }
-    puts(here)
+    cli_text(here)
     newline()
     exit(0)
 }

@@ -15,20 +15,29 @@ func page_previous(at) -> word {
     while p > 0 && @(page_text + (p - 1) * 3) != 10 { p = p - 1 }
     if p < 0 { return 0 } return p
 }
+var page_left = 0
 func page_draw() {
-    putc(12)
-    var at = page_top var rows = 0
-    while at < page_size && rows < 17 {
+    term_size()
+    var at = page_top var row = 0
+    while row < term_rows - 2 {
+        term_at(row, 0) term_erase()
         let end = page_next(at)
-        var p = at var column = 0
-        while p < end && column < 58 {
+        var p = at + page_left var column = 0
+        while p < end && column < term_columns {
             let c = @(page_text + p * 3)
-            if c >= 32 { cli_write(FD_STDOUT, page_text + p * 3, 1) column = column + 1 }
+            if c != 10 {
+                if c >= 32 { cli_write(FD_STDOUT, page_text + p * 3, 1) } else { cli_text(".") }
+                column = column + 1
+            }
             p = p + 1
         }
-        cli_text("\n") at = end rows = rows + 1
+        at = end row = row + 1
     }
-    cli_text("-- arrows/j/k scroll; space/b page; / search; n next; q quit --")
+    term_at(term_rows - 2, 0) term_style(1) term_erase()
+    let help = "Arrows scroll | Space/b page | / search | n next | g/G | q quit"
+    var n = length_of(help) if n > term_columns { n = term_columns }
+    cli_write(FD_STDOUT, help, n) term_style(0)
+    term_at(term_rows - 1, 0) term_erase()
 }
 func page_find(start) {
     var at = start
@@ -45,7 +54,7 @@ func page_find(start) {
 func main() {
     var path[PATH_MAX_WORDS] var fd = FD_STDIN
     if cli_arg(1, path, PATH_MAX_WORDS) >= 0 {
-        if same_line(path, "--help") { cli_text("pager [file|-]: scroll/search native text; input limit 531441 words; display clips at 58 columns\n") exit(0) }
+        if same_line(path, "--help") { cli_text("pager [file|-]: scroll/search native text; input limit 531441 words; horizontal arrows scroll long lines\n") exit(0) }
         fd = cli_input(path)
     }
     page_text = alloc(PAGER_WORDS * 3)
@@ -57,6 +66,7 @@ func main() {
     }
     if page_size == PAGER_WORDS { var extra[1] if read(fd, extra, 1) != 0 { cli_fail("pager: input exceeds 531441 words") } }
     cli_close(fd)
+    term_begin()
     var key[1] var steps = 0 var query_size = 0
     while 1 {
         page_draw()
@@ -65,8 +75,10 @@ func main() {
         if c == 113 || c == KEY_ESCAPE { break }
         if c == 106 || c == KEY_DOWN || c == 10 { page_top = page_next(page_top) }
         if c == 107 || c == KEY_UP { page_top = page_previous(page_top) }
-        if c == 32 || c == KEY_PAGE_DOWN { steps = 0 while steps < 17 { page_top = page_next(page_top) steps = steps + 1 } }
-        if c == 98 || c == KEY_PAGE_UP { steps = 0 while steps < 17 { page_top = page_previous(page_top) steps = steps + 1 } }
+        if c == 32 || c == KEY_PAGE_DOWN { steps = 0 while steps < term_rows - 2 { page_top = page_next(page_top) steps = steps + 1 } }
+        if c == 98 || c == KEY_PAGE_UP { steps = 0 while steps < term_rows - 2 { page_top = page_previous(page_top) steps = steps + 1 } }
+        if c == KEY_LEFT && page_left > 0 { page_left = page_left - 1 }
+        if c == KEY_RIGHT { page_left = page_left + 1 }
         if c == 103 || c == KEY_HOME { page_top = 0 }
         if c == 71 || c == KEY_END { page_top = page_previous(page_size) }
         if c == 47 {
@@ -79,5 +91,5 @@ func main() {
         }
         if c == 110 && page_query[0] != 0 { page_find(page_next(page_top)) }
     }
-    cli_text("\n") exit(0)
+    term_end() exit(0)
 }

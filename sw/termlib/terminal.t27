@@ -1,0 +1,27 @@
+var term_columns = 79 var term_rows = 24
+func term_size() {
+    var info[6]
+    if window_info(-2, info) == 0 && info[4] > 2 && info[5] > 4 { term_columns = info[4] - 1 term_rows = info[5] }
+}
+func term_at(row, column) {
+    line_length = 0 emit(27) emit(91) emit_number(row + 1) emit(59) emit_number(column + 1) emit(72)
+    cli_write(FD_STDOUT, line, line_length)
+}
+func term_style(inverse) { putc(27) if inverse { cli_text("[7m") } else { cli_text("[0m") } }
+func term_erase() { putc(27) cli_text("[2K") }
+func term_key() -> word { var key[1] if read(FD_STDERR, key, 1) != 1 { return INPUT_ENDED } return key[0] }
+func term_prompt(label, buffer, limit) -> word {
+    term_at(term_rows - 1, 0) term_style(0) term_erase() cli_text(label)
+    var n = 0
+    while 1 {
+        let c = term_key()
+        if c == INPUT_ENDED || c == KEY_ESCAPE { @buffer = 0 return -1 }
+        if c == 10 || c == 13 { @(buffer + n * 3) = 0 return n }
+        if c == 8 || c == 127 { if n > 0 { n = n - 1 putc(8) } }
+        else { if c >= 32 && n < limit - 1 { @(buffer + n * 3) = c n = n + 1 putc(c) } }
+    }
+    return -1
+}
+
+func term_begin() { putc(27) cli_text("[?9001h") putc(12) }
+func term_end() { term_style(0) putc(27) cli_text("[?9001l") term_at(term_rows - 1, 0) cli_text("\n") }

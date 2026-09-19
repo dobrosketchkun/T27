@@ -1661,9 +1661,13 @@ func sys_window(slot, title, w, h) -> word {
 // position field in it.
 func sys_window_info(slot, which, into) -> word {
     var id = which
-    if id < 0 {
-        id = win_of(slot)
-    }
+    if id == -2 {
+        let stream = fd_stream(slot, FD_STDOUT)
+        if stream < 0 || stream_kind[stream] != STREAM_CONSOLE { return -1 }
+        let console = stream_console[stream]
+        if console < 0 { return -1 }
+        id = con_window[console]
+    } else { if id < 0 { id = win_of(slot) } }
     if id < 0 {
         return -1
     }

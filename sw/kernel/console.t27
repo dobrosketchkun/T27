@@ -25,6 +25,13 @@ var con_top[9]                         // the line at the top of the view
 // from the end of the text rather than from where the writing is happening.
 var con_bottom[9]
 var con_follow[9]
+var con_private[9]
+var con_application[9]
+var con_escape[9]
+var con_parameter[9]
+var con_first[9]
+var con_second[9]
+var con_inverse[9]
 var con_columns[9]
 var con_lines[9]
 
@@ -44,11 +51,14 @@ func con_index(con, line, col) -> word {
 }
 
 func con_get(con, line, col) -> word {
-    return @con_index(con, line, col)
+    let c = @con_index(con, line, col)
+    if c < 0 { return -c } return c
 }
 
 func con_put_cell(con, line, col, c) {
-    @con_index(con, line, col) = c
+    var value = c
+    if con_inverse[con] && c >= 32 { value = -c }
+    @con_index(con, line, col) = value
 }
 
 func con_blank(con, line) {
@@ -107,12 +117,16 @@ func con_damage_all(con) {
                     con_lines[con] * cell_h)
 }
 
+func con_inverted(con, row, col) -> word {
+    let reverse = @con_index(con, con_top[con] + row, col) < 0
+    if con_selected(con, row, col) { return 1 - reverse } return reverse
+}
 func con_hide_cursor(con) {
     let row = con_row_of(con, con_line[con])
     if row < 0 {
         return
     }
-    blit_fill(con_cell_at(con, con_x[con], row), cell_w, cell_h, con_stride(con), paper)
+    con_draw_cell(con, con_get(con, con_line[con], con_x[con]), con_x[con], row, con_inverted(con, row, con_x[con]))
     win_damage_rect(con_window[con], con_x[con] * cell_w, row * cell_h, cell_w, cell_h)
     screen_show_soon()
 }
@@ -137,7 +151,7 @@ func con_repaint(con) {
         var col = 0
         while col < con_columns[con] {
             con_draw_cell(con, con_get(con, con_top[con] + row, col), col, row,
-                          con_selected(con, row, col))
+                          con_inverted(con, row, col))
             col = col + 1
         }
         row = row + 1
@@ -253,7 +267,52 @@ func con_clear(con) {
     con_show_cursor(con)
 }
 
+// CSI H/f cursor positioning, K erase-line, and 0/7/27m inverse rendition.
+// State belongs to the console and survives writes split across syscalls.
+func con_control(con, c) -> word {
+    if c == 27 { con_escape[con] = 1 return 1 }
+    if con_escape[con] == 0 { return 0 }
+    if con_escape[con] == 1 {
+        con_escape[con] = 0
+        if c == 91 { con_escape[con] = 2 con_parameter[con] = 0 con_first[con] = 0 con_second[con] = 0 con_private[con] = 0 }
+        return 1
+    }
+    if c == 63 { con_private[con] = 1 return 1 }
+    if c >= 48 && c <= 57 {
+        con_parameter[con] = con_parameter[con] * 10 + c - 48
+        if con_parameter[con] > 99999 { con_escape[con] = 0 }
+        return 1
+    }
+    if c == 59 && con_second[con] == 0 { con_first[con] = con_parameter[con] con_parameter[con] = 0 con_second[con] = 1 return 1 }
+    con_escape[con] = 0 con_hide_cursor(con)
+    if con_private[con] && con_parameter[con] == 9001 {
+        if c == 104 { con_application[con] = 1 }
+        if c == 108 { con_application[con] = 0 }
+    }
+    if c == 72 || c == 102 {
+        var row = con_parameter[con] var col = 1
+        if con_second[con] { row = con_first[con] col = con_parameter[con] }
+        if row < 1 { row = 1 } if col < 1 { col = 1 }
+        if row > con_lines[con] { row = con_lines[con] } if col > con_columns[con] { col = con_columns[con] }
+        con_line[con] = con_top[con] + row - 1 con_x[con] = col - 1
+    }
+    if c == 75 {
+        var start = con_x[con] var end = con_columns[con]
+        if con_parameter[con] == 1 { start = 0 end = con_x[con] + 1 }
+        if con_parameter[con] == 2 { start = 0 }
+        while start < end {
+            con_put_cell(con, con_line[con], start, 32)
+            con_draw_cell(con, 32, start, con_line[con] - con_top[con], con_inverse[con]) start = start + 1
+        }
+    }
+    if c == 109 {
+        if con_parameter[con] == 7 { con_inverse[con] = 1 }
+        if con_parameter[con] == 0 || con_parameter[con] == 27 { con_inverse[con] = 0 }
+    }
+    con_show_cursor(con) return 1
+}
 func con_draw(con, c) {
+    if con_control(con, c) { return }
     con_follow_view(con)
     con_hide_cursor(con)
     if c == 10 {
@@ -282,7 +341,7 @@ func con_draw(con, c) {
     if c >= 32 {
         let row = con_row_of(con, con_line[con])
         if row >= 0 {
-            con_draw_cell(con, c, con_x[con], row, 0)
+            con_draw_cell(con, c, con_x[con], row, con_inverse[con])
         }
         con_put_cell(con, con_line[con], con_x[con], c)
         con_x[con] = con_x[con] + 1
@@ -339,7 +398,7 @@ func con_repaint_cells(con, low, high) {
                 let row = floor_div(cell, con_columns[con])
                 let col = cell - row * con_columns[con]
                 con_draw_cell(con, con_get(con, con_top[con] + row, col), col, row,
-                              con_selected(con, row, col))
+                              con_inverted(con, row, col))
             }
         }
         cell = cell + 1
@@ -510,6 +569,7 @@ func con_open(window) -> word {
     if ring < 0 {
         return -1
     }
+    con_escape[con] = 0 con_inverse[con] = 0 con_application[con] = 0
     con_used[con] = 1
     con_window[con] = window
     con_ring[con] = ring

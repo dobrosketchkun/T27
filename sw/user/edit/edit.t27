@@ -1,0 +1,177 @@
+// Full-screen native-text editor. Edits are reversible splices, not file snapshots.
+const EDIT_LIMIT = 531441
+const EDIT_UNDOS = 81
+var edit_text = 0 var edit_length = 0 var edit_cursor = 0 var edit_top = 0 var edit_left = 0
+var edit_mark = -1 var edit_dirty = 0 var edit_quit = 0
+var edit_path[PATH_MAX_WORDS] var edit_query[243] var edit_replacement[243]
+var edit_clip = 0 var edit_clip_size = 0
+var undo_at[81] var undo_removed[81] var undo_count[81] var undo_inserted[81] var undo_size = 0
+var edit_message[243]
+func edit_start(at) -> word { var p = at while p > 0 && @(edit_text + (p - 1) * 3) != 10 { p = p - 1 } return p }
+func edit_end(at) -> word { var p = at while p < edit_length && @(edit_text + p * 3) != 10 { p = p + 1 } return p }
+func edit_notice(text) { copy_line(edit_message, text, 243) }
+func edit_splice(at, removed, inserted, count, remember) -> word {
+    if edit_length - removed + count > EDIT_LIMIT { edit_notice("Document limit: 531441 words") return 0 }
+    if at < 0 || removed < 0 || at + removed > edit_length { return 0 }
+    if remember {
+        if undo_size == EDIT_UNDOS {
+            free(undo_removed[0]) var k = 1
+            while k < EDIT_UNDOS { undo_at[k - 1] = undo_at[k] undo_removed[k - 1] = undo_removed[k] undo_count[k - 1] = undo_count[k] undo_inserted[k - 1] = undo_inserted[k] k = k + 1 }
+            undo_size = undo_size - 1
+        }
+        undo_at[undo_size] = at undo_count[undo_size] = removed undo_inserted[undo_size] = count
+        undo_removed[undo_size] = alloc((removed + 1) * 3)
+        var j = 0 while j < removed { @(undo_removed[undo_size] + j * 3) = @(edit_text + (at + j) * 3) j = j + 1 }
+        undo_size = undo_size + 1
+    }
+    var i = 0
+    if count > removed {
+        i = edit_length - 1
+        while i >= at + removed { @(edit_text + (i + count - removed) * 3) = @(edit_text + i * 3) i = i - 1 }
+    } else {
+        i = at + removed
+        while i < edit_length { @(edit_text + (i + count - removed) * 3) = @(edit_text + i * 3) i = i + 1 }
+    }
+    i = 0 while i < count { @(edit_text + (at + i) * 3) = @(inserted + i * 3) i = i + 1 }
+    edit_length = edit_length - removed + count edit_cursor = at + count edit_mark = -1 edit_dirty = 1 edit_quit = 0
+    return 1
+}
+func edit_undo() {
+    if undo_size == 0 { edit_notice("Nothing to undo") return }
+    undo_size = undo_size - 1
+    edit_splice(undo_at[undo_size], undo_inserted[undo_size], undo_removed[undo_size], undo_count[undo_size], 0)
+    free(undo_removed[undo_size]) edit_notice("Undone")
+}
+func edit_low() -> word { if edit_mark >= 0 && edit_mark < edit_cursor { return edit_mark } return edit_cursor }
+func edit_high() -> word { if edit_mark > edit_cursor { return edit_mark } return edit_cursor }
+func edit_insert(text, count) { let low = edit_low() edit_splice(low, edit_high() - low, text, count, 1) }
+func edit_copy(cut) {
+    let low = edit_low() let count = edit_high() - low
+    if count == 0 { edit_notice("Ctrl+B marks a selection; move to extend it") return }
+    if edit_clip != 0 { free(edit_clip) }
+    edit_clip = alloc(count * 3) edit_clip_size = count
+    var i = 0 while i < count { @(edit_clip + i * 3) = @(edit_text + (low + i) * 3) i = i + 1 }
+    if cut { edit_splice(low, count, 0, 0, 1) } else { edit_mark = -1 }
+    edit_notice("Selection copied; Ctrl+Y pastes")
+}
+func edit_find(start) -> word {
+    let n = length_of(edit_query) if n == 0 { return 0 }
+    var at = start var wrapped = 0
+    while 1 {
+        if at + n > edit_length { if wrapped { break } at = 0 wrapped = 1 }
+        if wrapped && at >= start { break }
+        var i = 0 while i < n && @(edit_text + (at + i) * 3) == edit_query[i] { i = i + 1 }
+        if i == n { edit_cursor = at edit_mark = at + n return 1 }
+        at = at + 1
+    }
+    edit_notice("Text not found") return 0
+}
+func edit_move_vertical(direction) {
+    let start = edit_start(edit_cursor) let column = edit_cursor - start
+    var target = start
+    if direction < 0 { if start > 0 { target = edit_start(start - 1) } }
+    else { target = edit_end(edit_cursor) if target < edit_length { target = target + 1 } }
+    let end = edit_end(target) edit_cursor = target + column if edit_cursor > end { edit_cursor = end }
+}
+func edit_draw() {
+    term_size() let rows = term_rows - 4
+    let start = edit_start(edit_cursor)
+    if edit_top > start { edit_top = start }
+    var cursor_row = 0 var at = edit_top
+    while at < start { at = edit_end(at) if at < edit_length { at = at + 1 } cursor_row = cursor_row + 1 }
+    while cursor_row >= rows { edit_top = edit_end(edit_top) + 1 cursor_row = cursor_row - 1 }
+    let column = edit_cursor - start
+    if column < edit_left { edit_left = column }
+    if column >= edit_left + term_columns { edit_left = column - term_columns + 1 }
+    term_at(0, 0) term_style(1) term_erase()
+    cli_text("Edit ")
+    var title = length_of(edit_path) if title > term_columns - 15 { title = term_columns - 15 }
+    if title > 0 { cli_write(FD_STDOUT, edit_path, title) }
+    if edit_dirty { cli_text(" *") }
+    term_style(0)
+    at = edit_top var row = 0 let low = edit_low() let high = edit_high()
+    while row < rows {
+        term_at(row + 1, 0) term_style(0) term_erase()
+        let end = edit_end(at) var p = at + edit_left var printed = 0 var inverse = 0
+        while p < end && printed < term_columns {
+            let selected = p >= low && p < high
+            if selected != inverse { term_style(selected) inverse = selected }
+            let c = @(edit_text + p * 3)
+            if c >= 32 { cli_write(FD_STDOUT, edit_text + p * 3, 1) } else { cli_text(".") }
+            p = p + 1 printed = printed + 1
+        }
+        term_style(0) at = end if at < edit_length { at = at + 1 } row = row + 1
+    }
+    term_at(term_rows - 3, 0) term_style(1) term_erase()
+    let help = "^S Save  ^Q Quit  ^Z Undo  ^F Find  ^G Next  ^R Replace"
+    var help_size = length_of(help) if help_size > term_columns { help_size = term_columns }
+    cli_write(FD_STDOUT, help, help_size)
+    term_at(term_rows - 2, 0) term_erase()
+    let selection_help = "^B Mark  ^W Copy  ^K Cut  ^Y Paste | Arrows move"
+    help_size = length_of(selection_help) if help_size > term_columns { help_size = term_columns }
+    cli_write(FD_STDOUT, selection_help, help_size) term_style(0)
+    term_at(term_rows - 1, 0) term_erase()
+    var message_size = length_of(edit_message) if message_size > term_columns { message_size = term_columns }
+    cli_write(FD_STDOUT, edit_message, message_size)
+    term_at(cursor_row + 1, column - edit_left)
+}
+func edit_key(c) -> word {
+    if c == 17 {
+        if edit_dirty && edit_quit == 0 { edit_notice("Unsaved changes. Ctrl+S saves; press Ctrl+Q again to discard.") edit_quit = 1 return 1 }
+        return 0
+    }
+    edit_quit = 0
+    if c == 19 {
+        if file_save(edit_path, edit_text, edit_length) < 0 { edit_notice("Save failed; changes remain in memory") }
+        else { edit_dirty = 0 edit_notice("Saved") }
+        return 1
+    }
+    if c == 26 { edit_undo() return 1 }
+    if c == 2 { if edit_mark < 0 { edit_mark = edit_cursor edit_notice("Selection marked; move to extend") } else { edit_mark = -1 } return 1 }
+    if c == 23 { edit_copy(0) return 1 } if c == 11 { edit_copy(1) return 1 }
+    if c == 25 { if edit_clip_size > 0 { edit_insert(edit_clip, edit_clip_size) } return 1 }
+    if c == KEY_LEFT { if edit_cursor > 0 { edit_cursor = edit_cursor - 1 } return 1 }
+    if c == KEY_RIGHT { if edit_cursor < edit_length { edit_cursor = edit_cursor + 1 } return 1 }
+    if c == KEY_HOME { edit_cursor = edit_start(edit_cursor) return 1 }
+    if c == KEY_END { edit_cursor = edit_end(edit_cursor) return 1 }
+    if c == KEY_UP { edit_move_vertical(-1) return 1 }
+    if c == KEY_DOWN { edit_move_vertical(1) return 1 }
+    if c == KEY_PAGE_UP || c == KEY_PAGE_DOWN { var i = 0 var direction = 1 if c == KEY_PAGE_UP { direction = -1 } while i < term_rows - 4 { edit_move_vertical(direction) i = i + 1 } return 1 }
+    if c == KEY_ESCAPE { edit_mark = -1 return 1 }
+    if c == 6 { if term_prompt("Find: ", edit_query, 243) > 0 { edit_find(edit_cursor) } return 1 }
+    if c == 7 { edit_find(edit_cursor + 1) return 1 }
+    if c == 18 {
+        if term_prompt("Replace text: ", edit_query, 243) > 0 && term_prompt("With: ", edit_replacement, 243) >= 0 {
+            if edit_find(edit_cursor) { edit_insert(edit_replacement, length_of(edit_replacement)) }
+        }
+        return 1
+    }
+    if c == 8 || c == 127 || c == KEY_DELETE {
+        if edit_low() != edit_high() { edit_insert(0, 0) }
+        else { if c == KEY_DELETE { if edit_cursor < edit_length { edit_splice(edit_cursor, 1, 0, 0, 1) } }
+            else { if edit_cursor > 0 { edit_splice(edit_cursor - 1, 1, 0, 0, 1) } } }
+        return 1
+    }
+    var one[1] one[0] = c if c == 13 { one[0] = 10 }
+    if c >= 32 || c == 9 || c == 10 || c == 13 { edit_insert(one, 1) }
+    return 1
+}
+func main() {
+    if cli_arg(1, edit_path, PATH_MAX_WORDS) < 0 { cli_fail("edit file") }
+    if same_line(edit_path, "--help") { cli_text("edit file: full-screen editor, 531441-word limit, 81 undo edits\n^S save ^Q quit ^Z undo ^F find ^G next ^R replace ^B mark ^W copy ^K cut ^Y paste\nArrows/Home/End/PageUp/PageDown navigate; stderr must remain the terminal.\n") exit(0) }
+    edit_text = alloc(EDIT_LIMIT * 3) var info[DIR_ENTRY_WORDS]
+    let exists = stat(edit_path, info)
+    if exists < 0 { cli_fail("edit: cannot inspect file") }
+    if exists > 0 {
+        if info[DIR_OFF_KIND / 3] != KIND_FILE || info[DIR_OFF_LENGTH / 3] > EDIT_LIMIT { cli_fail("edit: not a file or exceeds 531441 words") }
+        let fd = cli_input(edit_path)
+        while edit_length < EDIT_LIMIT {
+            let n = read(fd, edit_text + edit_length * 3, EDIT_LIMIT - edit_length)
+            if n < 0 { cli_fail("edit: read failed") } if n == 0 { break } edit_length = edit_length + n
+        }
+        var extra[1] if read(fd, extra, 1) != 0 { cli_fail("edit: file grew beyond limit") } cli_close(fd)
+    }
+    term_begin() edit_notice("Ctrl+F finds; Ctrl+G finds next. Ctrl+B marks a selection.")
+    while 1 { edit_draw() let c = term_key() if c == INPUT_ENDED { if edit_dirty { cli_fail("edit: terminal closed with unsaved changes") } break } if edit_key(c) == 0 { break } }
+    term_end() exit(0)
+}

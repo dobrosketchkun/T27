@@ -36,7 +36,7 @@ func sys_job_group(slot, operation) -> word {
     if operation == -1 {
         if proc_group[slot] == 0 {
             if con == -1 && serial_group == spawn_group[slot] { serial_group = 0 }
-            if con >= 0 && console_group[con] == spawn_group[slot] { console_group[con] = 0 }
+            if con >= 0 && console_group[con] == spawn_group[slot] { console_group[con] = 0 con_application[con] = 0 con_inverse[con] = 0 }
         }
         spawn_group[slot] = 0
         return 0

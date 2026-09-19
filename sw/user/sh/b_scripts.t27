@@ -1,0 +1,141 @@
+var conditional_guarded = 0
+// Split operators before expansion; values never become syntax. Expand each
+// executed segment only when reached, so $? observes the preceding command.
+func execute_line() {
+    let original = alloc(LINE_WORDS * 3) copy_line(original, input, LINE_WORDS)
+    var start = 0 var at = 0 var quote = 0 var gate = 0 var ran = 0
+    conditional_guarded = 0
+    while 1 {
+        let c = @(original + at * 3)
+        if c == 92 && quote != 39 && @(original + (at + 1) * 3) != 0 { at = at + 2 continue }
+        if c == quote { quote = 0 }
+        else { if quote == 0 && (c == 34 || c == 39) { quote = c } }
+        var op = 0
+        if quote == 0 && (c == 38 || c == 124) && @(original + (at + 1) * 3) == c { op = c }
+        if c == 0 || op != 0 {
+            var size = at - start var i = 0
+            while i < size { input[i] = @(original + (start + i) * 3) i = i + 1 } input[size] = 0
+            var nonspace = 0 while input[nonspace] == 32 || input[nonspace] == 9 { nonspace = nonspace + 1 }
+            if input[nonspace] == 0 && (op != 0 || ran) { warn("sh: empty conditional command\n") last_status = 2 break }
+            if gate == 0 || gate == 38 && last_status == 0 || gate == 124 && last_status != 0 {
+                execute_simple() conditional_guarded = 0
+            } else { conditional_guarded = 1 }
+            ran = 1
+            if c == 0 { break }
+            gate = op at = at + 2 start = at continue
+        }
+        at = at + 1
+    }
+    free(original)
+}
+const SCRIPT_DEPTH = 16
+var block_kind[16] var block_parent[16] var block_active[16] var block_else[16]
+var block_start[16] var block_line[16] var block_words[16] var block_index[16]
+var block_name[384]
+var script_depth = 0
+func script_error(message, line_number) {
+    warn("sh: ") warn(script_path) warn(":")
+    line_length = 0 emit_number(line_number) line[line_length] = 0 warn(line) warn(": ") warn(message) warn("\n") exit(2)
+}
+func script_for_value(level) -> word {
+    var value[57]
+    let n = word_of(block_words[level], block_index[level], value, 57)
+    if n == -1 { return 0 }
+    if n < 0 { return -1 }
+    if syscall(SYS_ENVIRONMENT, 1, block_name + level * 24 * 3, value) < 0 { return -1 }
+    return 1
+}
+func script_main() {
+    script_mode = 1
+    let fd = open(script_path, OPEN_READ)
+    if fd < 0 { warn("sh: cannot read script\n") exit(2) }
+    var line_number = 0 var command[64]
+    while 1 {
+        let position = seek(fd, 0, SEEK_CURRENT)
+        let n = script_line(fd)
+        if n == -1 { break }
+        line_number = line_number + 1
+        if n < -1 || position < 0 { script_error("read error or line too long", line_number) }
+        if word_of(input, 0, command, 64) == -1 { continue }
+        var enabled = 1 if script_depth > 0 { enabled = block_active[script_depth - 1] }
+        if same_line(command, "if") || same_line(command, "while") || same_line(command, "for") {
+            if script_depth >= SCRIPT_DEPTH { script_error("more than 16 nested blocks", line_number) }
+            let level = script_depth script_depth = script_depth + 1
+            block_parent[level] = enabled block_active[level] = 0 block_else[level] = 0 block_words[level] = 0
+            block_start[level] = position block_line[level] = line_number - 1
+            block_kind[level] = 1 if same_line(command, "while") { block_kind[level] = 2 }
+            if same_line(command, "for") { block_kind[level] = 3 }
+            if block_kind[level] == 3 {
+                if enabled {
+                    if expand_environment() < 0 { script_error("invalid for expansion", line_number) }
+                    if word_of(input, 1, block_name + level * 24 * 3, 24) <= 0 { script_error("for requires a variable", line_number) }
+                    block_words[level] = alloc(LINE_WORDS * 3) copy_line(block_words[level], input, LINE_WORDS)
+                    block_index[level] = 2
+                    var in_word[32]
+                    if word_of(input, 2, in_word, 32) >= 0 && same_line(in_word, "in") { block_index[level] = 3 }
+                    let value = script_for_value(level)
+                    if value < 0 { script_error("invalid for variable/value or environment full", line_number) }
+                    block_active[level] = value
+                }
+                block_start[level] = seek(fd, 0, SEEK_CURRENT) block_line[level] = line_number
+            } else {
+                if enabled {
+                    let condition = tail_of(input, 1)
+                    if @condition == 0 { script_error("missing condition", line_number) }
+                    copy_line(input, condition, LINE_WORDS) execute_line() block_active[level] = last_status == 0
+                }
+            }
+            continue
+        }
+        if same_line(command, "else") {
+            if script_depth == 0 { script_error("else without if", line_number) }
+            let level_else = script_depth - 1
+            if block_kind[level_else] != 1 || block_else[level_else] { script_error("unexpected else", line_number) }
+            block_else[level_else] = 1 block_active[level_else] = block_parent[level_else] && block_active[level_else] == 0 continue
+        }
+        if same_line(command, "fi") || same_line(command, "done") {
+            if script_depth == 0 { script_error("closing unopened block", line_number) }
+            let level_end = script_depth - 1 let kind = block_kind[level_end]
+            if same_line(command, "fi") != (kind == 1) { script_error("wrong block terminator", line_number) }
+            if kind == 2 && enabled {
+                if seek(fd, block_start[level_end], SEEK_START) < 0 { script_error("loop seek failed", line_number) }
+                line_number = block_line[level_end]
+            }
+            if kind == 3 && enabled {
+                block_index[level_end] = block_index[level_end] + 1
+                let next_value = script_for_value(level_end)
+                if next_value < 0 { script_error("invalid for value", line_number) }
+                if next_value > 0 {
+                    if seek(fd, block_start[level_end], SEEK_START) < 0 { script_error("loop seek failed", line_number) }
+                    line_number = block_line[level_end] continue
+                }
+            }
+            if block_words[level_end] != 0 { free(block_words[level_end]) }
+            script_depth = script_depth - 1 continue
+        }
+        if same_line(command, "then") || same_line(command, "do") { continue }
+        if enabled {
+            execute_line()
+            if last_status != 0 && conditional_guarded == 0 { script_error("command failed", line_number) }
+        }
+    }
+    if script_depth != 0 { script_error("unclosed block", line_number) }
+    if close(fd) < 0 || sync() < 0 { exit(2) } exit(0)
+}
+func shell_jobs(block, command) {
+    var argument[32] var requested = -1 last_status = 0
+    if word_of(command, 1, argument, 32) >= 0 { requested = cli_number(argument) }
+    var found = 0 var i = 0
+    while i < job_capacity {
+        if jobs[i] > 0 && (requested < 0 || requested == jobs[i]) {
+            found = 1
+            if block {
+                var result = @(job_status + i * 3)
+                if @(job_done + i * 3) == 0 { result = wait(jobs[i]) }
+                if result != 0 { last_status = result } jobs[i] = 0
+            } else { putnum(jobs[i]) if @(job_done + i * 3) { puts(" done ") putnum(@(job_status + i * 3)) puts("\n") } else { puts(" running\n") } }
+        }
+        i = i + 1
+    }
+    if requested >= 0 && found == 0 { warn("sh: no such background child\n") last_status = 2 }
+}

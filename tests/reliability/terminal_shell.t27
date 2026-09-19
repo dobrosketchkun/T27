@@ -1,0 +1,24 @@
+var shell_checks = 0
+func shell_need(ok) { shell_checks = shell_checks + 1 if ok == 0 { warn("FAIL terminal shell ") putnum(shell_checks) putc(10) exit(1) } }
+func main() {
+    let file = open("/completion-file", OPEN_WRITE) shell_need(file >= 0) close(file)
+    copy_line(input, "cat /completion-f", LINE_WORDS)
+    let n = shell_complete(length_of(input))
+    shell_need(n == length_of(input))
+    var argument[243] shell_need(word_of(input, 1, argument, 243) >= 0 && same_line(argument, "/completion-file"))
+    copy_line(input, "echo saved-history", LINE_WORDS) history_add(input) shell_history_save()
+    history_total = 0 history_at = 0 shell_history_load()
+    shell_need(history_total == 1 && same_line(history_slot(0), "echo saved-history"))
+    var left[243] var right[243] var i = 0
+    while i < 200 { left[i] = 120 right[i] = 120 i = i + 1 }
+    left[200] = 0 right[199] = 121 right[200] = 0
+    shell_need(same_line(left, right) == 0)
+    history_add(left) shell_need(length_of(history_slot(1)) == 200)
+    job_capacity = 3 jobs = alloc(9) job_done = alloc(9) job_status = alloc(9)
+    i = 0 while i < 3 { jobs[i] = 0 @(job_done + i * 3) = 0 i = i + 1 }
+    let child = spawn("test", "test -e /missing", -1, -1, -1) shell_need(child >= 0) remember(child)
+    while proc(child, entry) > 0 && entry[0] != 4 { yield() }
+    reap() shell_need(@job_done == 1 && @job_status == 1)
+    shell_jobs(1, "wait") shell_need(last_status == 1 && jobs[0] == 0)
+    puts("terminal shell checks passed\n") exit(0)
+}

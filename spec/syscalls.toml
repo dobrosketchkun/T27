@@ -314,7 +314,7 @@ summary = "ask for a window with a console in it; returns a descriptor for that 
 [[calls]]
 name    = "WINDOW_INFO"
 number  = 131
-args    = "a0 = a window, or -1 for this process's own; a1 = a buffer of six words"
+args    = "a0 = window id, -1 for own window, -2 for stdout terminal; a1 = six-word buffer"
 summary = "what a window is, as spec/windows.toml lays it out. Returns 0, or -1 if there is no such window"
 
 [[calls]]
@@ -630,7 +630,7 @@ sandbox = 327
 
 [api]
 major = 1
-minor = 5
+minor = 6
 features = 511
 
 [ipc]

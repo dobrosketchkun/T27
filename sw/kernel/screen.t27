@@ -947,18 +947,23 @@ func screen_keys() {
             console_interrupt(con)
             continue
         }
-        if event == KEY_PAGE_UP {
+        if event == KEY_PAGE_UP && con_application[con] == 0 {
             con_scroll_view(con, 1 - con_lines[con])
             win_damage(win_focus)
             screen_show_soon()
         } else {
-            if event == KEY_PAGE_DOWN {
+            if event == KEY_PAGE_DOWN && con_application[con] == 0 {
                 con_scroll_view(con, con_lines[con] - 1)
                 win_damage(win_focus)
             screen_show_soon()
             } else {
                 con_follow_view(con)
-                con_key_push(con, event)
+                var key = event
+                if (@KBD_MODIFIERS >> 1) % 3 != 0 {
+                    if key >= 97 && key <= 122 { key = key - 96 }
+                    else { if key >= 65 && key <= 90 { key = key - 64 } }
+                }
+                con_key_push(con, key)
             }
         }
     }

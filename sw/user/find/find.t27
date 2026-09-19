@@ -1,8 +1,8 @@
 var find_name[PATH_MAX_WORDS] var find_kind = 0 var find_zero = 0
 func find_walk(path, depth) {
     if depth > 81 { cli_fail("find: directory nesting exceeds 81") }
-    var info[DIR_ENTRY_WORDS] if stat(path, info) <= 0 { cli_fail("find: cannot inspect path") }
-    let kind = info[DIR_OFF_KIND / 3]
+    let info = alloc(DIR_ENTRY_WORDS * 3) if stat(path, info) <= 0 { cli_fail("find: cannot inspect path") }
+    let kind = @(info + DIR_OFF_KIND) free(info)
     if (find_kind == 0 || find_kind == kind) && cli_contains(path_leaf(path), find_name) {
         cli_text(path) if find_zero { var separator[1] separator[0] = 0 cli_write(FD_STDOUT, separator, 1) } else { cli_text("\n") }
     }

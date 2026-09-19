@@ -111,3 +111,6 @@ t27     --rom rom.bin --disk disk.timg                        # on a terminal
 | [docs/LANGUAGE.md](docs/LANGUAGE.md) | the language everything above the ROM is written in |
 | [docs/TOOLS.md](docs/TOOLS.md) | this side of the glass: `do.py`, the emulator's flags, the debugger, packaging |
 | [docs/ISA.md](docs/ISA.md), [docs/ABI.md](docs/ABI.md), [docs/DEVICES.md](docs/DEVICES.md) | the contracts, with their tables generated from `spec/` |
+
+Terminal workflows, command reference, full-screen editing, backups and shell
+automation are documented in [Working in the terminal](docs/TERMINAL.md).
