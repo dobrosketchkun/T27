@@ -121,3 +121,9 @@ Desktop: windows can extend past the left, right and bottom display edges.
 Desktop: a section of the title bar stays reachable so windows can be moved back.
 Desktop: release slightly inside an edge to avoid its existing snap action.
 Simulator: resizing scales the preview and its mouse coordinates together.
+
+INPUT WHILE BUSY
+Write: releasing a held key cancels waiting repeats; a current edit may finish.
+Terminal: held-key repeats are bounded; ordinary typed characters keep their order.
+Browse: page input is paused while loading; clicks and scrolls are not replayed.
+Browse: wait for the response before following links or scrolling the new page.

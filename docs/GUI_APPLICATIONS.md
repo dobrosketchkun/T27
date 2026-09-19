@@ -174,3 +174,14 @@ preserving its aspect ratio, with centered margins where necessary. Mouse
 coordinates use the same transform. The guest resolution remains 1280 by 720;
 this scales its presentation rather than changing the emulated display mode.
 Saved emulator screenshots retain the native guest resolution.
+
+## Input while an application is busy
+
+Held keys have bounded repeat queues. Releasing Enter, Backspace or another key
+cancels pending repeats; an edit already in progress may finish. Ordinary typing
+is preserved, including repeated characters entered as separate presses.
+
+Browse ignores page clicks, scrolling and typing during a load instead of
+replaying them onto the completed page. Fresh input works once loading finishes.
+Loading remains synchronous. See [INPUT_RESPONSIVENESS.md](INPUT_RESPONSIVENESS.md)
+for the device, kernel and application contracts and regression checks.

@@ -338,7 +338,7 @@ line, preserving spaces without shell quoting. Paths must fit the image builder'
 239-character limit; at most 243 files can be included. The full guest rebuild
 uses a manifest so the installed system is not limited by shell command length.
 
-The current platform is ISA 2.5 / application ABI 1.6. The installed SDK adds
+The current platform is ISA 2.6 / application ABI 1.7. The installed SDK adds
 record/module/local-array language support, credentialed IPC and descriptor
 passing, readiness sets, session/document clients, native pixel transfer and
 UTF-8 boundary helpers. See [APPLICATIONS.md](APPLICATIONS.md) and

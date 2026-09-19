@@ -1,7 +1,7 @@
 # Building and shipping guest applications
 
-These are the implemented workstation contracts for ISA 2.5 and application
-ABI 1.6. The machine is a development system with kernel-enforced application
+These are the implemented workstation contracts for ISA 2.6 and application
+ABI 1.7. The machine is a development system with kernel-enforced application
 confinement. Package files remain unsigned; installation is a trusted operation,
 and dependency management uses exact direct versions.
 

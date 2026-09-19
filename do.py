@@ -1054,7 +1054,7 @@ def _dns_and_greeting(name: str, answer: str, greeting: bytes) -> tuple[int, int
     return resolver.server_address[1], greeter.server_address[1], [resolver, greeter]
 
 
-def _gemini_capsule(page: str, certificate: str = "rsa", clean_shutdown: bool = True) -> tuple[int, list]:
+def _gemini_capsule(page: str, certificate: str = "rsa", clean_shutdown: bool = True, before_response=None) -> tuple[int, list]:
     """A Gemini server on this computer: TLS 1.3, one page, one visitor.
 
     Python's own TLS, so what is being tested is the client the machine
@@ -1092,7 +1092,9 @@ def _gemini_capsule(page: str, certificate: str = "rsa", clean_shutdown: bool = 
             raw.settimeout(60)
             try:
                 with context.wrap_socket(raw, server_side=True) as tls:
-                    tls.recv(2048)
+                    request = tls.recv(2048)
+                    if before_response is not None:
+                        before_response(request)
                     tls.sendall(page.encode("utf-8"))
                     # EOF in Gemini is TLS close_notify. Closing only the TCP
                     # socket would test an interrupted response, not completion.
@@ -1925,6 +1927,10 @@ def cmd_test(argv: list[str]) -> int:
             [sys.executable, str(ROOT / "tests/reliability/gui_applications.py")], cwd=ROOT)),
         ("GUI reported issues", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/gui_feedback.py")], cwd=ROOT)),
+        ("GUI input backpressure", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/gui_input.py")], cwd=ROOT)),
+        ("delayed browser input", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/input_browse.py")], cwd=ROOT)),
         ("GUI reading", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/gui_reading.py")], cwd=ROOT)),
         ("terminal presentation", lambda: subprocess.call(

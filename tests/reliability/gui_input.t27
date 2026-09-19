@@ -1,0 +1,50 @@
+func console_probe() {
+    var character[1] var counts[5] var interest[2]
+    interest[0] = 1 interest[1] = FD_STDIN
+    puts("Console ready\n")
+    while character[0] != 115 { if read(FD_STDIN, character, 1) != 1 { exit(5) } }
+    wait_set(0, 0, 5000)
+    while wait_set(interest, 1, 0) > 0 {
+        if read(FD_STDIN, character, 1) != 1 { exit(6) }
+        if character[0] == 10 { counts[1] = counts[1] + 1 }
+        else { counts[0] = counts[0] + 1 }
+    }
+    if file_save("/input-result", counts, 5) < 0 { exit(7) }
+    while character[0] != 102 { if read(FD_STDIN, character, 1) != 1 { exit(8) } }
+    counts[4] = 1 file_save("/input-result", counts, 5)
+    exit(0)
+}
+
+// Deliberately stall the consumer while the real input devices keep running.
+func main() {
+    var mode[24] arg(1, mode, 24)
+    if ui_same(mode, "console") { console_probe() }
+    if ui_open("Input queue check", 400, 240) < 0 { exit(1) }
+    let label = ui_label(12, 12, "Ready for input test") ui_draw()
+    while ui_key != 115 { if ui_event() == UI_CLOSED { exit(2) } }
+    let busy = ui_same(mode, "busy")
+    if busy { ui_busy_input(1) }
+    wid_label[label] = "Consumer paused" ui_show(label)
+    wait_set(0, 0, 5000)
+    var counts[5] var received[EVENT_WORDS]
+    while window_event(received) > 0 {
+        let kind = received[EVENT_OFF_KIND / 3]
+        if kind == EVENT_KEY {
+            if received[EVENT_OFF_C / 3] == 1 { counts[1] = counts[1] + 1 }
+            else { counts[0] = counts[0] + 1 }
+        }
+        if kind == EVENT_MOUSE { counts[2] = counts[2] + 1 }
+        if kind == EVENT_CLOSE { counts[3] = counts[3] + 1 }
+    }
+    if busy { ui_busy_input(0) }
+    if file_save("/input-result", counts, 5) < 0 { exit(3) }
+    wid_label[label] = "Input resumed" ui_show(label)
+    while 1 {
+        ui_event()
+        if ui_key == 102 {
+            counts[4] = 1
+            if file_save("/input-result", counts, 5) < 0 { exit(4) }
+            exit(0)
+        }
+    }
+}

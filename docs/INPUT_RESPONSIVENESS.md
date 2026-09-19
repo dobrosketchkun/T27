@@ -1,0 +1,59 @@
+# Input responsiveness
+
+Implemented for ISA 2.6 / application ABI 1.7.
+
+The input path distinguishes deliberate presses, automatic repeats and release.
+The keyboard device keeps at most one repeat waiting. The guest window queue and
+graphical terminal queue independently enforce the same limit, so draining the
+device cannot transfer an unbounded repeat backlog into an application. Releasing
+a key or losing native host-window focus cancels pending repeats. Deliberate
+keypresses, including consecutive identical characters, retain their order and
+are not coalesced. An edit already being executed can finish after release.
+
+Native and WebAssembly frontends report repeat/release separately. `KBD_ACTION`
+describes the event last read from `KBD_EVENT`: 0 press, 1 repeat, -1 cancellation.
+Cancellation applies to pending repeats, not ordinary input. A still-held key can
+produce fresh repeats after another key is released. GUI key events expose the
+repeat marker in field C; releases are consumed by the kernel.
+
+`window_control(id, 8, busy)` sets an explicit input boundary for synchronous
+operations. Both transitions discard queued key/mouse input for that window;
+while busy, new key/mouse events are ignored. Close, focus and resize events are
+retained. Other windows, title-bar movement and desktop shortcuts remain usable.
+`ui_busy_input()` also resets toolkit mouse gestures so a release cannot complete
+a stale click. This is not a general rule that discards old typed text by age.
+
+Browse uses this boundary for the complete page load, including redirects,
+local-page reads and error exits. Clicking or scrolling during loading cannot
+activate links or move the newly loaded page afterward. Loading remains
+synchronous; this change does not add background navigation or network cancel.
+
+## Validation
+
+- Device tests inject 1000 repeats, check the bound and verify that release
+  retains two deliberate identical presses.
+- A real guest window stalls for five guest seconds. Tests confirm one pending
+  held repeat, none after release, preserved ordinary typing, discarded busy
+  clicks/wheel/keys, retained Close, and accepted fresh input after resuming.
+- The same stalled-consumer checks cover the graphical terminal input queue.
+- Write receives an initial Enter, 300 repeat events and a release. Saving after
+  release and again after a longer run produces identical text (114 newlines in
+  the tested run), with no continuing edit backlog.
+- A real TLS Gemini fixture withholds its response until the input burst has
+  reached the device. Repeated clicks and scrolling produce just one request;
+  the resulting page stays at its top.
+- Native fast checks and the WebAssembly release build pass. Existing desktop
+  and document workflows pass, including save/cancel/discard and reboot.
+- Current executable headers run and obsolete headers are rejected. The guest
+  compiler/assembler build a multi-file application; source debugging, repair
+  and reboot pass with the regenerated ISA 2.6 / ABI 1.7 SDK.
+
+The regression fixtures are `tests/reliability/gui_input.py` and
+`tests/reliability/input_browse.py`, included in the integration suite. The native
+input test script accepts `ESC[code;modifiers;actionu`; the optional action uses
+the device values above. This is a test injection extension, not terminal output.
+
+Local logs: `build/input-fast.log`, `input-queues.log`, `input-write.log`,
+`input-console.log`, `input-browse.log`, `input-workflows.log`, `input-abi.log`
+and `input-development.log`. No compatibility path is retained for old images;
+the full system and guest SDK are rebuilt against the current contracts.
