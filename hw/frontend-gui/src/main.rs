@@ -48,8 +48,8 @@ usage: t27-gui [options]
                           (what is typed on the standard input is played the
                           same way, one key a frame: control and a letter as
                           the byte a terminal sends, and a NUL to wait a frame)
-    --time <seconds|now>  what the clock starts at (default 0, the epoch;
-                          `now` asks the host, for somebody sitting at it)
+    --time <seconds|now>  what the clock starts at (default now interactively;
+                          scripted --frames runs default to epoch 0)
     --restore <file>      start from a snapshot taken by any front end
     --net <port>          put this machine on a segment, listening on this port
     --net-peer <where>    another machine on the segment: host:port, or a bare
@@ -75,6 +75,7 @@ struct Options {
     screenshot: Option<String>,
     restore: Option<String>,
     time: Option<i64>,
+    wall_clock: bool,
     net: Option<u16>,
     net_peers: Vec<String>,
     net_address: Option<i64>,
@@ -107,10 +108,9 @@ fn parse_options() -> Result<Options, String> {
             "--stats" => options.stats = true,
             "--frames" => options.frames = Some(parse(value("--frames")?, "--frames")?),
             "--time" => {
-                // A test wants the same clock every run and gets the epoch by
-                // saying nothing. A person wants today's date on the files
-                // they write, and asks for it with `now`.
+                // Numeric epochs are deterministic. `now` follows wall time.
                 let text = value("--time")?;
+                options.wall_clock = text == "now";
                 options.time = Some(if text == "now" {
                     std::time::SystemTime::now()
                         .duration_since(std::time::UNIX_EPOCH)
@@ -128,6 +128,15 @@ fn parse_options() -> Result<Options, String> {
             }
             other => return Err(format!("unknown option {other}")),
         }
+    }
+    if options.time.is_none() && options.frames.is_none() && options.restore.is_none() {
+        options.wall_clock = true;
+        options.time = Some(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_err(|_| "the host's clock is before the epoch")?
+                .as_secs() as i64,
+        );
     }
     Ok(options)
 }
@@ -595,7 +604,11 @@ fn main() -> Result<(), String> {
     if let Some(seconds) = options.time
         && let Some(rtc) = machine.device_as::<Rtc>(t27_core::isa::dev::RTC_SLOT as usize)
     {
-        *rtc = Rtc::new(seconds as i128);
+        *rtc = if options.wall_clock {
+            Rtc::wall_clock(seconds as i128)
+        } else {
+            Rtc::new(seconds as i128)
+        };
     }
     // A modem with a socket behind it. The machine has the hardware whatever
     // happens; this is what makes it able to reach something.

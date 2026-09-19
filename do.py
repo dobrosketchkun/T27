@@ -600,7 +600,7 @@ def cmd_boot(argv: list[str]) -> int:
         # so the desktop's panel showed 00:00 and every file anybody wrote was
         # dated 1970.
         return subprocess.call(
-            [str(FAST_GUI), *windowed, "--disk-out", str(disk), "--time", now, *rest]
+            [str(FAST_GUI), *windowed, "--disk-out", str(disk), "--time", "now", *rest]
         )
     # No step limit: a budget is a way of noticing a test has wedged, and
     # somebody sitting at a prompt has not wedged.

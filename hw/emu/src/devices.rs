@@ -805,6 +805,7 @@ impl Device for MachineInfo {
 // ─── real-time clock ───────────────────────────────────────────────────────
 
 pub struct Rtc {
+    wall: Option<std::time::Instant>,
     base: i128,
     now_ns: i128,
     latched_high: i64,
@@ -816,18 +817,28 @@ impl Rtc {
     /// which advances a fixed amount per instruction. Time passes, and it
     /// passes the same way every run.
     ///
-    /// A conformance case starts at the epoch. A person's session starts now,
-    /// because `do.py boot` passes the host's time in.
+    /// Interactive graphical sessions use `wall_clock` instead.
     pub fn new(unix_seconds: i128) -> Self {
         Self {
+            wall: None,
             base: unix_seconds,
             now_ns: 0,
             latched_high: 0,
         }
     }
 
+    /// Interactive hardware follows elapsed host time, independent of CPU speed.
+    pub fn wall_clock(unix_seconds: i128) -> Self {
+        let mut clock = Self::new(unix_seconds);
+        clock.wall = Some(std::time::Instant::now());
+        clock
+    }
+
     fn seconds(&self) -> i128 {
-        self.base + self.now_ns / 1_000_000_000
+        self.base + match self.wall {
+            Some(start) => start.elapsed().as_secs() as i128,
+            None => self.now_ns / 1_000_000_000,
+        }
     }
 }
 
@@ -868,11 +879,16 @@ impl Device for Rtc {
     }
 
     fn save(&self) -> Vec<i64> {
-        vec![self.base as i64, self.latched_high]
+        // Freeze the observed time into the snapshot's deterministic timeline.
+        vec![
+            (self.seconds() - self.now_ns / 1_000_000_000) as i64,
+            self.latched_high,
+        ]
     }
 
     fn load(&mut self, state: &[i64]) {
         if state.len() >= 2 {
+            self.wall = None;
             self.base = state[0] as i128;
             self.latched_high = state[1];
         }
@@ -936,5 +952,25 @@ impl Device for HostBridge {
 
     fn take_idle(&mut self) -> bool {
         std::mem::take(&mut self.idle)
+    }
+}
+
+#[cfg(test)]
+mod rtc_wall_tests {
+    use super::*;
+    #[test]
+    fn wall_clock_ignores_emulated_cpu_speed_and_snapshots_as_deterministic() {
+        let mut clock = Rtc::wall_clock(1_800_000_000);
+        clock.wall = Some(std::time::Instant::now() - std::time::Duration::from_secs(65));
+        clock.tick(9_000_000_000_000);
+        let seconds = clock.read(0).unwrap();
+        assert!((1_800_000_065..1_800_000_070).contains(&seconds));
+        let state = clock.save();
+        let mut restored = Rtc::new(0);
+        restored.load(&state);
+        restored.tick(9_000_000_000_000);
+        assert!((seconds..seconds + 2).contains(&restored.read(0).unwrap()));
+        restored.tick(9_001_000_000_000);
+        assert!((seconds + 1..seconds + 3).contains(&restored.read(0).unwrap()));
     }
 }
