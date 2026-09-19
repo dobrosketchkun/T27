@@ -1,0 +1,35 @@
+// Exercise the real image builder's manifest parser without writing a disk.
+func manifest_need(ok) { if ok == 0 { warn("FAIL image manifest\n") exit(1) } }
+func manifest_file(path, data, words) {
+    let fd = open(path, OPEN_WRITE)
+    manifest_need(fd >= 0 && write(fd, data, words) == words && close(fd) == 0)
+}
+func manifest_rejected() {
+    let pid = spawn("guest-check", "guest-check child", -1, -1, -1)
+    manifest_need(pid >= 0 && wait(pid) == 1)
+}
+func main() {
+    var role[16]
+    if arg(1, role, 16) >= 0 { read_manifest("/manifest") exit(0) }
+    manifest_file("/one space", "one", 3)
+    manifest_file("/two", "two", 3)
+    let contents = "\n/one space\n\n/two"
+    manifest_file("/manifest", contents, length_of(contents))
+    read_manifest("/manifest")
+    manifest_need(src_count == 2 && same_line(src_path[0], "/one space") && same_line(src_path[1], "/two"))
+    manifest_need(src_words[0] == 3 && src_run[0] == 0)
+    var invalid[PATH_WORDS + 1]
+    var i = 0
+    while i < PATH_WORDS { invalid[i] = 97 i = i + 1 }
+    invalid[PATH_WORDS] = 10
+    manifest_file("/manifest", invalid, PATH_WORDS + 1) manifest_rejected()
+    invalid[0] = 0 invalid[1] = 10
+    manifest_file("/manifest", invalid, 2) manifest_rejected()
+    manifest_file("/manifest", "/absent\n", 8) manifest_rejected()
+    manifest_file("/manifest", "/system\n", 8) manifest_rejected()
+    let fd = open("/manifest", OPEN_WRITE)
+    i = 0
+    while i <= MAX_FILES { manifest_need(write(fd, "/two\n", 5) == 5) i = i + 1 }
+    manifest_need(close(fd) == 0) manifest_rejected()
+    puts("image manifest checks passed\n") exit(0)
+}

@@ -43,5 +43,23 @@ func main() {
     invalid[0] = 192 invalid[1] = 128
     large_need(file_save("/invalid", invalid, 2) == 0, 18)
     large_need(import_utf8("/invalid") < 0 && row_len[0] == 3 && @line_at(0) == 233, 19)
+    // Exhaust reusable heap space under the current page ceiling. Undo must
+    // retain its whole group on failure and remain usable after memory returns.
+    caret_line = 0 caret_col = 0 edit_begins() insert_char(81)
+    let saved_undo = undo_count
+    var ceiling[3] var usage[3] var held[729]
+    syscall(SYS_LIMITS, 0, ceiling) syscall(SYS_LIMITS, 2, usage)
+    ceiling[0] = usage[0]
+    large_need(syscall(SYS_LIMITS, 1, ceiling) == 0, 20)
+    var held_count = 0
+    while held_count < 729 {
+        let block = try_alloc(16384)
+        if block == 0 { break }
+        held[held_count] = block held_count = held_count + 1
+    }
+    large_need(held_count < 729 && undo() == 0 && document_error == 1, 21)
+    large_need(undo_count == saved_undo && row_len[0] == 4 && @line_at(0) == 81, 22)
+    while held_count > 0 { held_count = held_count - 1 free(held[held_count]) }
+    large_need(undo() == 1 && row_len[0] == 3 && @line_at(0) == 233, 23)
     puts("large document checks passed\n") exit(0)
 }

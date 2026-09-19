@@ -49,7 +49,7 @@ func fail(message) {
 }
 
 func usage() {
-    warn("usage: mkimg <kernel.texe> <file>...\n")
+    warn("usage: mkimg <kernel.texe> <file>... | <kernel.texe> --manifest <list>\n")
     exit(1)
 }
 
@@ -310,28 +310,12 @@ func main() {
         fail("there is no blank disk in the second drive")
     }
 
-    // Everything after the kernel, sorted by name: the host lays a directory
-    // out in name order and the two are compared byte for byte.
-    var i = 2
-    while i < count {
-        if src_count >= MAX_FILES {
-            fail("more files than this will put on a disk")
-        }
-        arg(i, scratch, PATH_WORDS)
-        let keep = alloc(PATH_WORDS * 3)
-        copy_text(keep, scratch)
-        src_path[src_count] = keep
-        src_name[src_count] = last_part(keep)
-        if stat(keep, about) <= 0 {
-            fail("cannot find one of those files")
-        }
-        src_words[src_count] = about[DIR_OFF_LENGTH / 3]
-        // A permission is a trit: +1 yes, -1 no, 0 nobody has said. Asking
-        // whether it is *not zero* makes a refusal into a yes, and every
-        // picture on the disk came out marked as a program.
-        src_run[src_count] = is_runnable(about) > 0
-        src_count = src_count + 1
-        i = i + 1
+    if arg(2, scratch, PATH_WORDS) >= 0 && same_line(scratch, "--manifest") {
+        if count != 4 || arg(3, scratch, PATH_WORDS) < 0 { usage() }
+        read_manifest(scratch)
+    } else {
+        var i = 2
+        while i < count { arg(i, scratch, PATH_WORDS) add_source(scratch) i = i + 1 }
     }
     sort_sources()
 
@@ -488,4 +472,38 @@ func sort_sources() {
         src_run[k] = run
         i = i + 1
     }
+}
+
+func add_source(path) {
+    if src_count >= MAX_FILES { fail("more files than this will put on a disk") }
+    let keep = alloc(PATH_WORDS * 3)
+    copy_text(keep, path)
+    src_path[src_count] = keep src_name[src_count] = last_part(keep)
+    if stat(keep, about) <= 0 { warn(keep) warn(": ") fail("cannot find input file") }
+    if about[DIR_OFF_KIND / 3] != KIND_FILE { fail("input must be a regular file") }
+    src_words[src_count] = about[DIR_OFF_LENGTH / 3]
+    src_run[src_count] = is_runnable(about) > 0
+    src_count = src_count + 1
+}
+
+func read_manifest(path) {
+    let fd = open(path, OPEN_READ)
+    if fd < 0 { fail("cannot open manifest") }
+    var line[PATH_WORDS]
+    var character[1]
+    var used = 0
+    while 1 {
+        let got = read(fd, character, 1)
+        if got < 0 { fail("cannot read manifest") }
+        if got == 0 { if used > 0 { line[used] = 0 add_source(line) } break }
+        if character[0] == 10 {
+            line[used] = 0
+            if used > 0 { add_source(line) }
+            used = 0
+        } else {
+            if character[0] == 0 || used >= PATH_WORDS - 1 { fail("invalid manifest path") }
+            line[used] = character[0] used = used + 1
+        }
+    }
+    close(fd)
 }

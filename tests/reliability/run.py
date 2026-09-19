@@ -84,4 +84,5 @@ if __name__ == "__main__":
         or guest_test("sw/user/runapp", "runapp.t27", "runapp", "application policy checks passed", programs=("runapp",))
         or guest_test("sw/user/bootctl", "bootctl.t27", "release", "release integrity checks passed")
         or guest_test("sw/user/ps", "ps.t27", "metrics", "process measurement checks passed")
+        or guest_test("sw/user/mkimg", "mkimg.t27", "image_manifest", "image manifest checks passed")
         or guest_test("sw/user/grow", "grow.t27", "lifecycle", "lifecycle checks passed", ram=4782969))

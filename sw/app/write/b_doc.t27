@@ -510,6 +510,10 @@ func undo() -> word {
     if undo_count <= 0 {
         return 0
     }
+    // Reversing a join may allocate a row. Keep the complete edit and its
+    // journal if any part of the inverse group cannot fit.
+    if edit_transaction_begin() < 0 { document_error = 1 return 0 }
+    document_error = 0
     let group = @(undo_slot(undo_count - 1) + 12)
     recording = 0
     while undo_count > 0 {
@@ -518,9 +522,12 @@ func undo() -> word {
         }
         undo_count = undo_count - 1
         undo_one(undo_count)
+        if document_error { break }
     }
     recording = 1
+    if document_error { edit_transaction_end() return 0 }
     drop_mark()
     changed = 1
+    edit_transaction_end()
     return 1
 }

@@ -43,19 +43,28 @@ func main() {
     check(line_count == 2 && row_len[0] == 200 && row_len[1] == 200)
     check(@(line_at(0) + 199 * 3) == 65 && @line_at(1) == 66)
     check(save("/editor-check") == 0)
-    // Opening under exhausted address space must preserve unsaved text and
+    // Opening under exhausted heap space must preserve unsaved text and
     // its undo history, close the input, and permit retry after freeing memory.
     caret_line = 0 caret_col = 0
     edit_begins()
     insert_char(90)
     let old_text = text
     let old_undo = undo_count
-    let held = try_alloc(14348907 - syscall(SYS_SBRK, 0) - PAGE_TRYTES)
-    check(held != 0)
+    var ceiling[3] var usage[3] var held[729]
+    syscall(SYS_LIMITS, 0, ceiling) syscall(SYS_LIMITS, 2, usage)
+    ceiling[0] = usage[0]
+    check(syscall(SYS_LIMITS, 1, ceiling) == 0)
+    var held_count = 0
+    while held_count < 729 {
+        let block = try_alloc(16384)
+        if block == 0 { break }
+        held[held_count] = block held_count = held_count + 1
+    }
+    check(held_count < 729)
     check(load("/editor-check") == -1)
     check(text == old_text && changed == 1 && undo_count == old_undo)
     check(line_count == 2 && row_len[0] == 201 && @line_at(1) == 66)
-    free(held)
+    while held_count > 0 { held_count = held_count - 1 free(held[held_count]) }
     check(load("/editor-check") == 0)
     check(line_count == 2 && row_len[0] == 200 && row_len[1] == 200)
     check(@line_at(0) == 65 && @line_at(1) == 66)

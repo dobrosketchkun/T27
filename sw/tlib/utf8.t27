@@ -86,7 +86,7 @@ func copy(input, output, importing) -> word {
             if size < 0 { return -1 }
             if used + size > 243 {
                 if write(output, buffer, used) != used { return -1 }
-                used = 0
+                used = 0 yield()
             }
             var i = 0
             while i < size { buffer[used] = octets[i] used = used + 1 i = i + 1 }

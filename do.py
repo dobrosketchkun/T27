@@ -376,7 +376,7 @@ def system_files() -> list[tuple[str, bytes]]:
     # Source shipped with the guest SDK, consumed by the guest compiler.
     sys.path.insert(0, str(ROOT / "tools"))
     import mkimage
-    for source in sorted(ULIB.glob("urt.*")) + [ROOT / "sw/flib/files.t27", ROOT / "sw/ilib/document.t27", ROOT / "sw/slib/session.t27", ROOT / "sw/plib/pixels.t27"]:
+    for source in sorted(ULIB.glob("urt.*")) + [ROOT / "sw/flib/files.t27", ROOT / "sw/ilib/document.t27", ROOT / "sw/slib/session.t27", ROOT / "sw/plib/pixels.t27", ROOT / "sw/tlib/utf8.t27"]:
         out.append((source.name, mkimage._words(
             [ord(c) for c in source.read_text(encoding="utf-8")])))
     # Pictures, as they are. Nothing converts them: the machine reads the PNG
@@ -1798,7 +1798,9 @@ def cmd_rebuild(argv: list[str]) -> int:
         script.append("rm w.tasm")
     # The data files come across as they are: a font is a font.
     data = [f"/system/{leaf}" for leaf, _ in system_files()]
-    script.append("mkimg kernel.texe " + " ".join(made[1:] + data))
+    manifest = "\n".join(made[1:] + data) + "\n"
+    image = mkimage.install(image, "build-files", mkimage._words([ord(c) for c in manifest]), False)
+    script.append("mkimg kernel.texe --manifest /apps/build-files")
     script.append("ls")
 
     disk = BUILD / "rebuild.timg"
@@ -1902,6 +1904,14 @@ def cmd_test(argv: list[str]) -> int:
             [sys.executable, str(ROOT / "tests/reliability/session_graphical.py")], cwd=ROOT)),
         ("native pixel handoff", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/pixels.py")], cwd=ROOT)),
+        ("graphical application cooperation", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/cooperation_graphical.py")], cwd=ROOT)),
+        ("text boundaries", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/textconv.py")], cwd=ROOT)),
+        ("large documents", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/large_document.py")], cwd=ROOT)),
+        ("directory search", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/search.py")], cwd=ROOT)),
         ("guest workstation", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/workstation.py")], cwd=ROOT)),
         ("guest development", lambda: subprocess.call(
