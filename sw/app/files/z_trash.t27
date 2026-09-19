@@ -23,10 +23,11 @@ func trash_store(source) -> word {
 func trash_restore(container) -> word {
     var origin[243] var item[243] var target[243] var info[DIR_ENTRY_WORDS]
     join(origin, container, "origin") join(item, container, "content")
+    if stat(origin, info) <= 0 || info[DIR_OFF_LENGTH / 3] > 242 { return -1 }
     let fd = open(origin, OPEN_READ)
     if fd < 0 { return -1 }
     let got = read(fd, target, 242) close(fd)
-    if got <= 0 || got >= 242 { return -1 }
+    if got <= 0 || got > 242 { return -1 }
     target[got] = 0
     if target[0] != PATH_SEPARATOR || stat(target, info) != 0 { return -1 }
     if rename(item, target) < 0 { return -1 }

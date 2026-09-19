@@ -79,7 +79,7 @@ var ask_label = -1
 var ask_field = -1
 var ask_ok = -1
 var ask_cancel = -1
-var ask_text[300]
+var ask_text[URL_MAX_BYTES]
 
 // Colours, once the toolkit has said what its own are.
 var ink_link = 0

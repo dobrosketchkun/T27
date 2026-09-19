@@ -33,7 +33,7 @@ func help_filter() {
 }
 func main() {
     if ui_open("Help", 1000, 590) < 0 { exit(1) }
-    ui_minimum(640, 400)
+    ui_minimum(960, 400)
     let heading = ui_heading(0, 0, "Desktop guide") ui_pack(heading, -1, 1, 36)
     search_box = ui_field(0, 0, 300) field_hint[search_box] = "Search applications, shortcuts or problems"
     ui_pack(search_box, -1, 1, 38)

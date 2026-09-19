@@ -141,6 +141,9 @@ SHOTS = [
     ("write", "write /notes.txt &\n", shot_write),
     ("paint", "paint &\n", shot_paint),
     ("view", "view /system/tall.png &\n", shot_view),
+    ("calc", "calc &\n", lambda s: (s.wait(150), s.type("sqrt(2)\n"), s.wait(200))),
+    ("help", "/system/help &\n", lambda s: s.wait(500)),
+    ("archives", "archives &\n", lambda s: s.wait(500)),
     ("launcher", "", lambda s: s.wait(400)),
     ("desktop", "", lambda s: s.wait(200)),
     ("settings", "", lambda s: s.wait(500)),
@@ -196,7 +199,7 @@ def take(gui: Path, rom: Path, disk: Path, name: str, typed: str, build) -> Path
                 typed_script += "\0" * 100 + "settings\n"
             if name == "settings-dark":
                 spaced = "\0" * 10
-                typed_script += "\0" * 120 + spaced.join(["\t", "\t", "\r", "\t", "\t", "\r", "\t", "\r"])
+                typed_script += "\0" * 120 + spaced.join(["\t", "\t", "\r", "\t", "\t", "\r", "\t", "\t", "\t", "\r"])
                 typed_script += "\0" * 100 + spaced.join(["\t", "\x1b[B", "\x1b[9;2u", "\r"])
     else:
         if name != "shell":

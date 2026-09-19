@@ -1,0 +1,70 @@
+"""Rendered workflows for document transport, utilities, context help and viewing."""
+from pathlib import Path
+import subprocess
+import sys
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+import do
+
+
+def run(image=None):
+    do.require_conda_env()
+    if image is None:
+        do.cargo_build_fast()
+        image, _ = do.assemble("sw/kernel")
+    do.tas_module()
+    import mkimage
+    from PIL import Image
+    from ui_reader import locate
+    from tas.generated import isa
+    def launch(name, script, frames=1400, mouse=""):
+        shot = do.BUILD / (name + ".ppm")
+        after = shot.with_suffix(".timg")
+        result = subprocess.run([str(do.FAST_GUI), "--rom", str(do.build_rom()),
+            "--disk", str(image), "--disk-out", str(after), "--frames", str(frames),
+            "--mouse", do.desktop_mouse(mouse) if mouse else "", "--screenshot", str(shot)],
+            input=do.desktop_keys(script).encode(), capture_output=True, timeout=200)
+        assert result.returncode == 0, result.stderr.decode(errors="replace")
+        Image.open(shot).save(shot.with_suffix(".png"))
+        return shot, mkimage.read_tree(after.read_bytes())
+    pause = "\0" * 100
+    script = "write /workspace/source\n" + pause + "Clipboard survives" + "\x01\x03\x13"
+    script += pause + "\x0f" + pause + "/workspace/source\n" + pause + "\x0e" + pause + "\x16"
+    script += pause + "\x13" + pause + "/workspace/pasted\n" + pause
+    shot, tree = launch("gui-picker-clipboard", script, 1900)
+    assert do._guest_text(tree["workspace"][1], "source") == "Clipboard survives"
+    assert do._guest_text(tree["workspace"][1], "pasted") == "Clipboard survives"
+    assert locate(shot, "Recover...") and locate(shot, "Edit") and locate(shot, "View")
+    print("ok: picker transport preserves clipboard across open and save", flush=True)
+    shot, tree = launch("gui-calc-launcher", "runapp /system/calc\n" + pause + "sqrt(2)\n" + pause, 750)
+    assert locate(shot, "1.414", style=2)
+    shot, tree = launch("gui-help-context", "runapp /system/calc\n" + pause + f"\x1b[{isa.KEY_F1};1u" + pause, 900)
+    assert locate(shot, "Desktop guide", style=2)
+    assert locate(shot, "Calculator: enter an expression and press Enter.")
+    print("ok: confined calculator and contextual Help", flush=True)
+    shot, tree = launch("gui-view-fit", "view /system/testcard.png\n" + pause, 700)
+    assert locate(shot, "Properties") and locate(shot, "160 x 120 pixels | 100% | testcard.png")
+    shot, tree = launch("gui-view-rotate", "view /system/testcard.png\n" + pause + "r", 700)
+    # Clockwise rotation moves the top-left red strip to the top-right quadrant.
+    pixels = Image.open(shot)
+    assert max(abs(a-b) for a,b in zip(pixels.getpixel((570, 350)), (200, 40, 40))) <= 12
+    print("ok: native image fit and clockwise rotation", flush=True)
+    script = "mkdir /workspace/project\necho important > /workspace/project/note\narchives\n" + pause
+    script += "/workspace/backup.t27ar\t\t/workspace/project\t\t\r" + pause * 2
+    # Back from Create through Inspect to the folder field; extraction uses a new folder.
+    script += "\x1b[9;2u" + "\x1b[9;2u" + "\x01/workspace/restored\t\t\t\r" + pause * 2
+    shot, tree = launch("gui-archive-roundtrip", script, 1700)
+    assert "backup.t27ar" in tree["workspace"][1]
+    assert do._guest_text(tree["workspace"][1]["restored"][1], "note") == "important\n"
+    print("ok: graphical archive create and extraction", flush=True)
+    # Open a selected document through Files and the real delegation broker.
+    script = "echo original > /workspace/delegated\nfiles /workspace\n" + "\0" * 350 + "\x01updated\x13"
+    mouse = ";".join(["400,303,-"] * 220 + ["400,303,l", "400,303,-"] + ["400,303,-"] * 4 + ["400,303,l", "400,303,-"])
+    shot, tree = launch("gui-files-document", script, 1100, mouse)
+    assert do._guest_text(tree["workspace"][1], "delegated") == "updated"
+    print("ok: Files -> delegated Write -> atomic save", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(run())

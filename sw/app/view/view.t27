@@ -139,14 +139,39 @@ func viewer_draw() {
     var x0 = 0 var y0 = 42
     if display_width < win_w { x0 = divide(win_w - display_width, 2) }
     if display_height < win_h - 80 { y0 = 42 + divide(win_h - 80 - display_height, 2) }
-    let pixels = try_alloc(width * height * 3)
-    if pixels == 0 { ui_copy(viewer_message, "Not enough memory to draw at this window size") }
-    else {
-        var y = 0 while y < height {
-            var x = 0 while x < width { pixels[y * width + x] = viewer_pixel(x + left, y + top) x = x + 1 }
-            y = y + 1
+    var drawn = 0
+    if zoom_percent == 100 && rotation == 0 {
+        draw_image(x0 - left, y0, pic_width, height, pic_pixels + top * pic_width * 3)
+        drawn = 1
+    } else {
+        let pixels = try_alloc(width * height * 3) let columns = try_alloc(width * 3)
+        if pixels != 0 && columns != 0 {
+            var x = 0
+            while x < width {
+                let sx = divide((x + left) * 100, zoom_percent)
+                if rotation == 0 { columns[x] = sx }
+                if rotation == 1 { columns[x] = (pic_height - 1 - sx) * pic_width }
+                if rotation == 2 { columns[x] = pic_width - 1 - sx }
+                if rotation == 3 { columns[x] = sx * pic_width }
+                x = x + 1
+            }
+            var y = 0
+            while y < height {
+                let sy = divide((y + top) * 100, zoom_percent)
+                var base = sy * pic_width
+                if rotation == 1 { base = sy }
+                if rotation == 2 { base = (pic_height - 1 - sy) * pic_width }
+                if rotation == 3 { base = pic_width - 1 - sy }
+                let source = pic_pixels + base * 3 let target = pixels + y * width * 3
+                x = 0 while x < width { target[x] = source[columns[x]] x = x + 1 }
+                y = y + 1
+            }
+            draw_image(x0, y0, width, height, pixels) drawn = 1
         }
-        draw_image(x0, y0, width, height, pixels) free(pixels)
+        free(pixels) free(columns)
+    }
+    if drawn == 0 { ui_copy(viewer_message, "Not enough memory to draw at this window size") }
+    else {
         ui_copy(viewer_message, "") ui_number(viewer_message, 0, pic_width)
         ui_append(viewer_message, " x ") ui_number(viewer_message, length_of(viewer_message), pic_height)
         ui_append(viewer_message, " pixels | ") ui_number(viewer_message, length_of(viewer_message), zoom_percent)

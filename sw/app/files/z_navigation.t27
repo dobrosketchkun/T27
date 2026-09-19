@@ -129,8 +129,9 @@ func properties() {
     if chosen_path(path) < 0 { say("Choose a file first") return }
     if stat(path, entry) <= 0 { say("Cannot read properties") return }
     var details[324]
-    copy_line(details, path, 243)
-    ui_append(details, " | ") ui_number(details, length_of(details), entry[DIR_OFF_LENGTH / 3])
-    ui_append(details, " words | mode ") ui_number(details, length_of(details), entry[DIR_OFF_MODE / 3])
-    ui_confirm("Properties", details, "Close")
+    ui_copy(details, "File | ")
+    if entry[DIR_OFF_KIND / 3] == KIND_DIRECTORY { ui_copy(details, "Folder | ") }
+    ui_number(details, length_of(details), entry[DIR_OFF_LENGTH / 3])
+    ui_append(details, " native words | mode ") ui_number(details, length_of(details), entry[DIR_OFF_MODE / 3])
+    ui_confirm(path, details, "Close")
 }

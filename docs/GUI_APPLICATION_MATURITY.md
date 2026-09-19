@@ -6,29 +6,29 @@ All application behavior runs in the guest. No compatibility layer is required.
 
 ## 1. Shared document workflow
 
-- [ ] Consistent Open/Save behavior, explicit overwrite decisions, recent files.
-- [ ] Files navigation history, breadcrumbs, bookmarks and sorting.
-- [ ] Files multiple selection, properties and explicit Open With.
-- [ ] Recoverable Trash with collision-safe restore; checked copy/move progress.
-- [ ] Write visible document switching, line numbers, indentation and encoding
+- [x] Consistent Open/Save behavior, explicit overwrite decisions, recent files.
+- [x] Files navigation history, breadcrumbs, bookmarks and sorting.
+- [x] Files multiple selection, properties and explicit Open With.
+- [x] Recoverable Trash with collision-safe restore; checked copy/move progress.
+- [x] Write visible document switching, line numbers, indentation and encoding
   information; expose existing find/replace, go-to-line and recovery facilities.
-- [ ] Validate Files -> Write -> save -> find -> archive -> restore.
+- [x] Validate Files -> Write -> save -> find -> archive -> restore.
 
 ## 2. Reading and discovery
 
-- [ ] Browse forward/back history, bookmarks, saved pages and downloads,
+- [x] Browse forward/back history, bookmarks, saved pages and downloads,
   local document links, clear origin and complete-response/error handling.
-- [ ] Searchable offline Help for applications, shortcuts and troubleshooting,
+- [x] Searchable offline Help for applications, shortcuts and troubleshooting,
   reachable from application context.
-- [ ] View fit/actual size, zoom, pan, rotation, properties and folder navigation.
+- [x] View fit/actual size, zoom, pan, rotation, properties and folder navigation.
 
 ## 3. Utilities and maintenance
 
-- [ ] Calculator: expressions, parentheses, reusable results/history, scientific
+- [x] Calculator: expressions, parentheses, reusable results/history, scientific
   operations and decimal/balanced-ternary programmer representation.
-- [ ] Archive Manager: inspect/create/extract through the existing guest archive
+- [x] Archive Manager: inspect/create/extract through the existing guest archive
   command, destination selection, progress/cancellation and useful errors.
-- [ ] Settings and Tasks: organized preferences, storage/resource visibility and
+- [x] Settings and Tasks: organized preferences, storage/resource visibility and
   understandable process management.
 
 ## 4. Acceptance and documentation
@@ -47,4 +47,14 @@ limits must be visible and documented, never implemented as silent truncation.
 
 ## Evidence and implementation notes
 
-Pending implementation.
+The application features in sections 1–3 are implemented. Guest tests pass for
+Trash/restore collision handling, recent files, archive roundtrips, calculator
+arithmetic/errors, UTF-8 rendering/history, and viewer coordinate transforms.
+Rendered checks cover clipboard-preserving Open/Save, normal policy launches,
+contextual Help, image fit/rotation and archive create/extract. Final integration,
+updated layout assertions and guest reproduction are in progress.
+
+The scope and concrete limits are in [GUI_APPLICATIONS.md](GUI_APPLICATIONS.md).
+The calculator uses bounded three-decimal fixed point; downloads are bounded and
+synchronous; archive operations reuse the existing command. These are intentional
+limits of this implementation, not claims of desktop Linux feature parity.

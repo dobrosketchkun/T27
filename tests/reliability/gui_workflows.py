@@ -81,7 +81,7 @@ def run(image=None):
     spaced = "\0" * 10
     # Light -> Dark, Standard -> Larger, Apply, background list -> Midnight,
     # Shift+Tab back to Apply. Both pointer-free navigation and persistence.
-    controls = spaced.join(["\t", "\t", "\r", "\t", "\t", "\r", "\t", "\r"])
+    controls = spaced.join(["\t", "\t", "\r", "\t", "\t", "\r", "\t", "\t", "\t", "\r"])
     controls += "\0" * 100 + spaced.join(["\t", "\x1b[B", key(9, 2), "\r"])
     shot, dark_disk, tree, _ = launch("desktop-dark", settings + controls, frames=1000)
     assert mkimage._word_at(tree["settings"][1]["appearance"][1], 0) == 4

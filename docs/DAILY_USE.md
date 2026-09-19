@@ -134,3 +134,7 @@ snap/minimize state. Recovery remains available if the graphical session fails.
 
 Terminal workflows, command reference, full-screen editing, backups and shell
 automation are documented in [Working in the terminal](TERMINAL.md).
+
+Desktop document workflows, Trash and recovery, Gemini saved pages, image viewing,
+Calculator, Archive Manager and offline Help are documented in
+[Working with desktop applications](GUI_APPLICATIONS.md).

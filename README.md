@@ -114,3 +114,7 @@ t27     --rom rom.bin --disk disk.timg                        # on a terminal
 
 Terminal workflows, command reference, full-screen editing, backups and shell
 automation are documented in [Working in the terminal](docs/TERMINAL.md).
+
+Desktop document workflows, Trash and recovery, Gemini saved pages, image viewing,
+Calculator, Archive Manager and offline Help are documented in
+[Working with desktop applications](docs/GUI_APPLICATIONS.md).

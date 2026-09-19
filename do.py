@@ -1914,6 +1914,8 @@ def cmd_test(argv: list[str]) -> int:
             [sys.executable, str(ROOT / "tests/reliability/gui_files.py")], cwd=ROOT)),
         ("GUI calculator", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/gui_calc.py")], cwd=ROOT)),
+        ("GUI application workflows", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/gui_applications.py")], cwd=ROOT)),
         ("GUI reading", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/gui_reading.py")], cwd=ROOT)),
         ("terminal presentation", lambda: subprocess.call(

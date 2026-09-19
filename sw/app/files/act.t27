@@ -230,6 +230,10 @@ func remove_chosen() {
 // Return the selected path on stdout, with status zero on success. Whoever ran
 // this is waiting on exactly that.
 func choose_done() {
+    if choosing == 3 {
+        if write(FD_STDOUT, here, length_of(here)) != length_of(here) { exit(1) }
+        exit(0)
+    }
     if @field_at(name_field) == 0 {
         say("no name")
         present()
@@ -403,10 +407,7 @@ func menu_chose(item) {
     if item == 10 {
         if chosen_path(path) < 0 { return }
         if ui_confirm("Permanently delete?", path, "Delete permanently") == 0 { return }
-        let program = "rm"
-        if row_is_dir[wid_value[main_list]] { say("Restore folder first; use rm -r to remove permanently") return }
-        if run_and_wait(program, path, 0) != 0 { say_outcome("Delete failed") return }
-        gather() ui_draw() return
+        delete_permanently(path) return
     }
     if item == MENU_OPEN {
         open_row(wid_value[main_list])

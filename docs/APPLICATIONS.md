@@ -486,3 +486,7 @@ Host `do.py install` brings external files in as octets; convert imported text
 inside the guest. Export text first, then use the host transfer commands described
 in [TOOLS.md](TOOLS.md). Native guest sources and documents must not be mistaken
 for UTF-8 octet files.
+
+Desktop document workflows, Trash and recovery, Gemini saved pages, image viewing,
+Calculator, Archive Manager and offline Help are documented in
+[Working with desktop applications](GUI_APPLICATIONS.md).

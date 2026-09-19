@@ -618,6 +618,7 @@ func build_codes(t) {
 // can be stored at half the width or half the height, and the ones that are
 // have to be stretched back afterwards.
 func read_frame(at) -> word {
+    if comp_count != 0 { return pic_says("multiple JPEG frames are not supported") }
     if jpeg_byte(at) != 8 {
         return pic_says("more than eight bits a sample")
     }
@@ -668,9 +669,6 @@ func make_planes() -> word {
         let rows = mcu_down * comp_v[c] * 8
         comp_plane[c] = try_alloc(comp_stride[c] * rows * 3)
         if comp_plane[c] == 0 { return pic_says("not enough memory for JPEG plane") }
-        if comp_plane[c] == 0 {
-            return pic_says("no room for a picture this size")
-        }
         comp_pred[c] = 0
         c = c + 1
     }
@@ -863,7 +861,11 @@ func jpeg_parse(file, length) -> word {
 }
 
 func jpeg_read(file, length) -> word {
-    comp_count = 0 restart_every = 0
+    comp_count = 0 restart_every = 0 h_max = 1 v_max = 1
+    var clear_at = 0
+    while clear_at < QUANT_TABLES * 64 { jpeg_quant[clear_at] = 0 clear_at = clear_at + 1 }
+    clear_at = 0 while clear_at < HUFF_TABLES * 17 { huff_count[clear_at] = 0 huff_min[clear_at] = 0 huff_first[clear_at] = 0 clear_at = clear_at + 1 }
+    clear_at = 0 while clear_at < HUFF_TABLES * 256 { huff_val[clear_at] = 0 clear_at = clear_at + 1 }
     var c = 0 while c < 3 { comp_plane[c] = 0 c = c + 1 }
     let result = jpeg_parse(file, length)
     c = 0 while c < 3 { free(comp_plane[c]) comp_plane[c] = 0 c = c + 1 }

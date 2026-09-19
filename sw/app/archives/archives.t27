@@ -69,7 +69,9 @@ func main() {
     let choose = ui_button(0, 0, 96, 32, "Choose...") ui_pack(choose, path_row, 4, 96)
     archive_field = ui_field(0, 0, 600) ui_pack(archive_field, path_row, 0, 0)
     let destination = ui_label(0, 0, "Folder: existing source for Create; new destination for Extract") ui_pack(destination, -1, 1, 24)
-    folder_field = ui_field(0, 0, 600) ui_pack(folder_field, -1, 1, 40)
+    let folder_row = ui_panel(0, 0, 100, 56) ui_pack(folder_row, -1, 1, 56)
+    let choose_folder = ui_button(0, 0, 96, 32, "Choose...") ui_pack(choose_folder, folder_row, 4, 96)
+    folder_field = ui_field(0, 0, 600) ui_pack(folder_field, folder_row, 0, 0)
     let actions = ui_panel(0, 0, 100, 44) ui_pack(actions, -1, 1, 44)
     inspect_button = ui_button(0, 0, 120, 32, "Inspect") ui_pack(inspect_button, actions, 3, 120)
     create_button = ui_button(0, 0, 120, 32, "Create") ui_pack(create_button, actions, 3, 120)
@@ -81,13 +83,18 @@ func main() {
     ui_copy(log_path, ".archive-log-") ui_number(log_path, length_of(log_path), getpid())
     var path[243]
     if arg(1, path, 243) >= 0 { copy_line(field_at(archive_field), path, FIELD_MAX) field_length[archive_field] = length_of(path) field_reset(archive_field) }
-    ui_layout() ui_draw()
+    wid_focus = archive_field ui_layout() ui_draw()
     while 1 {
         let event = ui_event_within(250)
         if event == UI_CLOSED { archive_cancel() delete(log_path) exit(0) }
         if event == choose && worker < 0 {
             if ui_choose_file("open", field_at(archive_field), path) == 0 {
                 copy_line(field_at(archive_field), path, FIELD_MAX) field_length[archive_field] = length_of(path) field_reset(archive_field) ui_show(archive_field)
+            }
+        }
+        if event == choose_folder && worker < 0 {
+            if ui_choose_file("folder", field_at(folder_field), path) == 0 {
+                copy_line(field_at(folder_field), path, FIELD_MAX) field_length[folder_field] = length_of(path) field_reset(folder_field) ui_show(folder_field)
             }
         }
         if event == inspect_button { archive_start(0) }

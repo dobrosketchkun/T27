@@ -313,6 +313,7 @@ func say_count() {
     ui_copy(status_text, "")
     ui_number(status_text, 0, found)
     ui_append(status_text, " items")
+    if found == MOST { ui_append(status_text, " (display limit; filter to narrow)") }
     if have_held != 0 {
         // Which of the two it is, because "holding" alone does not say whether
         // pasting will leave the original where it was.

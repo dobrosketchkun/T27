@@ -130,16 +130,10 @@ func browser_fetch(url) {
         if body_bytes + took > BODY_MAX { gem_done() body_bytes = 0 say_status("Response exceeds 200000 octets; not loaded") return }
         var i = 0
         while i < took {
-            if body_bytes + i < BODY_MAX {
-                @(body + (body_bytes + i) * 3) = incoming[i]
-            }
+            @(body + (body_bytes + i) * 3) = incoming[i]
             i = i + 1
         }
         body_bytes = body_bytes + took
-        if body_bytes > BODY_MAX {
-            body_bytes = BODY_MAX
-            break
-        }
     }
     gem_done()
     page_ready = 1 history_push(here)

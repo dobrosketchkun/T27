@@ -123,7 +123,9 @@ func read_arguments() {
         choosing = CHOOSE_OPEN
         ui_copy(choose_text, "open")
     }
+    if ui_same(an_arg, "folder") { choosing = 3 ui_copy(choose_text, "Select folder") }
     if arg(3, an_arg, PATH_MAX_WORDS) >= 0 {
+        if choosing == 3 { ui_copy(start_in, an_arg) return }
         // A path was suggested; only its last part goes in the box, and the
         // rest is where to start looking.
         var last = 0
@@ -241,6 +243,7 @@ func a_key() {
         present()
     }
     if ui_key == KEY_DELETE {
+        if ui_shift() > 0 { menu_chose(10) return }
         remove_chosen()
     }
 }
@@ -255,6 +258,7 @@ func main() {
     read_arguments()
     if choosing == CHOOSE_OPEN { window_rename(win_id, "Open file") }
     if choosing == CHOOSE_SAVE { window_rename(win_id, "Save file") }
+    if choosing == 3 { window_rename(win_id, "Choose folder") }
 
     back_button = ui_button_fit(0, 0, "Back")
     forward_button = ui_button_fit(0, 0, "Forward")
@@ -348,7 +352,11 @@ func main() {
             if what == places && ui_what == UI_OPENED && row >= 0 {
                 ui_copy(path, place_rows[row]) close_places()
                 if places_mode == 0 { go_to(path) }
-                else { if ui_launch(opener_for(path), 0, path) < 0 { say("Cannot open recent file") } }
+                else {
+                    if choosing != CHOOSE_NOTHING {
+                        copy_line(field_at(name_field), path, FIELD_MAX) field_length[name_field] = length_of(path) field_reset(name_field) choose_done()
+                    } else { let opener = opener_for(path) if opener == 0 || ui_launch(opener, 0, path) < 0 { say("Cannot open recent file") } }
+                }
             }
             continue
         }

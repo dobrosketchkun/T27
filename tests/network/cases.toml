@@ -149,7 +149,7 @@ type    = """
 echo 127.0.0.1:{resolver} > /resolver
 runapp /system/browse gemini://capsule.test:{port}/ &
 """
-at      = [86, 172]
+at      = [86, 216]
 size    = [30, 4]
 screen  = """
 a capsule on this computer
@@ -193,7 +193,7 @@ type    = """
 echo 127.0.0.1:{resolver} > /resolver
 runapp /system/browse gemini://capsule.test:{port}/ &
 """
-at      = [86, 172]
+at      = [86, 216]
 size    = [30, 4]
 screen  = """
 a capsule on this computer
