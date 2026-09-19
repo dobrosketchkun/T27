@@ -6,6 +6,8 @@ searchable offline guide. The application policy launcher remains the normal
 entry point; Calculator and Help also work with restricted application rights.
 Paint remains a small drawing tool. Chat and Share retain their existing roles.
 
+![Searchable offline desktop guide](screenshots/help.png)
+
 ## Documents and folders
 
 Files has Back/Forward (also Alt+Left/Right), clickable ancestor breadcrumbs,

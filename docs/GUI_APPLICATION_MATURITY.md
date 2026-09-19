@@ -1,6 +1,6 @@
 # GUI application maturity
 
-Implementation plan, started 2026-09-19. The target is a coherent small desktop
+Implementation plan, completed 2026-09-19. The target is a coherent small desktop
 for writing, programming, organizing files, reading Gemini and maintaining work.
 All application behavior runs in the guest. No compatibility layer is required.
 
@@ -33,12 +33,12 @@ All application behavior runs in the guest. No compatibility layer is required.
 
 ## 4. Acceptance and documentation
 
-- [ ] Shared keyboard focus, clipboard, dialogs and empty states are consistent.
-- [ ] Guest reliability tests cover success, cancellation, invalid input and
+- [x] Shared keyboard focus, clipboard, dialogs and empty states are consistent.
+- [x] Guest reliability tests cover success, cancellation, invalid input and
   preservation of existing work on failure.
-- [ ] Exercise actual rendered workflows and review screenshots.
-- [ ] Run relevant regression checks and guest self-hosting validation.
-- [ ] Document supported workflows and limits; commit each completed stage.
+- [x] Exercise actual rendered workflows and review screenshots.
+- [x] Run relevant regression checks and guest self-hosting validation.
+- [x] Document supported workflows and limits; commit each completed stage.
 
 Existing capabilities will be reused rather than duplicated. Paint remains a
 modest drawing tool; Chat/Share expansion, office applications, email, calendars
@@ -47,12 +47,43 @@ limits must be visible and documented, never implemented as silent truncation.
 
 ## Evidence and implementation notes
 
-The application features in sections 1–3 are implemented. Guest tests pass for
-Trash/restore collision handling, recent files, archive roundtrips, calculator
-arithmetic/errors, UTF-8 rendering/history, and viewer coordinate transforms.
-Rendered checks cover clipboard-preserving Open/Save, normal policy launches,
-contextual Help, image fit/rotation and archive create/extract. Final integration,
-updated layout assertions and guest reproduction are in progress.
+The features and acceptance work are complete. Validation on 2026-09-19:
+
+- Fast checks: generated specifications current; Rust 100 passed, one ignored;
+  Python 115 passed.
+- Guest reliability: Trash and restore collisions, recent-file deduplication,
+  archive roundtrips and destination refusal, calculator arithmetic and errors,
+  UTF-8/history, image transforms, editor buffers, field bounds and pixel handoff.
+- Rendered workflows: clipboard-preserving Open/Save, confined Calculator and
+  contextual Help, fit/rotation, archive create/extract, Files -> delegated
+  Write -> atomic save, Files -> content search and View -> Paint pixel identity.
+- Desktop workflows: save/cancel/discard, keyboard preferences, dark-mode reboot,
+  workspace save and shutdown. Idle measured 2401 instructions per frame.
+- All 42 screen cases passed across the suite and targeted reruns. Three stale
+  layout/timing assertions were corrected and rerun: permanent-delete dialog,
+  tree navigation and actual-size image wheel panning.
+- All eight network cases passed, including RSA and ECDSA capsules in both
+  terminal and graphical clients, plus an interrupted response. TLS completion
+  now requires authenticated close_notify; a fatal alert is not successful EOF.
+- Regenerated and visually reviewed application screenshots, including the three
+  new utilities and light/dark Settings.
+- Guest reproduction: the complete kernel plus 72 programs were built inside
+  the guest. After final source fixes, its compiler and assembler rebuilt six
+  affected programs (Browse, Dial, Files, Gem, Help and View), and its image
+  builder packed the complete system again. The resulting 86,093,442-byte disk
+  matches the final host reference byte for byte and passes a boot check.
+  `build/kernel.timg` contains that verified result.
+
+Local evidence is retained in `build/gui-fast.log`, `gui-regression.log`,
+`gui-desktop-final.log`, `gui-app-workflows.log` plus
+`gui-delegation-final.log`, `gui-cooperation-final.log`, `gui-screen-final.log`
+plus `gui-screen-rerun.log` and `gui-wheel-check.log`, `gui-network-final.log`,
+`gui-screenshots-final.log` and `gui-reproduction-final.log`. The initial
+rebuild and final correction artifacts are in `build/gui-rebuild/` and
+`build/gui-reproduction-final/`. Build artifacts remain gitignored. The normal
+`do.py rebuild` command reproduces the complete current source in one run;
+the two-stage validation above retained the already guest-built programs while
+final fixes were being tested.
 
 The scope and concrete limits are in [GUI_APPLICATIONS.md](GUI_APPLICATIONS.md).
 The calculator uses bounded three-decimal fixed point; downloads are bounded and
