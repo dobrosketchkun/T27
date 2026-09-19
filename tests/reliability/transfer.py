@@ -1,0 +1,85 @@
+"""Real guest/host transfers: trees, text, conflicts and interrupted writes."""
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+import do
+
+
+def run(image=None):
+    do.require_conda_env()
+    do.BUILD.mkdir(parents=True, exist_ok=True)
+    if image is None:
+        do.cargo_build_fast()
+        image, _ = do.assemble('sw/kernel')
+    work = Path(tempfile.mkdtemp(prefix='transfer-', dir=do.BUILD))
+    source = work / 'source'
+    (source / 'nested' / 'empty').mkdir(parents=True)
+    (source / 'nested' / 'all.bin').write_bytes(bytes(range(256)) * 4)
+    (source / 'empty.txt').write_bytes(b'')
+    (source / 'hello world.txt').write_bytes(b'hello\r\nworld\n')
+    (source / 'utf8.txt').write_text('caf\u00e9 \u3042\n', encoding='utf-8')
+    ports, reserves = [], []
+    for _ in range(2):
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.bind(('127.0.0.1', 0)); ports.append(s.getsockname()[1]); reserves.append(s)
+    for s in reserves: s.close()
+    guest_port, host_port = ports
+    transcript = (work / 'guest.log').open('w+b')
+    machine = subprocess.Popen([str(do.FAST_CLI), '--rom', str(do.build_rom()), '--disk', str(image),
+        '--max-steps', '0', '--net', str(guest_port), '--net-peer', str(host_port)],
+        stdin=subprocess.PIPE, stdout=transcript, stderr=transcript)
+    machine.stdin.write(b'share\n'); machine.stdin.close(); machine.stdin = None
+    def copy(*args, success=True):
+        result = subprocess.run([str(do.FAST_COPY), '--port', str(host_port), '--peer', str(guest_port), *map(str,args)],
+            capture_output=True, encoding='utf-8', timeout=90)
+        assert (result.returncode == 0) == success, (args, result.stdout, result.stderr)
+        return result.stdout + result.stderr
+    try:
+        time.sleep(3)
+        copy('--who')
+        copy('--recursive', source, 't27:/workspace/transfer')
+        copy('--recursive', 't27:/workspace/transfer', work / 'back')
+        for p in source.rglob('*'):
+            q = work / 'back' / p.relative_to(source)
+            assert q.is_dir() if p.is_dir() else q.read_bytes() == p.read_bytes(), p
+        assert 'already exists' in copy(source, 't27:/workspace/transfer', success=False)
+        assert 'already exists' in copy('t27:/workspace/transfer', work / 'back', success=False)
+        copy('--text', source / 'utf8.txt', 't27:/workspace/native.txt')
+        copy('--text', 't27:/workspace/native.txt', work / 'native.txt')
+        assert (work / 'native.txt').read_bytes() == (source / 'utf8.txt').read_bytes()
+        copy('t27:/workspace/native.txt', work / 'not-binary', success=False)
+        assert not (work / 'not-binary').exists()
+        copy(source, 't27:/workspace/123456789012345678901234', success=False)
+        big = work / 'big.bin'; big.write_bytes(bytes(range(256)) * 4096)
+        writer = subprocess.Popen([str(do.FAST_COPY), '--port', str(host_port), '--peer', str(guest_port),
+            str(big), 't27:/workspace/interrupted.bin'], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            assert b'Transferring' in writer.stdout.readline()
+            assert b'words' in writer.stdout.readline()
+        finally:
+            writer.kill(); writer.communicate(timeout=10)
+        copy('--abort')
+        listing = copy('--entries', 't27:/workspace')
+        assert 'interrupted.bin' not in listing and '.pending-' not in listing, listing
+        copy(source / 'empty.txt', 't27:/workspace/after-cancel.txt')
+        print('ok: nested/empty folders, all octets, UTF-8/native text, conflicts, path limits and interrupted writes', flush=True)
+        if sys.platform == 'win32':
+            result = subprocess.run(['powershell.exe', '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File',
+                str(Path(__file__).with_name('transfer_gui.ps1')), '-CopyExe', str(do.FAST_COPY),
+                '-GuestPort', str(guest_port), '-HostPort', str(host_port), '-Work', str(work)],
+                capture_output=True, encoding='utf-8', errors='replace', timeout=90)
+            assert result.returncode == 0, result.stdout + result.stderr
+            print(result.stdout.strip(), flush=True)
+        return 0
+    finally:
+        machine.kill(); machine.communicate(timeout=10); transcript.close()
+
+
+if __name__ == '__main__':
+    raise SystemExit(run(Path(sys.argv[1]) if len(sys.argv) > 1 else None))

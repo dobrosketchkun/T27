@@ -963,6 +963,7 @@ def _network_with_host(case: dict, emulator: Path, rom: Path, image: Path) -> in
 
     trouble = None
     came_back = BUILD / "net-host-back"
+    came_back.unlink(missing_ok=True)
     try:
         sent = ROOT / case["send"]
         code, output = copy(str(sent), "t27:" + case["onto"])
@@ -1402,6 +1403,12 @@ def cmd_package(argv: list[str]) -> int:
 # find each other, which is the case worth making effortless.
 COPY_PORT = 9002
 COPY_PEER = 9001
+
+
+def cmd_transfer(argv: list[str]) -> int:
+    """Open the Windows host File Transfer window (guest: launcher > File Transfer)."""
+    cargo_build_fast()
+    return subprocess.call([str(FAST_COPY), "--gui", *argv])
 
 
 def cmd_copy(argv: list[str]) -> int:
@@ -1919,6 +1926,8 @@ def cmd_test(argv: list[str]) -> int:
             [sys.executable, str(ROOT / "tests/reliability/terminal.py")], cwd=ROOT)),
         ("terminal editor", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/terminal_editor.py")], cwd=ROOT)),
+        ("host file transfer", lambda: subprocess.call(
+            [sys.executable, str(ROOT / "tests/reliability/transfer.py")], cwd=ROOT)),
         ("GUI file workflow", lambda: subprocess.call(
             [sys.executable, str(ROOT / "tests/reliability/gui_files.py")], cwd=ROOT)),
         ("GUI calculator", lambda: subprocess.call(
@@ -2136,6 +2145,7 @@ COMMANDS = {
     "gen": cmd_gen,
     "install": cmd_install,
     "copy": cmd_copy,
+    "transfer": cmd_transfer,
     "check": cmd_check,
     "asm": cmd_asm,
     "run": cmd_run,

@@ -194,7 +194,8 @@ impl Machine {
             }
             self.socket.set_read_timeout(Some(left))?;
             let read = match self.socket.recv_from(&mut buffer) {
-                Ok((read, _)) => read,
+                Ok((read, sender)) if sender == self.where_to => read,
+                Ok(_) => continue,
                 // A refusal from a machine that is not running comes back here
                 // on Windows as a connection that was never a connection.
                 // Broadcasting to nobody is an ordinary thing to do.
@@ -202,6 +203,7 @@ impl Machine {
             };
             if let Some(frame) = parse(&buffer[..read])
                 && frame.to_port == self.my_port
+                && (self.address == BROADCAST || frame.source == self.address)
             {
                 return Ok(Some(frame));
             }
@@ -226,12 +228,20 @@ impl Machine {
                 continue;
             }
             let reply = got[move_file::KIND_WORD];
-            let number = got[move_file::NUMBER_WORD];
+            let reply_number = got[move_file::NUMBER_WORD];
             let rest = got[move_file::BODY_WORD..].to_vec();
             if reply == move_file::PROBLEM {
                 return Err(Trouble::Said(words_to_text(&rest)));
             }
-            return Ok((reply, number, rest));
+            let expected = match kind {
+                move_file::HELLO => move_file::HERE, move_file::OPEN => move_file::OPENED,
+                move_file::READ => move_file::BLOCK, move_file::WRITE => move_file::WROTE,
+                move_file::CLOSE => move_file::CLOSED, move_file::STAT => move_file::INFO,
+                move_file::MKDIR => move_file::MADE, move_file::ABORT => move_file::ABORTED,
+                _ => return Err(Trouble::Said("unknown transfer request".into())),
+            };
+            if reply != expected || ((kind == move_file::READ || kind == move_file::WRITE) && number != reply_number) { continue; }
+            return Ok((reply, reply_number, rest));
         }
         Err(Trouble::Silent)
     }
@@ -242,9 +252,27 @@ impl Machine {
         Ok(self.address)
     }
 
+    pub fn stat(&mut self, path: &str) -> Result<i64, Trouble> {
+        validate_path(path)?;
+        let (kind, value, _) = self.ask(move_file::STAT, 0, &text_to_words(path))?;
+        if kind != move_file::INFO || !(0..=2).contains(&value) {
+            return Err(Trouble::Said("invalid folder entry reply".into()));
+        }
+        Ok(value)
+    }
+
+    pub fn mkdir(&mut self, path: &str) -> Result<(), Trouble> {
+        validate_path(path)?;
+        let (kind, _, _) = self.ask(move_file::MKDIR, 0, &text_to_words(path))?;
+        if kind != move_file::MADE { return Err(Trouble::Said("invalid create folder reply".into())); }
+        Ok(())
+    }
+
     /// A whole file, as words.
     pub fn read(&mut self, path: &str, listing: bool) -> Result<Vec<i64>, Trouble> {
-        let (_, total, _) = self.ask(move_file::OPEN, if listing { 2 } else { 0 }, &text_to_words(path))?;
+        validate_path(path)?;
+        let (opened, total, _) = self.ask(move_file::OPEN, if listing { 2 } else { 0 }, &text_to_words(path))?;
+        if opened != move_file::OPENED || total < 0 { return Err(Trouble::Said("invalid file size reply".into())); }
         let mut out: Vec<i64> = Vec::new();
         let mut block = 0i64;
         while (out.len() as i64) < total {
@@ -253,7 +281,7 @@ impl Machine {
                 return Err(Trouble::Said("it answered with a block nobody asked for".into()));
             }
             if body.is_empty() {
-                break;
+                return Err(Trouble::Said("incomplete file received".into()));
             }
             out.extend_from_slice(&body);
             block += 1;
@@ -265,6 +293,7 @@ impl Machine {
 
     /// A whole file, from words.
     pub fn write(&mut self, path: &str, words: &[i64]) -> Result<(), Trouble> {
+        validate_path(path)?;
         self.ask(move_file::OPEN, 1, &text_to_words(path))?;
         let mut block = 0i64;
         for piece in words.chunks(move_file::BLOCK_WORDS as usize) {
@@ -273,8 +302,13 @@ impl Machine {
                 return Err(Trouble::Said("it acknowledged a block nobody sent".into()));
             }
             block += 1;
+            if block % 64 == 0 {
+                use std::io::Write;
+                println!("  {} / {} words", (block as usize * move_file::BLOCK_WORDS as usize).min(words.len()), words.len());
+                let _ = std::io::stdout().flush();
+            }
         }
-        self.ask(move_file::CLOSE, 0, &[])?;
+        self.ask(move_file::CLOSE, words.len() as i64, &[])?;
         Ok(())
     }
 }
@@ -305,26 +339,6 @@ pub fn words_to_text(words: &[i64]) -> String {
     words
         .iter()
         .take_while(|&&value| value != 0)
-        .map(|&value| u32::try_from(value).ok().and_then(char::from_u32).unwrap_or('?'))
-        .collect()
-}
-
-/// A file from the machine, as a host file.
-///
-/// A word a byte, which is how a host file got there in the first place, and
-/// which is also right for text: this machine holds a character a word, and
-/// for anything below 256 those are the same number. Above that they are not,
-/// so such a file comes back as UTF-8 instead.
-pub fn words_to_host_bytes(words: &[i64]) -> Vec<u8> {
-    if words.iter().all(|&value| (0..256).contains(&value)) {
-        return words.iter().map(|&value| value as u8).collect();
-    }
-    words_to_text_lossy(words).into_bytes()
-}
-
-fn words_to_text_lossy(words: &[i64]) -> String {
-    words
-        .iter()
         .map(|&value| u32::try_from(value).ok().and_then(char::from_u32).unwrap_or('?'))
         .collect()
 }
@@ -386,12 +400,22 @@ mod tests {
     fn a_host_file_is_a_word_a_byte() {
         let raw: Vec<u8> = (0..=255).collect();
         assert_eq!(host_bytes_to_words(&raw), raw.iter().map(|&b| b as i64).collect::<Vec<_>>());
-        assert_eq!(words_to_host_bytes(&host_bytes_to_words(&raw)), raw);
+
     }
 
-    #[test]
-    fn text_above_a_byte_comes_back_as_utf8() {
-        let words = vec!['é' as i64, 'あ' as i64];
-        assert_eq!(words_to_host_bytes(&words), "éあ".as_bytes());
+
+}
+
+/// Validate before sending, rather than silently truncating a guest filename.
+pub fn validate_path(path: &str) -> Result<(), Trouble> {
+    if !path.starts_with('/') || path.chars().count() >= move_file::PATH_WORDS as usize {
+        return Err(Trouble::Said("guest path must be absolute and at most 240 characters".into()));
     }
+    for name in path.split('/').filter(|s| !s.is_empty()) {
+        if name == "." || name == ".." || name.chars().count() >= move_file::NAME_WORDS as usize
+            || name.chars().any(|c| c.is_control() || c == '\\') {
+            return Err(Trouble::Said(format!("unsupported guest filename {name:?}: use 1-23 characters, no control characters")));
+        }
+    }
+    Ok(())
 }

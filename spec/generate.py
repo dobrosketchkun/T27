@@ -506,7 +506,7 @@ def gen_rust(
     for key, value in transfer["kind"].items():
         if key != "summary":
             out.append(f"    pub const {key.upper()}: i64 = {value};")
-    for key in ("block_words", "port", "open_files"):
+    for key in ("block_words", "port", "open_files", "path_words", "name_words"):
         out.append(f"    pub const {key.upper()}: i64 = {transfer['limits'][key]};")
     for key in ("wait_ms", "attempts"):
         out.append(f"    pub const {key.upper()}: i64 = {transfer['retry'][key]};")
@@ -1141,7 +1141,7 @@ def gen_python(
     for key, value in transfer["kind"].items():
         if key != "summary":
             emit_move(f"MSG_{key.upper()}", value)
-    for key in ("block_words", "port", "open_files"):
+    for key in ("block_words", "port", "open_files", "path_words", "name_words"):
         emit_move(f"MOVE_{key.upper()}", transfer["limits"][key])
     for key in ("wait_ms", "attempts"):
         emit_move(f"MOVE_{key.upper()}", transfer["retry"][key])

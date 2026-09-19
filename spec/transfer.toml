@@ -34,8 +34,14 @@ read    = 5     # number: which block
 block   = 6     # number: which block. body: that block
 write   = 7     # number: which block. body: that block
 wrote   = 8     # number: which block, so a repeat can be told from the next
-close   = 9
+close   = 9     # number: total words written; commits staged incoming file
 closed  = 10
+mkdir   = 12    # body: absolute path; existing directory succeeds
+made    = 13
+stat    = 14    # body: absolute path
+info    = 15    # number: 0 missing, 1 file, 2 directory
+abort   = 16    # discard staged incoming file
+aborted = 17
 problem = 11    # body: what went wrong, in words somebody can read
 summary = "every kind but `problem` comes in pairs: asked, then answered"
 
@@ -43,6 +49,8 @@ summary = "every kind but `problem` comes in pairs: asked, then answered"
 # A block is what fits in a datagram with the two header words taken off, less
 # a little, so that the message never has to be exactly the largest a datagram
 # can hold. See spec/network.toml -- payload_words is 243.
+path_words = 241 # including terminator; must fit the datagram body
+name_words = 24  # including terminator; filesystem directory-name capacity
 block_words = 240
 # The well-known port the program on the machine listens on. Below 100, which
 # spec/network.toml reserves for things a caller has to be able to find without

@@ -139,6 +139,12 @@ fn parse_options() -> Result<Options, String> {
                 .as_secs() as i64,
         );
     }
+    // Interactive desktop sessions have a local host-transfer link ready.
+    // Scripted runs and explicitly configured segments keep their own setup.
+    if options.frames.is_none() && options.net.is_none() && options.net_peers.is_empty() {
+        options.net = Some(9001);
+        options.net_peers.push("9002".into());
+    }
     Ok(options)
 }
 

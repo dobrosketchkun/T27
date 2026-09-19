@@ -4,10 +4,11 @@
 //! machine there can talk to the computer it is running on. It was Python
 //! first, which worked and could not be shipped.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::ExitCode;
 
 mod wire;
+mod tree;
 
 const USAGE: &str = "\
 usage: t27-copy [options] <from> <to>
@@ -24,12 +25,20 @@ usage: t27-copy [options] <from> <to>
 and run `share` on it; this listens on 9002 and talks to 9001 unless told
 otherwise.
 
+    --gui                open the Windows File Transfer app (also the default)
+    --recursive          transfer a file or a whole folder; refuse existing destination
+    --text               convert UTF-8 to/from native character text (all selected files)
+    --entries <path>     list entries for the GUI, directories ending in /
     --port <port>         where this listens (default 9002)
     --peer <host:port>    where the machine is (default 9001, on this computer)
     --machine <n>         which machine, when several answer
 ";
 
 fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.is_empty() || args == ["--gui"] {
+        return match gui() { Ok(()) => ExitCode::SUCCESS, Err(e) => { eprintln!("{e}"); ExitCode::FAILURE } };
+    }
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
@@ -45,6 +54,9 @@ struct Options {
     machine: Option<(i64, i64)>,
     list: bool,
     who: bool,
+    abort: bool,
+    text: bool,
+    entries: bool,
     rest: Vec<String>,
 }
 
@@ -57,6 +69,9 @@ fn parse_options() -> Result<Options, String> {
         machine: None,
         list: false,
         who: false,
+        abort: false,
+        text: false,
+        entries: false,
         rest: Vec::new(),
     };
     let mut args = std::env::args().skip(1);
@@ -82,6 +97,10 @@ fn parse_options() -> Result<Options, String> {
                 options.machine = Some((number, 0));
             }
             "--list" => options.list = true,
+            "--entries" => options.entries = true,
+            "--recursive" => {},
+            "--abort" => options.abort = true,
+            "--text" => options.text = true,
             "--who" => options.who = true,
             other if other.starts_with("--") => return Err(format!("unknown option {other}")),
             other => options.rest.push(other.to_string()),
@@ -104,12 +123,19 @@ fn run() -> Result<(), String> {
     let mut link = wire::Machine::new(options.port, &options.peer, options.machine)
         .map_err(|error| format!("cannot listen on port {}: {error}", options.port))?;
 
+    if options.abort {
+        link.ask(t27_core::isa::move_file::ABORT, 0, &[]).map_err(|e| e.to_string())?;
+        return Ok(());
+    }
     if options.who {
         let (low, _) = link.hello().map_err(|error| error.to_string())?;
         println!("  {low}");
         return Ok(());
     }
 
+    if options.entries {
+        return tree::list(&mut link, machine_path(options.rest.first().ok_or("--entries needs a folder")?));
+    }
     if options.list {
         let where_to = options
             .rest
@@ -133,22 +159,24 @@ fn run() -> Result<(), String> {
     }
 
     if on_machine(source) {
-        let path = machine_path(source);
-        let words = link.read(path, false).map_err(|error| error.to_string())?;
-        let mut out = PathBuf::from(destination);
-        if out.is_dir() {
-            out.push(path.rsplit('/').next().unwrap_or("file"));
-        }
-        std::fs::write(&out, wire::words_to_host_bytes(&words))
-            .map_err(|error| format!("cannot write {}: {error}", out.display()))?;
-        println!("  {} — {} words", out.display(), words.len());
+        tree::download(&mut link, machine_path(source), Path::new(destination), options.text)
     } else {
-        let raw = std::fs::read(Path::new(source))
-            .map_err(|error| format!("cannot read {source}: {error}"))?;
-        let words = wire::host_bytes_to_words(&raw);
-        link.write(machine_path(destination), &words)
-            .map_err(|error| error.to_string())?;
-        println!("  {destination} — {} words", words.len());
+        tree::upload(&mut link, Path::new(source), machine_path(destination), options.text)
     }
-    Ok(())
 }
+
+#[cfg(windows)]
+fn gui() -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    let script = std::env::temp_dir().join(format!("t27-transfer-{}.ps1", std::process::id()));
+    std::fs::write(&script, include_bytes!("../gui.ps1")).map_err(|e| e.to_string())?;
+    let result = std::process::Command::new("powershell.exe")
+        .creation_flags(0x08000000)
+        .args(["-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File"])
+        .arg(&script).arg("-CopyExe").arg(std::env::current_exe().map_err(|e| e.to_string())?)
+        .status().map_err(|e| e.to_string());
+    let _ = std::fs::remove_file(script);
+    if result?.success() { Ok(()) } else { Err("File Transfer window could not start".into()) }
+}
+#[cfg(not(windows))]
+fn gui() -> Result<(), String> { Err("The host GUI currently requires Windows. Use --recursive for command-line folder transfers.".into()) }
