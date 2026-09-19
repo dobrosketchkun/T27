@@ -33,7 +33,7 @@ def run(image=None):
     script += pause + "\x13" + pause + "/workspace/pasted\n" + pause
     shot, tree = launch("gui-picker-clipboard", script, 1900)
     assert do._guest_text(tree["workspace"][1], "source") == "Clipboard survives"
-    assert do._guest_text(tree["workspace"][1], "pasted") == "Clipboard survives"
+    assert do._guest_text(tree["workspace"][1], "pasted.txt") == "Clipboard survives"
     assert locate(shot, "Recover...") and locate(shot, "Edit") and locate(shot, "View")
     print("ok: picker transport preserves clipboard across open and save", flush=True)
     shot, tree = launch("gui-calc-launcher", "runapp /system/calc\n" + pause + "sqrt(2)\n" + pause, 750)

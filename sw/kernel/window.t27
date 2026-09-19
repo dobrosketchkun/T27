@@ -202,20 +202,7 @@ func win_respect_docks() {
         let id = win_order[i]
         if win_state[id] == WINDOW_LIVE {
             if win_is_dock(id) == 0 {
-                var x = win_x[id]
-                var y = win_y[id]
-                if win_frame_x(id) < work_x {
-                    x = work_x + WIN_BORDER
-                }
-                if win_frame_y(id) < work_y {
-                    y = work_y + WIN_TITLE_HEIGHT + WIN_BORDER
-                }
-                if x != win_x[id] {
-                    win_x[id] = x
-                }
-                if y != win_y[id] {
-                    win_y[id] = y
-                }
+                win_position(id, win_x[id], win_y[id], win_w[id])
             }
         }
         i = i + 1
@@ -439,22 +426,22 @@ func win_draw_frame(id) {
     // Soft outer edge, a fine inner border and a quiet title surface.
     var shadow = gui_rgb(194, 205, 224)
     if ui_appearance / 3 == 1 { shadow = gui_rgb(19, 24, 32) }
-    blit_fill(screen_at(fx + 1, fy + 1), width - 2, WIN_TITLE_HEIGHT + WIN_BORDER - 1, screen_stride, edge)
-    blit_fill(screen_at(fx + 1, win_y[id]), WIN_BORDER - 1, win_h[id], screen_stride, edge)
-    blit_fill(screen_at(win_x[id] + win_w[id], win_y[id]), WIN_BORDER - 1, win_h[id], screen_stride, edge)
-    blit_fill(screen_at(fx + 1, win_y[id] + win_h[id]), width - 2, 1, screen_stride, edge)
-    blit_fill(screen_at(fx + 1, win_y[id] + win_h[id] + 1), width - 2, WIN_BORDER - 1, screen_stride, shadow)
-    blit_fill(screen_at(fx + 2, fy + 2), width - 4, WIN_TITLE_HEIGHT + WIN_BORDER - 2, screen_stride, face)
-    blit_fill(screen_at(fx + 4, win_y[id] - 1), width - 8, 1, screen_stride, edge)
+    screen_fill(fx + 1, fy + 1, width - 2, WIN_TITLE_HEIGHT + WIN_BORDER - 1, edge)
+    screen_fill(fx + 1, win_y[id], WIN_BORDER - 1, win_h[id], edge)
+    screen_fill(win_x[id] + win_w[id], win_y[id], WIN_BORDER - 1, win_h[id], edge)
+    screen_fill(fx + 1, win_y[id] + win_h[id], width - 2, 1, edge)
+    screen_fill(fx + 1, win_y[id] + win_h[id] + 1, width - 2, WIN_BORDER - 1, shadow)
+    screen_fill(fx + 2, fy + 2, width - 4, WIN_TITLE_HEIGHT + WIN_BORDER - 2, face)
+    screen_fill(fx + 4, win_y[id] - 1, width - 8, 1, edge)
     win_draw_close(id, lettering)
     let controls = fx + width - WIN_BORDER
     let middle = fy + (WIN_TITLE_HEIGHT + WIN_BORDER) / 2
-    blit_fill(screen_at(controls - WIN_BUTTON * 3 + 9, middle + 4), 12, 1, screen_stride, lettering)
+    screen_fill(controls - WIN_BUTTON * 3 + 9, middle + 4, 12, 1, lettering)
     let bx = controls - WIN_BUTTON * 2 + 10
-    blit_fill(screen_at(bx, middle - 5), 10, 1, screen_stride, lettering)
-    blit_fill(screen_at(bx, middle + 4), 10, 1, screen_stride, lettering)
-    blit_fill(screen_at(bx, middle - 5), 1, 10, screen_stride, lettering)
-    blit_fill(screen_at(bx + 9, middle - 5), 1, 10, screen_stride, lettering)
+    screen_fill(bx, middle - 5, 10, 1, lettering)
+    screen_fill(bx, middle + 4, 10, 1, lettering)
+    screen_fill(bx, middle - 5, 1, 10, lettering)
+    screen_fill(bx + 9, middle - 5, 1, 10, lettering)
     if ufont != 0 {
         draw_base = screen_base draw_stride = screen_stride draw_w = screen_width draw_h = screen_height
         var params[7]
@@ -480,9 +467,8 @@ func win_draw_close(id, lettering) {
     var i = 0
     let arm = 9
     while i < arm {
-        blit_fill(screen_at(x + 10 + i, y + 10 + i), 1, 1, screen_stride, lettering)
-        blit_fill(screen_at(x + 10 + arm - i - 1, y + 10 + i), 1, 1, screen_stride,
-                  lettering)
+        screen_fill(x + 10 + i, y + 10 + i, 1, 1, lettering)
+        screen_fill(x + 10 + arm - i - 1, y + 10 + i, 1, 1, lettering)
         i = i + 1
     }
 }
@@ -505,9 +491,7 @@ func win_composite() {
             if win_state[id] == WINDOW_LIVE && win_hidden[id] == 0 {
                 if win_is_dock(id) == pass {
                     win_draw_frame(id)
-                    blit_copy(win_base[id], win_stride(id),
-                              screen_at(win_x[id], win_y[id]),
-                              screen_stride, win_w[id], win_h[id])
+                    win_paint_within(id, 0, 0, screen_width, screen_height)
                 }
             }
             i = i + 1
@@ -732,6 +716,10 @@ func win_paint_within(id, x0, y0, x1, y1) {
     if ay1 > win_y[id] + win_h[id] {
         ay1 = win_y[id] + win_h[id]
     }
+    if ax0 < 0 { ax0 = 0 }
+    if ay0 < 0 { ay0 = 0 }
+    if ax1 > screen_width { ax1 = screen_width }
+    if ay1 > screen_height { ay1 = screen_height }
     if ax1 <= ax0 {
         return
     }
@@ -897,12 +885,6 @@ func win_resize(id, w, h) {
     }
     if height > WIN_MAX_HEIGHT {
         height = WIN_MAX_HEIGHT
-    }
-    if win_x[id] + width + WIN_BORDER > screen_width {
-        width = screen_width - WIN_BORDER - win_x[id]
-    }
-    if win_y[id] + height + WIN_BORDER > screen_height {
-        height = screen_height - WIN_BORDER - win_y[id]
     }
     if width == win_w[id] {
         if height == win_h[id] {

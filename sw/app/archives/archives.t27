@@ -11,6 +11,8 @@ func archive_start(action) {
     if action == 0 { ui_append(command, "list ") }
     if action == 1 {
         if @field_at(folder_field) == 0 { wid_label[status] = "Enter a source folder" ui_show(status) return }
+        if ui_file_extension(field_at(archive_field), ".t27ar", FIELD_MAX) < 0 { wid_label[status] = "Archive name is too long" ui_show(status) return }
+        field_length[archive_field] = length_of(field_at(archive_field)) field_reset(archive_field) ui_show(archive_field)
         if stat(field_at(archive_field), info) > 0 {
             if ui_confirm("Replace this archive?", field_at(archive_field), "Replace archive") == 0 { return }
         }
@@ -64,7 +66,7 @@ func main() {
     if ui_open("Archive Manager", 900, 580) < 0 { exit(1) }
     ui_minimum(740, 400)
     let heading = ui_heading(0, 0, "Native archives") ui_pack(heading, -1, 1, 36)
-    let label = ui_label(0, 0, "Archive file (.t27ar)") ui_pack(label, -1, 1, 24)
+    let label = ui_label(0, 0, "Archive file (.t27ar added when creating)") ui_pack(label, -1, 1, 24)
     let path_row = ui_panel(0, 0, 100, 56) ui_pack(path_row, -1, 1, 56)
     let choose = ui_button(0, 0, 96, 32, "Choose...") ui_pack(choose, path_row, 4, 96)
     archive_field = ui_field(0, 0, 600) ui_pack(archive_field, path_row, 0, 0)

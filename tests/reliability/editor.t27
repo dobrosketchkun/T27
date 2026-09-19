@@ -10,6 +10,21 @@ func check(ok) {
 }
 
 func main() {
+    page = 0 wid_x[page] = 8 wid_y[page] = 88 wid_w[page] = 800 wid_h[page] = 440
+    cell_w = 12 cell_h = 20 line_numbers = 1
+    line_count = 9 page_geometry() check(gutter_cells == 2)
+    let narrow = page_x
+    line_count = 10 page_geometry() check(gutter_cells == 3 && page_x == narrow + 12)
+    line_count = 100 page_geometry() check(gutter_cells == 4 && page_x == narrow + 24)
+    line_count = 9 page_geometry() check(gutter_cells == 2 && page_x == narrow)
+    line_numbers = 0 page_geometry() check(gutter_cells == 0 && page_x == narrow - 24)
+    line_numbers = 1
+    var filename[81]
+    ui_copy(filename, "/folder.with.dot/note")
+    check(ui_file_extension(filename, ".txt", 81) == 0 && ui_same(filename, "/folder.with.dot/note.txt"))
+    ui_copy(filename, "source.t27")
+    check(ui_file_extension(filename, ".txt", 81) == 0 && ui_same(filename, "source.t27"))
+    ui_copy(filename, "name") check(ui_file_extension(filename, ".png", 8) < 0 && ui_same(filename, "name"))
     text = document_new()
     undo_at = alloc(JOURNAL * ENTRY * 3)
     check(text != 0 && undo_at != 0)

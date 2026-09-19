@@ -246,6 +246,9 @@ func choose_done() {
     } else {
         join(path, here, field_at(name_field))
     }
+    var folder_info[DIR_ENTRY_WORDS]
+    if stat(path, folder_info) > 0 && folder_info[DIR_OFF_KIND / 3] == KIND_DIRECTORY { go_to(path) return }
+    if choosing == CHOOSE_SAVE && ui_file_extension(path, save_extension, PATH_MAX_WORDS) < 0 { say("Name is too long for this extension") return }
     let n = ui_append(path, "")
     var info[DIR_ENTRY_WORDS]
     let exists = stat(path, info)

@@ -12,7 +12,7 @@
 
 const PORT = 27                        // a service, so a fixed number: see spec/
 const SHOWN = 14                       // lines it keeps
-const LINE = 72
+const LINE = 96
 
 var lines[SHOWN * LINE]
 var line_at[SHOWN]
@@ -57,6 +57,7 @@ func remember(text, kind) {
     kinds[held] = kind
     held = held + 1
     ui_list_rows(list, line_at, held)
+    ui_show(list)
 }
 
 var said[LINE]
@@ -82,12 +83,13 @@ func heard(words) {
 }
 
 func say() {
+    if sock < 0 { return }
     let text = field_at(field)
     if @text == 0 {
         return
     }
     var words = 0
-    while words < LINE {
+    while words < LINE - 6 {
         let c = @(text + words * 3)
         if c == 0 {
             break
@@ -108,7 +110,7 @@ func say() {
     // machine that made it, and a program that only shows other people's words
     // looks broken to the person typing.
     ui_copy(said, "you: ")
-    ui_append(said, text)
+    copy_line(said + 5 * 3, text, LINE - 5)
     remember(said, ICON_PROGRAM)
     @text = 0
     field_length[field] = 0
@@ -117,23 +119,16 @@ func say() {
 }
 
 func main() {
-    if net_info(facts) == 0 {
-        warn("chat: this machine is not on a network\n")
-        exit(1)
-    }
-    if ui_open("Chat", 460, 400) < 0 {
+    let online = net_info(facts)
+    if ui_open("Chat", 660, 440) < 0 {
         warn("chat: no window\n")
         exit(1)
     }
-    sock = net_open(PORT)
-    if sock < 0 {
-        warn("chat: something is already using that port\n")
-        exit(1)
-    }
+    if online { sock = net_open(PORT) }
 
     ui_copy(heading_text, "this machine is ")
     ui_number(heading_text, ui_append(heading_text, ""), facts[1])
-    ui_minimum(400, 320)
+    ui_minimum(620, 320)
     heading = ui_heading(0, 0, heading_text)
     ui_pack(heading, -1, 1, 32)
     status = ui_label(0, 0, "")
@@ -150,6 +145,13 @@ func main() {
     list = ui_list(0, 0, 400, 200)
     ui_pack(list, -1, 0, 0)
     list_empty[list] = "Messages on this network appear here"
+    if sock < 0 {
+        ui_copy(heading_text, "Local network chat")
+        wid_label[status] = "Offline: start simulators with --net and --net-peer; reopen Chat"
+        if online { wid_label[status] = "Chat port is busy; close the other Chat window and reopen" }
+        list_empty[list] = "Messages are shared only with other connected T27 machines"
+        wid_enabled[send_button] = 0 wid_enabled[field] = 0 wid_focus = close_button
+    } else { wid_label[status] = "Messages go to other T27 machines on this local network" }
     ui_layout()
     ui_list_icons(list, kinds)
     var i = 0

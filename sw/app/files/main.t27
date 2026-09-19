@@ -7,7 +7,7 @@ const FOOT_HIGH = 40
 // Everything is placed from the window's size rather than from numbers, so
 // that resizing it puts things where they should be instead of leaving them
 // where they were.
-const PICK_HIGH = 38                   // the strip with the name and the buttons
+const PICK_HIGH = 68                   // the strip with the name and the buttons
 
 var content_search_button = -1
 var home_button = -1
@@ -44,6 +44,7 @@ func lay_out() {
     var bottom = foot
     if choosing != CHOOSE_NOTHING {
         bottom = bottom - PICK_HIGH
+        wid_x[format_label] = PAD wid_y[format_label] = bottom + 40 wid_w[format_label] = win_w - PAD * 2
         wid_x[choose_label] = PAD
         wid_y[choose_label] = bottom + 10
         wid_w[choose_label] = 60
@@ -124,6 +125,12 @@ func read_arguments() {
         ui_copy(choose_text, "open")
     }
     if ui_same(an_arg, "folder") { choosing = 3 ui_copy(choose_text, "Select folder") }
+    ui_copy(save_format, "All files; name is used exactly as entered")
+    if choosing == 3 { ui_copy(save_format, "Browse to a folder, then select it") }
+    if choosing == CHOOSE_SAVE {
+        arg(4, save_extension, 24)
+        arg(5, save_format, 160)
+    }
     if arg(3, an_arg, PATH_MAX_WORDS) >= 0 {
         if choosing == 3 { ui_copy(start_in, an_arg) return }
         // A path was suggested; only its last part goes in the box, and the
@@ -295,11 +302,13 @@ func main() {
     ask_field = ui_field(0, 0, 300)
     ask_ok = ui_button_fit(0, 0, "yes")
     ask_cancel = ui_button_fit(0, 0, "Cancel")
+    format_label = ui_label(0, 0, save_format)
     choose_label = ui_label(0, 0, "Name")
     name_field = ui_field(0, 0, 200)
     choose_ok = ui_button_fit(0, 0, choose_text)
     choose_cancel = ui_button_fit(0, 0, "Cancel")
     if choosing == CHOOSE_NOTHING {
+        ui_hide(format_label)
         ui_hide(choose_label)
         ui_hide(name_field)
         ui_hide(choose_ok)

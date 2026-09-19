@@ -5,12 +5,19 @@
 // nothing to slide. Everything else -- the caret, the selection, the mouse, the
 // scrollbars -- works in display lines, so it does not care which is on.
 
+var gutter_cells = 0
 func page_geometry() {
+    gutter_cells = 0
+    if line_numbers {
+        gutter_cells = 2
+        var count = line_count
+        while count >= 10 { gutter_cells = gutter_cells + 1 count = divide(count, 10) }
+    }
     page_x = wid_x[page] + LIST_EDGE + 4
-    if line_numbers { page_x = page_x + cell_w * 5 }
+    if line_numbers { page_x = page_x + cell_w * gutter_cells }
     page_y = wid_y[page] + LIST_EDGE + 2
     page_cols = divide(wid_w[page] - LIST_EDGE * 2 - BAR - 8, cell_w)
-    if line_numbers { page_cols = page_cols - 5 }
+    if line_numbers { page_cols = page_cols - gutter_cells }
     page_rows = divide(wid_h[page] - LIST_EDGE * 2 - BAR - 4, cell_h)
     if page_cols < 1 {
         page_cols = 1
@@ -24,6 +31,7 @@ func page_geometry() {
 // changes, which is cheap enough at this size and is the only way to make a
 // wrapped document scroll like an unwrapped one.
 func relayout() {
+    page_geometry()
     shown_count = 0
     var i = 0
     while i < line_count {
@@ -170,8 +178,8 @@ func draw_shown(which, y) {
     if line_numbers {
         var number[12]
         ui_number(number, 0, l + 1)
-        fill(wid_x[page] + LIST_EDGE, y, cell_w * 5, cell_h, ui_face)
-        if shown_from[which] == 0 { draw_text(wid_x[page] + 6, y, number, ui_dim, -1) }
+        fill(wid_x[page] + LIST_EDGE, y, cell_w * gutter_cells, cell_h, ui_face)
+        if shown_from[which] == 0 { draw_text(page_x - cell_w - length_of(number) * cell_w, y, number, ui_dim, -1) }
     }
     let start = shown_from[which] + left_col
     var run = shown_length(which)

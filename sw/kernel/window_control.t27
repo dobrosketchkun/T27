@@ -20,12 +20,7 @@ func win_set_geometry(id, x, y, w, h) {
     if height < win_minh[id] { height = win_minh[id] }
     if width > work_w - WIN_BORDER * 2 { width = work_w - WIN_BORDER * 2 }
     if height > work_h - WIN_TITLE_HEIGHT - WIN_BORDER * 2 { height = work_h - WIN_TITLE_HEIGHT - WIN_BORDER * 2 }
-    var px = x var py = y
-    if px < work_x + WIN_BORDER { px = work_x + WIN_BORDER }
-    if py < work_y + WIN_TITLE_HEIGHT + WIN_BORDER { py = work_y + WIN_TITLE_HEIGHT + WIN_BORDER }
-    if px + width + WIN_BORDER > work_x + work_w { px = work_x + work_w - width - WIN_BORDER }
-    if py + height + WIN_BORDER > work_y + work_h { py = work_y + work_h - height - WIN_BORDER }
-    win_x[id] = px win_y[id] = py
+    win_position(id, x, y, width)
     win_resize(id, width, height)
     win_composite()
 }

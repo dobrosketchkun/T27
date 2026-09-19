@@ -62,20 +62,20 @@ def run(image=None):
     start = "\0" * 80 + key(32, 3) + "\0" * 100 + "write\n" + "\0" * 120
     saved = start + "Hello from the desktop.\n\x13" + "\0" * 160 + "note\n" + "\0" * 100
     shot, disk, tree, _ = launch("desktop-saved", saved)
-    assert do._guest_text(tree["workspace"][1], "note") == "Hello from the desktop.\n"
-    assert locate(shot, "/workspace/note", [0, 48, 1280, 140])
+    assert do._guest_text(tree["workspace"][1], "note.txt") == "Hello from the desktop.\n"
+    assert locate(shot, "/workspace/note.txt", [0, 48, 1280, 140])
 
     closing = saved + "Changed" + "\0" * 30 + key(isa.KEY_F4, 3) + "\0" * 40
     shot, _, tree, _ = launch("desktop-unsaved", closing)
     assert locate(shot, "Save changes before closing?")
     assert locate(shot, "Keep editing")
-    assert do._guest_text(tree["workspace"][1], "note") == "Hello from the desktop.\n"
+    assert do._guest_text(tree["workspace"][1], "note.txt") == "Hello from the desktop.\n"
     shot, _, tree, _ = launch("desktop-cancel-save", closing + "\x1b" + "\0" * 20 + "\x13", frames=1000)
-    assert do._guest_text(tree["workspace"][1], "note") == "Hello from the desktop.\nChanged"
+    assert do._guest_text(tree["workspace"][1], "note.txt") == "Hello from the desktop.\nChanged"
     # Tab from the default Save action reaches Discard; Enter confirms it.
     shot, _, tree, _ = launch("desktop-discard", closing + "\t" + "\0" * 20 + "\r", frames=1000)
-    assert do._guest_text(tree["workspace"][1], "note") == "Hello from the desktop.\n"
-    assert locate(shot, "/workspace/note", [0, 48, 1280, 200]) is None
+    assert do._guest_text(tree["workspace"][1], "note.txt") == "Hello from the desktop.\n"
+    assert locate(shot, "/workspace/note.txt", [0, 48, 1280, 200]) is None
 
     settings = "\0" * 80 + key(32, 3) + "\0" * 100 + "settings\n" + "\0" * 120
     spaced = "\0" * 10

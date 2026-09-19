@@ -1,0 +1,13 @@
+func main() {
+    if ui_open("Offscreen check", 400, 240) < 0 { exit(1) }
+    var state[13] var previous_x = 9999 var previous_y = 9999
+    while 1 {
+        fill(0, 0, win_w, win_h, ui_rgb(200, 40, 40)) present()
+        if window_control(win_id, 0, state) < 0 { exit(2) }
+        if state[0] != previous_x || state[1] != previous_y {
+            if file_save("/window-state", state, 13) < 0 { exit(3) }
+            previous_x = state[0] previous_y = state[1]
+        }
+        if ui_event_within(250) == UI_CLOSED { exit(0) }
+    }
+}

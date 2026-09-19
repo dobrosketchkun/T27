@@ -1,5 +1,8 @@
 // Shared picker transport preserves the user's clipboard.
 func ui_choose_file(how, suggestion, result) -> word {
+    return ui_choose_file_type(how, suggestion, result, "", "All files; name is used exactly as entered")
+}
+func ui_choose_file_type(how, suggestion, result, extension, format_label) -> word {
     var launch[729]
     var ends[2]
     copy_line(launch, "files --choose ", 729)
@@ -7,6 +10,10 @@ func ui_choose_file(how, suggestion, result) -> word {
     let n = length_of(launch)
     launch[n] = 32 launch[n + 1] = 0
     if quote_word(launch, suggestion, 729) < 0 { return -1 }
+    ui_append(launch, " ")
+    if quote_word(launch, extension, 729) < 0 { return -1 }
+    ui_append(launch, " ")
+    if quote_word(launch, format_label, 729) < 0 { return -1 }
     if pipe(ends) < 0 { return -1 }
     let child = spawn("/system/files", launch, -1, ends[1], -1)
     close(ends[1])
@@ -76,4 +83,17 @@ func ui_recent_file(path) {
     mkdir("/settings")
     file_save(name, data, count * PATH_MAX_WORDS)
     free(data)
+}
+
+// Add a default only to a basename without an explicit extension.
+func ui_file_extension(name, extension, capacity) -> word {
+    var i = 0 var has_extension = 0
+    while @(name + i * 3) != 0 {
+        if @(name + i * 3) == PATH_SEPARATOR { has_extension = 0 }
+        if @(name + i * 3) == 46 { has_extension = 1 }
+        i = i + 1
+    }
+    if has_extension || i == 0 || @extension == 0 { return 0 }
+    if i + length_of(extension) >= capacity { return -1 }
+    ui_append(name, extension) return 0
 }

@@ -3,6 +3,7 @@
 // The file browser, as the editor uses it: there is one of those in this
 // system and a second one would be a second one to keep in step. It writes its selection to the caller pipe and stops.
 func choose_file(how) -> word {
+    if ui_same(how, "save") { return ui_choose_file_type(how, path, path, ".png", "PNG image (.png); extension added if omitted") }
     return ui_choose_file(how, path, path)
 }
 

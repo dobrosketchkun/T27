@@ -975,29 +975,20 @@ var drag_id = -1
 var drag_dx = 0
 var drag_dy = 0
 
+func win_position(id, x, y, width) {
+    var wx = x var wy = y
+    win_work_area()
+    // Preserve enough title to drag the window back from either side.
+    if wx < work_x + 160 - width { wx = work_x + 160 - width }
+    if wx > work_x + work_w - 80 { wx = work_x + work_w - 80 }
+    if wy < work_y + WIN_TITLE_HEIGHT + WIN_BORDER { wy = work_y + WIN_TITLE_HEIGHT + WIN_BORDER }
+    if wy > work_y + work_h - WIN_BORDER { wy = work_y + work_h - WIN_BORDER }
+    win_x[id] = wx win_y[id] = wy
+}
 func win_move_to(id, x, y) {
-    var wx = x
-    var wy = y
-    if wy < WIN_TITLE_HEIGHT + WIN_BORDER {
-        wy = WIN_TITLE_HEIGHT + WIN_BORDER
-    }
-    if wx < WIN_BORDER {
-        wx = WIN_BORDER
-    }
-    if wx + win_w[id] + WIN_BORDER > screen_width {
-        wx = screen_width - win_w[id] - WIN_BORDER
-    }
-    if wy + win_h[id] + WIN_BORDER > screen_height {
-        wy = screen_height - win_h[id] - WIN_BORDER
-    }
-    if wx == win_x[id] {
-        if wy == win_y[id] {
-            return
-        }
-    }
-    win_x[id] = wx
-    win_y[id] = wy
-    win_composite()
+    let old_x = win_x[id] let old_y = win_y[id]
+    win_position(id, x, y, win_w[id])
+    if old_x != win_x[id] || old_y != win_y[id] { win_composite() }
 }
 
 // Polled once a time slice, and again whenever nothing can run -- the timer
@@ -1292,4 +1283,13 @@ func con_cell_under(con, id, x, y) -> word {
         return -1
     }
     return row * con_columns[con] + column
+}
+
+// Screen-space rectangles must be clipped before forming a blitter address.
+func screen_fill(x, y, w, h, colour) {
+    var x0 = x var y0 = y var x1 = x + w var y1 = y + h
+    if x0 < 0 { x0 = 0 } if y0 < 0 { y0 = 0 }
+    if x1 > screen_width { x1 = screen_width } if y1 > screen_height { y1 = screen_height }
+    if x1 <= x0 || y1 <= y0 { return }
+    blit_fill(screen_at(x0, y0), x1 - x0, y1 - y0, screen_stride, colour)
 }

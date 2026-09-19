@@ -9,6 +9,7 @@
 // one is always the worse.
 
 func choose_file(how, suggestion) -> word {
+    if ui_same(how, "save") { return ui_choose_file_type(how, suggestion, scratch, ".txt", "Native text (.txt); extension added if omitted") }
     return ui_choose_file(how, suggestion, scratch)
 }
 
@@ -66,9 +67,11 @@ func after_change() {
     let was_top = top_shown
     let was_left = left_col
     let was_caret = caret_drawn_row
+    let was_gutter = gutter_cells
+    page_geometry()
     relayout()
     scroll_into_view()
-    if page_moved(was_count, was_top, was_left) != 0 {
+    if was_gutter != gutter_cells || page_moved(was_count, was_top, was_left) != 0 {
         draw_page()
     } else {
         var lo = first_shown_of(caret_line)
@@ -429,7 +432,7 @@ func do_import_utf8() {
 }
 
 func do_export_utf8() {
-    if choose_file("save", "") < 0 { return }
+    if ui_choose_file_type("save", "", scratch, ".txt", "UTF-8 text (.txt); extension added if omitted") < 0 { return }
     if export_utf8(scratch) < 0 { say("cannot export UTF-8; destination kept") }
     else { say("exported UTF-8; native document unchanged") }
 }

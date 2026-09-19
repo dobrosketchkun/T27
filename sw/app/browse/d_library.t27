@@ -42,7 +42,32 @@ func browser_bookmark_close() { bookmark_open = 0 ui_hide(bookmarks_list) ui_mod
 func browser_save() {
     if page_ready == 0 { say_status("No complete response to save") return }
     var destination[243]
-    if ui_choose_file("save", "page.gmi", destination) < 0 { return }
+    var extension = ".gmi" var suggested_name = "page.gmi"
+    var format_name = "UTF-8 Gemini page (.gmi); extension added if omitted"
+    var prefix[32] copy_line(prefix, here, 7)
+    if ui_same(prefix, "local:") == 0 {
+        extension = ".bin" suggested_name = "download.bin"
+        format_name = "Original response (.bin); use its media type for other extensions"
+        copy_line(prefix, gem_meta, 12)
+        if ui_same(prefix, "text/gemini") {
+            extension = ".gmi" suggested_name = "page.gmi"
+            format_name = "UTF-8 Gemini page (.gmi); extension added if omitted"
+        }
+        copy_line(prefix, gem_meta, 11)
+        if ui_same(prefix, "text/plain") {
+            extension = ".txt" suggested_name = "page.txt"
+            format_name = "UTF-8 text (.txt); extension added if omitted"
+        }
+        copy_line(prefix, gem_meta, 10)
+        if ui_same(prefix, "image/png") {
+            extension = ".png" suggested_name = "picture.png" format_name = "PNG image (.png); extension added if omitted"
+        }
+        copy_line(prefix, gem_meta, 11)
+        if ui_same(prefix, "image/jpeg") {
+            extension = ".jpg" suggested_name = "picture.jpg" format_name = "JPEG image (.jpg); extension added if omitted"
+        }
+    }
+    if ui_choose_file_type("save", suggested_name, destination, extension, format_name) < 0 { return }
     if file_save(destination, body, body_bytes) < 0 { say_status("Could not save response; durability may be uncertain") }
     else { say_status("Saved original response octets; local:/path opens a text page") }
 }
