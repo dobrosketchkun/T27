@@ -35,8 +35,12 @@ func main() {
     check(app_policy() == 0 && app_workspace == 1 && app_limits[0] == 81)
     check(mkdir("/workspace") == 0)
     check(clip_put("desktop", 7) == 7)
+    var before[4]
+    var after[4]
+    check(syscall(SYS_RESOURCES, -1, before) == 1)
     let child = spawn("/system/runapp", "runapp --scope /workspace /system/guest-check child", -1, -1, -1)
     check(child >= 0) check(wait(child) == 0)
+    check(syscall(SYS_RESOURCES, -1, after) == 1 && after[0] == before[0])
     check(stat("/workspace/state", app_info) == 1)
     check(clip_get(app_text, 243) == 7 && app_text[0] == 100)
     manifest("/system/guest-check.app", "app 1 network 81 6 3 private trusted")

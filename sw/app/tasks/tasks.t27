@@ -50,6 +50,9 @@ func state_name(state) -> word {
     if state == 5 {
         return "waiting for a window"
     }
+    if state == 6 { return "waiting for network" }
+    if state == 7 { return "stopped for debugger" }
+    if state == 8 { return "waiting for events" }
     return "?"
 }
 

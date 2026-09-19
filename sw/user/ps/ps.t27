@@ -21,6 +21,10 @@ func state_name(state) -> word {
     if state == 4 {
         return "done"
     }
+    if state == 5 { return "window" }
+    if state == 6 { return "network" }
+    if state == 7 { return "stopped" }
+    if state == 8 { return "events" }
     return "?"
 }
 

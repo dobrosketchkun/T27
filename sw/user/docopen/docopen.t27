@@ -19,6 +19,7 @@ func append_command(text) {
 
 func replace_content(input, words) -> word {
     if words < 0 || words > 10000000 { return -1 }
+    if seek(input, 0, SEEK_START) != 0 { return -1 }
     if stat(selected, details) <= 0 { return -1 }
     let mode = details[DIR_OFF_MODE / 3]
     if (mode >> PERM_WRITE) % 3 != 1 { return -1 }

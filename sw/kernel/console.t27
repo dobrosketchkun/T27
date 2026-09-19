@@ -85,11 +85,12 @@ func con_row_of(con, line) -> word {
 func con_draw_cell(con, c, col, row, inverted) {
     var glyph = c - font_first
     if glyph < 0 {
-        glyph = 0
+        glyph = 63 - font_first
     }
     if glyph >= font_count {
-        glyph = 0
+        glyph = 63 - font_first
     }
+    ensure_glyph(glyph)
     blit_copy(atlas_at(glyph * cell_w, inverted * cell_h), atlas_stride,
               con_cell_at(con, col, row), con_stride(con), cell_w, cell_h)
     win_damage_rect(con_window[con], col * cell_w, row * cell_h, cell_w, cell_h)

@@ -536,6 +536,7 @@ func main() {
     }
     var display[4]
     screen(display)
+    if display[3] == 1 && getpid() == 0 { await_desktop() }
     puts("T27. `help` for what there is.\n")
     while 1 == 1 {
         reap()
@@ -553,4 +554,30 @@ func main() {
             execute_line()
         }
     }
+}
+
+// Initial commands must not race the panel for the first application window.
+// Rescue/minimal images intentionally omit the optional session service.
+func await_desktop() {
+    var info[DIR_ENTRY_WORDS]
+    if stat("/system/session", info) <= 0 { return }
+    var endpoint[1] var payload[2] var interests[2]
+    var reply[IPC_HEADER_WORDS + IPC_PAYLOAD_WORDS]
+    payload[0] = 7 interests[0] = WAIT_MESSAGES
+    var attempt = 0
+    while attempt < 300 {
+        let fd = open("/services/session", OPEN_READ)
+        if fd >= 0 {
+            let got = read(fd, endpoint, 1) close(fd)
+            if got == 1 && ipc_send(endpoint[0], 1000000 + attempt, payload, 2, -1) == 0 {
+                if wait_set(interests, 1, 100) == 1 && ipc_receive(reply) == 1 {
+                    if reply[6] >= 0 { close(reply[6]) }
+                    if reply[0] == endpoint[0] && reply[3] % 3 == 1 && reply[5] == 1 && reply[7] >= 0 { return }
+                }
+                ipc_cancel(endpoint[0], 1000000 + attempt)
+            }
+        }
+        wait_set(0, 0, 10) attempt = attempt + 1
+    }
+    warn("sh: desktop startup failed; terminal remains available\n")
 }

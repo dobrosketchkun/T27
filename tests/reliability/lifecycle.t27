@@ -3,7 +3,8 @@ var mode[24]
 var descriptors[27]
 var channels[2]
 var crash_data[64]
-var children[27]
+var children = 0
+var child_limit = 0
 var check_number = 0
 func require(ok) {
     check_number = check_number + 1
@@ -34,6 +35,8 @@ func main() {
     require(fd >= 0)
     close(fd)
     require(wait(getpid()) == -1)
+    syscall(SYS_RESOURCES, -1, info)
+    child_limit = info[2] children = alloc(child_limit * 3)
     let baseline = available()
     require(syscall(SYS_SBRK, 14348907) == -1)
     require(available() == baseline)
@@ -49,12 +52,12 @@ func main() {
     // A whole spawn batch can be cancelled, including a pipe-holding process.
     require(syscall(SYS_JOB_GROUP, 1) > 0)
     var child_count = 0
-    while child_count < 27 {
+    while child_count < child_limit {
         let started = spawn("guest-check", "guest-check park", -1, -1, -1)
         if started < 0 { break }
         children[child_count] = started child_count = child_count + 1
     }
-    require(child_count > 0 && child_count < 27)
+    require(child_count > 0 && child_count < child_limit)
     require(syscall(SYS_JOB_GROUP, -2) == 0)
     while child_count > 0 {
         child_count = child_count - 1 require(wait(children[child_count]) == -1)

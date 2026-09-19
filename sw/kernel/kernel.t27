@@ -810,6 +810,7 @@ func load_program(ref, name, parent) -> word {
     }
     saved[slot * REGS + SLOT_EPC] = start
     proc_parent[slot] = slot
+    if slot >= proc_extent { proc_extent = slot + 1 }
     live = live + 1
     return slot
 }
@@ -900,6 +901,8 @@ func finish(slot, status) {
         proc_root[slot] = 0
     }
     proc_state[slot] = FINISHED
+    while proc_extent > 0 && (proc_state[proc_extent - 1] == FREE || proc_state[proc_extent - 1] == FINISHED) { proc_extent = proc_extent - 1 }
+    clip_release_domain(domain[slot])
     proc_status[slot] = status
     live = live - 1
     // Orphans have no waiter. Do not leave their slots permanently occupied,
@@ -999,7 +1002,7 @@ func wake_blocked() {
     // of news that can change who is runnable without a process asking.
     net_poll()
     var i = 0
-    while i < NPROC {
+    while i < proc_extent {
         if proc_state[i] == BLOCKED_IO {
             if io_would_answer(i) != 0 {
                 // Re-run the TRAP: the call will find its answer this time.
@@ -1047,9 +1050,9 @@ func schedule() {
         wake_blocked()
         var tries = 0
         var slot = current
-        while tries < NPROC {
+        while tries < proc_extent {
             slot = slot + 1
-            if slot == NPROC {
+            if slot >= proc_extent {
                 slot = 0
             }
             if proc_state[slot] == READY {
@@ -1879,7 +1882,7 @@ func sys_window_close(slot, id) -> word {
 
 var clipboard[CLIP_WORDS]
 var clip_length = 0
-var private_clipboard = -1
+var private_clipboard[NPROC]
 var private_clip_domain[NPROC]
 var private_clip_length[NPROC]
 
@@ -1892,8 +1895,19 @@ func clip_domain_live(id) -> word {
     return 0
 }
 
+func clip_release_domain(id) {
+    if id <= 0 || clip_domain_live(id) { return }
+    var i = 0
+    while i < NPROC {
+        if private_clip_domain[i] == id {
+            if private_clipboard[i] != 0 { free_page(page_of(private_clipboard[i])) }
+            private_clipboard[i] = 0 private_clip_domain[i] = 0 private_clip_length[i] = 0
+        }
+        i = i + 1
+    }
+}
+
 func clip_private(slot) -> word {
-    if private_clipboard < 0 { return -1 }
     var i = 0
     var spare = -1
     while i < NPROC {
@@ -1918,7 +1932,13 @@ func sys_clip_put(slot, from, count) -> word {
     if domain[slot] > 0 {
         let index = clip_private(slot)
         if index < 0 { return policy_fail(slot, ERROR_QUOTA) }
-        private_clip_length[index] = copy_from_user(proc_root[slot], private_clipboard + index * CLIP_WORDS * 3, from, n)
+        if n > 0 && private_clipboard[index] == 0 {
+            if free_page_count() <= 30 { return policy_fail(slot, ERROR_QUOTA) }
+            let page = alloc_page()
+            if page < 0 { return policy_fail(slot, ERROR_QUOTA) }
+            private_clipboard[index] = page_bottom(page)
+        }
+        private_clip_length[index] = copy_from_user(proc_root[slot], private_clipboard[index], from, n)
         return private_clip_length[index]
     }
     clip_length = copy_from_user(proc_root[slot], clipboard, from, n)
@@ -1932,7 +1952,7 @@ func sys_clip_get(slot, into, limit) -> word {
         if index < 0 { return policy_fail(slot, ERROR_QUOTA) }
         var count = private_clip_length[index]
         if count > limit { count = limit }
-        if count > 0 { copy_to_user(proc_root[slot], into, private_clipboard + index * CLIP_WORDS * 3, count) }
+        if count > 0 { copy_to_user(proc_root[slot], into, private_clipboard[index], count) }
         return private_clip_length[index]
     }
     var n = clip_length
@@ -2651,7 +2671,6 @@ func kernel_main() {
     // A screen if one is plugged in, the serial line otherwise. This is the
     // whole of the choice: everything above console_put is the same either way,
     // which is what "graphical mode is a peer of terminal mode" has to mean.
-    private_clipboard = reserve_trytes(NPROC * CLIP_WORDS * 3)
     if screen_start() == 0 {
         graphical = 1
     }

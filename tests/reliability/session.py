@@ -17,7 +17,7 @@ def run():
     import mkimage
     original_disk = do._guest_disk
     def installation(programs, files):
-        names = sorted(set(programs + ["bootctl", "echo", "cat", "runapp", "crashes"]))
+        names = sorted(set(programs + ["bootctl", "echo", "cat", "runapp", "crashes", "session", "docopen"]))
         tools = [(name, do.build_texe("sw/user/" + name)[1]) for name in names]
         tools += [(name, do.build_texe("sw/app/" + name)[1]) for name in ("write", "files", "browse", "panel")]
         assets = [(name, data) for name, data in do.system_files() if name == "screen" or name.endswith(".app")]

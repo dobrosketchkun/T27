@@ -29,7 +29,7 @@ var font_advance = 0
 var font_line = 0
 var font_first = 0
 var font_count = 0
-var font_data[1200]
+var font_data[2187]
 
 var cell_w = 0
 var cell_h = 0
@@ -105,7 +105,7 @@ func load_font() -> word {
         return -1
     }
     stream_refs[s] = 1
-    let got = read_into_kernel(s, font_data, 1200)
+    let got = read_into_kernel(s, font_data, 2187)
     stream_release(s)
     if got < TFONT_OFF_ROWS / 3 {
         return -1
@@ -122,44 +122,40 @@ func load_font() -> word {
     font_line = font_data[TFONT_OFF_LINE / 3]
     font_first = font_data[TFONT_OFF_FIRST / 3]
     font_count = font_data[TFONT_OFF_COUNT / 3]
+    if font_width < 1 || font_width > 9 || font_height < 1 || font_height > 27 || font_advance < font_width || font_line < font_height { return -1 }
+    if font_count < 1 || font_count > 256 || font_first > 63 || font_first + font_count <= 63 { return -1 }
     if got < TFONT_OFF_ROWS / 3 + font_count * font_height {
         return -1
     }
     return 0
 }
 
-// Draw every glyph once, at the size it will be used, into a strip off screen.
-// After this a character is one rectangle copy, which is what a glyph cache is
-// for: the trit-by-trit work happens 95 times at boot and never again.
+// Render only glyphs actually used. Extending the font must not multiply boot
+// cost or the first draw in each colour. The guest still builds every pixel.
+var glyph_ready[256]
 func render_atlas() {
-    // Two rows: the glyphs, and the same glyphs with ink and paper swapped.
-    // Selected text is then one copy from a different row, and highlighting
-    // needs no second way of drawing a character.
-    blit_fill(atlas_base, font_count * cell_w, cell_h, atlas_stride, paper)
-    blit_fill(atlas_at(0, cell_h), font_count * cell_w, cell_h, atlas_stride, ink)
-    var glyph = 0
-    while glyph < font_count {
-        var y = 0
-        while y < font_height {
-            let row = font_row(glyph, y)
-            var x = 0
-            while x < font_width {
-                if (row >> x) % 3 > 0 {
-                    blit_fill(
-                        atlas_at(glyph * cell_w + x * CELL_SCALE, y * CELL_SCALE),
-                        CELL_SCALE, CELL_SCALE, atlas_stride, ink
-                    )
-                    blit_fill(
-                        atlas_at(glyph * cell_w + x * CELL_SCALE, cell_h + y * CELL_SCALE),
-                        CELL_SCALE, CELL_SCALE, atlas_stride, paper
-                    )
-                }
-                x = x + 1
+    var i = 0
+    while i < 256 { glyph_ready[i] = 0 i = i + 1 }
+}
+
+func ensure_glyph(glyph) {
+    if glyph_ready[glyph] { return }
+    blit_fill(atlas_at(glyph * cell_w, 0), cell_w, cell_h, atlas_stride, paper)
+    blit_fill(atlas_at(glyph * cell_w, cell_h), cell_w, cell_h, atlas_stride, ink)
+    var y = 0
+    while y < font_height {
+        let row = font_row(glyph, y)
+        var x = 0
+        while x < font_width {
+            if (row >> x) % 3 > 0 {
+                blit_fill(atlas_at(glyph * cell_w + x * CELL_SCALE, y * CELL_SCALE), CELL_SCALE, CELL_SCALE, atlas_stride, ink)
+                blit_fill(atlas_at(glyph * cell_w + x * CELL_SCALE, cell_h + y * CELL_SCALE), CELL_SCALE, CELL_SCALE, atlas_stride, paper)
             }
-            y = y + 1
+            x = x + 1
         }
-        glyph = glyph + 1
+        y = y + 1
     }
+    glyph_ready[glyph] = 1
 }
 
 // Presenting costs the host a whole screen, so it happens when the guest has
@@ -285,11 +281,12 @@ func screen_start() -> word {
 func draw_glyph_at(c, x, y, inverted) {
     var glyph = c - font_first
     if glyph < 0 {
-        glyph = 0
+        glyph = 63 - font_first
     }
     if glyph >= font_count {
-        glyph = 0
+        glyph = 63 - font_first
     }
+    ensure_glyph(glyph)
     blit_copy(atlas_at(glyph * cell_w, inverted * cell_h), atlas_stride,
               screen_at(x, y), screen_stride, cell_w, cell_h)
 }
@@ -525,32 +522,30 @@ func ink_row_top(row) -> word {
     return (2 + row) * cell_h
 }
 
-// Every glyph once, in one colour, on the key. The trit-by-trit work happens
-// ninety-five times per colour and never again.
+var ink_glyph_ready[INK_ROWS * 256]
 func render_ink_row(row, ink_colour) {
-    let top = ink_row_top(row)
-    blit_fill(atlas_at(0, top), font_count * cell_w, cell_h, atlas_stride, TEXT_KEY)
     var glyph = 0
-    while glyph < font_count {
-        var y = 0
-        while y < font_height {
-            let bits = font_row(glyph, y)
-            var x = 0
-            while x < font_width {
-                if (bits >> x) % 3 > 0 {
-                    blit_fill(
-                        atlas_at(glyph * cell_w + x * CELL_SCALE, top + y * CELL_SCALE),
-                        CELL_SCALE, CELL_SCALE, atlas_stride, ink_colour
-                    )
-                }
-                x = x + 1
+    while glyph < font_count { ink_glyph_ready[row * 256 + glyph] = 0 glyph = glyph + 1 }
+    ink_row_colour[row] = ink_colour ink_row_ready[row] = 1
+}
+
+func ensure_ink_glyph(row, glyph) {
+    if ink_glyph_ready[row * 256 + glyph] { return }
+    let top = ink_row_top(row)
+    blit_fill(atlas_at(glyph * cell_w, top), cell_w, cell_h, atlas_stride, TEXT_KEY)
+    var y = 0
+    while y < font_height {
+        let bits = font_row(glyph, y)
+        var x = 0
+        while x < font_width {
+            if (bits >> x) % 3 > 0 {
+                blit_fill(atlas_at(glyph * cell_w + x * CELL_SCALE, top + y * CELL_SCALE), CELL_SCALE, CELL_SCALE, atlas_stride, ink_row_colour[row])
             }
-            y = y + 1
+            x = x + 1
         }
-        glyph = glyph + 1
+        y = y + 1
     }
-    ink_row_colour[row] = ink_colour
-    ink_row_ready[row] = 1
+    ink_glyph_ready[row * 256 + glyph] = 1
 }
 
 // The row for this colour, rendering one if there is none. Four is more than
@@ -582,10 +577,10 @@ var text_buffer[243]
 func draw_text_glyph(c, x, y, ink_colour, paper_colour) -> word {
     var glyph = c - font_first
     if glyph < 0 {
-        glyph = 0
+        glyph = 63 - font_first
     }
     if glyph >= font_count {
-        glyph = 0
+        glyph = 63 - font_first
     }
     // A cell that does not fit is not drawn at all, rather than half drawn:
     // half a letter is worse than no letter, and a caller that cares can ask
@@ -629,10 +624,10 @@ func draw_text_glyph(c, x, y, ink_colour, paper_colour) -> word {
 func draw_screen_glyph(c, x, y, ink_colour) {
     var glyph = c - font_first
     if glyph < 0 {
-        glyph = 0
+        glyph = 63 - font_first
     }
     if glyph >= font_count {
-        glyph = 0
+        glyph = 63 - font_first
     }
     if x < 0 {
         return
@@ -665,11 +660,12 @@ func draw_screen_glyph(c, x, y, ink_colour) {
 func draw_atlas_glyph(c, x, y, top) {
     var glyph = c - font_first
     if glyph < 0 {
-        glyph = 0
+        glyph = 63 - font_first
     }
     if glyph >= font_count {
-        glyph = 0
+        glyph = 63 - font_first
     }
+    ensure_ink_glyph(floor_div(top, cell_h) - 2, glyph)
     // A cell that does not fit is not drawn at all rather than half drawn.
     if x < 0 {
         return

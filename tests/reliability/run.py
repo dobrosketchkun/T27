@@ -10,6 +10,7 @@ import do
 
 def guest_test(target, original_main, fixture_name, success, extra="", ram=None, persist=False, programs=(), emulator_args=(), timeout=180, max_steps=2000000000):
     do.require_conda_env()
+    do.BUILD.mkdir(parents=True, exist_ok=True)
     tas = do.tas_module()
     compiler = do.tcomp_module()
     _, paths = do.program_sources(target)

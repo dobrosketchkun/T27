@@ -1,2 +1,5 @@
 // Shared kernel capacities must precede sized global arrays.
 const NPROC = 81
+
+// Scheduler scans only the occupied range; capacity is not an idle-work cost.
+var proc_extent = 0

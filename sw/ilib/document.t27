@@ -24,6 +24,7 @@ func request(operation, words, descriptor) -> word {
         if ready == 1 && ipc_receive(reply) == 1 {
             if reply[0] == document::server && reply[4] == tag && reply[5] == 1 {
                 document::received_fd = reply[6]
+                if reply[7] < 0 && reply[6] >= 0 { close(reply[6]) document::received_fd = -1 }
                 return reply[7]
             }
             if reply[6] >= 0 { close(reply[6]) }
