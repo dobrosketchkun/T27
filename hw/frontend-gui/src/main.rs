@@ -9,6 +9,7 @@
 //! can be checked by something other than a person looking at it.
 
 mod script;
+mod viewport;
 
 use std::num::NonZeroU32;
 use std::rc::Rc;
@@ -294,10 +295,18 @@ impl App {
     }
 
     fn present(&mut self) {
-        if let Some(surface) = &mut self.surface
-            && let Ok(mut buffer) = surface.buffer_mut()
-        {
-            buffer.copy_from_slice(&self.pixels);
+        let Some(window) = &self.window else { return; };
+        let size = window.inner_size();
+        let (Some(width), Some(height)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else { return; };
+        let Some(surface) = &mut self.surface else { return; };
+        if surface.resize(width, height).is_err() { return; }
+        if let Ok(mut buffer) = surface.buffer_mut() {
+            if size.width == self.width && size.height == self.height {
+                buffer.copy_from_slice(&self.pixels);
+            } else {
+                viewport::Viewport::fit(self.width, self.height, size.width, size.height)
+                    .paint(&self.pixels, self.width, self.height, &mut buffer, size.width);
+            }
             let _ = buffer.present();
         }
     }
@@ -492,9 +501,12 @@ impl ApplicationHandler for App {
                 if self.mouse_scripted {
                     return;
                 }
-                if let Some(mouse) = self.machine.device_as::<Mouse>(8) {
-                    mouse.move_to(position.x as i64, position.y as i64);
-                }
+                let Some(window) = &self.window else { return; };
+                let size = window.inner_size();
+                if size.width == 0 || size.height == 0 { return; }
+                let (x, y) = viewport::Viewport::fit(self.width, self.height, size.width, size.height)
+                    .point(position.x, position.y, self.width, self.height);
+                if let Some(mouse) = self.machine.device_as::<Mouse>(8) { mouse.move_to(x, y); }
             }
 
             WindowEvent::MouseInput { state, button, .. } => {
@@ -528,6 +540,9 @@ impl ApplicationHandler for App {
                 }
             }
 
+            WindowEvent::Resized(_) => {
+                if let Some(window) = &self.window { window.request_redraw(); }
+            }
             WindowEvent::RedrawRequested => self.present(),
             _ => {}
         }
