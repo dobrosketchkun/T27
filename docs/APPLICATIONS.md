@@ -419,7 +419,22 @@ second a description (up to 161); the executable is the metadata basename.
 Search matches either line without ASCII case sensitivity. `.app` manifests
 still govern authority, quotas and workspace policy. Adding presentation metadata
 does not grant permissions. Short notifications use `session::notify` (at most
-27 characters) and appear as dismissible panel messages.
+27 characters) and appear as dismissible panel messages. The bell recalls the
+latest message during the panel's lifetime; blue marks an unread message.
+
+The panel separates Applications and launch shortcuts, running windows, and
+system controls. App-specific guest-drawn symbols appear in the launcher and
+running tasks. Task order stays fixed while switching windows. Clicking the
+focused task minimizes it; clicking a minimized task restores it. More pages
+through overflow. The monitor symbol toggles Show Desktop, restoring only the
+windows it hid, and the sliders open Settings. Applications also provides
+Settings and Shut down actions. Reopening Applications raises its existing menu.
+
+The clock displays UTC time and a Gregorian date. Interactive native graphical
+sessions use real elapsed time independently of emulated CPU speed. Numeric
+`--time` values and default scripted `--frames` runs remain deterministic.
+Timezone selection and a calendar agenda are not implemented. See
+[DESKTOP_SHELL.md](DESKTOP_SHELL.md) for this refinement's acceptance evidence.
 
 The shared toolkit supplies nested edge packing, minimum window dimensions,
 modal focus, Tab/Shift+Tab navigation and editable proportional text fields.

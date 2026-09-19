@@ -209,7 +209,7 @@ def take(gui: Path, rom: Path, disk: Path, name: str, typed: str, build) -> Path
         frames += 140
     result = subprocess.run(
         [str(gui), "--rom", str(rom), "--disk", str(disk),
-         "--frames", str(frames), "--screenshot", str(ppm),
+         "--frames", str(frames), "--time", "1789821240", "--screenshot", str(ppm),
          "--mouse", mouse_script],
         input=typed_script.encode("utf-8"),
         capture_output=True,

@@ -6,6 +6,8 @@ the guest; host tooling may prepare static assets and verify actual screenshots.
 Replace contracts and consumers directly, without compatibility layers. Commit
 tested increments.
 
+The subsequent shell refinement is tracked in [DESKTOP_SHELL.md](DESKTOP_SHELL.md).
+
 ## Visual direction
 
 A quiet, modern light desktop: cool off-white surfaces, dark slate text, one
@@ -99,6 +101,7 @@ without shaping, bidi or input methods. Text fields hold 80 characters; longer
 programmatic values are bounded to that capacity. Paint and Browse retain fixed
 content layouts with declared minimum sizes. Workspace restoration reopens
 commands/windows, not exact cursor positions or arbitrary application state.
-Notifications are short and transient, without a history center. There are no
+Notifications are short; the shell refinement retains the latest message behind
+the bell, without a history center. There are no
 virtual desktops, animated effects or general accessibility APIs in this milestone.
 Everyday applications remain deferred for a separate discussion of specifics.

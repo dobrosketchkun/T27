@@ -1,7 +1,8 @@
 # Ternary Machine — Project Charter
 
 
-The completed desktop maturity milestone is [GUI.md](GUI.md).
+The desktop foundation is recorded in [GUI.md](GUI.md); the panel, icons and
+wall-clock refinement is tracked in [DESKTOP_SHELL.md](DESKTOP_SHELL.md).
 A balanced-ternary computer, emulated on a modern PC, built up to a graphical
 operating system.
 

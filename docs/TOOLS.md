@@ -260,7 +260,12 @@ copy system.timg disk.timg
 t27-gui --rom rom.bin --disk disk.timg --disk-out disk.timg --time now
 ```
 
-`--time now` is there because the machine's clock otherwise starts at the epoch, and files written in 1970 look strange in a file manager.
+Interactive `t27-gui` defaults to the current host time and advances with real
+elapsed time, independently of emulated instruction speed. `--time now` selects
+this behavior explicitly. Numeric `--time` epochs remain deterministic; scripted
+`--frames` runs default to epoch zero. Restored snapshots retain their saved,
+deterministic timeline. The guest panel labels its time UTC and displays the date.
+The terminal frontend retains its deterministic, emulated-time clock.
 
 ---
 

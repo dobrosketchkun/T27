@@ -1,7 +1,8 @@
 # Roadmap — Epochs
 
 
-The completed desktop maturity milestone is [GUI.md](GUI.md).
+The desktop foundation is recorded in [GUI.md](GUI.md); the panel, icons and
+wall-clock refinement is tracked in [DESKTOP_SHELL.md](DESKTOP_SHELL.md).
 Bird's-eye plan. Companion to `PROJECT.md` (what and why) and `LAYOUT.md`
 (where things live).
 

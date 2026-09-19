@@ -67,7 +67,9 @@ larger documents and UTF-8 import/export are tracked in
 Files can search document contents in a separate terminal.
 The [desktop milestone](docs/GUI.md) adds direct graphical startup, a searchable
 launcher, shared appearance settings, window snapping and a consistent toolkit.
-Use Alt+Space for Applications and Ctrl+Alt+T for Terminal.
+Use Alt+Space for Applications and Ctrl+Alt+T for Terminal. The panel includes
+app icons, window switching/minimizing, notification recall, Show Desktop,
+Settings, and a real UTC clock with date.
 Only current contracts are supported. Rebuild obsolete disks, executables,
 packages and snapshots rather than retaining migration or compatibility modes.
 

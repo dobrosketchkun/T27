@@ -42,10 +42,9 @@ up on it if so and on this terminal if not, and every program above that
 question is the same program. `sh`, `ls`, `ed` — the bytes on the disk are the
 bytes that run either way.
 
-The text is drawn by the machine. The font is a file on the disk (`screen`),
-the glyphs are painted into an off-screen strip on first use, and each
-character is one rectangle copy by the blitter. Nothing about the letters on
-that screen happens outside the machine.
+The guest draws the text from native font data on disk: proportional Inter for
+interfaces and Noto Sans Mono for documents and terminals. The bitmap `screen`
+font remains available for rescue. The host does not render interface text.
 
 What has scrolled off the top is not gone: **Page Up** and **Page Down** look
 back through it, a hundred and twenty lines' worth --- five or six windowfuls.
@@ -64,17 +63,23 @@ rectangle can become something you can paste.
 
 ### The desktop
 
-On a screen the machine comes up with one: a strip across the top, and a shell
-in a window below it. Nothing has to be typed to get there.
+Graphical boot opens the desktop directly. **Applications** (or **Alt+Space**)
+opens a searchable menu with app icons, descriptions, Settings and Shut down.
+**Terminal** (or **Ctrl+Alt+T**) opens a shell; **Files** opens the file manager.
 
-The strip has three things on it: **programs**, which opens
-a launcher; **terminal**, which opens one; and the list of windows that are
-open, which raises one when you click it. There is a clock at the right.
+Running windows have stable positions in the panel. Click a task to bring it
+forward; click the focused task again to minimize it. **More** reaches additional
+windows. On the right, the bell recalls the latest notification, the monitor
+symbol toggles Show Desktop, and the sliders open Settings. Show Desktop restores
+only the windows it hid, leaving previously minimized windows alone.
 
-The launcher lists **what is on the disk**. It reads a directory and offers
-every file the directory says may be executed, so a program copied onto the
-disk a moment ago is in the list, and one deleted is not. Nothing is compiled
-in.
+The clock shows real UTC time and the date. It advances independently of emulated
+CPU speed in an interactive native graphical session. A timezone selector is not
+yet available. Scripted runs use a fixed epoch unless another time is supplied.
+
+The launcher discovers runnable programs with adjacent `.desktop` entries in
+`/apps` and `/system`. Each entry supplies a friendly title and description;
+search matches both. The main menu itself is not saved in a workspace.
 
 `files` browses, opens, renames, removes and makes directories. Opening a text
 file starts `write`, which is an editor in a window; it reads and saves through
@@ -245,7 +250,7 @@ does not. `.` is here and `..` is above.
 | `clear` | a clean page |
 | `term` | a new window with a shell in it (on a screen; use `&`) |
 | `seam` | checks that the kernel copies a word across a page boundary |
-| `panel` | the desktop: a launcher, the windows that are open, a clock |
+| `panel` | application menu, task switching, notifications, Show Desktop, Settings and UTC clock |
 | `launcher` | what there is to run, read off the disk |
 | `files [dir]` | a file manager, starting where you say |
 | `write` | a text editor in a window |
@@ -253,7 +258,7 @@ does not. `.` is here and `..` is above.
 | `paint` | draw one |
 | `share` | send and fetch files over the network |
 | `net` | what the machine can see on the wire |
-| `settings` | change the desktop background, and keep it |
+| `settings` | appearance, interface text size, background, workspace save and shutdown |
 | `ask <question>` | a yes/no window; its exit status is the answer |
 | `demo` | one of every widget, for looking at |
 | `tasks` | what is running, and a way to stop it |
@@ -602,11 +607,12 @@ exactly the way it does when a person is at the keyboard.
   regular-expression search, `sort`, `head` or `tail`.
 - Application authority and quotas are enforced, but there are no separate user
   accounts. Filesystem hard links are not implemented.
-- Saved workspaces reopen managed launch commands. They do not restore window
-  positions, selections or unsaved buffers; use editor recovery checkpoints.
+- Saved workspaces reopen managed launch commands and restore window geometry
+  and minimized/snapped state. They do not restore selections or unsaved buffers;
+  use editor recovery checkpoints.
 - There are nine consoles and twenty-seven windows. Window surfaces reserve
   their maximum size. Shell history and console scrollback are not persisted.
-- Text uses one fixed-size font. Unicode values survive editing and conversion,
+- Display glyphs cover ASCII/Latin-1. Unicode values survive editing and conversion,
   but complex shaping, bidirectional layout and input methods are not implemented.
 
 
