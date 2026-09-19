@@ -140,10 +140,16 @@ func clear_page(page) {
 
 // Copy a name somewhere that survives the next sector read.
 func store_name(slot, source) -> word {
+    // Process displays need the executable basename, not a truncated directory.
+    var name = source var scan = 0
+    while @(source + scan * 3) != 0 {
+        if @(source + scan * 3) == PATH_SEPARATOR { name = source + (scan + 1) * 3 }
+        scan = scan + 1
+    }
     let destination = name_store + slot * 12 * 3
     var i = 0
     while i < 11 {
-        let c = @(source + i * 3)
+        let c = @(name + i * 3)
         @(destination + i * 3) = c
         if c == 0 {
             return destination

@@ -43,6 +43,12 @@ def run(image=None):
     idle = (after - before) / 200
     assert 0 <= idle <= 3000, f"steady desktop used {idle} instructions/frame"
 
+    # Reopening the main menu raises its existing window; Escape dismisses it
+    # completely rather than uncovering another launcher underneath.
+    repeated = "\0" * 80 + key(32, 3) + "\0" * 100 + key(32, 3) + "\0" * 80 + "\x1b"
+    shot, _, _, _ = launch("desktop-single-menu", repeated, frames=450)
+    assert locate(shot, "Applications", [0, 60, 1280, 660]) is None
+
     # All application starts go through the graphical launcher. There is no
     # shell command or host-authored document in this workflow.
     start = "\0" * 80 + key(32, 3) + "\0" * 100 + "write\n" + "\0" * 120

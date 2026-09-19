@@ -1,20 +1,10 @@
-// panel.t27 — the strip along the top of the screen.
-//
-// Three things, which is what a taskbar is for: a way to start a program, a
-// way to get back to one that is already running, and the time.
-//
-// It is an ordinary program. What makes it a panel is one call -- `dock` --
-// which any program may make: the window keeps its edge, is drawn in front of
-// the others, and never takes the keyboard. Ordinary windows are then laid out
-// in what is left, so a panel is not something every window opens underneath.
-//
-// Before that call existed this was a normal window in the cascade, and the
-// first terminal anybody opened covered it up. A taskbar you cannot see is not
-// a taskbar.
+// Guest desktop panel: applications, running windows and system controls.
 
 const SEEN   = WIN_WINDOWS                      // windows it will show buttons for
 const HEIGHT = 48
-const BUTTON = 116
+const BUTTON = 104
+const TASK_LEFT = 372
+const SYSTEM_WIDTH = 272
 
 var titles[SEEN * WIN_TITLE_WORDS]
 var ids[SEEN]
@@ -30,8 +20,18 @@ var raw_titles[SEEN * WIN_TITLE_WORDS]
 var fresh_title[WIN_TITLE_WORDS]
 
 var clock_text[24]
+var date_text[24]
+var date_label = -1
+var settings_button = -1
+var bell_button = -1
+var desktop_button = -1
+var desktop_hidden[SEEN]
+var desktop_owner[SEEN]
+var desktop_count = 0
+var desktop_focus = -1
+var notice_read = 1
 var clock_when[2]
-var clock_shown = -1
+var clock_shown = -9999999999
 var fresh[SEEN]
 
 var launch_button = -1
@@ -48,7 +48,6 @@ func title_of(index) -> word {
     return titles + index * WIN_TITLE_WORDS * 3
 }
 
-// ── what is open ─────────────────────────────────────────────────────────
 
 // The windows there are, as buttons. The panel's own is left out: it is always
 // there and clicking it would do nothing.
@@ -57,7 +56,7 @@ func title_of(index) -> word {
 // stand for is a dozen things; keeping them in step by hand would be more code
 // than throwing them away.
 func rebuild() {
-    let count = window_list(fresh, SEEN)
+    let count = panel_windows()
     previous_count = count
     var copy = 0
     while copy < count {
@@ -69,21 +68,29 @@ func rebuild() {
         copy = copy + 1
     }
     ui_forget()
-    launch_button = ui_button(8, 4, BUTTON, HEIGHT - 8, "Applications")
-    term_button = ui_button(8 + BUTTON + 4, 4, BUTTON, HEIGHT - 8, "Terminal")
-    files_button = ui_button(8 + (BUTTON + 4) * 2, 4, BUTTON, HEIGHT - 8, "Files")
-
-    var at = 8 + (BUTTON + 4) * 3 + 16
+    launch_button = ui_symbol(8, 4, 148, 40, "Applications", ICON_PROGRAM)
+    term_button = ui_symbol(164, 4, 104, 40, "Terminal", ICON_TERMINAL)
+    files_button = ui_symbol(276, 4, 80, 40, "Files", ICON_FOLDER)
+    wid_flat[term_button] = 1 wid_flat[files_button] = 1
+    let system = win_w - SYSTEM_WIDTH
+    bell_button = ui_symbol(system, 4, 40, 40, "", ICON_BELL)
+    desktop_button = ui_symbol(system + 40, 4, 40, 40, "", ICON_DESKTOP)
+    settings_button = ui_symbol(system + 80, 4, 40, 40, "", ICON_SETTINGS)
+    wid_flat[bell_button] = 1 wid_flat[desktop_button] = 1 wid_flat[settings_button] = 1
+    if notice_read == 0 { wid_value[bell_button] = 1 }
+    if desktop_count > 0 { wid_value[desktop_button] = 1 }
+    clock_label = ui_label(system + 132, 1, clock_text)
+    date_label = ui_label(system + 132, 24, date_text)
+    var at = TASK_LEFT
     notice_button = -1
     if notice_until > ticks() {
-        notice_button = ui_button(at, 4, win_w - at - 90, HEIGHT - 8, notice_text)
+        notice_button = ui_button(at, 4, win_w - at - SYSTEM_WIDTH - 8, HEIGHT - 8, notice_text)
         shown_count = 0 more_button = -1
-        clock_label = ui_label(win_w - 76, (HEIGHT - cell_h) / 2, clock_text)
         return
     }
     shown_count = 0
     total_count = 0
-    var capacity = divide(win_w - 90 - BUTTON - at, BUTTON + 4)
+    var capacity = divide(win_w - SYSTEM_WIDTH - 68 - at, BUTTON + 4)
     if capacity < 1 { capacity = 1 }
     if page * capacity >= count - 1 { page = 0 }
     more_button = -1
@@ -96,6 +103,11 @@ func rebuild() {
                 ids[shown_count] = id
                 buttons[shown_count] = ui_button(at, 4, BUTTON, HEIGHT - 8,
                                                  title_of(shown_count))
+                var state[13] var process[16]
+                if window_control(id, 0, state) >= 0 && proc(state[6], process) != 0 {
+                    wid_icon[buttons[shown_count]] = ui_app_icon(process + 6)
+                }
+                wid_flat[buttons[shown_count]] = 1
                 if previous_state[id] % 3 == 1 { wid_value[buttons[shown_count]] = 1 }
                 if previous_state[id] / 3 == 1 { wid_value[buttons[shown_count]] = 2 }
                 at = at + BUTTON + 4
@@ -105,14 +117,13 @@ func rebuild() {
         }
         i = i + 1
     }
-    if total_count > capacity { more_button = ui_button(at, 4, BUTTON, HEIGHT - 8, "More windows") }
-    clock_label = ui_label(win_w - 76, (HEIGHT - cell_h) / 2, clock_text)
+    if total_count > capacity { more_button = ui_button(at, 4, 60, HEIGHT - 8, "More") }
 }
 
 // Has the list changed? Rebuilding on the timer would repaint the panel every
 // quarter second whether or not anything had happened.
 func moved_on() -> word {
-    let count = window_list(fresh, SEEN)
+    let count = panel_windows()
     if count != previous_count { return 1 }
     var i = 0
     while i < count {
@@ -127,27 +138,37 @@ func moved_on() -> word {
     return 0
 }
 
-// ── the clock ────────────────────────────────────────────────────────────
 
 func tick() -> word {
     now(clock_when)
     if clock_when[1] != 0 {
-        return 0                       // past 2106; not this session
+        if clock_shown == -2 { return 0 }
+        clock_shown = -2 ui_copy(clock_text, "Unavailable") ui_copy(date_text, "RTC out of range") return 1
     }
-    let minute = modulo(divide(clock_when[0], 60), 1440)
-    if minute == clock_shown {
-        return 0
-    }
+    let minute = divide(clock_when[0], 60)
+    if minute == clock_shown { return 0 }
     clock_shown = minute
-    let at = ui_two(clock_text, 0, divide(minute, 60))
+    let today = modulo(minute, 1440)
+    let at = ui_two(clock_text, 0, divide(today, 60))
     @(clock_text + at * 3) = 58
-    ui_two(clock_text, at + 1, modulo(minute, 60))
+    ui_two(clock_text, at + 1, modulo(today, 60)) ui_append(clock_text, " UTC")
+    ui_date(date_text, divide(clock_when[0], 86400))
     return 1
 }
 
-// ── the desktop background ───────────────────────────────────────────────
 
 func start(name) {
+    // The main menu is a single surface, also when opened by its shortcut.
+    if ui_same(name, "launcher") {
+        let count = panel_windows()
+        var i = 0 var state[13] var process[16]
+        while i < count {
+            if fresh[i] != win_id && window_control(fresh[i], 0, state) >= 0 && proc(state[6], process) != 0 {
+                if ui_same(process + 6, "launcher") { window_raise(fresh[i]) return }
+            }
+            i = i + 1
+        }
+    }
     if ui_launch(name, 0, 0) < 0 {
         warn("panel: cannot start ")
         warn(name)
@@ -177,11 +198,15 @@ func main() {
             if notification[0] == manager_endpoint && notification[5] > 0 && notification[5] <= IPC_PAYLOAD_WORDS {
                 var character = 0
                 while character < notification[5] { notice_text[character] = notification[7 + character] character = character + 1 }
-                notice_text[character] = 0 notice_until = ticks() + 8000 rebuild() ui_draw()
+                notice_text[character] = 0 notice_read = 0 notice_until = ticks() + 8000 rebuild() ui_draw()
             }
             if notification[6] >= 0 { close(notification[6]) }
+            continue
         }
-        if notice_until > 0 && (ticks() >= notice_until || notice_button >= 0 && what == notice_button) { notice_until = 0 rebuild() ui_draw() continue }
+        if notice_until > 0 && (ticks() >= notice_until || notice_button >= 0 && what == notice_button) {
+            if what == notice_button { notice_read = 1 }
+            notice_until = 0 rebuild() ui_draw() continue
+        }
         if what == UI_RESIZED { rebuild() ui_draw() continue }
         if what == UI_CLOSED {
             exit(0)
@@ -192,6 +217,16 @@ func main() {
         if what == launch_button {
             start("launcher")
         }
+        if what == settings_button { start("settings") }
+        if what == bell_button {
+            if notice_until > ticks() { notice_until = 0 }
+            else {
+                if notice_text[0] == 0 { ui_copy(notice_text, "No notifications") }
+                notice_until = ticks() + 8000
+            }
+            notice_read = 1 rebuild() ui_draw() continue
+        }
+        if what == desktop_button { show_desktop() rebuild() ui_draw() continue }
         if what == term_button {
             start("term")
         }
@@ -201,7 +236,9 @@ func main() {
         var i = 0
         while i < shown_count {
             if what == buttons[i] {
-                window_raise(ids[i])
+                if window_flags(ids[i]) == 1 { window_control(ids[i], 1, 0) }
+                else { window_raise(ids[i]) }
+                desktop_count = 0
             }
             i = i + 1
         }
@@ -211,7 +248,7 @@ func main() {
                 ui_draw()
             } else {
                 if tick() != 0 {
-                    ui_show(clock_label)
+                    ui_show(clock_label) ui_show(date_label)
                 }
             }
         }
@@ -231,4 +268,52 @@ func task_title(id, into) {
     if last > 0 && @(raw + last * 3) == 0 { last = 0 }
     if last > 0 && @raw == 42 { ui_copy(into, "* ") ui_append(into, raw + last * 3) }
     else { copy_line(into, raw + last * 3, WIN_TITLE_WORDS) }
+}
+
+// Restore only windows hidden by this action; already minimized windows stay so.
+func show_desktop() {
+    var i = 0 var state[13]
+    if desktop_count > 0 {
+        var focus = -1
+        while i < desktop_count {
+            let restored = desktop_hidden[i]
+            if window_control(restored, 0, state) == 0 && state[6] == desktop_owner[i] && state[5] == 1 {
+                window_raise(restored)
+                if restored == desktop_focus { focus = restored }
+            }
+            i = i + 1
+        }
+        if focus >= 0 { window_raise(focus) }
+        desktop_count = 0 return
+    }
+    desktop_focus = -1
+    let count = panel_windows()
+    i = 0
+    while i < count {
+        let id = fresh[i]
+        if id != win_id {
+            let flags = window_flags(id)
+            if flags / 3 == 0 {
+                if flags == 1 { desktop_focus = id }
+                if window_control(id, 0, state) == 0 && window_control(id, 1, 0) == 0 {
+                    desktop_hidden[desktop_count] = id desktop_owner[desktop_count] = state[6]
+                    desktop_count = desktop_count + 1
+                }
+            }
+        }
+        i = i + 1
+    }
+}
+
+
+// Activating a window changes stacking order, never its position in the panel.
+func panel_windows() -> word {
+    let count = window_list(fresh, SEEN)
+    var i = 1
+    while i < count {
+        let id = fresh[i] var j = i
+        while j > 0 && fresh[j - 1] > id { fresh[j] = fresh[j - 1] j = j - 1 }
+        fresh[j] = id i = i + 1
+    }
+    return count
 }

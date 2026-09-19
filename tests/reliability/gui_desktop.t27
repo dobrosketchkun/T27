@@ -2,19 +2,34 @@ func main() {
     var names[8]
     names[0] = "Window A" names[1] = "Window B" names[2] = "Window C" names[3] = "Window D"
     names[4] = "Window E" names[5] = "Window F" names[6] = "Window G" names[7] = "Window H"
+    var windows[8]
     var last = -1 var i = 0
     while i < 8 {
         last = surface(names[i], 320, 160)
         if last < 0 { exit(1) }
+        windows[i] = last
         fill(0, 0, 320, 160, rgb(320, 326, 338)) present()
         i = i + 1
     }
     window_control(last, 1, 0)
     if session::notify("Desktop check ready") < 0 { exit(2) }
     var state[13] var info[6]
+    var desktop_stage = 0 var task_stage = 0
     while 1 {
         if window_control(last, 0, state) == 0 && state[5] == 0 && window_info(last, info) == 0 && info[WIN_OFF_FOCUS / 3] == 1 {
-            file_save("/overflow-tested", "ok", 2) sync()
+            if task_stage == 0 { file_save("/overflow-tested", "ok", 2) sync() task_stage = 1 }
+            if task_stage == 2 { file_save("/task-restored", "ok", 2) sync() task_stage = 3 }
+        }
+        if task_stage == 1 && state[5] == 1 { file_save("/task-minimized", "ok", 2) sync() task_stage = 2 }
+        var hidden = 0
+        i = 0
+        while i < 8 {
+            if window_control(windows[i], 0, state) == 0 && state[5] == 1 { hidden = hidden + 1 }
+            i = i + 1
+        }
+        if desktop_stage == 0 && hidden == 8 { file_save("/desktop-hidden", "ok", 2) sync() desktop_stage = 1 }
+        if desktop_stage == 1 && hidden == 1 && window_control(last, 0, state) == 0 && state[5] == 1 {
+            file_save("/desktop-restored", "ok", 2) sync() desktop_stage = 2
         }
         wait_set(0, 0, 250)
     }

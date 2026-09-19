@@ -27,11 +27,11 @@ def run(image=None):
     disk = do.BUILD / "desktopcheck.timg"
     disk.write_bytes(mkimage.install(image.read_bytes(), "desktopcheck", tas.to_texe(memory, asm.entry()), True))
 
-    def launch(name, source, keys, frames, mouse=""):
+    def launch(name, source, keys, frames, mouse="", epoch="0"):
         shot = do.BUILD / (name + ".ppm")
         after = do.BUILD / (name + ".timg")
         result = subprocess.run([str(do.FAST_GUI), "--rom", str(do.build_rom()), "--disk", str(source),
-            "--disk-out", str(after), "--frames", str(frames), "--mouse", mouse, "--screenshot", str(shot)],
+            "--disk-out", str(after), "--frames", str(frames), "--time", epoch, "--mouse", mouse, "--screenshot", str(shot)],
             input=keys.encode(), capture_output=True, timeout=180)
         assert result.returncode == 0, result.stderr.decode(errors="replace")
         return shot, mkimage.read_tree(after.read_bytes())
@@ -41,11 +41,24 @@ def run(image=None):
     assert locate(shot, "Desktop check ready", [380, 0, 810, 48])
     # Dismiss the notice, page to the remaining tasks, restore minimized H.
     steps = ["1200,700,-"] * 350
-    for x in [650, 1040, 804]:
+    for x in [650, 942, 748]:
         steps += [f"{x},24,l"] * 6 + [f"{x},24,-"] * 6 + ["1200,700,-"] * 35
     shot, tree = launch("desktop-overflow", disk, keys, 650, ";".join(steps))
     assert do._guest_text(tree, "overflow-tested") == "ok", list(tree)
-    assert locate(shot, "More windows", [380, 0, 810, 48])
+    assert locate(shot, "More", [380, 0, 810, 48])
+
+    # Show Desktop preserves an already minimized window, restores the others,
+    # and task clicks minimize/restore the focused window. The bell recalls the
+    # announcement after it was dismissed, with a fixed real-world date/time.
+    steps = ["1200,700,-"] * 350
+    for x in [650, 1068, 1068, 942, 748, 748, 748, 1028]:
+        steps += [f"{x},24,l"] * 6 + [f"{x},24,-"] * 6 + ["1200,700,-"] * 60
+    shot, tree = launch("desktop-shell", disk, keys, 950, ";".join(steps), "1789821240")
+    for marker in ["desktop-hidden", "desktop-restored", "task-minimized", "task-restored"]:
+        assert do._guest_text(tree, marker) == "ok", (marker, list(tree))
+    assert locate(shot, "Desktop check ready", [372, 0, 628, 48])
+    assert locate(shot, "12:34 UTC", [1135, 0, 145, 24])
+    assert locate(shot, "2026-09-19", [1135, 24, 145, 24])
 
     # A session which dies before registration must leave a working shell.
     broken = do.BUILD / "desktop-broken.timg"
@@ -58,7 +71,7 @@ def run(image=None):
     _, tree = launch("desktop-recovery-saved", broken,
                      "\0" * 100 + "echo rescued > /rescued\nexit\n", 300)
     assert do._guest_text(tree, "rescued") == "rescued\n", list(tree)
-    print("ok: notification delivery, panel overflow restores minimized task, failed desktop opens usable recovery")
+    print("ok: notification recall, show desktop, task minimize/restore, dated UTC clock, overflow and recovery")
     return 0
 
 

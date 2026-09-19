@@ -49,6 +49,8 @@ var wid_x[WIDGETS]
 var wid_y[WIDGETS]
 var wid_w[WIDGETS]
 var wid_h[WIDGETS]
+var wid_icon[WIDGETS]
+var wid_flat[WIDGETS]
 var wid_label[WIDGETS]                 // an address, or 0
 var wid_value[WIDGETS]                 // a list's chosen row, a button's state
 var wid_enabled[WIDGETS]
@@ -216,6 +218,7 @@ func ui_add(kind, x, y, w, h, label) -> word {
     wid_w[id] = w
     wid_h[id] = h
     wid_label[id] = label
+    wid_icon[id] = 0 wid_flat[id] = 0
     wid_value[id] = -1                 // a list starts with nothing chosen
     wid_enabled[id] = 1
     wid_drawn[id] = 0
@@ -446,6 +449,7 @@ func ui_draw_one(id) {
     }
     if kind == KIND_BUTTON {
         var face = ui_face
+        if wid_flat[id] { face = ui_paper }
         if wid_enabled[id] == 0 {
             face = ui_face
         } else {
@@ -469,14 +473,21 @@ func ui_draw_one(id) {
             }
             // Centred, which is what makes a row of buttons look like a row,
             // and never wider than the button it is on.
-            let room = wid_w[id] - PAD
+            var room = wid_w[id] - PAD
+            if wid_icon[id] { room = room - 28 }
             var width = string_width(wid_label[id])
             if width > room {
                 width = room
             }
-            let tx = wid_x[id] + (wid_w[id] - width) / 2
+            var tx = wid_x[id] + (wid_w[id] - width) / 2
+            if wid_icon[id] { tx = wid_x[id] + 32 }
             let ty = wid_y[id] + (wid_h[id] - 22 - ui_font_style * 2) / 2
             draw_text_within(tx, ty, wid_label[id], room, ink)
+        }
+        if wid_icon[id] {
+            var ix = wid_x[id] + 10
+            if wid_label[id] == 0 || @wid_label[id] == 0 { ix = wid_x[id] + divide(wid_w[id] - ICON_SIDE, 2) }
+            ui_icon(wid_icon[id], ix, wid_y[id] + divide(wid_h[id] - ICON_SIDE, 2), ui_ink)
         }
         return
     }
@@ -1131,10 +1142,94 @@ const ICON_ADDED   = 4                 // a program somebody installed
 const ICON_ROWS    = 8
 const ICON_SIDE    = 16                // eight rows, drawn at twice the size
 
+const ICON_TERMINAL = 5
+const ICON_WRITE = 6
+const ICON_PAINT = 7
+const ICON_BROWSER = 8
+const ICON_SETTINGS = 9
+const ICON_TASKS = 10
+const ICON_CHAT = 11
+const ICON_IMAGE = 12
+const ICON_BELL = 13
+const ICON_POWER = 14
+const ICON_DESKTOP = 15
+const ICON_CLOCK = 16
+
+// Program identity, never a document title: renaming a document keeps its icon.
+func ui_app_icon(path) -> word {
+    var name = path var i = 0
+    while @(path + i * 3) { if @(path + i * 3) == 47 { name = path + (i + 1) * 3 } i = i + 1 }
+    if ui_same(name, "term") { return ICON_TERMINAL }
+    if ui_same(name, "files") { return ICON_FOLDER }
+    if ui_same(name, "write") { return ICON_WRITE }
+    if ui_same(name, "paint") { return ICON_PAINT }
+    if ui_same(name, "browse") { return ICON_BROWSER }
+    if ui_same(name, "settings") { return ICON_SETTINGS }
+    if ui_same(name, "tasks") { return ICON_TASKS }
+    if ui_same(name, "chat") { return ICON_CHAT }
+    if ui_same(name, "view") { return ICON_IMAGE }
+    return ICON_PROGRAM
+}
+
+func ui_symbol(x, y, w, h, text, icon) -> word {
+    let id = ui_button(x, y, w, h, text)
+    if id >= 0 { wid_icon[id] = icon }
+    return id
+}
+
 // Crisp geometry, shared across lists and application surfaces.
 func ui_icon_on(kind, x, y, colour, behind) { ui_icon(kind, x, y, colour) }
 func ui_icon(kind, x, y, colour) {
     let accent = ui_rgb(93, 139, 207)
+    if kind == ICON_TERMINAL {
+        ui_round(x, y + 1, 16, 14, ui_rgb(59, 72, 94))
+        fill(x + 3, y + 4, 2, 2, ui_rgb(205, 222, 250))
+        fill(x + 5, y + 6, 2, 2, ui_rgb(205, 222, 250))
+        fill(x + 3, y + 8, 2, 2, ui_rgb(205, 222, 250))
+        fill(x + 8, y + 10, 5, 1, ui_rgb(205, 222, 250)) return
+    }
+    if kind == ICON_WRITE { ui_icon(ICON_FILE, x, y, colour) fill(x + 10, y + 4, 3, 10, accent) return }
+    if kind == ICON_SETTINGS {
+        fill(x + 1, y + 3, 14, 2, colour) fill(x + 1, y + 11, 14, 2, colour)
+        ui_round(x + 4, y, 5, 8, accent) ui_round(x + 9, y + 8, 5, 8, accent) return
+    }
+    if kind == ICON_TASKS {
+        fill(x + 1, y + 9, 3, 6, accent) fill(x + 6, y + 3, 3, 12, ui_rgb(100, 176, 152))
+        fill(x + 11, y + 6, 3, 9, accent) return
+    }
+    if kind == ICON_CHAT {
+        ui_round(x, y + 1, 16, 11, ui_rgb(104, 162, 152)) fill(x + 3, y + 10, 3, 5, ui_rgb(104, 162, 152))
+        fill(x + 3, y + 5, 10, 2, ui_rgb(235, 250, 244)) return
+    }
+    if kind == ICON_PAINT {
+        ui_round(x, y, 16, 16, ui_rgb(216, 173, 128))
+        fill(x + 3, y + 3, 4, 4, ui_rgb(203, 102, 119)) fill(x + 9, y + 3, 4, 4, accent)
+        fill(x + 3, y + 9, 4, 4, ui_rgb(96, 158, 124)) return
+    }
+    if kind == ICON_IMAGE {
+        fill(x, y + 1, 16, 14, accent) fill(x + 2, y + 3, 12, 10, ui_rgb(217, 235, 249))
+        fill(x + 9, y + 4, 3, 3, ui_rgb(218, 177, 85))
+        fill(x + 3, y + 9, 6, 3, ui_rgb(107, 159, 137)) return
+    }
+    if kind == ICON_BROWSER || kind == ICON_CLOCK {
+        ui_round(x, y, 16, 16, accent) ui_round(x + 2, y + 2, 12, 12, ui_well)
+        fill(x + 7, y + 3, 2, 7, accent)
+        if kind == ICON_CLOCK { fill(x + 8, y + 8, 4, 2, accent) }
+        else { fill(x + 2, y + 7, 12, 2, accent) fill(x + 7, y + 9, 2, 4, accent) }
+        return
+    }
+    if kind == ICON_BELL {
+        ui_round(x + 3, y + 3, 10, 10, colour) fill(x + 1, y + 11, 14, 2, colour)
+        fill(x + 7, y + 1, 2, 2, colour) fill(x + 6, y + 14, 4, 2, accent) return
+    }
+    if kind == ICON_POWER {
+        ui_round(x + 1, y + 3, 14, 13, colour) ui_round(x + 3, y + 5, 10, 9, ui_paper)
+        fill(x + 6, y, 4, 9, ui_paper) fill(x + 7, y, 2, 8, colour) return
+    }
+    if kind == ICON_DESKTOP {
+        fill(x, y + 1, 16, 11, colour) fill(x + 2, y + 3, 12, 7, ui_well)
+        fill(x + 7, y + 12, 2, 2, colour) fill(x + 4, y + 14, 8, 2, colour) return
+    }
     if kind == ICON_FOLDER {
         fill(x + 1, y + 2, 6, 3, accent)
         fill(x, y + 5, 16, 10, accent)
@@ -1176,4 +1271,22 @@ func ui_sort_with(at, along, count) {
         @(along + j * 3) = tag
         i = i + 1
     }
+}
+
+// Gregorian date from Unix days, including dates before the epoch.
+func ui_date(into, days) {
+    let z = days + 719468
+    let era = divide(z, 146097)
+    let doe = z - era * 146097
+    let yoe = divide(doe - divide(doe, 1460) + divide(doe, 36524) - divide(doe, 146096), 365)
+    var year = yoe + era * 400
+    let doy = doe - (365 * yoe + divide(yoe, 4) - divide(yoe, 100))
+    let mp = divide(5 * doy + 2, 153)
+    let day = doy - divide(153 * mp + 2, 5) + 1
+    var month = mp + 3
+    if mp >= 10 { month = mp - 9 }
+    if month <= 2 { year = year + 1 }
+    let at = ui_number(into, 0, year)
+    @(into + at * 3) = 45 ui_two(into, at + 1, month)
+    @(into + (at + 3) * 3) = 45 ui_two(into, at + 4, day)
 }

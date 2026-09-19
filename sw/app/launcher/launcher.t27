@@ -5,6 +5,7 @@ var descriptions[MOST * 162]
 var paths[MOST * PATH_MAX_WORDS]
 var visible[MOST]
 var names[MOST]
+var icons[MOST]
 var found = 0
 var shown = 0
 var entry[DIR_ENTRY_WORDS]
@@ -71,10 +72,11 @@ func filter() {
     var i = 0
     while i < found {
         if match(title_of(i), query) || match(description_of(i), query) {
-            visible[shown] = i names[shown] = title_of(i) shown = shown + 1
+            visible[shown] = i names[shown] = title_of(i) icons[shown] = ui_app_icon(path_of(i)) shown = shown + 1
         }
         i = i + 1
     }
+    ui_list_icons(list, icons)
     ui_list_rows(list, names, shown)
     wid_value[list] = -1 list_top[list] = 0
     wid_label[status] = "Select an application, or type to search"
@@ -103,6 +105,12 @@ func main() {
     ui_pack(status, -1, 2, 24)
     run_button = ui_button(0, 0, 140, 36, "Open application")
     ui_pack(run_button, -1, 2, 36)
+    let actions = ui_panel(0, 0, 400, 44)
+    ui_pack(actions, -1, 2, 44)
+    let settings = ui_symbol(0, 0, 160, 36, "Settings", ICON_SETTINGS)
+    ui_pack(settings, actions, 3, 160)
+    let shutdown = ui_symbol(0, 0, 160, 36, "Shut down", ICON_POWER)
+    ui_pack(shutdown, actions, 4, 160)
     list = ui_list(0, 0, 400, 300)
     row_height[list] = 36
     ui_pack(list, -1, 0, 0)
@@ -111,6 +119,10 @@ func main() {
     while 1 {
         let what = ui_event()
         if what == UI_CLOSED || ui_key == KEY_ESCAPE { exit(0) }
+        if what == settings { ui_launch("settings", 0, 0) exit(0) }
+        if what == shutdown {
+            if session::request(6, 0, -1) < 0 { wid_label[status] = "Could not shut down; open Settings to try again" ui_show(status) }
+        }
         if ui_same(query, field_at(search)) == 0 { filter() }
         if what == search {
             if shown == 1 { wid_value[list] = 0 run_chosen() }
