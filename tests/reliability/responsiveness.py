@@ -1,7 +1,9 @@
 """Measure actual editor key processing against host device injection times."""
 from pathlib import Path
+import argparse
 import json
 import re
+import statistics
 import subprocess
 import sys
 
@@ -10,7 +12,30 @@ sys.path.insert(0, str(ROOT))
 import do
 
 
-def run():
+TEXT = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+ORIGIN = (90, 176)
+
+
+def presented_delays(trace, screenshot):
+    """Identify each rendered character by its entire final cell, including paper."""
+    from ui_reader import locate
+    assert locate(screenshot, TEXT, style=3) == ORIGIN, "unexpected final text or position"
+    presses = {int(k): int(us) for k, us in re.findall(
+        r"input key=(\d+) frame=\d+ ns=\d+ us=(\d+)", trace)}
+    frames = [(int(us), re.findall(r".{16}", cells)) for us, cells in re.findall(
+        r"present us=(\d+) cells=([a-f0-9]+)", trace)]
+    assert frames and len(set(frames[-1][1])) == len(TEXT)
+    delays = []
+    for i, letter in enumerate(TEXT):
+        start = presses[ord(letter)]
+        expected = frames[-1][1][i]
+        assert not any(row[i] == expected for us, row in frames if us < start), letter
+        end = next(us for us, row in frames if us >= start and row[i] == expected)
+        delays.append((end - start) / 1000)
+    return delays
+
+
+def run(runs=1):
     do.require_conda_env()
     do.cargo_build_fast()
     tas = do.tas_module()
@@ -40,12 +65,37 @@ def run():
     disk = do.BUILD / "latency.timg"
     after = do.BUILD / "latency-after.timg"
     disk.write_bytes(image)
-    keys = "latency\n" + "\0" * 180 + "\0\0".join("ABCDEFGHIJKLMNOPQRSTUVWXYZ") + "\0" * 80
+    from ui_reader import coverage
+    glyph = coverage("A", 3)
+    grid = ",".join(map(str, (*ORIGIN, len(glyph[0]), len(glyph), len(TEXT))))
+    host, guest = [], []
+    for trial in range(runs):
+        timings, delays = measure(disk, after, grid, trial)
+        host.extend(timings)
+        guest.extend(delays)
+    p95 = sorted(host)[(95 * len(host) - 1) // 100]
+    (do.BUILD / "latency-result.json").write_text(json.dumps({
+        "clock": "emulated milliseconds", "samples": guest, "worst_ms": max(guest),
+        "limit_ms": 250, "load": "resumable fsck and restricted disk filler",
+        "host_present_ms": {"samples": host, "median": statistics.median(host),
+                            "p95": p95, "worst": max(host)},
+    }, indent=2), encoding="utf-8")
+    print(f"ok: {len(host)} keys, worst guest redraw {max(guest):.3f} emulated ms, "
+          f"host presentation median {statistics.median(host):.3f} ms, p95 {p95:.3f} ms")
+    return 0
+
+
+def measure(disk, after, grid, trial):
+    import mkimage
+    keys = "latency\n" + "\0" * 180 + "\0\0".join(TEXT) + "\0" * 80
+    shot = do.BUILD / "latency.ppm"
     result = subprocess.run([str(do.FAST_GUI), "--rom", str(do.build_rom()), "--disk", str(disk),
+        "--trace-cells", grid, "--screenshot", str(shot),
         "--disk-out", str(after), "--frames", "400", "--mouse", "", "--input-trace"],
         input=keys.encode(), capture_output=True, timeout=120)
     trace = result.stderr.decode(errors="replace")
-    (do.BUILD / "latency-input.log").write_text(trace, encoding="utf-8")
+    log = f"latency-input-{trial}.log" if trial else "latency-input.log"
+    (do.BUILD / log).write_text(trace, encoding="utf-8")
     assert result.returncode == 0, trace
     tree = mkimage.read_tree(after.read_bytes())
     assert do._guest_text(tree, "latency-document") == "ABCDEFGHIJKLMNOPQRSTUVWXYZ", tree.keys()
@@ -56,13 +106,13 @@ def run():
     # Guest timestamps have millisecond granularity; a negative sub-ms result
     # is rounding, not a clock mismatch. Measure completion of actual redraw.
     assert min(delays) > -1 and max(delays) <= 250, delays
-    (do.BUILD / "latency-result.json").write_text(json.dumps({
-        "clock": "emulated milliseconds", "samples": delays, "worst_ms": max(delays),
-        "limit_ms": 250, "load": "resumable fsck and restricted disk filler",
-    }, indent=2), encoding="utf-8")
-    print(f"ok: 26 real editor keys under filesystem load; worst redraw completion {max(delays):.3f} emulated ms")
-    return 0
+    return presented_delays(trace, shot), delays
 
 
 if __name__ == "__main__":
-    raise SystemExit(run())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--runs", type=int, default=1)
+    args = parser.parse_args()
+    if args.runs < 1:
+        parser.error("--runs must be positive")
+    raise SystemExit(run(args.runs))

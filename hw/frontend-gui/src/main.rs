@@ -39,7 +39,9 @@ usage: t27-gui [options]
     --ram <trytes>        RAM size (default 3^16 = 43046721)
     --steps <n>           instructions to run between frames (default 500000)
     --stats               instructions and frames, to stderr, when it stops
-    --input-trace         report scripted key injection times in emulated ns
+    --input-trace         report scripted key injection in guest ns and host us
+    --trace-cells <grid>  hash a row of guest cells after each successful present
+                          (x,y,cell_width,cell_height,count in guest pixels)
     --frames <n>          quit after this many turns of the loop
     --screenshot <file>   write the last presented frame as a PPM and quit
     --disk-out <file>     persist the disk on guest sync and on exit
@@ -72,6 +74,7 @@ struct Options {
     steps: Option<u64>,
     stats: bool,
     input_trace: bool,
+    trace_cells: Option<String>,
     frames: Option<u64>,
     screenshot: Option<String>,
     restore: Option<String>,
@@ -100,6 +103,7 @@ fn parse_options() -> Result<Options, String> {
             "--disk-out" => options.disk_out = Some(value("--disk-out")?),
             "--rescue" => options.rescue = true,
             "--input-trace" => options.input_trace = true,
+            "--trace-cells" => options.trace_cells = Some(value("--trace-cells")?),
             "--mouse" => options.mouse = Some(value("--mouse")?),
             "--load" => options.load = Some(value("--load")?),
             "--screenshot" => options.screenshot = Some(value("--screenshot")?),
@@ -189,7 +193,50 @@ fn read_trytes(path: &str) -> Result<Vec<i16>, String> {
         .collect())
 }
 
+struct CellTrace {
+    x: usize,
+    y: usize,
+    w: usize,
+    h: usize,
+    count: usize,
+}
+
+impl CellTrace {
+    fn parse(grid: &str, width: usize, height: usize) -> Result<Self, String> {
+        let fields = grid.split(',').map(str::parse::<usize>).collect::<Result<Vec<_>, _>>()
+            .map_err(|_| "invalid --trace-cells number")?;
+        let [x, y, w, h, count] = fields[..] else {
+            return Err("--trace-cells needs x,y,width,height,count".into());
+        };
+        if w == 0 || h == 0 || count == 0 || count > width.saturating_sub(x) / w
+            || h > height.saturating_sub(y)
+        {
+            return Err("--trace-cells outside framebuffer".into());
+        }
+        Ok(Self { x, y, w, h, count })
+    }
+
+    fn record(&self, pixels: &[u32], stride: usize, us: u128) {
+        use std::hash::{DefaultHasher, Hasher};
+        use std::fmt::Write;
+        let mut line = format!("present us={us} cells=");
+        for column in 0..self.count {
+            let mut hash = DefaultHasher::new();
+            for row in self.y..self.y + self.h {
+                let offset = row * stride + self.x + column * self.w;
+                for pixel in &pixels[offset..offset + self.w] {
+                    hash.write_u32(*pixel);
+                }
+            }
+            write!(line, "{:016x}", hash.finish()).unwrap();
+        }
+        eprintln!("{line}");
+    }
+}
+
 struct App {
+    started: std::time::Instant,
+    trace_cells: Option<CellTrace>,
     first_present: Option<std::time::Instant>,
     machine: Machine,
     window: Option<Rc<Window>>,
@@ -314,10 +361,13 @@ impl App {
                 viewport::Viewport::fit(self.width, self.height, size.width, size.height)
                     .paint(&self.pixels, self.width, self.height, &mut buffer, size.width);
             }
-            if buffer.present().is_ok() && !self.previous.is_empty()
-                && let Some(started) = self.first_present.take()
-            {
-                eprintln!("t27-gui: first guest frame in {} us", started.elapsed().as_micros());
+            if buffer.present().is_ok() && !self.previous.is_empty() {
+                if let Some(grid) = &self.trace_cells {
+                    grid.record(&self.pixels, self.width as usize, self.started.elapsed().as_micros());
+                }
+                if let Some(started) = self.first_present.take() {
+                    eprintln!("t27-gui: first guest frame in {} us", started.elapsed().as_micros());
+                }
             }
         }
     }
@@ -343,7 +393,8 @@ impl App {
             return;
         }
         if self.input_trace {
-            eprintln!("input key={key} frame={} ns={}", self.frames, self.machine.now_ns());
+            eprintln!("input key={key} frame={} ns={} us={}", self.frames,
+                      self.machine.now_ns(), self.started.elapsed().as_micros());
         }
         if let Some(keyboard) = self.machine.device_as::<Keyboard>(7) {
             // Held while this key is in flight and let go when the next one
@@ -782,6 +833,9 @@ fn main() -> Result<(), String> {
     };
 
     let mut app = App {
+        started,
+        trace_cells: options.trace_cells.as_deref()
+            .map(|grid| CellTrace::parse(grid, width as usize, height as usize)).transpose()?,
         first_present: options.stats.then_some(started),
         machine,
         window: None,

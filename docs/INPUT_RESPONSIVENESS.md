@@ -30,6 +30,24 @@ synchronous; this change does not add background navigation or network cancel.
 
 ## Validation
 
+Run `python tests/reliability/responsiveness.py --runs 8` in the development
+environment for 208 scripted keys across eight fresh sessions. The fixture
+starts two filesystem workers after the first key of each session. The
+result in `build/latency-result.json` includes two independent clocks.
+
+- Guest redraw completion uses the editor's tick reading after handling a key.
+  The existing 250 ms bound applies to this simulated time.
+- Host presentation measures scripted device injection through the first
+  successful native buffer presentation containing the final glyph. The
+  frontend hashes a specified row of cells after each present. The test
+  verifies the final alphabet against the guest font and checks each cell's
+  first match. Keys presented together receive the same end timestamp.
+
+Host results include tracing overhead and vary with host load. They exclude
+physical keyboard and monitor latency. The cell grid is specific to the
+fixture's default desktop layout. If it moves, update the verified origin in
+`tests/reliability/responsiveness.py` along with the expected layout.
+
 - Device tests inject 1000 repeats, check the bound and verify that release
   retains two deliberate identical presses.
 - A real guest window stalls for five guest seconds. Tests confirm one pending
