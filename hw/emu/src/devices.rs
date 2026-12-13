@@ -370,6 +370,8 @@ impl Device for Timer {
 /// is real, so guest code written against it will still work if a later device
 /// takes time.
 pub struct Block {
+    #[cfg(not(target_arch = "wasm32"))]
+    flush_observer: Option<Box<dyn Fn(std::time::Instant, std::time::Instant, u64)>>,
     needs_full: [bool; 2],
     dirty: [std::collections::BTreeSet<i64>; 2],
     persisted_bytes: u64,
@@ -398,6 +400,8 @@ pub struct Block {
 impl Block {
     pub fn new(image: Vec<i16>, sector_trytes: i64) -> Self {
         Self {
+            #[cfg(not(target_arch = "wasm32"))]
+            flush_observer: None,
             needs_full: [true; 2],
             dirty: Default::default(),
             persisted_bytes: 0,
@@ -451,6 +455,12 @@ impl Block {
     }
 
     pub fn persisted_bytes(&self) -> u64 { self.persisted_bytes }
+
+    /// Observe native flush intervals without changing guest time or snapshots.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn observe_flushes(&mut self, observer: impl Fn(std::time::Instant, std::time::Instant, u64) + 'static) {
+        self.flush_observer = Some(Box::new(observer));
+    }
     pub fn backing_initialized(&self, drive: usize) -> bool {
         !self.needs_full[drive]
     }
@@ -473,17 +483,31 @@ impl Block {
                 if file.metadata()?.len() != self.current().len() as u64 * 2 {
                     return Err(std::io::Error::other("backing image size changed"));
                 }
-                for sector in self.dirty[drive].iter().copied() {
-                    if drive == 0 && self.fault_armed && self.fault_command == 3 && self.fault_remaining > 0 {
+                // Dirty sectors are sorted. Combine adjacent writes within
+                // this barrier, never across a gap or a guest flush. Keep
+                // injected cuts at the exact requested sector boundary.
+                let inject = drive == 0 && self.fault_armed && self.fault_command == 3;
+                let mut sectors = self.dirty[drive].iter().copied().peekable();
+                let mut bytes = Vec::new();
+                while let Some(sector) = sectors.next() {
+                    if inject && self.fault_remaining > 0 {
                         self.fault_remaining -= 1;
                         if self.fault_remaining == 0 {
                             file.sync_data()?;
                             return Err(std::io::Error::other("injected sector persistence failure"));
                         }
                     }
+                    let mut next = sector + 1;
+                    while next - sector < 128 && sectors.peek() == Some(&next) {
+                        if inject && self.fault_remaining == 1 { break; }
+                        if inject && self.fault_remaining > 1 { self.fault_remaining -= 1; }
+                        sectors.next();
+                        next += 1;
+                    }
                     let start = (sector * self.sector_trytes) as usize;
-                    let end = start + self.sector_trytes as usize;
-                    let bytes: Vec<u8> = self.drives[drive][start..end].iter().flat_map(|v| v.to_le_bytes()).collect();
+                    let end = (next * self.sector_trytes) as usize;
+                    bytes.clear();
+                    bytes.extend(self.drives[drive][start..end].iter().flat_map(|v| v.to_le_bytes()));
                     file.seek(SeekFrom::Start(start as u64 * 2))?;
                     file.write_all(&bytes)?;
                     self.persisted_bytes += bytes.len() as u64;
@@ -560,7 +584,13 @@ impl Device for Block {
                     }
                 }
                 if value == 2 {
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let start = self.flush_observer.as_ref().map(|_| (std::time::Instant::now(), self.persisted_bytes));
                     self.status = if self.flush().is_ok() { 0 } else { -1 };
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if let (Some(observer), Some((start, before))) = (&self.flush_observer, start) {
+                        observer(start, std::time::Instant::now(), self.persisted_bytes - before);
+                    }
                     if self.status < 0 { self.io_failed = true; }
                     if self.drive == 0 && self.status == 0 { self.fault_armed = true; }
                     self.pending = true;

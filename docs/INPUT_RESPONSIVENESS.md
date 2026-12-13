@@ -74,6 +74,11 @@ background work continues when comparing scheduling changes.
   frontend hashes a specified row of cells after each present. The test
   verifies the final alphabet against the guest font and checks each cell's
   first match. Keys presented together receive the same end timestamp.
+- With `--input-trace`, each disk flush reports start and end times on the
+  same host clock and the number of bytes persisted. The benchmark records
+  the overlap with each key's delivery window in `host_present_ms.flush_overlap_ms`.
+  A single flush can delay several keys. Use the raw trace to measure total
+  flush time without double counting.
 
 Host results include tracing overhead and vary with host load. They exclude
 physical keyboard and monitor latency. The cell grid is specific to the

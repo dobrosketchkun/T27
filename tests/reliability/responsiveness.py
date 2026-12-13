@@ -25,14 +25,20 @@ def presented_delays(trace, screenshot):
     frames = [(int(us), re.findall(r".{16}", cells)) for us, cells in re.findall(
         r"present us=(\d+) cells=([a-f0-9]+)", trace)]
     assert frames and len(set(frames[-1][1])) == len(TEXT)
-    delays = []
+    flushes = [(int(a), int(b)) for a, b in re.findall(
+        r"flush start_us=(\d+) end_us=(\d+)", trace)]
+    assert flushes, "disk flush tracing missing"
+    delays, blocked = [], []
     for i, letter in enumerate(TEXT):
         start = presses[ord(letter)]
         expected = frames[-1][1][i]
         assert not any(row[i] == expected for us, row in frames if us < start), letter
         end = next(us for us, row in frames if us >= start and row[i] == expected)
         delays.append((end - start) / 1000)
-    return delays
+        # A single flush can delay multiple queued keys. This measures the
+        # overlap for each key, not total time spent flushing the disk.
+        blocked.append(sum(max(0, min(end, b) - max(start, a)) for a, b in flushes) / 1000)
+    return delays, blocked
 
 
 def run(runs=1):
@@ -68,10 +74,11 @@ def run(runs=1):
     from ui_reader import coverage
     glyph = coverage("A", 3)
     grid = ",".join(map(str, (*ORIGIN, len(glyph[0]), len(glyph), len(TEXT))))
-    host, guest, written = [], [], []
+    host, guest, written, blocked = [], [], [], []
     for trial in range(runs):
-        timings, delays, words = measure(disk, after, grid, trial)
+        timings, delays, words, overlaps = measure(disk, after, grid, trial)
         host.extend(timings)
+        blocked.extend(overlaps)
         guest.extend(delays)
         written.append(words)
     rank = (95 * len(host) - 1) // 100
@@ -83,11 +90,13 @@ def run(runs=1):
         "filler_words_per_run": written,
         "limit_ms": 250, "load": "resumable fsck and restricted disk filler",
         "host_present_ms": {"samples": host, "median": statistics.median(host),
+                            "flush_overlap_ms": blocked,
                             "p95": host_p95, "worst": max(host)},
     }, indent=2), encoding="utf-8")
     print(f"ok: {len(host)} keys, guest redraw p95 {guest_p95:.3f}, worst {max(guest):.3f} emulated ms, "
           f"host presentation median {statistics.median(host):.3f}, p95 {host_p95:.3f}, "
-          f"worst {max(host):.3f} ms, filler wrote at least {min(written)} words per run")
+          f"worst {max(host):.3f} ms ({blocked[host.index(max(host))]:.3f} ms flushing), "
+          f"filler wrote at least {min(written)} words per run")
     return 0
 
 
@@ -113,7 +122,8 @@ def measure(disk, after, grid, trial):
     # Guest timestamps have millisecond granularity; a negative sub-ms result
     # is rounding, not a clock mismatch. Measure completion of actual redraw.
     assert min(delays) > -1 and max(delays) <= 250, delays
-    return presented_delays(trace, shot), delays, words
+    timings, overlaps = presented_delays(trace, shot)
+    return timings, delays, words, overlaps
 
 
 if __name__ == "__main__":

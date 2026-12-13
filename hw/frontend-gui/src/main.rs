@@ -39,7 +39,7 @@ usage: t27-gui [options]
     --ram <trytes>        RAM size (default 3^16 = 43046721)
     --steps <n>           instructions per turn (100000 live, 500000 scripted)
     --stats               instructions, frames and framebuffer work on exit
-    --input-trace         report scripted key injection in guest ns and host us
+    --input-trace         report scripted keys and native disk flush intervals
     --trace-cells <grid>  hash a row of guest cells after each successful present
                           (x,y,cell_width,cell_height,count in guest pixels)
     --frames <n>          quit after this many turns of the loop
@@ -705,6 +705,12 @@ fn main() -> Result<(), String> {
         None => Block::empty(),
     };
     if let Some(path) = &options.disk_out { disk.set_primary_output(options.disk.as_deref(), path); }
+    if options.input_trace {
+        disk.observe_flushes(move |start, end, bytes| {
+            eprintln!("flush start_us={} end_us={} bytes={}",
+                      start.duration_since(started).as_micros(), end.duration_since(started).as_micros(), bytes);
+        });
+    }
     let mut machine = Machine::standard(ram, Box::new(NullConsole), disk);
     if options.rescue { machine.device_as::<t27_emu::MachineInfo>(9).unwrap().set_rescue(true); }
     if let Some(seconds) = options.time

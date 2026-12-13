@@ -63,6 +63,41 @@ mod tests {
     use super::*;
 
     #[test]
+    fn grouped_writes_preserve_gaps_and_sector_fault_boundaries() {
+        use crate::devices::{Block, Device};
+        use std::cell::Cell;
+        use std::rc::Rc;
+
+        let path = std::env::temp_dir().join(format!("t27-grouped-{}.timg", std::process::id()));
+        let sectors: Vec<i64> = (1..=130).chain(133..=135).collect();
+        for cut in [1, 3, 128, 129, 131, 133, 134] {
+            let mut block = Block::new(vec![0; 136 * 3], 3);
+            block.set_backing(0, &path);
+            block.inject_fault(3, cut);
+            block.write(4, 2).unwrap();
+            let observed = Rc::new(Cell::new(None));
+            let result = observed.clone();
+            block.observe_flushes(move |start, end, bytes| {
+                assert!(end >= start);
+                result.set(Some(bytes));
+            });
+            for &sector in sectors.iter().rev() {
+                block.deliver(sector, &[sector as i16; 3]);
+            }
+            block.write(4, 2).unwrap();
+            assert_eq!(block.io_failed(), cut <= sectors.len() as i64);
+            assert_eq!(observed.get(), Some((cut as u64 - 1) * 6));
+            let mut expected = vec![0u8; 136 * 6];
+            for &sector in &sectors[..cut as usize - 1] {
+                let at = sector as usize * 6;
+                expected[at..at + 6].copy_from_slice(&(sector as i16).to_le_bytes().repeat(3));
+            }
+            assert_eq!(fs::read(&path).unwrap(), expected, "cut {cut}");
+        }
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn mount_sync_reuses_only_a_matching_in_place_image() {
         use crate::devices::{Block, Device};
         use t27_core::isa::format::SECTOR_TRYTES;
