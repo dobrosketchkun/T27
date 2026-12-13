@@ -154,6 +154,7 @@ pub struct Machine {
     /// arrives. `run` returns as soon as this is set; how long to wait then is
     /// the front end's business.
     pub idle: bool,
+    display_flushed: bool,
     /// How many times each instruction has run, indexed by `InsnDef::index`.
     pub executed: [u64; isa::INSNS.len()],
     ram: Vec<i16>, // one tryte per slot; ±9,841 fits comfortably
@@ -247,6 +248,7 @@ impl Machine {
             halted: false,
             steps: 0,
             idle: false,
+            display_flushed: false,
             exit_status: None,
             executed: [0; isa::INSNS.len()],
             ram: vec![0; ram_trytes],
@@ -823,6 +825,9 @@ impl Machine {
         if accepted.is_none() {
             return Err(self.trap(cause::DEVICE_FAULT, addr));
         }
+        if addr == isa::dev::FB_FLUSH {
+            self.display_flushed = true;
+        }
         {
             let device = self.slots[slot].as_mut().expect("checked above");
             if device.take_idle() {
@@ -1338,13 +1343,24 @@ impl Machine {
     /// asked to be left alone until something arrives, and how long to wait is
     /// the front end's decision, not the machine's.
     pub fn run(&mut self, max_steps: u64) -> Result<(), Fault> {
+        self.run_slice::<false>(max_steps)
+    }
+
+    /// Yield immediately after a guest display flush. The caller can present
+    /// before subsequent work (such as disk sync) and resume the same budget.
+    pub fn run_until_display(&mut self, max_steps: u64) -> Result<(), Fault> {
+        self.run_slice::<true>(max_steps)
+    }
+
+    fn run_slice<const DISPLAY: bool>(&mut self, max_steps: u64) -> Result<(), Fault> {
         self.idle = false;
+        self.display_flushed = false;
         while !self.halted {
             if self.steps >= max_steps {
                 return Err(Fault::StepLimit { steps: self.steps });
             }
             self.step()?;
-            if self.idle {
+            if self.idle || (DISPLAY && self.display_flushed) {
                 return Ok(());
             }
         }

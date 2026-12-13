@@ -37,7 +37,7 @@ usage: t27-gui [options]
     --disk <file>         .timg attached to the block device
     --load <file>         load a flat image at 0 and start there, no ROM
     --ram <trytes>        RAM size (default 3^16 = 43046721)
-    --steps <n>           instructions to run between frames (default 500000)
+    --steps <n>           instructions per turn (100000 live, 500000 scripted)
     --stats               instructions and frames, to stderr, when it stops
     --input-trace         report scripted key injection in guest ns and host us
     --trace-cells <grid>  hash a row of guest cells after each successful present
@@ -614,13 +614,28 @@ impl ApplicationHandler for App {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        if event_loop.exiting() {
+            return;
+        }
         self.play_mouse();
         self.play_keys();
         self.frames += 1;
         let mut idle = false;
         if !self.stopped {
             let budget = self.machine.steps + self.steps_per_frame;
-            if let Err(fault) = self.machine.run(budget) {
+            // Present the first completed guest repaint before another job
+            // can block on disk I/O. Coalesce later flushes until this turn
+            // ends. Scripted input and time still advance once per turn.
+            let mut result = self.machine.run_until_display(budget);
+            if result.is_ok() && !self.machine.idle && !self.machine.halted {
+                if self.capture() {
+                    self.present();
+                }
+                if self.machine.steps < budget {
+                    result = self.machine.run(budget);
+                }
+            }
+            if let Err(fault) = result {
                 // A step limit is just the end of this frame's slice.
                 if !matches!(fault, t27_emu::Fault::StepLimit { .. }) {
                     eprintln!("t27-gui: {fault}");
@@ -844,7 +859,7 @@ fn main() -> Result<(), String> {
         palette: screen::Palette::new(),
         width,
         height,
-        steps_per_frame: options.steps.unwrap_or(500_000),
+        steps_per_frame: options.steps.unwrap_or(if options.frames.is_some() { 500_000 } else { 100_000 }),
         stats: options.stats,
         input_trace: options.input_trace,
         frames: 0,

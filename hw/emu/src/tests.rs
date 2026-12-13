@@ -1067,6 +1067,36 @@ fn the_blitter_copies_and_can_skip_a_colour() {
 }
 
 #[test]
+fn display_yield_preserves_budget_and_guest_state() {
+    let flush = ("STW", Operands {
+        rs2: reg(0), rs1: reg(0), imm: isa::dev::FB_FLUSH, ..Default::default()
+    });
+    let program = asm(&[
+        flush,
+        ("LDI", Operands { rd: reg(1), imm: 123, ..Default::default() }),
+        flush,
+        ("HALT", Operands::default()),
+    ]);
+    let mut split = screen_machine();
+    let mut whole = screen_machine();
+    split.load(&program, 0).unwrap();
+    whole.load(&program, 0).unwrap();
+    split.run_until_display(4).unwrap();
+    assert_eq!(split.steps, 1);
+    assert!(!split.idle && !split.halted);
+    assert!(matches!(split.run_until_display(2), Err(Fault::StepLimit { .. })));
+    split.run_until_display(4).unwrap();
+    assert_eq!(split.steps, 3);
+    split.run_until_display(4).unwrap();
+    whole.run(4).unwrap();
+    assert!(split.halted && whole.halted);
+    assert_eq!(split.steps, whole.steps);
+    assert_eq!(split.pc, whole.pc);
+    assert_eq!(split.regs, whole.regs);
+    assert_eq!(split.now_ns(), whole.now_ns());
+}
+
+#[test]
 fn the_framebuffer_reports_its_shape_and_notices_a_flush() {
     let mut m = screen_machine();
     assert_eq!(m.read_word(isa::dev::FB_WIDTH).unwrap(), screen::DEFAULT_WIDTH);
