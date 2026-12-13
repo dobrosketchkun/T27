@@ -18,14 +18,13 @@ func scan_file(path) {
         while i < count {
             let c = buffer[i]
             if c == 10 { line = line + 1 reported = 0 matched = 0 }
-            else {
+            else { if reported == 0 {
                 while matched > 0 && c != needle[matched] { matched = prefix[matched - 1] }
                 if c == needle[matched] { matched = matched + 1 }
                 if matched == needle_words {
-                    if reported == 0 { puts(path) putc(58) putnum(line) putc(10) matches = matches + 1 reported = 1 }
-                    matched = prefix[matched - 1]
+                    puts(path) putc(58) putnum(line) putc(10) matches = matches + 1 reported = 1
                 }
-            }
+            } }
             i = i + 1
         }
         yield()
@@ -35,32 +34,36 @@ func scan_file(path) {
 
 func walk(path, depth) {
     if depth >= 81 { failed = 1 return }
-    let entry = alloc(DIR_ENTRY_WORDS * 3)
-    let child = alloc(PATH_MAX_WORDS * 3)
     var fd = open(path, OPEN_READ)
     if fd < 0 { failed = 1 return }
+    let entry = alloc(DIR_ENTRY_WORDS * 3)
+    let child = alloc(PATH_MAX_WORDS * 3)
+    copy_line(child, path, PATH_MAX_WORDS)
+    var at = length_of(child)
+    if at > 0 && child[at - 1] != PATH_SEPARATOR {
+        @(child + at * 3) = PATH_SEPARATOR
+        at = at + 1
+    }
     while path_entry(fd, entry) != 0 {
-        if is_self_or_parent(entry) == 0 {
-            let size = length_of(path)
-            let leaf = length_of(entry)
-            if size + leaf + 2 > PATH_MAX_WORDS { failed = 1 }
-            else {
-                copy_line(child, path, PATH_MAX_WORDS)
-                var at = size
-                if at > 0 && child[at - 1] != PATH_SEPARATOR { @(child + at * 3) = PATH_SEPARATOR at = at + 1 }
-                copy_line(child + at * 3, entry, PATH_MAX_WORDS - at)
+        if at + length_of(entry) >= PATH_MAX_WORDS { failed = 1 }
+        else {
+            copy_line(child + at * 3, entry, PATH_MAX_WORDS - at)
+            if @(entry + DIR_OFF_KIND) == KIND_DIRECTORY {
+                // Release the parent only for recursion. Ordinary files
+                // can share the same directory cursor across the whole scan.
                 let resume = seek(fd, 0, SEEK_CURRENT)
+                if resume < 0 { failed = 1 break }
                 close(fd)
-                if @(entry + DIR_OFF_KIND) == KIND_DIRECTORY { walk(child, depth + 1) }
-                else { if is_runnable(entry) <= 0 { scan_file(child) } }
+                walk(child, depth + 1)
                 fd = open(path, OPEN_READ)
-                if fd < 0 { failed = 1 return }
+                if fd < 0 { failed = 1 break }
                 if seek(fd, resume, SEEK_START) < 0 { failed = 1 break }
-            }
+            } else { if is_runnable(entry) <= 0 { scan_file(child) } }
         }
         yield()
     }
-    close(fd) free(entry) free(child)
+    if fd >= 0 { close(fd) }
+    free(entry) free(child)
 }
 
 func directory_main() {

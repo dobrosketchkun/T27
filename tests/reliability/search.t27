@@ -19,6 +19,34 @@ func main() {
     let count = read(result, text, 99) close(result)
     text[count] = 0
     search_need(same_line(text, "/hay/sub/a:1\n/hay/sub/a:3\n/hay/b:1\n"))
+    // Exercise the last file in a multi-sector directory, including after
+    // a no-match pass. Time the searches separately from fixture creation.
+    search_need(mkdir("/wide") == 0)
+    var name[32]
+    i = 0
+    while i < 64 {
+        copy_line(name, "/wide/item", 32)
+        file_number(name, i)
+        let item = open(name, OPEN_WRITE)
+        search_need(item >= 0)
+        if i == 63 { search_need(write(item, "last", 4) == 4) }
+        else { search_need(write(item, "other", 5) == 5) }
+        close(item)
+        i = i + 1
+    }
+    let start = ticks()
+    let missing = spawn("/system/search", "search /wide absent", -1, -1, -1)
+    search_need(missing >= 0 && wait(missing) == 1)
+    let hits = open("/wide-results", OPEN_WRITE)
+    let last = spawn("/system/search", "search /wide last", -1, hits, -1)
+    close(hits)
+    search_need(last >= 0 && wait(last) == 0)
+    puts("wide search guest ms ") putnum(ticks() - start) putc(10)
+    let saved = open("/wide-results", OPEN_READ)
+    let bytes = read(saved, text, 99) close(saved)
+    search_need(bytes > 0)
+    text[bytes] = 0
+    search_need(same_line(text, "/wide/item63:1\n"))
     // A full output pipe suspends only the worker; the parent stays runnable
     // and can cancel it. Both pipe endpoints and the child are then reclaimed.
     let many = open("/hay/many", OPEN_WRITE)
