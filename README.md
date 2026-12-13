@@ -92,6 +92,18 @@ python do.py test             # full verification, including WASM and guest rebu
 python do.py shots            # take the pictures above again
 ```
 
+Interactive boot validates cached program images against their source files,
+shared libraries and toolchain. It reinstalls a changed system while keeping
+user files. `boot --fresh` resets the persistent disk. Set `T27_JOBS=1` to
+compile serially or `T27_TIMINGS=1` to print boot timings. Verification builds
+still compile from source.
+
+Run `python tools/bench_boot.py --screen` for a separate test disk, one cold
+guest build and five warm preparations. Each run creates a new folder under
+`build/` containing `boot-results.json`. Omit `--screen` to skip the native
+window. The first guest frame measures presentation. Applications can take
+longer to become interactive.
+
 `do.py` is a task runner, not part of the machine. Python compiles `sw/` into a disk image and has finished before anything starts; what runs the computer is a native binary that takes a ROM and a disk:
 
 ```

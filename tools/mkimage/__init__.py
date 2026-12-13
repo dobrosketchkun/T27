@@ -516,14 +516,14 @@ def reinstall(
 ) -> bytes:
     """A freshly built system on a disk somebody has been using.
 
-    The kernel and every program come from the build, because in this project
-    they are rebuilt from source on every run and a disk that keeps its own
-    copy is a disk running last week's kernel -- which is exactly how `boot`
-    came to be running a kernel from before a bug in it was fixed.
-
-    Everything anybody wrote stays.
+    Check the actual managed files and boot sectors. User writes alone do
+    not require repacking the filesystem or resetting its metadata.
     """
     _require_unselected(old)
-    return build_tree(
-        kernel, _system_tree(programs, files, _keep_written(_Reader(old).tree()))
-    )
+    reader = _Reader(old)
+    existing = reader.tree()
+    wanted = _system_tree(programs, files, _keep_written(existing))
+    boot_size = isa.SUPERBLOCK_SECTOR * _sector_bytes()
+    if existing == wanted and old[:boot_size] == _sectored(kernel).ljust(boot_size, b"\0"):
+        return old
+    return build_tree(kernel, wanted)

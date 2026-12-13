@@ -10,7 +10,10 @@ docs/ROADMAP.md.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
+import tempfile
 import re
 import shutil
 import subprocess
@@ -234,7 +237,7 @@ def tcomp_module():
     return tcomp
 
 
-def compile_language(sources: list[Path]) -> list[Path]:
+def compile_language(sources: list[Path], output: Path | None = None) -> list[Path]:
     """Turn every .t27 into .tasm, leaving .tasm sources alone.
 
     The compiler emits assembly rather than an image, so when codegen is wrong
@@ -254,7 +257,9 @@ def compile_language(sources: list[Path]) -> list[Path]:
         )
     except (tcomp.LexError, tcomp.ParseError, tcomp.CompileError) as error:
         sys.exit(f"tcomp: {error}")
-    generated = BUILD / f"{language[0].stem}.gen.tasm"
+    output = output or BUILD
+    output.mkdir(parents=True, exist_ok=True)
+    generated = output / f"{language[0].stem}.gen.tasm"
     generated.write_text(assembly, encoding="utf-8", newline="\n")
     return [generated] + [path for path in sources if path.suffix != ".t27"]
 
@@ -351,7 +356,7 @@ def build_texe(target: str) -> tuple[str, bytes, object]:
     tas = tas_module()
     isa = tas.generated.isa
     name, sources = program_sources(target)
-    sources = compile_language(sources)
+    sources = compile_language(sources, BUILD / "asm" / name)
     try:
         assembler, memory = tas.assemble_files(sources, origin=isa.PROGRAM_BASE)
         texe = tas.to_texe(memory, assembler.entry())
@@ -362,18 +367,18 @@ def build_texe(target: str) -> tuple[str, bytes, object]:
     return name, texe, assembler
 
 
-def user_programs() -> list[tuple[str, bytes]]:
+def program_dirs() -> list[Path]:
     if not USER.is_dir():
         return []
-    out = []
     directories = list(USER.iterdir())
     if APP.is_dir():
         directories += list(APP.iterdir())
-    for directory in sorted(directories, key=lambda p: p.name):
-        if directory.is_dir() and any(directory.glob("*.t27")):
-            name, texe, _ = build_texe(str(directory))
-            out.append((name, texe))
-    return out
+    return [d for d in sorted(directories, key=lambda p: p.name)
+            if d.is_dir() and any(d.glob("*.t27"))]
+
+
+def user_programs() -> list[tuple[str, bytes]]:
+    return [build_texe(str(directory))[:2] for directory in program_dirs()]
 
 
 def system_files() -> list[tuple[str, bytes]]:
@@ -431,7 +436,6 @@ def assemble(target: str) -> tuple[Path, Path]:
     program, which is still how most of sw/ is tested.
     """
     tas = tas_module()
-    isa = tas.generated.isa
     name, texe, assembler = build_texe(target)
 
     BUILD.mkdir(parents=True, exist_ok=True)
@@ -447,6 +451,12 @@ def assemble(target: str) -> tuple[Path, Path]:
     else:
         image.write_bytes(tas.to_timg(texe))
 
+    return image, write_symbols(name, assembler)
+
+
+def write_symbols(name, assembler) -> Path:
+    tas = tas_module()
+    isa = tas.generated.isa
     # The ROM's labels and lines go in too, so the boot path is debuggable
     # like anything else.
     labels = dict(assembler.labels)
@@ -461,7 +471,7 @@ def assemble(target: str) -> tuple[Path, Path]:
     symbols = BUILD / f"{name}.tsym"
     symbols.write_text(tas.format_symbols(labels), encoding="utf-8", newline="\n")
     (BUILD / f"{name}.tline").write_text(line_table, encoding="utf-8", newline="\n")
-    return image, symbols
+    return symbols
 
 
 def emulator_args(target: str) -> list[str]:
@@ -541,6 +551,129 @@ def cmd_run(argv: list[str]) -> int:
     return subprocess.call([str(CLI), *args, *rest])
 
 
+def _digest(parts) -> str:
+    h = hashlib.sha256()
+    for part in parts:
+        h.update(len(part).to_bytes(8, "little"))
+        h.update(part)
+    return h.hexdigest()
+
+
+def _boot_compile(directory: Path) -> tuple[str, float]:
+    start = time.perf_counter()
+    name, _, assembler = build_texe(str(directory))
+    if directory == KERNEL:
+        write_symbols(name, assembler)
+    return name, time.perf_counter() - start
+
+
+def _replace(path: Path, data: bytes) -> None:
+    # Interrupted installation must leave the previous disk usable.
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as staging:
+        tmp = Path(staging.name)
+        try:
+            staging.write(data)
+            staging.close()
+            tmp.replace(path)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+
+def prepare_boot(fresh: bool, stats: dict) -> list[str]:
+    """Build only stale programs. Keep the uncached assembler for verification."""
+    start = time.perf_counter()
+    rom = build_rom()
+    import mkimage
+
+    disk = BUILD / "disk.timg"
+    manifest = BUILD / "boot.json"
+    try:
+        previous = json.loads(manifest.read_bytes())
+        if not isinstance(previous, dict):
+            previous = {}
+    except (OSError, ValueError):
+        previous = {}
+
+    # Paths matter for line tables. Hash shared libraries once per invocation.
+    fingerprints = {}
+
+    def fingerprint(path):
+        if path not in fingerprints:
+            fingerprints[path] = _digest([path.as_posix().encode(), path.read_bytes()]).encode()
+        return fingerprints[path]
+
+    tools = ROOT / "tools"
+    common = _digest(fingerprint(p) for p in [
+        Path(__file__).resolve(), *sorted((tools / "tas").rglob("*.py")),
+        *sorted((tools / "tcomp").rglob("*.py")),
+    ]).encode()
+    targets = [KERNEL, *program_dirs()]
+    keys = {}
+    pending = []
+    outputs = {}
+    for directory in targets:
+        name, sources = program_sources(str(directory))
+        if name in keys:
+            sys.exit(f"duplicate boot target: {name}")
+        if directory == KERNEL:
+            sources += sorted(BOOT.glob("*.tasm"))
+        keys[name] = _digest([common, *map(fingerprint, sources)])
+        paths = [BUILD / f"{name}.texe"]
+        if directory == KERNEL:
+            paths.extend([BUILD / "kernel.tsym", BUILD / "kernel.tline"])
+        outputs[name] = paths
+        try:
+            if previous.get(name) == [keys[name], _digest(p.read_bytes() for p in paths)]:
+                continue
+        except OSError:
+            pass
+        pending.append(directory)
+    stats["discovery_s"] = time.perf_counter() - start
+    start = time.perf_counter()
+    try:
+        workers = int(os.environ.get("T27_JOBS", min(4, os.cpu_count() or 1)))
+    except ValueError:
+        sys.exit("T27_JOBS must be a positive integer")
+    if workers < 1:
+        sys.exit("T27_JOBS must be a positive integer")
+    jobs = min(len(pending), workers, 61 if os.name == "nt" else workers)
+    if jobs > 1:
+        from concurrent.futures import ProcessPoolExecutor
+        with ProcessPoolExecutor(max_workers=jobs) as pool:
+            stats["compiled"] = dict(pool.map(_boot_compile, pending))
+    else:
+        stats["compiled"] = dict(map(_boot_compile, pending))
+    stats["compile_s"] = time.perf_counter() - start
+    start = time.perf_counter()
+    current = {}
+    programs = []
+    for name, paths in outputs.items():
+        data = [p.read_bytes() for p in paths]
+        current[name] = [keys[name], _digest(data)]
+        programs.append((name, data[0]))
+    _, kernel = programs.pop(0)
+    files = system_files()
+    old = None if fresh or not disk.exists() else disk.read_bytes()
+    stats["assets_s"] = time.perf_counter() - start
+    start = time.perf_counter()
+    try:
+        if old is None:
+            image = mkimage.build(kernel, programs, files)
+            stats["install"] = "fresh"
+        else:
+            image = mkimage.reinstall(kernel, programs, old, files)
+            stats["install"] = "unchanged" if image == old else "reinstall"
+    except mkimage.ImageError as error:
+        sys.exit(f"do.py: {disk.name} cannot be prepared ({error})")
+    if image != old:
+        _replace(disk, image)
+    if current != previous:
+        _replace(manifest, json.dumps(current, sort_keys=True).encode())
+    stats["install_s"] = time.perf_counter() - start
+    return ["--rom", str(rom), "--disk", str(disk), "--symbols", str(BUILD / "kernel.tsym"),
+            "--lines", str(BUILD / "kernel.tline")]
+
+
 def cmd_boot(argv: list[str]) -> int:
     """Turn the machine on, with a disk that keeps your files.
 
@@ -552,43 +685,27 @@ def cmd_boot(argv: list[str]) -> int:
     This keeps one disk in the drive and writes it back when the machine stops,
     so a file written in one session is there in the next.
 
-    The kernel and the programs are *not* kept: they are reinstalled from the
-    build on every boot. In this project every line of guest code is rebuilt
-    from source, so a disk that kept its own copy would be a disk quietly
-    running last week's kernel -- which is exactly what happened, and how a
-    fixed bug came back. `--fresh` throws the files away too.
+    Unchanged programs reuse validated outputs. A changed system is reinstalled
+    while preserving user files. --fresh resets the disk.
     """
+    started = time.perf_counter()
+    stats = {}
     fresh = "--fresh" in argv
     screen = "--screen" in argv
     rest = [a for a in argv if a not in ("--fresh", "--screen")]
     if rest and rest[0] == "--":
         rest = rest[1:]
 
-    args = emulator_args("sw/kernel")
-    built = Path(args[args.index("--disk") + 1])
+    args = prepare_boot(fresh, stats)
     disk = BUILD / "disk.timg"
-
-    if fresh or not disk.exists():
-        disk.write_bytes(built.read_bytes())
-    else:
-        sys.path.insert(0, str(ROOT / "tools"))
-        import mkimage  # noqa: PLC0415
-
-        _, kernel_texe, _ = build_texe("sw/kernel")
-        try:
-            image = mkimage.reinstall(
-                kernel_texe, user_programs(), disk.read_bytes(), system_files()
-            )
-        except mkimage.ImageError as error:
-            print(f"do.py: {disk.name} cannot be used ({error}); use --fresh to rebuild it")
-            return 1
-        disk.write_bytes(image)
-
-    args[args.index("--disk") + 1] = str(disk)
-
+    cargo_start = time.perf_counter()
     # The optimised build, for both windows and terminals: somebody is sitting
     # at this one, and the debug emulator is about five times slower.
     cargo_build_fast()
+    stats.update(cargo_s=time.perf_counter() - cargo_start,
+                 launch_s=time.perf_counter() - started)
+    if os.environ.get("T27_TIMINGS"):
+        print(json.dumps(stats), file=sys.stderr, flush=True)
     # A person's session starts now, so the dates on the files they write mean
     # something; a test run starts at the epoch and stays reproducible.
     now = str(int(time.time()))

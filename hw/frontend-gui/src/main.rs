@@ -190,6 +190,7 @@ fn read_trytes(path: &str) -> Result<Vec<i16>, String> {
 }
 
 struct App {
+    first_present: Option<std::time::Instant>,
     machine: Machine,
     window: Option<Rc<Window>>,
     surface: Option<softbuffer::Surface<Rc<Window>, Rc<Window>>>,
@@ -313,7 +314,11 @@ impl App {
                 viewport::Viewport::fit(self.width, self.height, size.width, size.height)
                     .paint(&self.pixels, self.width, self.height, &mut buffer, size.width);
             }
-            let _ = buffer.present();
+            if buffer.present().is_ok() && !self.previous.is_empty()
+                && let Some(started) = self.first_present.take()
+            {
+                eprintln!("t27-gui: first guest frame in {} us", started.elapsed().as_micros());
+            }
         }
     }
 
@@ -618,6 +623,7 @@ impl ApplicationHandler for App {
 }
 
 fn main() -> Result<(), String> {
+    let started = std::time::Instant::now();
     let options = parse_options()?;
     let ram = options.ram.unwrap_or(DEFAULT_RAM_TRYTES);
 
@@ -776,6 +782,7 @@ fn main() -> Result<(), String> {
     };
 
     let mut app = App {
+        first_present: options.stats.then_some(started),
         machine,
         window: None,
         surface: None,
