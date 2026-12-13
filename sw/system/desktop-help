@@ -48,6 +48,7 @@ Write: save failures keep your work. A sync failure means durability is uncertai
 BROWSE
 Browse reads Gemini capsules and local saved pages; it is not a web browser.
 Browse: type gemini://host/path in the address field. Ctrl+L selects the address.
+Browse: Stop or Escape cancels a network request. Enter a new address to replace it.
 Browse: Back/Forward retain history. Bookmark saves the current location.
 Browse: Bookmarks opens saved locations. Save page writes the downloaded octets.
 Browse: local:/path opens a saved UTF-8 Gemini page; local links resolve beside it.

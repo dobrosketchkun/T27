@@ -1,4 +1,4 @@
-var history_index = -1 var history_replay = 0 var redirect_count = 0
+var history_index = -1 var history_target = -1 var redirect_count = 0
 var bookmark_button = -1 var bookmarks_button = -1 var save_button = -1 var local_button = -1
 var bookmarks_list = -1 var bookmark_rows[27] var bookmarks = 0 var bookmark_count = 0
 var bookmark_open = 0 var page_ready = 0 var page_renderable = 1
@@ -7,8 +7,8 @@ func browser_history(delta) {
     let next = history_index + delta
     if next < 0 || next >= history_count { return }
     text_copy(wanted, been_to + next * URL_MAX_BYTES * 3)
-    history_replay = 1 open_url(wanted) history_replay = 0
-    if page_ready { history_index = next }
+    history_target = next
+    browser_navigate(wanted)
 }
 func browser_bookmarks_load() {
     let fd = open("bookmarks", OPEN_READ)
@@ -91,9 +91,12 @@ func browser_is_local(url) -> word {
     return 1
 }
 func open_url(url) {
-    ui_busy_input(1)
+    history_target = -1
+    browser_navigate(url)
+}
+func browser_navigate(url) {
+    fetch_cancel()
     redirect_count = 0 browser_fetch(url)
-    ui_busy_input(0)
 }
 // Decode UTF-8 for display while retaining exact response octets for saving.
 func render_download() {

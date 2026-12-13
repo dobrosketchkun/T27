@@ -15,7 +15,7 @@ func say_two(what, and_then) {
 // ── been_to ──────────────────────────────────────────────────────────────
 
 func history_push(url) {
-    if history_replay { return }
+    if history_target >= 0 { history_index = history_target history_target = -1 return }
     history_count = history_index + 1
     if history_count >= HISTORY_MAX {
         // The oldest goes: a browser that remembers everything and then
@@ -52,8 +52,16 @@ func browser_fetch(url) {
     ui_paint(address)
     say_two("looking up ", here)
 
-    if browser_is_local(here) { browser_local(here) return }
-    let status = gem_fetch(here)
+    if browser_is_local(here) {
+        ui_busy_input(1)
+        browser_local(here)
+        ui_busy_input(0)
+        return
+    }
+    fetch_start()
+}
+
+func fetch_error(status) {
     if status == -1 {
         say_status("that is not a gemini URL")
         return
@@ -74,16 +82,14 @@ func browser_fetch(url) {
         say_status("that is not a Gemini server")
         return
     }
+}
 
-    // Whose certificate that was.
-    let trust = tofu_check(gem_host, tls_cert, tls_cert_bytes)
+func fetch_refused(trust) {
     if trust == TOFU_STORAGE {
-        gem_done()
         say_status("cannot read or save certificate pins")
         return
     }
     if trust == TOFU_CHANGED {
-        gem_done()
         body_bytes = 0
         text_copy(status_text, gem_host)
         text_add(status_text, " is showing a different certificate than last time")
@@ -97,45 +103,31 @@ func browser_fetch(url) {
         say_status("refused: the certificate changed")
         return
     }
+}
 
+func fetch_complete(trust) {
     let kind = divide(gem_status, 10)
     if kind == 3 {
         // A redirect, followed once round the loop: the address bar should
         // end up saying where the page actually came from.
-        gem_done()
         gem_resolve(here, gem_meta, wanted)
         say_two("following ", wanted)
         browser_fetch(wanted)
         return
     }
     if kind == 1 {
-        gem_done()
         ask_for(gem_meta)
         return
     }
     if kind != 2 {
-        gem_done()
         text_copy(status_text, "the capsule says: ")
         text_add(status_text, gem_meta)
         say_status(status_text)
         return
     }
 
-    say_two("reading ", gem_meta)
-    body_bytes = 0
-    while 1 == 1 {
-        let took = gem_body(incoming, 4096)
-        if took < 0 { gem_done() body_bytes = 0 say_status("Response interrupted; nothing saved") return }
-        if took == 0 { break }
-        if body_bytes + took > BODY_MAX { gem_done() body_bytes = 0 say_status("Response exceeds 200000 octets; not loaded") return }
-        var i = 0
-        while i < took {
-            @(body + (body_bytes + i) * 3) = incoming[i]
-            i = i + 1
-        }
-        body_bytes = body_bytes + took
-    }
-    gem_done()
+    // No link is actionable until layout and the first paint have finished.
+    ui_busy_input(1)
     page_ready = 1 history_push(here)
     page_renderable = 0
     var type_prefix[12] copy_line(type_prefix, gem_meta, 12)
@@ -146,6 +138,7 @@ func browser_fetch(url) {
     else { render_reset() let message = "Download ready. Use Save page to choose its destination." line_add(LINE_TEXT, message, length_of(message), -1) }
     draw_page()
     window_rename(win_id, here)
+    ui_busy_input(0)
     if trust == TOFU_NEW {
         say_two("first visit; certificate remembered. ", gem_meta)
     } else {
@@ -251,6 +244,8 @@ func build_window() {
     bookmarks_button = ui_button_fit(130, 42, "Bookmarks")
     save_button = ui_button_fit(270, 42, "Save page")
     local_button = ui_button_fit(398, 42, "Open local")
+    stop_button = ui_button_fit(540, 42, "Stop")
+    wid_enabled[stop_button] = 0
     go_button = ui_button_fit(0, 4, "go")
     address = ui_field(0, 6, 400)
     wid_x[go_button] = WIN_W - wid_w[go_button] - PAD
@@ -290,12 +285,14 @@ func in_the_box(what) {
 }
 
 func main() {
+    let has_url = arg(1, wanted, URL_MAX_BYTES - 1) >= 0
+    if has_url && ui_same(wanted, "--fetch") { fetch_worker() }
     if ui_open("Browse", WIN_W, WIN_H) < 0 {
         warn("browse: no window\n")
         exit(1)
     }
     ui_minimum(WIN_W, WIN_H)
-    body = alloc(BODY_MAX * 3)
+    body = alloc((BODY_MAX + 1) * 3)
     text = alloc(TEXT_MAX * 3)
     link_url = alloc(LINKS_MAX * URL_MAX_BYTES * 3)
     been_to = alloc(HISTORY_MAX * URL_MAX_BYTES * 3)
@@ -314,15 +311,25 @@ func main() {
     present()
 
     // A URL on the command line is where to begin.
-    if arg(1, wanted, URL_MAX_BYTES - 1) >= 0 {
+    if has_url {
         open_url(wanted)
     }
 
     while 1 == 1 {
-        let what = ui_event()
+        var what = UI_NOTHING
+        if job_pid >= 0 {
+            let ready = job_ready()
+            if ready < 0 { fetch_failed() continue }
+            if ready == 1 { fetch_read() continue }
+            what = ui_event_within(0)
+        } else { what = ui_event() }
         if what == UI_RESIZED { browser_colours() draw_page() continue }
-        if what == UI_CLOSED {
-            exit(0)
+        if what == UI_CLOSED { fetch_cancel() exit(0) }
+        if job_pid >= 0 {
+            if what == stop_button || ui_key == KEY_ESCAPE {
+                fetch_cancel() say_status("Stopped") continue
+            }
+            if what == page { continue }
         }
         if bookmark_open {
             if ui_key == KEY_ESCAPE { browser_bookmark_close() continue }
@@ -340,9 +347,10 @@ func main() {
         }
         if what == forward_button { browser_history(1) continue }
         if what == bookmark_button { browser_bookmark() continue }
-        if what == bookmarks_button { browser_bookmark_list() continue }
+        if what == bookmarks_button { fetch_cancel() browser_bookmark_list() continue }
         if what == save_button { browser_save() continue }
         if what == local_button {
+            fetch_cancel()
             var selected_path[243]
             if ui_choose_file("open", "", selected_path) == 0 { text_copy(wanted, "local:") text_add(wanted, selected_path) open_url(wanted) }
             continue

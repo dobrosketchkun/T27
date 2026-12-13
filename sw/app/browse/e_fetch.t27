@@ -1,0 +1,106 @@
+// A worker sends status, TLS fault, meta length and 64 fingerprint digits,
+// then meta and the raw response octets. Only a clean exit completes a page.
+const FETCH_HEADER = 67
+var fetch_header[FETCH_HEADER + 1]
+var header_used = 0
+var meta_used = 0
+var fetch_trust = 0
+var stop_button = -1
+
+func fetch_worker() {
+    var used = 0
+    while used < URL_MAX_BYTES {
+        let got = read(FD_STDIN, here + used * 3, URL_MAX_BYTES - used)
+        if got < 0 { exit(1) }
+        if got == 0 { break }
+        used = used + got
+    }
+    if used >= URL_MAX_BYTES { exit(1) }
+    here[used] = 0
+    let status = gem_fetch(here)
+    fetch_header[0] = status
+    fetch_header[1] = tls_fault
+    if status >= 0 {
+        fetch_header[2] = length_of(gem_meta)
+        if tls_cert_bytes > 0 { tofu_fingerprint(tls_cert, tls_cert_bytes, fetch_header + 9) }
+    }
+    if write(FD_STDOUT, fetch_header, FETCH_HEADER) != FETCH_HEADER { exit(1) }
+    if status < 0 { exit(0) }
+    let size = fetch_header[2]
+    if size > 0 && write(FD_STDOUT, gem_meta, size) != size { exit(1) }
+    if divide(status, 10) == 2 {
+        while 1 {
+            let took = gem_body(incoming, 4096)
+            if took < 0 { exit(1) }
+            if took == 0 { break }
+            if write(FD_STDOUT, incoming, took) != took { exit(1) }
+        }
+    }
+    gem_done()
+    exit(0)
+}
+
+func fetch_cancel() {
+    if job_pid < 0 { return }
+    job_finish(1)
+    body_bytes = 0
+    wid_enabled[stop_button] = 0 ui_paint(stop_button)
+}
+
+func fetch_start() {
+    if length_of(here) > URL_MAX - 3 { say_status("Address too long") return }
+    if gem_parse_url(here) < 0 { say_status("that is not a gemini URL") return }
+    header_used = 0 meta_used = 0 body_bytes = 0
+    if job_start("/system/browse", "browse --fetch", here, length_of(here)) < 0 {
+        say_status("Cannot start network request")
+        return
+    }
+    wid_enabled[stop_button] = 1 ui_show(stop_button)
+}
+
+func fetch_failed() {
+    fetch_cancel()
+    say_status("Response interrupted; nothing saved")
+}
+
+// One read per wakeup, including fragmented headers and metadata. No UI
+// operation waits for the rest of a TLS record or for a full pipe.
+func fetch_read() {
+    var got = 0
+    if header_used < FETCH_HEADER {
+        got = read(job_output, fetch_header + header_used * 3, FETCH_HEADER - header_used)
+        if got <= 0 { fetch_failed() return }
+        header_used = header_used + got
+        if header_used < FETCH_HEADER { return }
+        gem_status = fetch_header[0] tls_fault = fetch_header[1]
+        if gem_status < 0 { fetch_cancel() fetch_error(gem_status) return }
+        if fetch_header[2] < 0 || fetch_header[2] >= GEM_STATUS_MAX { fetch_failed() return }
+        fetch_trust = TOFU_CHANGED
+        if fetch_header[3] != 0 { fetch_trust = tofu_check_fingerprint(gem_host, fetch_header + 9) }
+        if fetch_trust < 0 { fetch_cancel() fetch_refused(fetch_trust) return }
+        if fetch_header[2] == 0 { gem_meta[0] = 0 }
+        return
+    }
+    let size = fetch_header[2]
+    if meta_used < size {
+        got = read(job_output, gem_meta + meta_used * 3, size - meta_used)
+        if got <= 0 { fetch_failed() return }
+        meta_used = meta_used + got
+        if meta_used == size {
+            gem_meta[size] = 0
+            say_two("reading ", gem_meta)
+        }
+        return
+    }
+    // One extra word distinguishes an exact fit from an oversized page.
+    got = read(job_output, body + body_bytes * 3, BODY_MAX + 1 - body_bytes)
+    if got < 0 { fetch_failed() return }
+    body_bytes = body_bytes + got
+    if body_bytes > BODY_MAX {
+        fetch_cancel() say_status("Response exceeds 200000 octets; not loaded") return
+    }
+    if got != 0 { return }
+    wid_enabled[stop_button] = 0 ui_paint(stop_button)
+    if job_finish(0) != 0 { body_bytes = 0 fetch_failed() return }
+    fetch_complete(fetch_trust)
+}

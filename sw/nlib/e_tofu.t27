@@ -156,15 +156,20 @@ func tofu_check(host, cert, cert_bytes) -> word {
         return TOFU_CHANGED             // no certificate at all is not a yes
     }
     tofu_fingerprint(cert, cert_bytes, tofu_now)
+    return tofu_check_fingerprint(host, tofu_now)
+}
+
+// Allow the UI to own pin storage while a cancellable worker owns TLS.
+func tofu_check_fingerprint(host, fingerprint) -> word {
     let found = tofu_lookup(host)
     if found < 0 { return TOFU_STORAGE }
     if found == 0 {
-        if tofu_remember(host, tofu_now) < 0 { return TOFU_STORAGE }
+        if tofu_remember(host, fingerprint) < 0 { return TOFU_STORAGE }
         return TOFU_NEW
     }
     var i = 0
     while i < 64 {
-        if known_hex[i] != @(tofu_now + i * 3) {
+        if known_hex[i] != @(fingerprint + i * 3) {
             return TOFU_CHANGED
         }
         i = i + 1

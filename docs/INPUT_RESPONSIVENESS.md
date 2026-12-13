@@ -23,10 +23,32 @@ retained. Other windows, title-bar movement and desktop shortcuts remain usable.
 `ui_busy_input()` also resets toolkit mouse gestures so a release cannot complete
 a stale click. This is not a general rule that discards old typed text by age.
 
-Browse uses this boundary for the complete page load, including redirects,
-local-page reads and error exits. Clicking or scrolling during loading cannot
-activate links or move the newly loaded page afterward. Loading remains
-synchronous; this change does not add background navigation or network cancel.
+Browse uses this boundary for synchronous local reads and final page layout.
+During network requests it handles window events, including Stop, Escape,
+Close and replacement navigation. Page clicks and wheel events are consumed
+while the page is empty. History advances only when a page succeeds.
+
+## Guest jobs
+
+Applications can include `jlib` in their `uses` file for one active job.
+`job_start` creates fresh pipes and starts a child under the caller's existing
+authority. The child must read its bounded request from stdin through EOF
+before writing to stdout. The initial send is synchronous. Keep requests
+small and do long work after reading them.
+
+`job_ready` waits for either window input (0) or output including EOF (1).
+It returns a negative value on error. Consume one window event or one pipe
+read at a time, then wait again. Reads can split any message. At EOF call
+`job_finish(0)` to collect the exit status. For cancellation, errors, window
+close or a replacement request, call `job_finish(1)` to stop and reap the
+child before starting another job. The worker must exit after its last
+write and must keep stdout open until exit.
+
+Browse sends the URL through stdin. The child resolves the host, negotiates
+TLS and returns status, TLS fault, metadata length and a certificate
+fingerprint followed by metadata and raw octets. Browse checks the fingerprint
+against its own pin store before accepting content. Only a successful exit
+after a complete stream makes the page available for saving.
 
 ## Validation
 
@@ -57,9 +79,10 @@ fixture's default desktop layout. If it moves, update the verified origin in
 - Write receives an initial Enter, 300 repeat events and a release. Saving after
   release and again after a longer run produces identical text (114 newlines in
   the tested run), with no continuing edit backlog.
-- A real TLS Gemini fixture withholds its response until the input burst has
-  reached the device. Repeated clicks and scrolling produce just one request;
-  the resulting page stays at its top.
+- A local TLS Gemini fixture verifies the request has reached the server
+  before releasing a response. Repeated clicks and scrolling leave the page
+  at the top. Separate runs withhold the reply through Stop, navigation to a
+  local document and Close. The test checks the resulting screen each time.
 - Native fast checks and the WebAssembly release build pass. Existing desktop
   and document workflows pass, including save/cancel/discard and reboot.
 - Current executable headers run and obsolete headers are rejected. The guest
