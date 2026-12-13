@@ -1,0 +1,41 @@
+// One foreground job per client. The worker reads a bounded request from
+// stdin to EOF before writing progress or results to stdout. Each run gets
+// fresh pipes. Reap the old child before its descriptors can be reused.
+var job_pid = -1
+var job_output = -1
+
+func job_finish(cancel) -> word {
+    if job_pid < 0 { return -1 }
+    if cancel { kill(job_pid) }
+    close(job_output)
+    job_output = -1
+    let result = wait(job_pid)
+    job_pid = -1
+    return result
+}
+
+func job_start(path, command, request, count) -> word {
+    if job_pid >= 0 { return -1 }
+    var input[2] var output[2]
+    if pipe(input) < 0 { return -1 }
+    if pipe(output) < 0 { close(input[0]) close(input[1]) return -1 }
+    job_pid = spawn(path, command, input[0], output[1], -1)
+    close(input[0]) close(output[1])
+    if job_pid < 0 { close(input[1]) close(output[0]) return -1 }
+    job_output = output[0]
+    let sent = write(input[1], request, count)
+    close(input[1])
+    if sent != count { job_finish(1) return -1 }
+    return 0
+}
+
+// Return zero for window input, one for a readable pipe (including EOF).
+// Give already queued window events priority over publishing the next page.
+func job_ready() -> word {
+    var interests[4]
+    interests[0] = WAIT_WINDOW interests[1] = 0
+    interests[2] = WAIT_READ interests[3] = job_output
+    let ready = wait_set(interests, 2, -1)
+    if ready < 1 { return -1 }
+    return ready - 1
+}
