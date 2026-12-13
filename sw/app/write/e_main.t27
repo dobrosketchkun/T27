@@ -51,7 +51,6 @@ func page_moved(was_count, was_top, was_left) -> word {
 // old one would slip through that as "nothing moved".
 func redraw_all() {
     document_tabs_draw()
-    page_geometry()
     relayout()
     scroll_into_view()
     draw_page()
@@ -68,7 +67,6 @@ func after_change() {
     let was_left = left_col
     let was_caret = caret_drawn_row
     let was_gutter = gutter_cells
-    page_geometry()
     relayout()
     scroll_into_view()
     if was_gutter != gutter_cells || page_moved(was_count, was_top, was_left) != 0 {

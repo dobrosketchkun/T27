@@ -39,6 +39,14 @@ var size_at[MOST]
 var kind_text[MOST * 12]
 var kind_at[MOST]
 var found = 0
+// Sorted row references stay valid until gather repopulates the text buffers.
+var snapshot_count = -1
+var snapshot_name[MOST]
+var snapshot_icon[MOST]
+var snapshot_dir[MOST]
+var snapshot_size[MOST]
+var snapshot_amount[MOST]
+var snapshot_kind[MOST]
 
 var entry[DIR_ENTRY_WORDS]
 var path[PATH_MAX_WORDS]

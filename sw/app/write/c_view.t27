@@ -27,17 +27,52 @@ func page_geometry() {
     }
 }
 
-// Every display line, in order. Rebuilt whenever the text or the width
-// changes, which is cheap enough at this size and is the only way to make a
-// wrapped document scroll like an unwrapped one.
+// -2 rebuilds the map, -1 keeps it, otherwise only that paragraph changed.
+var layout_dirty = -2
+var layout_width = 0
+var layout_wrap = -1
+var layout_first[LINES]
+var widest_row = -1
+var widest_width = 1
+
+func update_paragraph(l) -> word {
+    if l == widest_row && row_len[l] < widest_width { widest_row = -1 }
+    if widest_row >= 0 && row_len[l] > widest_width {
+        widest_row = l widest_width = row_len[l]
+    }
+    if wrapping == 0 { return 1 }
+    var row = layout_first[l]
+    var at = 0
+    while row < shown_count && shown_line[row] == l {
+        shown_from[row] = at
+        let next = wrap_after(l, at)
+        row = row + 1
+        if next <= at || next >= row_len[l] {
+            return row == shown_count || shown_line[row] != l
+        }
+        at = next
+    }
+    return 0
+}
+
 func relayout() {
     page_geometry()
+    let dirty = layout_dirty
+    layout_dirty = -1
+    if layout_width == page_cols && layout_wrap == wrapping && shown_count < SHOWN_MAX {
+        if dirty == -1 { return }
+        if dirty >= 0 && update_paragraph(dirty) { return }
+    }
+    layout_width = page_cols
+    layout_wrap = wrapping
+    widest_row = -1
     shown_count = 0
     var i = 0
     while i < line_count {
         if shown_count >= SHOWN_MAX {
             return
         }
+        layout_first[i] = shown_count
         if wrapping == 0 {
             shown_line[shown_count] = i
             shown_from[shown_count] = 0
@@ -109,7 +144,7 @@ func shown_length(which) -> word {
 
 // Which display line holds (line, col). The caret is always on exactly one.
 func shown_of(l, c) -> word {
-    var i = 0
+    var i = first_shown_of(l)
     while i < shown_count {
         if shown_line[i] == l {
             let start = shown_from[i]
@@ -284,15 +319,19 @@ func draw_caret() {
 // The widest line there is, for the sideways bar. Only asked when wrapping is
 // off, because with it on nothing is wider than the page.
 func widest_line() -> word {
+    if widest_row >= 0 { return widest_width }
     var widest = 1
+    widest_row = 0
     var i = 0
     while i < line_count {
         if row_len[i] > widest {
             widest = row_len[i]
+            widest_row = i
         }
         i = i + 1
     }
-    return widest
+    widest_width = widest
+    return widest_width
 }
 
 func draw_bars() {
@@ -320,13 +359,8 @@ func draw_bars() {
 // The display lines one document line takes up: a paragraph, when it is
 // wrapped. `last_shown_of` is one past nothing -- it is the last, inclusive.
 func first_shown_of(l) -> word {
-    var i = 0
-    while i < shown_count {
-        if shown_line[i] == l {
-            return i
-        }
-        i = i + 1
-    }
+    let i = layout_first[l]
+    if i < shown_count && shown_line[i] == l { return i }
     return 0
 }
 

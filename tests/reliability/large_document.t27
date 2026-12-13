@@ -3,6 +3,31 @@ func main() {
     text = document_new() undo_at = alloc(JOURNAL * ENTRY * 3)
     large_need(text != 0, 1)
     clear_document()
+    // Force a whole group out, wrap the journal, then roll back and undo.
+    edit_begins() insert_char(65) insert_char(66)
+    var edits = 0
+    while edits < 2998 { edit_begins() insert_char(67) edits = edits + 1 }
+    large_need(undo_count == JOURNAL && undo_head > 0, 24)
+    let saved_head = undo_head
+    large_need(edit_transaction_begin() == 0, 25)
+    edit_begins() insert_char(68) document_error = 1 edit_transaction_end()
+    large_need(undo_head == saved_head && row_len[0] == 3000, 26)
+    large_need(undo() == 1 && row_len[0] == 2999 && undo_count == JOURNAL - 1, 27)
+    clear_document()
+    page = 0 cell_w = 8 cell_h = 14 line_numbers = 0
+    wid_w[page] = LIST_EDGE * 2 + BAR + 8 + 32 wid_h[page] = 300
+    wrapping = 1
+    insert_char(65) insert_char(66) insert_char(67) split_line() insert_char(68)
+    relayout()
+    caret_line = 0 caret_col = 3 insert_char(69) relayout()
+    large_need(shown_count == 2 && first_shown_of(1) == 1, 28)
+    insert_char(70) relayout()
+    large_need(shown_count == 3 && shown_from[1] == 4 && first_shown_of(1) == 2, 29)
+    wrapping = 0 relayout()
+    large_need(widest_line() == 5 && first_shown_of(1) == 1, 30)
+    delete_back() relayout()
+    large_need(widest_line() == 4, 31)
+    clear_document()
     let output = open("/large", OPEN_WRITE)
     var row[100]
     var i = 0

@@ -469,7 +469,7 @@ func main() {
         }
         if what == content_search_button { content_search() }
         if what == search_field {
-            gather()
+            filter_rows()
             ui_show(main_list)
             say_count()
         }

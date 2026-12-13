@@ -16,6 +16,10 @@ name, largest file first, and reverse name. Folders stay above files. Ctrl+L
 focuses the location; Ctrl+F focuses the filter. Search contents starts the guest
 recursive search command in a terminal that can be closed to cancel it.
 
+Files filters a complete folder listing in memory. Press F5 to pick up changes
+made by another application. When the listing reaches its 243-entry display
+limit, filtering scans the folder again so later entries remain searchable.
+
 Click selects; Ctrl-click toggles; Shift-click selects a range; Ctrl+A selects
 all. Copy/Cut/Paste also have Ctrl+C/X/V shortcuts. A batch holds at most 27
 paths. Paste targets the selected folder, or the current folder when no folder

@@ -2,6 +2,7 @@
 // character storage and undo journals keep their addresses and ownership.
 var buffer_text[3]
 var buffer_undo[3]
+var buffer_head[3]
 var buffer_rows[3 * LINES]
 var buffer_paths[3 * PATH_MAX_WORDS]
 var buffer_state[3 * 15]
@@ -29,7 +30,17 @@ func edit_transaction_begin() -> word {
     let journal = try_alloc(JOURNAL * ENTRY * 3)
     if journal == 0 { document_free(fresh) return -1 }
     i = 0
-    while i < undo_count * ENTRY { journal[i] = undo_at[i] i = i + 1 }
+    // Copy logical entries in order, including any wrapped tail.
+    while i < undo_count {
+        let source = undo_slot(i)
+        var field = 0
+        while field < ENTRY {
+            journal[i * ENTRY + field] = @(source + field * 3)
+            field = field + 1
+        }
+        i = i + 1
+    }
+    undo_head = 0
     transaction_dirty = recovery_dirty[active_buffer]
     text = fresh undo_at = journal
     return 0
@@ -105,6 +116,7 @@ func buffers_checkpoint_all() -> word {
 func buffer_store() {
     let b = active_buffer
     buffer_text[b] = text buffer_undo[b] = undo_at
+    buffer_head[b] = undo_head
     var i = 0
     while i < LINES { buffer_rows[b * LINES + i] = row_len[i] i = i + 1 }
     i = 0
@@ -118,6 +130,8 @@ func buffer_store() {
 }
 
 func buffer_restore(b) {
+    layout_dirty = -2
+    undo_head = buffer_head[b]
     active_buffer = b
     text = buffer_text[b] undo_at = buffer_undo[b]
     var i = 0

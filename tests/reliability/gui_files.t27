@@ -89,5 +89,18 @@ func main() {
     while n < DIR_NAME_WORDS - 1 { field_insert(long_field, 233) n = n + 1 }
     verify(field_length[long_field] == DIR_NAME_WORDS - 1)
     verify(ui_same(field_at(adjacent), "sentinel"))
+    search_field = adjacent main_list = long_field wid_value[main_list] = -1
+    ui_copy(here, "/work/sub") ui_copy(field_at(search_field), "")
+    verify(gather() == 1 && snapshot_count == 1)
+    verify(file_save("/work/sub/second", "abc", 3) == 0)
+    ui_copy(field_at(search_field), "second")
+    verify(filter_rows() == 0)
+    ui_copy(field_at(search_field), "")
+    verify(filter_rows() == 1 && ui_same(name_at[0], "inside"))
+    verify(gather() == 2)
+    ui_copy(field_at(search_field), "sec")
+    verify(filter_rows() == 1 && ui_same(name_at[0], "second") && row_size[0] == 3)
+    ui_copy(field_at(search_field), "")
+    verify(filter_rows() == 2 && row_size[0] == 2 && row_size[1] == 3)
     puts("GUI file workflow checks passed\n") exit(0)
 }

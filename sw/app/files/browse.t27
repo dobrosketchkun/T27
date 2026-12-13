@@ -21,6 +21,7 @@ func kind_of(index) -> word {
 // the up button are how you leave, and a row that means "somewhere else" in a
 // list of things that are here is a row that gets opened by accident.
 func gather() -> word {
+    snapshot_count = -1
     found = 0
     var clear = 0 while clear < MOST { selected[clear] = 0 clear = clear + 1 }
     selection_anchor = -1
@@ -43,9 +44,50 @@ func gather() -> word {
         found = found + 1
     }
     close(fd)
+    sort_here()
+    // A partial listing cannot answer a wider search. Large folders keep
+    // filtering during enumeration so even the last entry can be found.
+    if @filter == 0 && found < MOST {
+        snapshot_count = found
+        var i = 0
+        while i < found {
+            snapshot_name[i] = name_at[i]
+            snapshot_icon[i] = icons[i]
+            snapshot_dir[i] = row_is_dir[i]
+            snapshot_size[i] = size_at[i]
+            snapshot_amount[i] = row_size[i]
+            snapshot_kind[i] = kind_at[i]
+            i = i + 1
+        }
+    }
+    return publish_rows(filter)
+}
+
+func filter_rows() -> word {
+    if snapshot_count < 0 { return gather() }
+    let filter = field_at(search_field)
+    selection_anchor = -1
+    found = 0
+    var i = 0
+    while i < snapshot_count {
+        if contains(snapshot_name[i], filter) {
+            selected[found] = 0
+            name_at[found] = snapshot_name[i]
+            icons[found] = snapshot_icon[i]
+            row_is_dir[found] = snapshot_dir[i]
+            size_at[found] = snapshot_size[i]
+            row_size[found] = snapshot_amount[i]
+            kind_at[found] = snapshot_kind[i]
+            found = found + 1
+        }
+        i = i + 1
+    }
+    return publish_rows(filter)
+}
+
+func publish_rows(filter) -> word {
     list_empty[main_list] = "This folder is empty"
     if @filter != 0 { list_empty[main_list] = "No files match your search" }
-    sort_here()
     ui_list_rows(main_list, name_at, found)
     list_top[main_list] = 0
     wid_value[main_list] = -1

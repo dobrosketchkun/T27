@@ -46,6 +46,7 @@ const U_JOINED = 4                     // two were made one
 
 var undo_at = 0
 var undo_count = 0
+var undo_head = 0
 var undo_group = 0                     // which group is being recorded now
 var recording = 1                      // off while undoing, so undo is not undone
 
@@ -55,7 +56,9 @@ var recording = 1                      // off while undoing, so undo is not undo
 var typing_run = 0
 
 func undo_slot(index) -> word {
-    return undo_at + index * ENTRY * 3
+    var slot = undo_head + index
+    if slot >= JOURNAL { slot = slot - JOURNAL }
+    return undo_at + slot * ENTRY * 3
 }
 
 var path[PATH_MAX_WORDS]

@@ -6,6 +6,7 @@
 // either of them readable.
 
 func clear_document() {
+    layout_dirty = -2
     var removed = 1
     while removed < LINES { free(text[removed]) text[removed] = 0 row_len[removed] = 0 removed = removed + 1 }
     line_count = 1
@@ -275,6 +276,9 @@ func edit_begins() {
 }
 
 func remember(kind, l, c, ch) {
+    // Undo also changes layout, even when journal recording is disabled.
+    if layout_dirty == -1 { layout_dirty = l }
+    if layout_dirty != l || kind == U_SPLIT || kind == U_JOINED { layout_dirty = -2 }
     recovery_dirty[active_buffer] = 1
     if recording == 0 {
         return
@@ -291,15 +295,8 @@ func remember(kind, l, c, ch) {
         if oldest == undo_group {
             undo_count = 0 undo_block_group = undo_group return
         }
-        var i = discard
-        while i < undo_count {
-            var field = 0
-            while field < ENTRY {
-                @(undo_slot(i - discard) + field * 3) = @(undo_slot(i) + field * 3)
-                field = field + 1
-            }
-            i = i + 1
-        }
+        undo_head = undo_head + discard
+        if undo_head >= JOURNAL { undo_head = undo_head - JOURNAL }
         undo_count = undo_count - discard
     }
     let at = undo_slot(undo_count)
@@ -312,6 +309,7 @@ func remember(kind, l, c, ch) {
 }
 
 func forget_edits() {
+    undo_head = 0
     undo_count = 0
     undo_group = 0
     undo_block_group = -1
