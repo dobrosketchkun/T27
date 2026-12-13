@@ -156,7 +156,7 @@ func sys_ui_text(slot, operation, address) -> word {
     copy_in(proc_root[slot], params[2], ufont_text, 243)
     params[2] = ufont_text
     let width = ui_font_run(operation, params)
-    if operation == 1 && width > 0 { win_touch(slot, params[0], params[1], width, ui_font_height(params[5])) }
+    if operation == 1 && width > 0 { win_touch(params[0], params[1], width, ui_font_height(params[5])) }
     return width
 }
 

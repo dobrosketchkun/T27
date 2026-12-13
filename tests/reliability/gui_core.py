@@ -35,8 +35,21 @@ def run():
     width, height, pixels = do.read_ppm(shot)
     assert (width, height) == (1280, 720)
     # First surface starts at (24,60); title updates must leave its pixels intact.
-    offset = ((60 + 80) * width + 24 + 50) * 3
-    assert max(abs(a-b) for a,b in zip(pixels[offset:offset+3], (51,102,153))) <= 2
+    def expect(x, y, rgb):
+        offset = ((60 + y) * width + 24 + x) * 3
+        actual = pixels[offset:offset+3]
+        assert max(abs(a-b) for a,b in zip(actual, rgb)) <= 2, (x, y, actual, rgb)
+
+    expect(15, 80, (51, 102, 153))
+    mark = (204, 68, 34)
+    for n in range(6):
+        expect(15 + n * 60, 273, mark)
+    expect(5, 5, mark)
+    expect(493, 293, mark)
+    expect(20, 123, mark)
+    expect(26, 123, (211, 219, 232))  # Front window's left edge.
+    expect(50, 123, (85, 136, 187))
+    print("ok: sparse damage, fragmented repaint, draw_on and overlapping frame/content")
     print("ok: guest proportional metrics/clipping, maximize/restore, snapping, minimize/raise, title repaint")
     return 0
 

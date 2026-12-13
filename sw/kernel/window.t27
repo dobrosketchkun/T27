@@ -337,7 +337,8 @@ func win_close(id) {
     con_close(win_console[id])
     win_console[id] = -1
     win_count_of[id] = 0
-    win_dirty[id] = 0
+    damage_count[id] = 0
+    damage_count[id + WIN_WINDOWS] = 0
     // A closed window leaves a hole, and a hole is not something a window can
     // repaint: what shows through is the desktop and whatever was underneath.
     // Only the compositor knows that, so only the compositor can fix it.
@@ -565,107 +566,83 @@ func win_in_close(id, x, y) -> word {
 
 
 var win_edge[27]                       // which edge it is fastened to, or 0
-var win_dirty[27]
+// The first bank is ready to paint. Program drawing accumulates in the
+// second bank until present, without blocking earlier finished work.
+// Bounds are local to the window and exclusive on the right and bottom.
+const DAMAGE_LIMIT = 4
+var damage_count[WIN_WINDOWS * 2]
+var damage_left[WIN_WINDOWS * 2 * DAMAGE_LIMIT]
+var damage_top[WIN_WINDOWS * 2 * DAMAGE_LIMIT]
+var damage_right[WIN_WINDOWS * 2 * DAMAGE_LIMIT]
+var damage_bottom[WIN_WINDOWS * 2 * DAMAGE_LIMIT]
 
+func damage_add(bank, x, y, right, bottom) {
+    let id = bank % WIN_WINDOWS
+    if x < 0 { x = 0 }
+    if y < 0 { y = 0 }
+    if right > win_w[id] { right = win_w[id] }
+    if bottom > win_h[id] { bottom = win_h[id] }
+    if right <= x || bottom <= y { return }
 
-// Where in the window it changed, in the window's own coordinates. A whole
-// window is the fallback, not the rule: one character should cost one cell.
-var win_dx0[27]
-var win_dy0[27]
-var win_dx1[27]                        // exclusive
-var win_dy1[27]
+    let first = bank * DAMAGE_LIMIT
+    if x == 0 && y == 0 && right == win_w[id] && bottom == win_h[id] {
+        damage_count[bank] = 0
+    }
+    let end = first + damage_count[bank]
+    var i = first
+    while i < end {
+        let l = damage_left[i] let t = damage_top[i]
+        let r = damage_right[i] let b = damage_bottom[i]
+        if x >= l && y >= t && right <= r && bottom <= b { return }
+        // Join adjacent text cells and rows. Avoid turning a thin L into
+        // a page-sized copy just because the two strips touch.
+        if x <= r && y <= b && right >= l && bottom >= t {
+            var left = l var top = t var rx = r var by = b
+            if x < l { left = x }
+            if y < t { top = y }
+            if right > r { rx = right }
+            if bottom > b { by = bottom }
+            if (rx - left) * (by - top) <= (r - l) * (b - t) + (right - x) * (bottom - y) {
+                damage_left[i] = left damage_top[i] = top
+                damage_right[i] = rx damage_bottom[i] = by
+                return
+            }
+        }
+        i = i + 1
+    }
+    if damage_count[bank] == DAMAGE_LIMIT {
+        i = first
+        damage_count[bank] = 0
+        x = 0 y = 0 right = win_w[id] bottom = win_h[id]
+    }
+    damage_left[i] = x damage_top[i] = y
+    damage_right[i] = right damage_bottom[i] = bottom
+    damage_count[bank] = damage_count[bank] + 1
+}
 
-// The same again, for what a program has drawn but not yet said it has
-// finished drawing.
-//
-// A program redrawing a list fills the well and then puts twenty rows in it.
-// The compositor runs on a timer and does not care where in that a program is,
-// so it was putting the filled well on the screen with two rows in it, and the
-// rest a frame or two later. Watching a list scroll, that is the flicker.
-//
-// So damage a *program* draws goes here, and moves across when the program
-// presents. Damage that has already moved across is never held back -- that
-// was the mistake in the first attempt at this, which skipped any window whose
-// program was drawing and so never drew a window that draws for a long time.
-var win_pdirty[27]
-var win_px0[27]
-var win_py0[27]
-var win_px1[27]
-var win_py1[27]
-
-
-// Somebody drew in a window. Nothing is put on the screen yet: the compositor
-// does that once, when the guest has stopped having things to say, so a line
-// of text is one repaint rather than one per character.
 func win_damage_rect(id, x, y, w, h) {
-    if id < 0 {
-        return
-    }
-    if win_dirty[id] == 0 {
-        win_dirty[id] = 1
-        win_dx0[id] = x
-        win_dy0[id] = y
-        win_dx1[id] = x + w
-        win_dy1[id] = y + h
-    } else {
-        // One rectangle round both, which is looser than a list of them and
-        // costs nothing to keep. Two corners of a window is the bad case, and
-        // a console does not write in two corners.
-        if x < win_dx0[id] {
-            win_dx0[id] = x
-        }
-        if y < win_dy0[id] {
-            win_dy0[id] = y
-        }
-        if x + w > win_dx1[id] {
-            win_dx1[id] = x + w
-        }
-        if y + h > win_dy1[id] {
-            win_dy1[id] = y + h
-        }
-    }
+    if id < 0 { return }
+    damage_add(id, x, y, x + w, y + h)
     screen_dirty = 1
 }
 
-// Damage from a program's own drawing. It is not on the screen until the
-// program says the picture is finished.
 func win_damage_pending(id, x, y, w, h) {
-    if id < 0 {
-        return
-    }
-    if win_pdirty[id] == 0 {
-        win_pdirty[id] = 1
-        win_px0[id] = x
-        win_py0[id] = y
-        win_px1[id] = x + w
-        win_py1[id] = y + h
-        return
-    }
-    if x < win_px0[id] {
-        win_px0[id] = x
-    }
-    if y < win_py0[id] {
-        win_py0[id] = y
-    }
-    if x + w > win_px1[id] {
-        win_px1[id] = x + w
-    }
-    if y + h > win_py1[id] {
-        win_py1[id] = y + h
-    }
+    if id < 0 { return }
+    damage_add(id + WIN_WINDOWS, x, y, x + w, y + h)
 }
 
-// The picture is finished: what was drawn may go on the screen.
 func win_finished(id) {
-    if id < 0 {
-        return
+    if id < 0 { return }
+    let bank = id + WIN_WINDOWS
+    if damage_count[bank] == 0 { return }
+    var i = bank * DAMAGE_LIMIT
+    let end = i + damage_count[bank]
+    while i < end {
+        damage_add(id, damage_left[i], damage_top[i], damage_right[i], damage_bottom[i])
+        screen_dirty = 1
+        i = i + 1
     }
-    if win_pdirty[id] == 0 {
-        return
-    }
-    win_damage_rect(id, win_px0[id], win_py0[id],
-                    win_px1[id] - win_px0[id], win_py1[id] - win_py0[id])
-    win_pdirty[id] = 0
+    damage_count[bank] = 0
 }
 
 // Every window this process owns.
@@ -759,108 +736,57 @@ func win_frame_touched(id, x0, y0, x1, y1) -> word {
     return 1
 }
 
-// Every dirty window, and everything above it in the order because those
-// overlap it -- but only over the rectangle that actually changed. A character
-// in the window at the back costs one character-sized copy per window in front
-// of it, not a screenful.
-func win_repair() {
-    var x0 = 0
-    var y0 = 0
-    var x1 = 0
-    var y1 = 0
-    var found = 0
-    var i = 0
-    while i < win_count {
-        let id = win_order[i]
-        if win_dirty[id] != 0 {
-            if win_state[id] == WINDOW_LIVE && win_hidden[id] == 0 {
-                let wx0 = win_x[id] + win_dx0[id]
-                let wy0 = win_y[id] + win_dy0[id]
-                let wx1 = win_x[id] + win_dx1[id]
-                let wy1 = win_y[id] + win_dy1[id]
-                if found == 0 {
-                    x0 = wx0
-                    y0 = wy0
-                    x1 = wx1
-                    y1 = wy1
-                    found = 1
-                } else {
-                    if wx0 < x0 {
-                        x0 = wx0
-                    }
-                    if wy0 < y0 {
-                        y0 = wy0
-                    }
-                    if wx1 > x1 {
-                        x1 = wx1
-                    }
-                    if wy1 > y1 {
-                        y1 = wy1
-                    }
-                }
-            }
-            win_dirty[id] = 0
-        }
-        i = i + 1
-    }
-    if found == 0 {
-        return
-    }
-    // Nothing may be drawn outside the rectangle, or it lands on top of a
-    // window in front and stays there. A frame is drawn whole -- four bars and
-    // a title, which is not worth clipping -- so if the rectangle reaches into
-    // one, the rectangle grows to hold all of it. Growing can reach a further
-    // frame, hence the loop; it settles because there are only so many windows.
-    var changed = 1
-    while changed != 0 {
-        changed = 0
-        var k = 0
-        while k < win_count {
-            let w = win_order[k]
-            if win_state[w] == WINDOW_LIVE && win_hidden[w] == 0 {
-                if win_frame_touched(w, x0, y0, x1, y1) != 0 {
-                    if win_frame_x(w) < x0 {
-                        x0 = win_frame_x(w)
-                        changed = 1
-                    }
-                    if win_frame_y(w) < y0 {
-                        y0 = win_frame_y(w)
-                        changed = 1
-                    }
-                    if win_frame_x(w) + win_frame_w(w) > x1 {
-                        x1 = win_frame_x(w) + win_frame_w(w)
-                        changed = 1
-                    }
-                    if win_frame_y(w) + win_frame_h(w) > y1 {
-                        y1 = win_frame_y(w) + win_frame_h(w)
-                        changed = 1
-                    }
-                }
-            }
-            k = k + 1
-        }
-    }
-    hide_pointer()
-    // Ordinary windows, then docks -- the same two passes `win_composite`
-    // makes, and for the same reason. Repairing in plain order put the panel
-    // underneath whatever overlapped it, while a full composite put it on top,
-    // so the two disagreed and the panel flickered between them.
-    var layer = 0
+// Start at the changed surface. Redrawing a frame can only disturb
+// windows above it, so grow the bounds as we go up, in one pass.
+// Docks come last even when their position in win_order is lower.
+func win_repair_rect(place, rect) {
+    let id = win_order[place]
+    var x0 = win_x[id] + damage_left[rect]
+    var y0 = win_y[id] + damage_top[rect]
+    var x1 = win_x[id] + damage_right[rect]
+    var y1 = win_y[id] + damage_bottom[rect]
+    win_paint_within(id, x0, y0, x1, y1)
+    var layer = win_is_dock(id)
+    var i = place + 1
     while layer < 2 {
-        i = 0
         while i < win_count {
             let over = win_order[i]
-            if win_state[over] == WINDOW_LIVE && win_hidden[over] == 0 {
-                if win_is_dock(over) == layer {
-                    if win_frame_touched(over, x0, y0, x1, y1) != 0 {
-                        win_draw_frame(over)
-                    }
-                    win_paint_within(over, x0, y0, x1, y1)
+            if win_state[over] == WINDOW_LIVE && win_hidden[over] == 0 && win_is_dock(over) == layer {
+                win_paint_within(over, x0, y0, x1, y1)
+                if layer == 0 && win_frame_touched(over, x0, y0, x1, y1) != 0 {
+                    win_draw_frame(over)
+                    let fx = win_frame_x(over) let fy = win_frame_y(over)
+                    let right = fx + win_frame_w(over) let bottom = fy + win_frame_h(over)
+                    if fx < x0 { x0 = fx }
+                    if fy < y0 { y0 = fy }
+                    if right > x1 { x1 = right }
+                    if bottom > y1 { y1 = bottom }
                 }
             }
             i = i + 1
         }
         layer = layer + 1
+        i = 0
+    }
+}
+
+func win_repair() {
+    var i = 0
+    while i < win_count {
+        let id = win_order[i]
+        if damage_count[id] != 0 {
+            if win_state[id] == WINDOW_LIVE && win_hidden[id] == 0 {
+                hide_pointer()
+                var rect = id * DAMAGE_LIMIT
+                let end = rect + damage_count[id]
+                while rect < end {
+                    win_repair_rect(i, rect)
+                    rect = rect + 1
+                }
+            }
+            damage_count[id] = 0
+        }
+        i = i + 1
     }
 }
 
@@ -892,6 +818,8 @@ func win_resize(id, w, h) {
             return
         }
     }
+    damage_count[id] = 0
+    damage_count[id + WIN_WINDOWS] = 0
     win_w[id] = width
     win_h[id] = height
     var background = gui_rgb(247, 249, 253)

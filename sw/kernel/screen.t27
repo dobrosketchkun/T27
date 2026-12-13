@@ -308,7 +308,7 @@ func draw_glyph_at(c, x, y, inverted) {
 // to the surface before it reaches the blitter, which takes an address: an
 // unclipped fill from user code would be a way to write anywhere in memory.
 
-var draw_slot = -1
+var draw_window = -1
 var draw_base = 0
 var draw_w = 0
 var draw_h = 0
@@ -320,7 +320,6 @@ var draw_stride = 0
 // none at all -- which is the headless case, a machine with one framebuffer
 // and nothing managing it.
 func draw_target(slot) -> word {
-    draw_slot = slot
     var id = draw_choice[slot]
     if id >= 0 {
         if win_state[id] != WINDOW_LIVE {
@@ -334,6 +333,7 @@ func draw_target(slot) -> word {
     if id < 0 {
         id = win_of(slot)
     }
+    draw_window = id
     if id >= 0 {
         draw_base = win_base[id]
         draw_w = win_w[id]
@@ -413,7 +413,7 @@ func sys_fill(x, y, w, h, colour) -> word {
         return 0
     }
     blit_fill(draw_at(clip_x, clip_y), clip_w, clip_h, draw_stride, colour)
-    win_touch(draw_slot, clip_x, clip_y, clip_w, clip_h)
+    win_touch(clip_x, clip_y, clip_w, clip_h)
     return 0
 }
 
@@ -445,7 +445,7 @@ func sys_image(root, x, y, w, h, from) -> word {
         }
         row = row + 1
     }
-    win_touch(draw_slot, clip_x, clip_y, clip_w, clip_h)
+    win_touch(clip_x, clip_y, clip_w, clip_h)
     return 0
 }
 
@@ -465,7 +465,7 @@ func sys_copy(sx, sy, dx, dy, w, h) -> word {
     }
     blit_copy(draw_at(from_x, from_y), draw_stride, draw_at(clip_x, clip_y),
               draw_stride, clip_w, clip_h)
-    win_touch(draw_slot, clip_x, clip_y, clip_w, clip_h)
+    win_touch(clip_x, clip_y, clip_w, clip_h)
     return 0
 }
 
@@ -492,8 +492,9 @@ func sys_pixel(x, y) -> word {
 
 // A program drew in its window, so the screen is out of date. Nothing else is:
 // the compositor redraws that window and leaves the rest alone.
-func win_touch(slot, x, y, w, h) {
-    let id = win_of(slot)
+func win_touch(x, y, w, h) {
+    // Keep the target resolved by draw_target, including explicit draw_on.
+    let id = draw_window
     if id < 0 {
         screen_dirty = 1               // drawing on the screen itself
         return
@@ -758,7 +759,7 @@ func sys_text(slot, x, y, string, ink_colour, paper_colour) -> word {
             draw_text_glyph(text_buffer[smooth_index], x + smooth_index * cell_w, y, ink_colour, paper_colour)
             smooth_index = smooth_index + 1
         }
-        win_touch(draw_slot, x, y, count * cell_w, cell_h)
+        win_touch(x, y, count * cell_w, cell_h)
         return count * cell_w
     }
     let top = ink_row_top(atlas_row_for(ink_colour))
@@ -770,7 +771,7 @@ func sys_text(slot, x, y, string, ink_colour, paper_colour) -> word {
         at = at + cell_w
         i = i + 1
     }
-    win_touch(draw_slot, x, y, at - x, cell_h)
+    win_touch(x, y, at - x, cell_h)
     return at - x
 }
 
