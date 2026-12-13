@@ -46,10 +46,11 @@ The guest draws the text from native font data on disk: proportional Inter for
 interfaces and Noto Sans Mono for documents and terminals. The bitmap `screen`
 font remains available for rescue. The host does not render interface text.
 
-What has scrolled off the top is not gone: **Page Up** and **Page Down** look
-back through it, a hundred and twenty lines' worth --- five or six windowfuls.
-Anything you type, and anything the machine says, snaps the view back to the
-bottom.
+Use **Page Up** and **Page Down** to review the terminal's last 120 lines.
+While you read, new output leaves the view in place. When the oldest visible
+line falls out of history, the view advances just enough to show the oldest
+remaining line. Type a key or scroll back to the bottom to follow live output.
+Full-screen programs such as the pager handle their own paging keys.
 
 The wheel scrolls whatever is under the pointer, whether or not it has the
 keyboard: a terminal's scrollback, a list, a page of text, a picture larger
@@ -143,9 +144,9 @@ Closing a window ends the program that asked for it and everything that program
 started --- a terminal's shell goes with its terminal --- and leaves every other
 window alone.
 
-Typing goes to the window at the front. So does Page Up, and so does a
-selection: each window has its own scrollback and its own idea of what is
-selected.
+Typing and Page Up go to the window at the front. Each terminal has its own
+scrollback. Starting a selection in another terminal clears the previous
+highlight. Selected cells follow the text as it scrolls through the view.
 
 Files written in a window are there in the terminal and the other way round.
 It is one disk.

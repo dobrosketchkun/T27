@@ -62,13 +62,9 @@ func con_put_cell(con, line, col, c) {
     @con_index(con, line, col) = value
 }
 
+extern func fill_words
 func con_blank(con, line) {
-    clear_words(con_index(con, line, 0), COLUMNS_MAX)
-    var col = 0
-    while col < COLUMNS_MAX {
-        @con_index(con, line, col) = 32
-        col = col + 1
-    }
+    fill_words(con_index(con, line, 0), COLUMNS_MAX, 32)
 }
 
 // ── where a cell lands ───────────────────────────────────────────────────
@@ -93,7 +89,7 @@ func con_row_of(con, line) -> word {
     return row
 }
 
-func con_draw_cell(con, c, col, row, inverted) {
+func con_paint_cell(con, c, col, row, inverted) {
     var glyph = c - font_first
     if glyph < 0 {
         glyph = 63 - font_first
@@ -104,6 +100,10 @@ func con_draw_cell(con, c, col, row, inverted) {
     ensure_glyph(glyph)
     blit_copy(atlas_at(glyph * cell_w, inverted * cell_h), atlas_stride,
               con_cell_at(con, col, row), con_stride(con), cell_w, cell_h)
+}
+
+func con_draw_cell(con, c, col, row, inverted) {
+    con_paint_cell(con, c, col, row, inverted)
     win_damage_rect(con_window[con], col * cell_w, row * cell_h, cell_w, cell_h)
     screen_show_soon()
 }
@@ -128,8 +128,6 @@ func con_hide_cursor(con) {
         return
     }
     con_draw_cell(con, con_get(con, con_line[con], con_x[con]), con_x[con], row, con_inverted(con, row, con_x[con]))
-    win_damage_rect(con_window[con], con_x[con] * cell_w, row * cell_h, cell_w, cell_h)
-    screen_show_soon()
 }
 
 func con_show_cursor(con) {
@@ -146,32 +144,40 @@ func con_show_cursor(con) {
 // Everything the view shows, drawn from the ring. Needed when the *view* moves
 // rather than the text: what appears at the top was never on screen, so no
 // rectangle copy can produce it.
+func con_paint_row(con, row) {
+    let cells = con_index(con, con_top[con] + row, 0)
+    var col = 0
+    while col < con_columns[con] {
+        var c = @(cells + col * 3)
+        var inverted = c < 0
+        if inverted { c = -c }
+        if con_selected(con, row, col) { inverted = 1 - inverted }
+        con_paint_cell(con, c, col, row, inverted)
+        col = col + 1
+    }
+}
+
 func con_repaint(con) {
     var row = 0
     while row < con_lines[con] {
-        var col = 0
-        while col < con_columns[con] {
-            con_draw_cell(con, con_get(con, con_top[con] + row, col), col, row,
-                          con_inverted(con, row, col))
-            col = col + 1
-        }
+        con_paint_row(con, row)
         row = row + 1
     }
+    con_damage_all(con)
     con_show_cursor(con)
 }
 
 func con_scroll(con) {
-    let id = con_window[con]
     blit_copy(con_cell_at(con, 0, 1), con_stride(con), con_cell_at(con, 0, 0),
               con_stride(con), con_columns[con] * cell_w,
               (con_lines[con] - 1) * cell_h)
-    blit_fill(con_cell_at(con, 0, con_lines[con] - 1), con_columns[con] * cell_w,
-              cell_h, con_stride(con), paper)
-    con_damage_all(con)
-    if select_con == con {
-        select_from = -1
-        select_to = -1
+    if con_follow[con] {
+        blit_fill(con_cell_at(con, 0, con_lines[con] - 1), con_columns[con] * cell_w,
+                  cell_h, con_stride(con), paper)
+    } else {
+        con_paint_row(con, con_lines[con] - 1)
     }
+    con_damage_all(con)
 }
 
 func con_oldest(con) -> word {
@@ -203,6 +209,7 @@ func con_set_top(con, line) {
     if want == con_top[con] {
         return
     }
+    con_shift_selection(con, want - con_top[con])
     con_top[con] = want
     con_follow[con] = 0
     if con_top[con] >= con_newest_top(con) {
@@ -219,9 +226,7 @@ func con_follow_view(con) {
     if con_follow[con] != 0 {
         return
     }
-    con_top[con] = con_newest_top(con)
-    con_follow[con] = 1
-    con_repaint(con)
+    con_set_top(con, con_newest_top(con))
 }
 
 func con_newline(con) {
@@ -231,8 +236,12 @@ func con_newline(con) {
     if con_line[con] > con_bottom[con] {
         con_bottom[con] = con_line[con]
     }
-    if con_line[con] - con_top[con] >= con_lines[con] {
-        con_top[con] = con_line[con] - con_lines[con] + 1
+    // Reading history pins the viewport until the ring evicts its first row.
+    var limit = con_oldest(con)
+    if con_follow[con] { limit = con_newest_top(con) }
+    if limit > con_top[con] {
+        con_shift_selection(con, 1)
+        con_top[con] = limit
         con_scroll(con)
     }
 }
@@ -246,7 +255,7 @@ func con_clear(con) {
         wanted = con_line[con] + 1
     }
     var line = con_line[con] + 1
-    while line <= wanted + con_lines[con] {
+    while line < wanted + con_lines[con] {
         con_blank(con, line)
         line = line + 1
     }
@@ -295,15 +304,21 @@ func con_control(con, c) -> word {
         if con_second[con] { row = con_first[con] col = con_parameter[con] }
         if row < 1 { row = 1 } if col < 1 { col = 1 }
         if row > con_lines[con] { row = con_lines[con] } if col > con_columns[con] { col = con_columns[con] }
-        con_line[con] = con_top[con] + row - 1 con_x[con] = col - 1
+        con_line[con] = con_newest_top(con) + row - 1 con_x[con] = col - 1
     }
     if c == 75 {
         var start = con_x[con] var end = con_columns[con]
         if con_parameter[con] == 1 { start = 0 end = con_x[con] + 1 }
         if con_parameter[con] == 2 { start = 0 }
+        let erase_row = con_row_of(con, con_line[con])
         while start < end {
             con_put_cell(con, con_line[con], start, 32)
-            con_draw_cell(con, 32, start, con_line[con] - con_top[con], con_inverse[con]) start = start + 1
+            if erase_row >= 0 { con_paint_cell(con, 32, start, erase_row, con_inverted(con, erase_row, start)) }
+            start = start + 1
+        }
+        if erase_row >= 0 {
+            win_damage_rect(con_window[con], 0, erase_row * cell_h, con_columns[con] * cell_w, cell_h)
+            screen_show_soon()
         }
     }
     if c == 109 {
@@ -312,9 +327,39 @@ func con_control(con, c) -> word {
     }
     con_show_cursor(con) return 1
 }
+// Printable text overwrites the old cursor. Update the ring once per
+// contiguous run and submit one damage rectangle before wrapping.
+func con_print_run(con, text, count) -> word {
+    let first = con_x[con]
+    let row = con_row_of(con, con_line[con])
+    let cells = con_index(con, con_line[con], first)
+    let inverse = con_inverse[con]
+    var n = 0
+    while n < count && first + n < con_columns[con] {
+        let c = @(text + n * 3)
+        if c < 32 { break }
+        var value = c
+        if inverse { value = -c }
+        @(cells + n * 3) = value
+        if row >= 0 {
+            var shade = inverse
+            if con_selected(con, row, first + n) { shade = 1 - shade }
+            con_paint_cell(con, c, first + n, row, shade)
+        }
+        n = n + 1
+    }
+    if row >= 0 {
+        win_damage_rect(con_window[con], first * cell_w, row * cell_h, n * cell_w, cell_h)
+        screen_show_soon()
+    }
+    con_x[con] = first + n
+    if con_x[con] >= con_columns[con] { con_newline(con) }
+    con_show_cursor(con)
+    return n
+}
+
 func con_draw(con, c) {
     if con_control(con, c) { return }
-    con_follow_view(con)
     con_hide_cursor(con)
     if c == 10 {
         con_newline(con)
@@ -342,7 +387,9 @@ func con_draw(con, c) {
     if c >= 32 {
         let row = con_row_of(con, con_line[con])
         if row >= 0 {
-            con_draw_cell(con, c, con_x[con], row, con_inverse[con])
+            var shade = con_inverse[con]
+            if con_selected(con, row, con_x[con]) { shade = 1 - shade }
+            con_draw_cell(con, c, con_x[con], row, shade)
         }
         con_put_cell(con, con_line[con], con_x[con], c)
         con_x[con] = con_x[con] + 1
@@ -362,6 +409,21 @@ func con_draw(con, c) {
 var select_con = -1
 var select_from = -1                   // cell numbers within the view
 var select_to = -1
+
+// Marks are relative to the viewport. Keep the visible part of a selection
+// attached to its text, including when the user dragged backwards.
+func con_shift_selection(con, lines) {
+    if select_con != con || select_from < 0 { return }
+    let shift = lines * con_columns[con]
+    let last = con_lines[con] * con_columns[con] - 1
+    var a = select_from - shift var b = select_to - shift
+    if (a < 0 && b < 0) || (a > last && b > last) {
+        select_from = -1 select_to = -1 return
+    }
+    if a < 0 { a = 0 } if a > last { a = last }
+    if b < 0 { b = 0 } if b > last { b = last }
+    select_from = a select_to = b
+}
 // Selected text goes on the clipboard, which is where a program that is not a
 // console reads it from too. Two buffers for the same idea would mean text
 // copied in a terminal could not be pasted into a window, which is exactly the
@@ -393,17 +455,19 @@ func con_selected(con, row, col) -> word {
 
 func con_repaint_cells(con, low, high) {
     var cell = low
-    while cell <= high {
-        if cell >= 0 {
-            if cell < con_columns[con] * con_lines[con] {
-                let row = floor_div(cell, con_columns[con])
-                let col = cell - row * con_columns[con]
-                con_draw_cell(con, con_get(con, con_top[con] + row, col), col, row,
-                              con_inverted(con, row, col))
-            }
+    let width = con_columns[con]
+    while cell <= high && cell < width * con_lines[con] {
+        let row = floor_div(cell, width)
+        let first = cell - row * width
+        var col = first
+        while col < width && cell <= high {
+            con_paint_cell(con, con_get(con, con_top[con] + row, col), col, row,
+                           con_inverted(con, row, col))
+            cell = cell + 1 col = col + 1
         }
-        cell = cell + 1
+        win_damage_rect(con_window[con], first * cell_w, row * cell_h, (col - first) * cell_w, cell_h)
     }
+    screen_show_soon()
 }
 
 func con_repaint_range(con, from, to) {
@@ -538,6 +602,7 @@ func con_relayout(con) {
     if lines > SCROLLBACK {
         lines = SCROLLBACK
     }
+    if select_con == con { select_from = -1 select_to = -1 }
     con_columns[con] = columns
     con_lines[con] = lines
     if con_x[con] >= columns {

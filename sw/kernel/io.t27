@@ -254,8 +254,12 @@ func write_console(root, con, address, count) -> word {
         let got = copy_from_user(root, io_buffer, address + done * 3, chunk)
         var i = 0
         while i < got {
-            console_put_on(con, io_buffer[i])
-            i = i + 1
+            if con >= 0 && con_escape[con] == 0 && io_buffer[i] >= 32 {
+                i = i + con_print_run(con, io_buffer + i * 3, got - i)
+            } else {
+                console_put_on(con, io_buffer[i])
+                i = i + 1
+            }
         }
         done = done + got
         if got < chunk {

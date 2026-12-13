@@ -1,0 +1,31 @@
+// Run as the first program on a graphical disk without the desktop.
+var burst[80 * 42]
+var report[6]
+func main() {
+    var i = 0
+    while i < 80 {
+        let offset = i * 42
+        burst[offset] = 48 + divide(i, 10)
+        burst[offset + 1] = 48 + modulo(i, 10)
+        var j = 2
+        while j < 41 { burst[offset + j] = 120 j = j + 1 }
+        burst[offset + 41] = 10
+        i = i + 1
+    }
+    let start = ticks()
+    if write(FD_STDOUT, burst, 80 * 42) != 80 * 42 { exit(1) }
+    report[0] = ticks() - start
+    var key[1]
+    if read(FD_STDIN, key, 1) != 1 { exit(2) }
+    wait_set(0, 0, 2500)
+    var lines = 8
+    if key[0] == 101 { lines = 80 }
+    let later = ticks()
+    if write(FD_STDOUT, burst, lines * 42) != lines * 42 { exit(3) }
+    report[1] = ticks() - later
+    wait_set(0, 0, 3000)
+    report[2] = clip_get(report + 9, 3)
+    let fd = open("/scroll-report", OPEN_WRITE)
+    if fd < 0 || write(fd, report, 6) != 6 || close(fd) < 0 || sync() < 0 { exit(4) }
+    while 1 { wait_set(0, 0, 1000) }
+}

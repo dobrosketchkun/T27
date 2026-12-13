@@ -1201,12 +1201,13 @@ func mouse_press(x, y) {
     if cell < 0 {
         return
     }
+    let old_con = select_con
     let old_from = select_from
     let old_to = select_to
     select_con = con
     select_from = cell
     select_to = cell
-    con_repaint_range(con, old_from, old_to)
+    if old_con >= 0 { con_repaint_range(old_con, old_from, old_to) }
     con_repaint_cells(con, cell, cell)
 }
 
@@ -1237,7 +1238,7 @@ func mouse_drag(x, y) {
                        @MOUSE_BUTTONS)
         return
     }
-    if select_con < 0 {
+    if select_con < 0 || select_from < 0 {
         return
     }
     let id = con_window[select_con]
@@ -1251,8 +1252,8 @@ func mouse_drag(x, y) {
     hide_pointer()
     let previous = select_to
     select_to = cell
-    con_repaint_range(select_con, select_from, previous)
-    con_repaint_range(select_con, select_from, cell)
+    // Only the span between the two endpoints can change highlight.
+    con_repaint_range(select_con, previous, cell)
 }
 
 func mouse_release() {
@@ -1270,7 +1271,7 @@ func mouse_release() {
                        pointer_y - win_y[mouse_id], 0)
         mouse_id = -1
     }
-    if select_con >= 0 {
+    if select_con >= 0 && select_from >= 0 {
         con_take_selection(select_con)
     }
 }
