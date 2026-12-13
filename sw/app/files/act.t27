@@ -188,28 +188,6 @@ func hold(cut) {
 }
 func paste() { begin_batch() }
 
-func copy_tick() {
-    if file_copy_input < 0 { return }
-    if ui_key == KEY_ESCAPE {
-        if file_copy_cancel() < 0 { say("copy cancelled; temporary cleanup failed") }
-        else { say("copy cancelled; destination preserved") }
-        return
-    }
-    let result = file_copy_step()
-    if result > 0 {
-        ui_copy(status_text, "copying ")
-        ui_number(status_text, length_of(status_text), file_copy_done)
-        ui_append(status_text, "/")
-        ui_number(status_text, length_of(status_text), file_copy_total)
-        ui_append(status_text, " words; Escape cancels")
-        wid_label[status] = status_text ui_show(status)
-        return
-    }
-    gather() build_tree() ui_paint(main_list) ui_paint(tree_list)
-    if result < 0 { say("copy failed") } else { say("copy complete") }
-    present()
-}
-
 func remove_chosen() {
     var has_chosen = 0 var i = 0
     while i < found { if selected[i] { has_chosen = 1 } i = i + 1 }

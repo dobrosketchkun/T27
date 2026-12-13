@@ -1,3 +1,45 @@
-from run import guest_test
+from pathlib import Path
+import subprocess
+
+from run import do, guest_test
+
+
+def batches():
+    tas = do.tas_module()
+    import mkimage
+    _, paths = do.program_sources("sw/app/files")
+    sources = [(p.as_posix(), p.read_text(encoding="utf-8").replace("func main()", "func original_main()"))
+               for p in paths if p.suffix == ".t27"]
+    fixture = Path(__file__).with_name("files_batch.t27")
+    sources.append((fixture.as_posix(), fixture.read_text(encoding="utf-8")))
+    assembly = do.tcomp_module().compile_sources(sources)
+    asm, memory = tas.assemble_sources([("files_batch.tasm", assembly)] +
+        [(p.as_posix(), p.read_text()) for p in paths if p.suffix == ".tasm"],
+        origin=tas.generated.isa.PROGRAM_BASE)
+    programs = [("session", tas.to_texe(memory, asm.entry()))]
+    for name in ("cp", "rm"):
+        programs.append((name, do.build_texe("sw/user/" + name)[1]))
+    disk = do.BUILD / "files-batch.timg"
+    after = do.BUILD / "files-batch-after.timg"
+    # guest_test builds the kernel immediately before this run.
+    disk.write_bytes(mkimage.build((do.BUILD / "kernel.texe").read_bytes(), programs, do.system_files()))
+    subprocess.run([str(do.FAST_GUI), "--rom", str(do.build_rom()), "--disk", str(disk),
+                    "--disk-out", str(after), "--frames", "800", "--mouse", ""],
+                   input=b"", check=True, timeout=180)
+    tree = mkimage.read_tree(after.read_bytes())
+    target = tree["target"][1]
+    assert set(target) == {"item"}, target.keys()
+    assert target["item"][1] == tree["source"][1]["item"][1]
+    report = tree["report"][1]
+    elapsed = mkimage._word_at(report, 0)
+    assert mkimage._word_at(report, 1) == 9000
+    assert 0 < elapsed < 900, elapsed
+    print(f"ok: cancel, retry, recursive copy/delete, 9000 words in {elapsed} guest ms")
+
+
 if __name__ == "__main__":
-    raise SystemExit(guest_test("sw/app/files", "main.t27", "gui_files", "GUI file workflow checks passed", programs=("archive",)))
+    result = guest_test("sw/app/files", "main.t27", "gui_files", "GUI file workflow checks passed",
+                        programs=("archive",))
+    if result == 0:
+        batches()
+    raise SystemExit(result)

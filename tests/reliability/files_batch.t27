@@ -1,0 +1,45 @@
+// Run inside a real window so WAIT_WINDOW and WAIT_CHILD compete normally.
+func run_batch() {
+    while operation_active {
+        operation_event()
+        if operation_active { batch_tick() }
+    }
+    if operation_pid >= 0 || file_copy_input >= 0 || file_copy_output >= 0 { exit(1) }
+}
+
+func start_copy(source) {
+    wid_value[main_list] = -1
+    ui_copy(held_paths, source) held_count = 1 held_cut = 0
+    begin_batch()
+    if operation_active == 0 { exit(2) }
+}
+
+func main() {
+    files_setup()
+    mkdir("/source") mkdir("/target")
+    let data = alloc(9000 * 3)
+    var i = 0
+    while i < 9000 { @(data + i * 3) = i i = i + 1 }
+    if file_save("/source/item", data, 9000) < 0 { exit(3) }
+    ui_copy(here, "/target")
+    start_copy("/source/item")
+    batch_tick() batch_tick()
+    if file_copy_done != SECTOR_WORDS { exit(4) }
+    ui_key = KEY_ESCAPE batch_tick()
+    if operation_active || stat("/target/item", entry) != 0 { exit(5) }
+    if file_copy_input >= 0 || file_copy_output >= 0 { exit(6) }
+
+    var report[2]
+    let started = ticks()
+    start_copy("/source/item")
+    run_batch()
+    report[0] = ticks() - started report[1] = file_copy_done
+    start_copy("/source")
+    run_batch()
+    if stat("/target/source/item", entry) <= 0 { exit(7) }
+    delete_permanently("/target/source")
+    run_batch()
+    if stat("/target/source", entry) != 0 { exit(8) }
+    file_save("/report", report, 2)
+    while 1 { wait_event(event, 1000) }
+}

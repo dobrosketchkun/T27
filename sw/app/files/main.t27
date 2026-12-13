@@ -255,7 +255,7 @@ func a_key() {
     }
 }
 
-func main() {
+func files_setup() {
     if ui_open("Files", 960, 560) < 0 {
         warn("explorer: no window")
         exit(1)
@@ -340,18 +340,19 @@ func main() {
     }
     go_to(here)
     ui_draw()
+}
 
+func main() {
+    files_setup()
     while 1 == 1 {
-        var what = UI_NOTHING
-        if operation_active || file_copy_input >= 0 { what = ui_event_within(20) }
-        else { what = ui_event() }
+        let what = operation_event()
         if what == UI_CLOSED {
             if operation_pid >= 0 { kill(operation_pid) wait(operation_pid) }
             file_copy_cancel()
             exit(0)
         }
         if what == UI_RESIZED { lay_out() ui_draw() continue }
-        if operation_active { batch_tick() if operation_active { continue } } else { copy_tick() }
+        if operation_active { batch_tick() continue }
         if ui_hidden(places) == 0 {
             if ui_key == KEY_ESCAPE { close_places() continue }
             let row = wid_value[places]
@@ -385,7 +386,7 @@ func main() {
             if sort_mode == 2 { wid_label[sort_button] = "Sort: Z-A" }
             gather() ui_draw()
         }
-        crumb = 0
+        var crumb = 0
         while crumb < crumb_count {
             if what == crumb_buttons[crumb] { go_to(crumb_paths + crumb * PATH_MAX_WORDS * 3) break }
             crumb = crumb + 1

@@ -7,7 +7,30 @@ var operation_active = 0
 var operation_delete = 0
 var operation_target[PATH_MAX_WORDS]
 var operation_log[PATH_MAX_WORDS]
-var operation_started = 0
+var progress_at = 0
+var child_ready = 0
+
+// A regular copy always has another sector to transfer. Poll input between
+// sectors. A recursive operation runs in a child, so sleep until either the
+// window or the child has news instead of polling its process table entry.
+func operation_event() -> word {
+    if operation_active == 0 { return ui_event() }
+    child_ready = 0
+    if operation_pid >= 0 {
+        var interests[4]
+        interests[0] = WAIT_WINDOW interests[1] = 0
+        interests[2] = WAIT_CHILD interests[3] = operation_pid
+        let ready = wait_set(interests, 2, -1)
+        if ready < 0 {
+            kill(operation_pid) wait(operation_pid) operation_pid = -1
+            operation_active = 0
+            say("Cannot monitor operation; check for partial results")
+            return ui_event_within(0)
+        }
+        child_ready = ready == 2
+    }
+    return ui_event_within(0)
+}
 
 func begin_batch() {
     if operation_active || file_copy_input >= 0 { say("Operation running; Escape cancels") return }
@@ -15,7 +38,7 @@ func begin_batch() {
     ui_copy(operation_target, here)
     let row = wid_value[main_list]
     if row >= 0 && row < found && row_is_dir[row] { join(operation_target, here, name_at[row]) }
-    operation_active = 1 operation_delete = 0 operation_index = 0 operation_started = ticks()
+    operation_active = 1 operation_delete = 0 operation_index = 0
     ui_copy(operation_log, "/settings/files-operation-") ui_number(operation_log, length_of(operation_log), getpid())
     mkdir("/settings")
 }
@@ -29,8 +52,7 @@ func batch_tick() {
         else { say("Cancelled; completed items kept; folder copy may be partial") } return
     }
     if operation_pid >= 0 {
-        var state[16]
-        if proc(operation_pid, state) != 0 && state[0] != 4 { return }
+        if child_ready == 0 { return }
         let child_result = wait(operation_pid) operation_pid = -1
         if child_result != 0 {
             let fd = open(operation_log, OPEN_READ)
@@ -44,6 +66,10 @@ func batch_tick() {
         let result = file_copy_step()
         if result < 0 { operation_active = 0 say("Copy failed; inspect destination before retrying") return }
         if result > 0 {
+            // Show the first sector immediately and limit subsequent paints.
+            let now = ticks()
+            if file_copy_done > SECTOR_WORDS && now >= progress_at && now - progress_at < 60 { return }
+            progress_at = now
             ui_copy(status_text, "Copying ") ui_number(status_text, length_of(status_text), file_copy_done)
             ui_append(status_text, " / ") ui_number(status_text, length_of(status_text), file_copy_total)
             ui_append(status_text, " words; Escape cancels") wid_label[status] = status_text ui_show(status) return
