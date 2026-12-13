@@ -1,0 +1,29 @@
+// Launch metadata may be missing, stale, or next to an ordinary data file.
+func fixture_file(where, value) {
+    let fd = open(where, OPEN_WRITE)
+    let size = length_of(value)
+    if fd < 0 || write(fd, value, size) != size || close(fd) != 0 { exit(1) }
+}
+
+func main() {
+    if mkdir("/menu") != 0 { exit(1) }
+    fixture_file("/menu/.desktop", "No name\n")
+    fixture_file("/menu/missing.desktop", "Missing\n")
+    fixture_file("/menu/data", "text")
+    fixture_file("/menu/data.desktop", "Ordinary file\n")
+    fixture_file("/menu/editor", "executable placeholder")
+    fixture_file("/menu/editor.desktop", "Editor\nEdit text\n")
+    fixture_file("/menu/editor.desktop.bak", "Backup\n")
+    gather("/menu")
+    if found != 0 { exit(1) }
+    if set_mode("/menu/editor", (1 << PERM_READ) + (1 << PERM_EXECUTE)) < 0 { exit(1) }
+    gather("/menu")
+    if found != 1 || ui_same(title_of(0), "Editor") == 0 { exit(1) }
+    if ui_same(path_of(0), "/menu/editor") == 0 || ui_same(description_of(0), "Edit text") == 0 { exit(1) }
+    if delete("/menu/editor") != 0 { exit(1) }
+    found = 0
+    gather("/menu")
+    if found != 0 { exit(1) }
+    puts("launcher checks passed\n")
+    exit(0)
+}

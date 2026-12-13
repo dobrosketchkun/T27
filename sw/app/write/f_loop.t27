@@ -303,7 +303,7 @@ func main() {
         let delegated = document::bind(broker, wanted)
         if load_descriptor(delegated) < 0 { warn("write: delegated document failed\n") exit(1) }
         ui_copy(path, wanted)
-    } else if wanted != 0 {
+    } else if @wanted != 0 {
         // A missing file is a new named document; an unreadable existing file
         // must not become the destination of the empty document.
         if stat(wanted, save_info) == 0 {

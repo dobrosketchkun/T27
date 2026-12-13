@@ -76,6 +76,7 @@ def network():
 
 if __name__ == "__main__":
     raise SystemExit(editor() or network()
+        or guest_test("sw/app/launcher", "launcher.t27", "launcher", "launcher checks passed")
         or guest_test("sw/app/browse", "c_main.t27", "field_bounds", "field bounds checks passed")
         or guest_test("sw/app/write", "f_loop.t27", "buffers", "buffer checks passed")
         or guest_test("sw/user/cp", "cp.t27", "files", "file checks passed")

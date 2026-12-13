@@ -124,44 +124,41 @@ func dir_ref(start, index) -> word {
 
 func dir_lookup(start, name) -> word {
     if start == fs_root && boot_system_ref > 0 && names_match(name, "system") != 0 { return boot_system_ref }
-    let limit = dir_capacity(start)
-    var i = 0
-    while i < limit {
-        let ref = dir_ref(start, i)
-        if ref < 0 {
-            return -1
-        }
-        let entry = entry_at(ref)
-        if @(entry + DIR_OFF_KIND) != KIND_FREE {
-            if names_match(entry, name) != 0 {
-                return ref
-            }
-        }
-        i = i + 1
-    }
-    return -1
+    return dir_scan(start, name, 0)
 }
 
-// An unused entry, growing the directory by a sector if every one is taken.
-func dir_claim(start) -> word {
-    let limit = dir_capacity(start)
-    var i = 0
-    while i < limit {
-        let ref = dir_ref(start, i)
-        if ref < 0 {
-            return -1
+// Validate the chain as before, then walk it once. Restarting from the
+// first sector for every entry made a failed lookup quadratic.
+func dir_scan(start, name, claim) -> word {
+    var left = chain_length(start)
+    if left == 0 { return -1 }
+    var sector = start
+    while left > 0 {
+        var i = 0
+        while i < DIR_ENTRIES_PER_SECTOR {
+            let ref = sector * DIR_ENTRIES_PER_SECTOR + i
+            let entry = entry_at(ref)
+            if @(entry + DIR_OFF_KIND) == KIND_FREE {
+                if claim { return ref }
+            } else {
+                if claim == 0 && names_match(entry, name) { return ref }
+            }
+            i = i + 1
         }
-        if @(entry_at(ref) + DIR_OFF_KIND) == KIND_FREE {
-            return ref
-        }
-        i = i + 1
+        left = left - 1
+        if left > 0 { sector = table_get(sector) }
     }
+    if claim == 0 { return -1 }
     let fresh = alloc_zeroed()
     if fresh < 0 {
         return -1
     }
-    table_set(chain_end(start), fresh)
+    table_set(sector, fresh)
     return fresh * DIR_ENTRIES_PER_SECTOR
+}
+
+func dir_claim(start) -> word {
+    return dir_scan(start, 0, 1)
 }
 
 // Write a whole entry. Returns its reference, or -1.
