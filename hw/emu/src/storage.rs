@@ -63,6 +63,32 @@ mod tests {
     use super::*;
 
     #[test]
+    fn duplicate_sectors_preserve_pending_writes_and_clean_barriers() {
+        use crate::devices::{Block, Device};
+        let path = std::env::temp_dir().join(format!("t27-duplicate-{}.timg", std::process::id()));
+        let mut block = Block::new(vec![0; 9], 3);
+        block.set_backing(0, &path);
+        block.deliver(0, &[0; 3]);
+        block.write(4, 2).unwrap();
+        assert_eq!(block.persisted_bytes(), 18);
+        block.deliver(0, &[0; 3]);
+        block.deliver(1, &[-2; 3]);
+        block.deliver(1, &[-2; 3]);
+        block.write(4, 2).unwrap();
+        assert_eq!(block.persisted_bytes(), 24);
+        assert_eq!(&fs::read(&path).unwrap()[6..12], (-2i16).to_le_bytes().repeat(3));
+        block.deliver(1, &[-2; 3]);
+        block.write(4, 2).unwrap();
+        assert!(!block.io_failed());
+        assert_eq!(block.persisted_bytes(), 24);
+        // Even a completely clean barrier must check the backing file.
+        fs::write(&path, [0; 6]).unwrap();
+        block.write(4, 2).unwrap();
+        assert!(block.io_failed());
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn grouped_writes_preserve_gaps_and_sector_fault_boundaries() {
         use crate::devices::{Block, Device};
         use std::cell::Cell;
@@ -77,8 +103,13 @@ mod tests {
             block.write(4, 2).unwrap();
             let observed = Rc::new(Cell::new(None));
             let result = observed.clone();
-            block.observe_flushes(move |start, end, bytes| {
-                assert!(end >= start);
+            block.observe_flushes(move |timing, end, bytes| {
+                assert!(end >= timing.start);
+                if let Some(sync) = timing.sync_start {
+                    assert!(timing.start <= timing.write_start.unwrap());
+                    assert!(timing.write_start.unwrap() <= sync);
+                    assert!(sync <= timing.sync_end.unwrap() && timing.sync_end.unwrap() <= end);
+                }
                 result.set(Some(bytes));
             });
             for &sector in sectors.iter().rev() {

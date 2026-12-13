@@ -365,13 +365,21 @@ impl Device for Timer {
 
 // ─── block device ──────────────────────────────────────────────────────────
 
+/// Host timestamps for one block barrier. Only incremental writes have
+/// separate write and sync intervals. Mounts can replace the entire image.
+pub struct FlushTiming {
+    pub start: std::time::Instant,
+    pub write_start: Option<std::time::Instant>,
+    pub sync_start: Option<std::time::Instant>,
+    pub sync_end: Option<std::time::Instant>,
+}
+
 /// A disk image, in sectors. Transfers happen instantly — there is no rotation
 /// to wait for and no reason to pretend otherwise — but the busy/idle protocol
 /// is real, so guest code written against it will still work if a later device
 /// takes time.
 pub struct Block {
-    #[cfg(not(target_arch = "wasm32"))]
-    flush_observer: Option<Box<dyn Fn(std::time::Instant, std::time::Instant, u64)>>,
+    flush_observer: Option<Box<dyn Fn(FlushTiming, std::time::Instant, u64)>>,
     needs_full: [bool; 2],
     dirty: [std::collections::BTreeSet<i64>; 2],
     persisted_bytes: u64,
@@ -400,7 +408,6 @@ pub struct Block {
 impl Block {
     pub fn new(image: Vec<i16>, sector_trytes: i64) -> Self {
         Self {
-            #[cfg(not(target_arch = "wasm32"))]
             flush_observer: None,
             needs_full: [true; 2],
             dirty: Default::default(),
@@ -458,7 +465,7 @@ impl Block {
 
     /// Observe native flush intervals without changing guest time or snapshots.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn observe_flushes(&mut self, observer: impl Fn(std::time::Instant, std::time::Instant, u64) + 'static) {
+    pub fn observe_flushes(&mut self, observer: impl Fn(FlushTiming, std::time::Instant, u64) + 'static) {
         self.flush_observer = Some(Box::new(observer));
     }
     pub fn backing_initialized(&self, drive: usize) -> bool {
@@ -466,6 +473,21 @@ impl Block {
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
+        let before = self.persisted_bytes;
+        let mut timing = self.flush_observer.as_ref().map(|_| FlushTiming {
+            start: std::time::Instant::now(),
+            write_start: None,
+            sync_start: None,
+            sync_end: None,
+        });
+        let result = self.flush_inner(&mut timing);
+        if let (Some(observer), Some(timing)) = (&self.flush_observer, timing) {
+            observer(timing, std::time::Instant::now(), self.persisted_bytes - before);
+        }
+        result
+    }
+
+    fn flush_inner(&mut self, _timing: &mut Option<FlushTiming>) -> std::io::Result<()> {
         let drive = self.drive as usize;
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(path) = self.backing.get(drive).and_then(|p| p.clone()) {
@@ -487,6 +509,7 @@ impl Block {
                 // this barrier, never across a gap or a guest flush. Keep
                 // injected cuts at the exact requested sector boundary.
                 let inject = drive == 0 && self.fault_armed && self.fault_command == 3;
+                if let Some(t) = _timing { t.write_start = Some(std::time::Instant::now()); }
                 let mut sectors = self.dirty[drive].iter().copied().peekable();
                 let mut bytes = Vec::new();
                 while let Some(sector) = sectors.next() {
@@ -512,7 +535,10 @@ impl Block {
                     file.write_all(&bytes)?;
                     self.persisted_bytes += bytes.len() as u64;
                 }
-                file.sync_data()?;
+                if let Some(t) = _timing { t.sync_start = Some(std::time::Instant::now()); }
+                let result = file.sync_data();
+                if let Some(t) = _timing { t.sync_end = Some(std::time::Instant::now()); }
+                result?;
             }
         }
         self.needs_full[drive] = false;
@@ -584,13 +610,7 @@ impl Device for Block {
                     }
                 }
                 if value == 2 {
-                    #[cfg(not(target_arch = "wasm32"))]
-                    let start = self.flush_observer.as_ref().map(|_| (std::time::Instant::now(), self.persisted_bytes));
                     self.status = if self.flush().is_ok() { 0 } else { -1 };
-                    #[cfg(not(target_arch = "wasm32"))]
-                    if let (Some(observer), Some((start, before))) = (&self.flush_observer, start) {
-                        observer(start, std::time::Instant::now(), self.persisted_bytes - before);
-                    }
                     if self.status < 0 { self.io_failed = true; }
                     if self.drive == 0 && self.status == 0 { self.fault_armed = true; }
                     self.pending = true;
@@ -648,8 +668,13 @@ impl Device for Block {
         let start = (sector * self.sector_trytes) as usize;
         let drive = self.drive as usize;
         if start + data.len() <= self.drives[drive].len() {
-            self.drives[drive][start..start + data.len()].copy_from_slice(data);
-            self.dirty[drive].insert(sector);
+            let target = &mut self.drives[drive][start..start + data.len()];
+            // A duplicate can still be waiting for its first successful
+            // barrier. Leave any existing dirty entry intact.
+            if target != data {
+                target.copy_from_slice(data);
+                self.dirty[drive].insert(sector);
+            }
         } else {
             self.status = -1;
             self.io_failed = true;

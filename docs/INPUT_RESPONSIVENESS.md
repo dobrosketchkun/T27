@@ -66,6 +66,9 @@ starts two filesystem workers after the first key of each session. The
 result in `build/latency-result.json` includes two independent clocks and
 the number of words written by the disk filler in each session. Check that
 background work continues when comparing scheduling changes.
+Run again with `--varying` to put a sequence number in each filler sector.
+The default writes zeros. Both runs verify the first word of every saved
+sector, so the two workloads distinguish repeated writes from changing data.
 
 - Guest redraw completion uses the editor's tick reading after handling a key.
   The existing 250 ms bound applies to this simulated time.
@@ -77,8 +80,12 @@ background work continues when comparing scheduling changes.
 - With `--input-trace`, each disk flush reports start and end times on the
   same host clock and the number of bytes persisted. The benchmark records
   the overlap with each key's delivery window in `host_present_ms.flush_overlap_ms`.
-  A single flush can delay several keys. Use the raw trace to measure total
-  flush time without double counting.
+  For incremental updates, `write_overlap_ms` covers grouping, encoding,
+  seeking and writing. `sync_overlap_ms` covers the host `sync_data` call.
+  Opening, checking and closing the file and the initial image checkpoint
+  count only toward the overall flush interval. A single flush can delay
+  several keys. Use `incremental_flushes_per_run` for cumulative phase times
+  and byte counts without double counting.
 
 Host results include tracing overhead and vary with host load. They exclude
 physical keyboard and monitor latency. The cell grid is specific to the

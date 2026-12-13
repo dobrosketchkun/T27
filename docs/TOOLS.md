@@ -305,12 +305,15 @@ boot selectors because repacking would invalidate their sector references.
 
 The CLI's `--block-fault read:N`, `write:N` or `flush:N` injects a single failure
 on the Nth matching primary-drive command after the first successful flush.
-`persist:N` interrupts incremental persistence before the Nth dirty sector;
+`persist:N` interrupts incremental persistence before the Nth dirty sector.
+An identical write to a clean sector still counts for `write:N` and leaves
+the `persist:N` counter unchanged.
 `--power-cut` skips the final in-memory image export. All guests use ordered
 sector persistence, and every filesystem image must contain the current journal.
 See [the journal contract](../spec/journal.md) for the failure unit and recovery.
 `--stats` reports physical persisted bytes. The GUI's `--input-trace` reports
-scripted key injection times in emulated nanoseconds for latency measurements.
+scripted key injection times in emulated nanoseconds and host microseconds.
+It also records [disk write and sync intervals](INPUT_RESPONSIVENESS.md).
 
 The integration suite also exercises confined desktop applications, actual
 multi-file debugging and repair, release upgrades and a complete guest work

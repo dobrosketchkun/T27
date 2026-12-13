@@ -165,8 +165,9 @@ leave unused temporary siblings; later saves choose an unused name.
 With native `--disk-out`, the first sync establishes a backing image. A clean
 in-place mount can verify and sync the existing file when it matches the
 loaded image byte for byte. A different output path, a snapshot restore or
-a write before the first sync requires a full atomic checkpoint. Later syncs
-write dirty sectors and wait for the host ordering barrier. The guest journal
+a sector change before the first sync requires a full atomic checkpoint.
+Later syncs write dirty sectors and wait for the host ordering barrier.
+Writing identical data leaves a sector's dirty state unchanged. The guest journal
 handles interrupted sector writes. Without backing, sync is only an in-memory
 operation. Unsynced changes may disappear on abrupt termination. Windows
 does not provide this implementation's POSIX directory-flush guarantee.

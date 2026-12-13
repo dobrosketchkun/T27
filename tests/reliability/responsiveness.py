@@ -24,11 +24,24 @@ def presented_delays(trace, screenshot):
         r"input key=(\d+) frame=\d+ ns=\d+ us=(\d+)", trace)}
     frames = [(int(us), re.findall(r".{16}", cells)) for us, cells in re.findall(
         r"present us=(\d+) cells=([a-f0-9]+)", trace)]
-    assert frames and len(set(frames[-1][1])) == len(TEXT)
+    assert frames, "no successful native presentations"
+    last_us, final = frames[-1]
+    assert len(final) == len(set(final)) == len(TEXT), (
+        f"incomplete native presentation at {last_us} us, "
+        f"{len(set(final))} distinct cells, final key at {presses[ord(TEXT[-1])]} us")
     flushes = [(int(a), int(b)) for a, b in re.findall(
         r"flush start_us=(\d+) end_us=(\d+)", trace)]
     assert flushes, "disk flush tracing missing"
-    delays, blocked = [], []
+    phases = [tuple(map(int, row)) for row in re.findall(
+        r"bytes=(\d+) write_start_us=(\d+) sync_start_us=(\d+) sync_end_us=(\d+)", trace)]
+    assert phases and all(write <= sync <= done for _, write, sync, done in phases)
+    totals = {"bytes": sum(size for size, *_ in phases), "count": len(phases),
+              "write_ms": sum(sync - write for _, write, sync, _ in phases) / 1000,
+              "sync_ms": sum(done - sync for _, _, sync, done in phases) / 1000}
+    intervals = {"flush": flushes, "write": [(w, s) for _, w, s, _ in phases],
+                 "sync": [(s, d) for _, _, s, d in phases]}
+    delays = []
+    blocked = {phase: [] for phase in intervals}
     for i, letter in enumerate(TEXT):
         start = presses[ord(letter)]
         expected = frames[-1][1][i]
@@ -37,11 +50,13 @@ def presented_delays(trace, screenshot):
         delays.append((end - start) / 1000)
         # A single flush can delay multiple queued keys. This measures the
         # overlap for each key, not total time spent flushing the disk.
-        blocked.append(sum(max(0, min(end, b) - max(start, a)) for a, b in flushes) / 1000)
-    return delays, blocked
+        for phase, spans in intervals.items():
+            overlap = sum(max(0, min(end, b) - max(start, a)) for a, b in spans)
+            blocked[phase].append(overlap / 1000)
+    return delays, blocked, totals
 
 
-def run(runs=1):
+def run(runs=1, varying=False):
     do.require_conda_env()
     do.cargo_build_fast()
     tas = do.tas_module()
@@ -64,7 +79,9 @@ def run(runs=1):
         [(name, data) for name, data in do.system_files() if name in ("screen", "ui.font")])
     image = mkimage.install(image, "latency", tas.to_texe(memory, asm.entry()), True)
     worker_paths = [Path(__file__).with_name("latwork.t27"), ROOT / "sw/ulib/urt.t27"]
-    worker = do.tcomp_module().compile_sources([(p.as_posix(), p.read_text()) for p in worker_paths])
+    worker = do.tcomp_module().compile_sources(
+        [("load.t27", f"const FILL_STEP = {int(varying)}\n")] +
+        [(p.as_posix(), p.read_text()) for p in worker_paths])
     worker_asm, worker_memory = tas.assemble_sources([("latwork.tasm", worker),
         ("urt.tasm", (ROOT / "sw/ulib/urt.tasm").read_text())], origin=tas.generated.isa.PROGRAM_BASE)
     image = mkimage.install(image, "latwork", tas.to_texe(worker_memory, worker_asm.entry()), True)
@@ -74,11 +91,14 @@ def run(runs=1):
     from ui_reader import coverage
     glyph = coverage("A", 3)
     grid = ",".join(map(str, (*ORIGIN, len(glyph[0]), len(glyph), len(TEXT))))
-    host, guest, written, blocked = [], [], [], []
+    host, guest, written, totals = [], [], [], []
+    blocked = {"flush": [], "write": [], "sync": []}
     for trial in range(runs):
-        timings, delays, words, overlaps = measure(disk, after, grid, trial)
+        timings, delays, words, overlaps, charges = measure(disk, after, grid, trial, varying)
         host.extend(timings)
-        blocked.extend(overlaps)
+        for phase in blocked:
+            blocked[phase].extend(overlaps[phase])
+        totals.append(charges)
         guest.extend(delays)
         written.append(words)
     rank = (95 * len(host) - 1) // 100
@@ -88,19 +108,20 @@ def run(runs=1):
         "clock": "emulated milliseconds", "samples": guest, "worst_ms": max(guest),
         "median_ms": statistics.median(guest), "p95_ms": guest_p95,
         "filler_words_per_run": written,
+        "varying_payload": varying, "incremental_flushes_per_run": totals,
         "limit_ms": 250, "load": "resumable fsck and restricted disk filler",
         "host_present_ms": {"samples": host, "median": statistics.median(host),
-                            "flush_overlap_ms": blocked,
+                            **{f"{name}_overlap_ms": values for name, values in blocked.items()},
                             "p95": host_p95, "worst": max(host)},
     }, indent=2), encoding="utf-8")
     print(f"ok: {len(host)} keys, guest redraw p95 {guest_p95:.3f}, worst {max(guest):.3f} emulated ms, "
           f"host presentation median {statistics.median(host):.3f}, p95 {host_p95:.3f}, "
-          f"worst {max(host):.3f} ms ({blocked[host.index(max(host))]:.3f} ms flushing), "
+          f"worst {max(host):.3f} ms ({blocked['flush'][host.index(max(host))]:.3f} ms flushing), "
           f"filler wrote at least {min(written)} words per run")
     return 0
 
 
-def measure(disk, after, grid, trial):
+def measure(disk, after, grid, trial, varying):
     import mkimage
     keys = "latency\n" + "\0" * 180 + "\0\0".join(TEXT) + "\0" * 80
     shot = do.BUILD / "latency.ppm"
@@ -114,22 +135,26 @@ def measure(disk, after, grid, trial):
     assert result.returncode == 0, trace
     tree = mkimage.read_tree(after.read_bytes())
     assert do._guest_text(tree, "latency-document") == "ABCDEFGHIJKLMNOPQRSTUVWXYZ", tree.keys()
-    words = len(tree["fill"][1]["payload"][1]) // 6
+    payload = tree["fill"][1]["payload"][1]
+    words = len(payload) // 6
     assert words > 243, "filler must have performed real writes"
+    assert all(mkimage._word_at(payload, i) == (i // 243 if varying else 0)
+               for i in range(0, words, 243)), "wrong filler contents"
     observed = tree["latency-times"][1]
     injected = {int(k): int(ns) for k, ns in re.findall(r"input key=(\d+) frame=\d+ ns=(\d+)", trace)}
     delays = [(mkimage._word_at(observed, i) * 1_000_000 - injected[65 + i]) / 1_000_000 for i in range(26)]
     # Guest timestamps have millisecond granularity; a negative sub-ms result
     # is rounding, not a clock mismatch. Measure completion of actual redraw.
     assert min(delays) > -1 and max(delays) <= 250, delays
-    timings, overlaps = presented_delays(trace, shot)
-    return timings, delays, words, overlaps
+    timings, overlaps, charges = presented_delays(trace, shot)
+    return timings, delays, words, overlaps, charges
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runs", type=int, default=1)
+    parser.add_argument("--varying", action="store_true", help="give each filler sector a unique sequence number")
     args = parser.parse_args()
     if args.runs < 1:
         parser.error("--runs must be positive")
-    raise SystemExit(run(args.runs))
+    raise SystemExit(run(args.runs, args.varying))

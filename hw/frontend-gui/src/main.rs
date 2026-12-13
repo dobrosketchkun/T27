@@ -706,9 +706,14 @@ fn main() -> Result<(), String> {
     };
     if let Some(path) = &options.disk_out { disk.set_primary_output(options.disk.as_deref(), path); }
     if options.input_trace {
-        disk.observe_flushes(move |start, end, bytes| {
-            eprintln!("flush start_us={} end_us={} bytes={}",
-                      start.duration_since(started).as_micros(), end.duration_since(started).as_micros(), bytes);
+        disk.observe_flushes(move |timing, end, bytes| {
+            let us = |t: std::time::Instant| t.duration_since(started).as_micros();
+            let phases = match (timing.write_start, timing.sync_start, timing.sync_end) {
+                (Some(write), Some(sync), Some(done)) => format!(
+                    " write_start_us={} sync_start_us={} sync_end_us={}", us(write), us(sync), us(done)),
+                _ => String::new(),
+            };
+            eprintln!("flush start_us={} end_us={} bytes={bytes}{phases}", us(timing.start), us(end));
         });
     }
     let mut machine = Machine::standard(ram, Box::new(NullConsole), disk);
