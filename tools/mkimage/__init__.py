@@ -15,6 +15,7 @@ kernel and freshly built programs on it, and leave their files alone.
 
 from __future__ import annotations
 
+from functools import lru_cache
 from pathlib import Path
 
 from tas.generated import isa
@@ -38,6 +39,8 @@ def _pad_to_sector(data: bytes) -> bytes:
     return data + b"\0" * short
 
 
+# Text, image octets and empty directory entries repeat a small alphabet.
+@lru_cache(maxsize=1024)
 def _word_bytes(value: int) -> bytes:
     """One word as three little-endian i16 trytes."""
     out = bytearray()

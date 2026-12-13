@@ -47,7 +47,23 @@ def test_incremental_boot(tmp_path, monkeypatch):
 
     all_names = ["kernel", "one", "two"]
     boot(all_names, "fresh")
-    boot([], "unchanged")
+    # The bytes verified on a cache hit are the ones used for installation.
+    reads = []
+    read_bytes = Path.read_bytes
+
+    def tracked_read(path):
+        if path.suffix == ".texe" or path == shared:
+            reads.append(path)
+        return read_bytes(path)
+
+    with monkeypatch.context() as patch:
+        patch.setenv("T27_JOBS", "4")
+        patch.setattr(Path, "read_bytes", tracked_read)
+        boot([], "unchanged")
+    assert reads.count(shared) == 1
+    assert sorted(p.name for p in reads if p.suffix == ".texe") == [
+        "kernel.texe", "one.texe", "two.texe"
+    ]
     targets[0].write_bytes(b"edited")
     boot(["one"], "unchanged")  # the fixture emits identical binaries
     (tmp_path / "two.texe").write_bytes(b"broken")

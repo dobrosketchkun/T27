@@ -594,48 +594,61 @@ def prepare_boot(fresh: bool, stats: dict) -> list[str]:
     except (OSError, ValueError):
         previous = {}
 
-    # Paths matter for line tables. Hash shared libraries once per invocation.
-    fingerprints = {}
-
-    def fingerprint(path):
-        if path not in fingerprints:
-            fingerprints[path] = _digest([path.as_posix().encode(), path.read_bytes()]).encode()
-        return fingerprints[path]
-
-    tools = ROOT / "tools"
-    common = _digest(fingerprint(p) for p in [
-        Path(__file__).resolve(), *sorted((tools / "tas").rglob("*.py")),
-        *sorted((tools / "tcomp").rglob("*.py")),
-    ]).encode()
-    targets = [KERNEL, *program_dirs()]
-    keys = {}
-    pending = []
-    outputs = {}
-    for directory in targets:
-        name, sources = program_sources(str(directory))
-        if name in keys:
-            sys.exit(f"duplicate boot target: {name}")
-        if directory == KERNEL:
-            sources += sorted(BOOT.glob("*.tasm"))
-        keys[name] = _digest([common, *map(fingerprint, sources)])
-        paths = [BUILD / f"{name}.texe"]
-        if directory == KERNEL:
-            paths.extend([BUILD / "kernel.tsym", BUILD / "kernel.tline"])
-        outputs[name] = paths
-        try:
-            if previous.get(name) == [keys[name], _digest(p.read_bytes() for p in paths)]:
-                continue
-        except OSError:
-            pass
-        pending.append(directory)
-    stats["discovery_s"] = time.perf_counter() - start
-    start = time.perf_counter()
+    from concurrent.futures import ThreadPoolExecutor
     try:
         workers = int(os.environ.get("T27_JOBS", min(4, os.cpu_count() or 1)))
     except ValueError:
         sys.exit("T27_JOBS must be a positive integer")
     if workers < 1:
         sys.exit("T27_JOBS must be a positive integer")
+    tools = ROOT / "tools"
+    toolchain = [Path(__file__).resolve(), *sorted((tools / "tas").rglob("*.py")),
+                 *sorted((tools / "tcomp").rglob("*.py"))]
+    directories = {}
+    inputs = {}
+    outputs = {}
+    for directory in [KERNEL, *program_dirs()]:
+        name, sources = program_sources(str(directory))
+        if name in directories:
+            sys.exit(f"duplicate boot target: {name}")
+        directories[name] = directory
+        inputs[name] = sources
+        outputs[name] = [BUILD / f"{name}.texe"]
+        if directory == KERNEL:
+            sources += sorted(BOOT.glob("*.tasm"))
+            outputs[name].extend([BUILD / "kernel.tsym", BUILD / "kernel.tline"])
+
+    # Read each shared input once. Preserve source order within each target
+    # and include paths because they appear in debugger line tables.
+    def fingerprint(path):
+        return path, _digest([path.as_posix().encode(), path.read_bytes()]).encode()
+
+    def read_output(name):
+        data = [p.read_bytes() for p in outputs[name]]
+        return data[0], [keys[name], _digest(data)]
+
+    def validate(name):
+        record = previous.get(name)
+        if not isinstance(record, list) or len(record) != 2 or record[0] != keys[name]:
+            return None
+        try:
+            result = read_output(name)
+        except OSError:
+            return None
+        return result if result[1] == record else None
+
+    with ThreadPoolExecutor(max_workers=min(workers, 8)) as readers:
+        unique = dict.fromkeys(toolchain)
+        for sources in inputs.values():
+            unique.update(dict.fromkeys(sources))
+        hashes = dict(readers.map(fingerprint, unique))
+        common = _digest(hashes[p] for p in toolchain).encode()
+        keys = {name: _digest([common, *(hashes[p] for p in sources)])
+                for name, sources in inputs.items()}
+        cached = dict(zip(outputs, readers.map(validate, outputs)))
+    pending = [directories[name] for name in outputs if cached[name] is None]
+    stats["discovery_s"] = time.perf_counter() - start
+    start = time.perf_counter()
     jobs = min(len(pending), workers, 61 if os.name == "nt" else workers)
     if jobs > 1:
         from concurrent.futures import ProcessPoolExecutor
@@ -647,10 +660,9 @@ def prepare_boot(fresh: bool, stats: dict) -> list[str]:
     start = time.perf_counter()
     current = {}
     programs = []
-    for name, paths in outputs.items():
-        data = [p.read_bytes() for p in paths]
-        current[name] = [keys[name], _digest(data)]
-        programs.append((name, data[0]))
+    for name in outputs:
+        executable, current[name] = cached[name] or read_output(name)
+        programs.append((name, executable))
     _, kernel = programs.pop(0)
     files = system_files()
     old = None if fresh or not disk.exists() else disk.read_bytes()
