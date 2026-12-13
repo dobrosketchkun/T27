@@ -31,10 +31,38 @@ func prepare_rows(count) {
     kind_at = size_at + stride
     row_size = kind_at + stride
     selected = row_size + stride
-    row_storage = selected + stride
+    merge_rows = selected + stride
+    row_storage = merge_rows + stride
     ui_list_icons(main_list, icons)
     if choosing == CHOOSE_NOTHING { list_selection[main_list] = selected }
     if view_mode == VIEW_DETAILS { ui_list_columns(main_list, size_at, kind_at) }
+}
+
+// Keep each read bounded so another process can run between batches.
+// Sidebar recursion starts only after the parent has copied all its names.
+const BATCH_WORDS = 9 * DIR_ENTRY_WORDS
+var directory_batch[BATCH_WORDS]
+var merge_rows = 0
+var batch_offset = 0
+var batch_length = 0
+
+func start_directory() {
+    batch_offset = 0 batch_length = 0
+}
+
+// Return a borrowed entry until the next read, zero at EOF, -1 on failure.
+func next_item(fd) -> word {
+    while 1 {
+        if batch_offset == batch_length {
+            batch_length = read(fd, directory_batch, BATCH_WORDS)
+            if batch_length == 0 { return 0 }
+            if batch_length < 0 || batch_length % DIR_ENTRY_WORDS != 0 { return -1 }
+            batch_offset = 0
+        }
+        let item = directory_batch + batch_offset * 3
+        batch_offset = batch_offset + DIR_ENTRY_WORDS
+        if @(item + DIR_OFF_KIND) != KIND_FREE && is_self_or_parent(item) == 0 { return item }
+    }
 }
 
 func gather() -> word {
@@ -59,14 +87,14 @@ func gather() -> word {
     // the end is reachable. A partial snapshot must never answer a new query.
     let narrow = count > row_capacity && @filter != 0
     var used = 0
+    start_directory()
     while 1 {
-        let got = read(fd, entry, DIR_ENTRY_WORDS)
-        if got == 0 { break }
-        if got != DIR_ENTRY_WORDS { listing_failed = 1 break }
-        if @(entry + DIR_OFF_KIND) == KIND_FREE || is_self_or_parent(entry) { continue }
-        if narrow && contains(entry + DIR_OFF_NAME, filter) == 0 { continue }
+        let item = next_item(fd)
+        if item == 0 { break }
+        if item < 0 { listing_failed = 1 break }
+        if narrow && contains(item + DIR_OFF_NAME, filter) == 0 { continue }
         if used == row_capacity { listing_partial = 1 break }
-        take_entry(used)
+        take_entry(used, item)
         used = used + 1
     }
     close(fd)
@@ -126,44 +154,70 @@ func publish_rows(filter) -> word {
     return found
 }
 
-func take_entry(index) {
+func take_entry(index, item) {
     let row:FileRow = row_storage + index * ROW_WORDS * 3
     sorted_rows[index] = row
     row.name = row + sizeof(FileRow) * 3
     row.size = row.name + DIR_NAME_WORDS * 3
-    ui_copy(row.name, entry + DIR_OFF_NAME)
-    row.amount = @(entry + DIR_OFF_LENGTH)
+    ui_copy(row.name, item + DIR_OFF_NAME)
+    row.amount = @(item + DIR_OFF_LENGTH)
     row.picked = 0
-    row.directory = @(entry + DIR_OFF_KIND) == KIND_DIRECTORY
+    row.directory = @(item + DIR_OFF_KIND) == KIND_DIRECTORY
     if row.directory {
         row.icon = ICON_FOLDER row.kind = "folder"
         ui_copy(row.size, "")
         return
     }
     ui_number(row.size, 0, row.amount)
-    if is_runnable(entry) > 0 { row.icon = ICON_PROGRAM row.kind = "program" }
+    if is_runnable(item) > 0 { row.icon = ICON_PROGRAM row.kind = "program" }
     else { row.icon = ICON_FILE row.kind = "file" }
 }
 
-// Shell sort moves one pointer per row and finishes with an insertion
-// pass. Names, file sizes and kinds stay together in the same record.
-func sort_here(count) {
-    var gap = 1
-    while gap * 3 + 1 < count { gap = gap * 3 + 1 }
-    while gap > 0 {
-        var i = gap
-        while i < count {
-            let item = sorted_rows[i]
-            var j = i
-            while j >= gap {
-                if in_order(sorted_rows[j - gap], item) { break }
-                sorted_rows[j] = sorted_rows[j - gap]
-                j = j - gap
-            }
-            sorted_rows[j] = item
-            i = i + 1
+// Merge adjacent ordered runs. Already sorted directories need one scan.
+// Only pointers move, so visible rows keep their selection during a resort.
+func run_end(rows, start, count) -> word {
+    var end = start + 1
+    if end >= count { return end }
+    let forward = in_order(rows[start], rows[end])
+    end = end + 1
+    while end < count && in_order(rows[end - 1], rows[end]) == forward { end = end + 1 }
+    if forward == 0 {
+        var left = start var right = end - 1
+        while left < right {
+            let saved = rows[left]
+            rows[left] = rows[right] rows[right] = saved
+            left = left + 1 right = right - 1
         }
-        gap = (gap - 1) / 3
+    }
+    return end
+}
+
+func sort_here(count) {
+    while count > 1 {
+        var start = 0
+        var runs = 0
+        while start < count {
+            let middle = run_end(sorted_rows, start, count)
+            if start == 0 && middle == count { return }
+            var end = middle
+            if middle < count { end = run_end(sorted_rows, middle, count) }
+            var left = start var right = middle
+            while start < end {
+                if right == end || (left < middle && in_order(sorted_rows[left], sorted_rows[right])) {
+                    merge_rows[start] = sorted_rows[left]
+                    left = left + 1
+                } else {
+                    merge_rows[start] = sorted_rows[right]
+                    right = right + 1
+                }
+                start = start + 1
+            }
+            runs = runs + 1
+        }
+        let previous = sorted_rows
+        sorted_rows = merge_rows
+        merge_rows = previous
+        if runs == 1 { return }
     }
 }
 
@@ -219,14 +273,12 @@ func has_folders(where) -> word {
         return 0
     }
     var some = 0
-    while 1 == 1 {
-        if read_entry(fd, entry) == 0 {
-            break
-        }
-        if is_self_or_parent(entry) != 0 {
-            continue
-        }
-        if @(entry + DIR_OFF_KIND) == KIND_DIRECTORY {
+    start_directory()
+    while 1 {
+        let item = next_item(fd)
+        if item < 0 { tree_partial = 1 break }
+        if item == 0 { break }
+        if @(item + DIR_OFF_KIND) == KIND_DIRECTORY {
             some = 1
             break
         }
@@ -272,17 +324,13 @@ func add_children(where, depth) {
     let child_path = try_alloc(PATH_MAX_WORDS * 3)
     if child_names == 0 || child_path == 0 { tree_partial = 1 free(child_names) free(child_path) close(fd) return }
     var count = 0
+    start_directory()
     while count < TREE_MOST {
-        if read_entry(fd, entry) == 0 {
-            break
-        }
-        if is_self_or_parent(entry) != 0 {
-            continue
-        }
-        if @(entry + DIR_OFF_KIND) != KIND_DIRECTORY {
-            continue
-        }
-        ui_copy(child_names + count * DIR_NAME_WORDS * 3, entry + DIR_OFF_NAME)
+        let item = next_item(fd)
+        if item < 0 { tree_partial = 1 break }
+        if item == 0 { break }
+        if @(item + DIR_OFF_KIND) != KIND_DIRECTORY { continue }
+        ui_copy(child_names + count * DIR_NAME_WORDS * 3, item + DIR_OFF_NAME)
         count = count + 1
     }
     close(fd)

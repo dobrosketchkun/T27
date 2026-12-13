@@ -14,17 +14,22 @@ func start_copy(source) {
     if operation_active == 0 { exit(2) }
 }
 
+var listing_ms[3]
 func check_listing() {
     ui_copy(here, "/target")
     if gather() != 0 || snapshot_count != 0 { exit(9) }
     ui_copy(here, "/wide")
+    let started = ticks()
     if gather() != 271 || snapshot_count != 271 || row_is_dir[0] == 0 { exit(10) }
+    listing_ms[0] = ticks() - started
     if ui_same(name_at[1], "item-000") == 0 || row_size[270] != 270 { exit(11) }
     selected[1] = 1 selected[2] = 1 selection_anchor = 1 wid_value[main_list] = 1
     sort_mode = 1 sort_here(snapshot_count)
     if filter_rows() != 271 || row_size[1] != 270 || row_size[270] != 1 { exit(12) }
     if selected[270] != 1 || selected[269] != 1 || wid_value[main_list] != 270 { exit(19) }
+    let sorting = ticks()
     sort_mode = 2 sort_here(snapshot_count)
+    listing_ms[1] = ticks() - sorting
     if filter_rows() != 271 || ui_same(name_at[270], "item-000") == 0 { exit(13) }
     if ui_same(size_at[270], "1") == 0 || icons[270] != ICON_FILE { exit(14) }
     let query = field_at(search_field)
@@ -33,9 +38,27 @@ func check_listing() {
     if selected[0] != 1 || selection_anchor != 0 || wid_value[main_list] != 0 { exit(20) }
     ui_copy(query, "")
     if filter_rows() != 271 || selected[269] != 0 || selected[270] != 1 { exit(21) }
+    // Interleave ascending and descending runs, including the folder.
+    var i = 0
+    while i < 271 {
+        var j = (i * 71 + 17) % 271
+        if j < 0 { j = j + 271 }
+        let saved = sorted_rows[i]
+        sorted_rows[i] = sorted_rows[j] sorted_rows[j] = saved
+        i = i + 1
+    }
+    sort_here(snapshot_count)
+    if filter_rows() != 271 || row_is_dir[0] == 0 || selected[270] != 1 { exit(27) }
+    i = 1
+    while i < 271 {
+        if row_size[i] != 271 - i { exit(28) }
+        i = i + 1
+    }
     ui_copy(query, "item-000")
     if delete("/wide/item-000") < 0 || filter_rows() != 1 { exit(16) }
+    let refreshing = ticks()
     if gather() != 0 || snapshot_count != 270 { exit(17) }
+    listing_ms[2] = ticks() - refreshing
     ui_copy(query, "")
     if filter_rows() != 270 || row_is_dir[0] == 0 { exit(18) }
     ui_copy(here, "/target")
@@ -86,6 +109,7 @@ func main() {
     delete_permanently("/target/source")
     run_batch()
     if stat("/target/source", entry) != 0 { exit(8) }
+    file_save("/listing-times", listing_ms, 3)
     check_limited_listing()
     file_save("/report", report, 2)
     while 1 { wait_event(event, 1000) }

@@ -31,8 +31,8 @@ const VIEW_ICONS = 1
 
 var here[PATH_MAX_WORDS]
 // Each cached row has a record, a name and a formatted size. The list
-// widget needs seven columns. Two indexes track the sorted and visible rows.
-const COLUMN_COUNT = 9
+// widget needs seven columns. Three indexes hold sorted, visible and merge rows.
+const COLUMN_COUNT = 10
 const STORAGE_WORDS = ROW_WORDS + COLUMN_COUNT
 var base_rows[BASE_ROWS * STORAGE_WORDS]
 var extra_rows = 0
