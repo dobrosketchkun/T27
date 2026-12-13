@@ -1084,6 +1084,7 @@ func schedule() {
         if graphical != 0 {
             // Nothing is running, so nothing is halfway through a picture.
             win_finished_everywhere()
+            screen_input_seen = 0
             screen_keys()
             screen_mouse()
             // Only what somebody has said is ready. A program reading a
@@ -1092,6 +1093,7 @@ func schedule() {
             // here unconditionally put half-drawn windows on the screen, which
             // is most of what the blinking was.
             screen_flush_wanted()
+            if screen_input_seen { continue }
         }
         // Everyone is waiting for something. A real machine waits for an
         // interrupt here rather than spinning a core to discover there is

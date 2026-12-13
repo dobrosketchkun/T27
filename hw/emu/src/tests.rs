@@ -883,6 +883,38 @@ fn a_pixel_packs_into_two_trytes() {
 }
 
 #[test]
+fn ram_blits_match_pixel_order_across_overlaps_and_faults() {
+    let mut fast = screen_machine();
+    let mut scalar = screen_machine();
+    let end = fast.ram.len() as i64;
+    for i in 0..512 {
+        fast.ram[9700 + i] = i as i16 - 256;
+    }
+    scalar.ram.copy_from_slice(&fast.ram);
+    // Force the reference path without changing the requested operation.
+    scalar.record_history(2);
+    for (src, dst, pitch, op) in [
+        (9700, 9811, 64, 1), (9821, 9780, 55, 1), (9821, 9823, 9, 1),
+        (9700, 9840, -12, -1), (9700, end - 17, 64, -1), (end - 13, 9850, 64, 1),
+    ] {
+        let run = |m: &mut Machine| {
+            for (addr, value) in [
+                (isa::dev::BLIT_SRC, src), (isa::dev::BLIT_DST, dst),
+                (isa::dev::BLIT_WIDTH, 31), (isa::dev::BLIT_HEIGHT, 4),
+                (isa::dev::BLIT_SRC_STRIDE, 61), (isa::dev::BLIT_DST_STRIDE, pitch),
+                (isa::dev::BLIT_VALUE, -21733),
+            ] {
+                m.write_word(addr, value).unwrap();
+            }
+            m.write_word(isa::dev::BLIT_OP, op).map_err(|t| (t.cause, t.tval))
+        };
+        assert_eq!(run(&mut fast), run(&mut scalar));
+        assert_eq!(fast.ram[9700..10212], scalar.ram[9700..10212]);
+        assert_eq!(fast.ram[fast.ram.len()-17..], scalar.ram[scalar.ram.len()-17..]);
+    }
+}
+
+#[test]
 fn the_blitter_fills_a_rectangle() {
     let mut m = screen_machine();
     let base = 100_000i64;

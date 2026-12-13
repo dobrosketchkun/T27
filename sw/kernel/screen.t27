@@ -925,6 +925,9 @@ func show_pointer() {
 // Keys go to whichever window has the focus, except the ones that move a
 // view -- scrolling is the console's business and nothing a program runs
 // should depend on how far back somebody has looked.
+// An idle scheduler must reconsider waiters after draining either device.
+var screen_input_seen = 0
+
 func screen_keys() {
     while @KBD_READY > 0 {
         let event = @KBD_EVENT
@@ -932,6 +935,7 @@ func screen_keys() {
             return
         }
         let action = @KBD_ACTION
+        screen_input_seen = 1
         if action < 0 { input_cancel_repeats() continue }
         if action == 0 && win_shortcut(event, @KBD_MODIFIERS) { continue }
         if win_focus < 0 { continue }
@@ -1010,6 +1014,7 @@ func screen_mouse() {
         return
     }
     while @MOUSE_NEXT != 0 {
+        screen_input_seen = 1
         one_sample()
     }
 }

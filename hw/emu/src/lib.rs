@@ -785,6 +785,44 @@ impl Machine {
         self.run_blit(slot)
     }
 
+    // Only bypass translation for complete, ordinary kernel RAM rows. The
+    // scalar loop still handles partial faults, MMIO, tracing and colour keys.
+    fn blit_ram_row(&mut self, blit: &screen::BlitRequest, to: i64, from: i64, backwards: bool) -> bool {
+        if self.history.is_some() || self.in_user_mode() || (!blit.fill && blit.keyed) {
+            return false;
+        }
+        let Some(len) = usize::try_from(blit.width).ok().and_then(|w| w.checked_mul(2)) else {
+            return false;
+        };
+        if self.physical_window(to, len).is_none() {
+            return false;
+        }
+        let dst = to as usize;
+        if blit.fill {
+            let pair = screen::pixel_trytes(blit.value);
+            for pixel in self.ram[dst..dst + len].chunks_exact_mut(2) {
+                pixel.copy_from_slice(&pair);
+            }
+        } else {
+            if self.physical_window(from, len).is_none() {
+                return false;
+            }
+            let src = from as usize;
+            // Different strides can reverse the overlap direction mid-blit.
+            if dst.abs_diff(src) < len && (dst > src) != backwards {
+                return false;
+            }
+            self.ram.copy_within(src..src + len, dst);
+        }
+        let half = (isa::mmu::PAGE_TRYTES - 1) / 2;
+        if let Some(page) = self.code_page
+            && to <= page.base + half && to + len as i64 > page.base - half
+        {
+            self.code_page = None;
+        }
+        true
+    }
+
     /// Fill or copy a rectangle. Everything the system ever draws comes
     /// through here, which is why it exists: the same work in guest code is
     /// about four frames a second.
@@ -804,6 +842,9 @@ impl Machine {
             let row = if backwards { blit.height - 1 - step } else { step };
             let to = blit.destination + row * blit.destination_stride;
             let from = blit.source + row * blit.source_stride;
+            if self.blit_ram_row(&blit, to, from, backwards) {
+                continue;
+            }
             for across in 0..blit.width {
                 let column = if backwards { blit.width - 1 - across } else { across };
                 let at = to + column * per_pixel;
