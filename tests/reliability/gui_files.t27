@@ -3,8 +3,9 @@ func verify(ok) { assertion = assertion + 1 if ok == 0 { puts("FAIL GUI files ")
 func main() {
     verify(mkdir("/work") == 0)
     verify(file_save("/work/a note", "kept", 4) == 0)
-    verify(trash_store("/work/a note") == 0)
     var info[DIR_ENTRY_WORDS]
+    verify(META_WORDS * 3 == DIR_OFF_RESERVED - DIR_OFF_KIND)
+    verify(stat("/work/a note", info) == 1 && trash_store("/work/a note", info + DIR_OFF_KIND) == 0)
     verify(stat("/work/a note", info) == 0)
     var folder[243]
     ui_copy(folder, "/trash/item-") ui_number(folder, length_of(folder), getpid()) ui_append(folder, "-0")
@@ -14,10 +15,10 @@ func main() {
     verify(trash_restore(folder) == 0)
     let fd = open("/work/a note", OPEN_READ)
     var body[5] verify(read(fd, body, 4) == 4 && body[0] == 107) close(fd)
-    verify(trash_store("/trash") < 0)
+    verify(trash_store("/trash", info + DIR_OFF_KIND) < 0)
     verify(mkdir("/work/sub") == 0)
     verify(file_save("/work/sub/inside", "ok", 2) == 0)
-    verify(trash_store("/work/sub") == 0)
+    verify(stat("/work/sub", info) == 1 && trash_store("/work/sub", info + DIR_OFF_KIND) == 0)
     verify(trash_restore(folder) == 0)
     verify(stat("/work/sub/inside", info) > 0)
     ui_copy(here, "/work") remember_visit()

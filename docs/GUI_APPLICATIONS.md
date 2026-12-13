@@ -19,6 +19,15 @@ recursive search command in a terminal that can be closed to cancel it.
 Files sorts and filters a complete folder listing in memory. Selected items
 stay selected when their rows move. Filtering drops items that become hidden
 from the selection. Press F5 to read changes made by another application.
+Refreshing clears the selection and keeps the search text. Before renaming,
+moving, trashing, restoring or permanently deleting a selected item, Files
+compares its current directory metadata with the displayed entry. A cut
+keeps that snapshot across navigation. If the source has changed or gone
+missing, refresh and select again. Completed moves in a batch stay completed.
+
+These checks can miss replacements with identical metadata or changes
+between the check and the operation. For folders they cover the selected
+entry only. Avoid editing a directory tree during recursive deletion.
 
 Click selects; Ctrl-click toggles; Shift-click selects a range; Ctrl+A selects
 all. Copy/Cut/Paste also have Ctrl+C/X/V shortcuts. A batch holds at most 27

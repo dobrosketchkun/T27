@@ -66,6 +66,36 @@ func check_listing() {
     sort_mode = 0
 }
 
+// Change the backing directory without refreshing the displayed rows.
+func check_stale() {
+    mkdir("/stale")
+    ui_copy(here, "/stale")
+    if file_save("/stale/a", "one", 3) < 0 || file_save("/stale/b", "two", 3) < 0 { exit(29) }
+    if gather() != 2 { exit(30) }
+    selected[0] = 1 selected[1] = 1
+    wid_value[main_list] = 1 rename_chosen()
+    if file_save("/stale/b", "new", 3) < 0 { exit(31) }
+    ui_copy(field_at(ask_field), "renamed") name_given()
+    if stat("/stale/renamed", entry) != 0 { exit(39) }
+    remove_chosen()
+    if stat("/stale/a", entry) != 1 || stat("/stale/b", entry) != 1 { exit(32) }
+    if gather() != 2 { exit(33) }
+    wid_value[main_list] = 0
+    hold(1)
+    ui_copy(here, "/target") gather()
+    if file_save("/stale/a", "replacement", 11) < 0 { exit(34) }
+    ui_key = 0 begin_batch() run_batch()
+    if stat("/target/a", entry) != 0 || stat("/stale/a", entry) != 1 { exit(35) }
+    ui_copy(here, "/stale") gather()
+    delete_permanently("/stale/b", 1)
+    if operation_active == 0 || file_save("/stale/b", "kept", 4) < 0 { exit(36) }
+    run_batch()
+    if stat("/stale/b", entry) != 1 || operation_active { exit(37) }
+    // The refreshed row is actionable again.
+    wid_value[main_list] = 1 remove_chosen()
+    if stat("/stale/b", entry) != 0 || stat("/stale/a", entry) != 1 { exit(38) }
+}
+
 // Run last because a guest can only reduce its own page allowance.
 func check_limited_listing() {
     var ceiling[3] var usage[3]
@@ -106,9 +136,10 @@ func main() {
     start_copy("/source")
     run_batch()
     if stat("/target/source/item", entry) <= 0 { exit(7) }
-    delete_permanently("/target/source")
+    delete_permanently("/target/source", 0)
     run_batch()
     if stat("/target/source", entry) != 0 { exit(8) }
+    check_stale()
     file_save("/listing-times", listing_ms, 3)
     check_limited_listing()
     file_save("/report", report, 2)

@@ -5,7 +5,31 @@
 // every branch out of range of the next.
 
 record FileRow { name, size, kind, icon, amount, directory, picked }
-const ROW_WORDS = sizeof(FileRow) + DIR_NAME_WORDS + 12
+// Keep the on-disk fields from kind through link count next to the name.
+// A pathname alone cannot tell a replacement from the item the user saw.
+const META_WORDS = 10
+const ROW_WORDS = sizeof(FileRow) + DIR_NAME_WORDS + META_WORDS + 12
+
+func copy_metadata(dest, source) {
+    var i = 0
+    while i < META_WORDS { @(dest + i * 3) = @(source + i * 3) i = i + 1 }
+}
+
+func matches_snapshot(source, expected) -> word {
+    if stat(source, entry) <= 0 { return 0 }
+    var i = 0
+    while i < META_WORDS {
+        if @(entry + DIR_OFF_KIND + i * 3) != @(expected + i * 3) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+func check_row(source, index) -> word {
+    if index >= 0 && index < found && matches_snapshot(source, name_at[index] + DIR_OFF_KIND) { return 1 }
+    say("Item changed or missing. Press F5 and select again.")
+    return 0
+}
 
 // Allocate once per listing, using the length of the already open directory.
 // Keep the built-in storage available if the guest cannot grow its heap.
@@ -158,8 +182,9 @@ func take_entry(index, item) {
     let row:FileRow = row_storage + index * ROW_WORDS * 3
     sorted_rows[index] = row
     row.name = row + sizeof(FileRow) * 3
-    row.size = row.name + DIR_NAME_WORDS * 3
+    row.size = row.name + (DIR_NAME_WORDS + META_WORDS) * 3
     ui_copy(row.name, item + DIR_OFF_NAME)
+    copy_metadata(row.name + DIR_OFF_KIND, item + DIR_OFF_KIND)
     row.amount = @(item + DIR_OFF_LENGTH)
     row.picked = 0
     row.directory = @(item + DIR_OFF_KIND) == KIND_DIRECTORY

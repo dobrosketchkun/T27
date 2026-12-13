@@ -53,6 +53,9 @@ var listing_partial = 0
 var listing_failed = 0
 
 var entry[DIR_ENTRY_WORDS]
+// Keep the original target even if the cursor moves while the dialog is up.
+var rename_source[PATH_MAX_WORDS]
+var rename_metadata[META_WORDS]
 var path[PATH_MAX_WORDS]
 var other[PATH_MAX_WORDS]
 var command[729]

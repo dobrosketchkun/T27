@@ -1,6 +1,6 @@
 // Each item owns a durable origin record before its atomic rename into Trash.
 // A failure may leave an empty record; it never removes the original content.
-func trash_store(source) -> word {
+func trash_store(source, expected) -> word {
     if ui_same(source, "/") || ui_same(source, "/trash") { return -1 }
     var i = 0
     while i < 7 { if @(source + i * 3) != @("/trash/" + i * 3) { break } i = i + 1 }
@@ -17,6 +17,7 @@ func trash_store(source) -> word {
     if trial == 729 || mkdir(container) < 0 { return -1 }
     join(origin, container, "origin") join(item, container, "content")
     if file_save(origin, source, length_of(source)) < 0 { return -1 }
+    if matches_snapshot(source, expected) == 0 { delete(origin) rmdir(container) return -1 }
     if rename(source, item) < 0 { delete(origin) rmdir(container) return -1 }
     return sync()
 }
@@ -38,6 +39,7 @@ func trash_restore(container) -> word {
 func restore_chosen() {
     if ui_same(here, "/trash") == 0 { say("Open Trash and select an item to restore") return }
     if chosen_path(path) < 0 { return }
+    if check_row(path, wid_value[main_list]) == 0 { return }
     if trash_restore(path) < 0 { say("Restore failed: original path may exist or parent is missing") return }
     gather() build_tree() ui_draw() say("Restored to its original folder")
 }

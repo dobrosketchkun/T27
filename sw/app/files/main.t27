@@ -245,6 +245,7 @@ func a_key() {
     if ui_key == KEY_F5 {
         gather()
         build_tree()
+        say_count()
         ui_paint(main_list)
         ui_paint(tree_list)
         present()

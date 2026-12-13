@@ -174,12 +174,14 @@ func hold(cut) {
         if selected[i] {
             if held_count == 27 { held_count = 0 say("Select at most 27 items per operation") return }
             join(held_paths + held_count * PATH_MAX_WORDS * 3, here, name_at[i])
+            remember_item(held_count, i)
             held_count = held_count + 1
         }
         i = i + 1
     }
     if held_count == 0 {
         if chosen_path(held_paths) < 0 { say("Choose something first") return }
+        remember_item(0, wid_value[main_list])
         held_count = 1
     }
     ui_copy(held_path, held_paths) have_held = 1 held_cut = cut
@@ -191,12 +193,26 @@ func paste() { begin_batch() }
 func remove_chosen() {
     var has_chosen = 0 var i = 0
     while i < found { if selected[i] { has_chosen = 1 } i = i + 1 }
-    if has_chosen == 0 && wid_value[main_list] >= 0 { selected[wid_value[main_list]] = 1 }
+    if has_chosen == 0 {
+        if chosen_path(path) < 0 { say("Choose something first") return }
+        selected[wid_value[main_list]] = 1
+    }
+    // Reject an already stale batch before moving any of its members.
     i = 0
     while i < found {
         if selected[i] {
             join(path, here, name_at[i])
-            if trash_store(path) < 0 { say("Cannot trash item; remaining items kept") return }
+            if check_row(path, i) == 0 { return }
+        }
+        i = i + 1
+    }
+    i = 0
+    while i < found {
+        if selected[i] {
+            join(path, here, name_at[i])
+            if trash_store(path, name_at[i] + DIR_OFF_KIND) < 0 {
+                gather() build_tree() ui_draw() say("Cannot trash item. Remaining items kept.") return
+            }
         }
         i = i + 1
     }
@@ -345,14 +361,12 @@ func name_given() {
         }
     }
     if want == ASK_RENAME {
-        if chosen_path(path) < 0 {
-            say("choose something first")
-            present()
-            return
-        }
         join(other, here, scratch)
-        if stat(other, entry) > 0 { say("That name already exists") return }
-        if rename(path, other) < 0 || sync() < 0 {
+        if stat(other, entry) != 0 { say("That name exists or cannot be checked") return }
+        if matches_snapshot(rename_source, rename_metadata) == 0 {
+            say("Item changed or missing. Press F5 and select again.") return
+        }
+        if rename(rename_source, other) < 0 || sync() < 0 {
             say("cannot rename that")
             present()
             return
@@ -373,6 +387,8 @@ func rename_chosen() {
         present()
         return
     }
+    ui_copy(rename_source, path)
+    copy_metadata(rename_metadata, name_at[row] + DIR_OFF_KIND)
     ask_for_name(ASK_RENAME, "rename it to", name_at[row])
 }
 
@@ -388,7 +404,7 @@ func menu_chose(item) {
     if item == 10 {
         if chosen_path(path) < 0 { return }
         if ui_confirm("Permanently delete?", path, "Delete permanently") == 0 { return }
-        delete_permanently(path) return
+        delete_permanently(path, wid_value[main_list]) return
     }
     if item == MENU_OPEN {
         open_row(wid_value[main_list])
@@ -444,6 +460,9 @@ func dropped_on(target_list, target_row) {
         join(other, here, name_at[target_row])
     }
     join(scratch, other, name_at[ui_from])
+    if check_row(path, ui_from) == 0 { return }
+    if target_list != tree_list && check_row(other, target_row) == 0 { return }
+    if stat(scratch, entry) != 0 { say("Destination exists or cannot be checked") return }
     if run_and_wait("mv", path, scratch) != 0 {
         say_outcome("cannot move that there")
         return

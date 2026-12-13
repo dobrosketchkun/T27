@@ -1,5 +1,9 @@
 // A bounded batch owns snapshots of paths, so navigation cannot change its work.
 var held_paths[27 * PATH_MAX_WORDS]
+var held_metadata[27 * META_WORDS]
+func remember_item(slot, index) {
+    copy_metadata(held_metadata + slot * META_WORDS * 3, name_at[index] + DIR_OFF_KIND)
+}
 var held_count = 0
 var operation_index = 0
 var operation_pid = -1
@@ -82,6 +86,10 @@ func batch_tick() {
         gather() build_tree() ui_draw() say("Operation complete") return
     }
     let source = held_paths + operation_index * PATH_MAX_WORDS * 3
+    if (operation_delete || held_cut) && matches_snapshot(source, held_metadata + operation_index * META_WORDS * 3) == 0 {
+        operation_active = 0 held_count = 0 have_held = 0
+        gather() build_tree() ui_draw() say("Source changed or missing. Select again.") return
+    }
     if operation_delete {
         ui_copy(command, "rm -r -- ")
         if quote_word(command, source, 729) < 0 { operation_active = 0 return }
@@ -96,7 +104,7 @@ func batch_tick() {
     if length_of(operation_target) + length_of(leaf) + 2 > PATH_MAX_WORDS { operation_active = 0 say("Destination path too long") return }
     join(path, operation_target, leaf)
     if ui_same(source, path) { operation_active = 0 say("Source and destination are the same") return }
-    if stat(path, entry) > 0 { operation_active = 0 say("Destination exists; rename it before copying or moving") return }
+    if stat(path, entry) != 0 { operation_active = 0 say("Destination exists or cannot be checked") return }
     if held_cut {
         if rename(source, path) < 0 || sync() < 0 { operation_active = 0 say("Move failed or could not sync") return }
         operation_index = operation_index + 1 return
@@ -117,7 +125,9 @@ func batch_tick() {
     say("Copying folder; Escape cancels (partial new folder may remain)")
 }
 
-func delete_permanently(source) {
+func delete_permanently(source, index) {
+    if check_row(source, index) == 0 { return }
+    remember_item(0, index)
     ui_copy(held_paths, source) held_count = 1 held_cut = 0
     operation_index = 0 operation_active = 1 operation_delete = 1
     ui_copy(operation_log, "/settings/files-operation-") ui_number(operation_log, length_of(operation_log), getpid())

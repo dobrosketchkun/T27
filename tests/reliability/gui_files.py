@@ -35,6 +35,7 @@ def batches():
     listing, sorting, refresh = (mkimage._word_at(timings, i) for i in range(3))
     print(f"271 entries: list {listing}, reverse sort {sorting}, filtered refresh {refresh} guest ms")
     target = tree["target"][1]
+    assert do._guest_text(tree["stale"][1], "a") == "replacement"
     assert set(target) == {"item"}, target.keys()
     assert target["item"][1] == tree["source"][1]["item"][1]
     report = tree["report"][1]
