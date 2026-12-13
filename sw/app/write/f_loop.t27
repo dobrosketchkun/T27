@@ -329,7 +329,11 @@ func main() {
     while 1 == 1 {
         let what = ui_event_within(1000)
         if what == UI_CLOSED { request_close() continue }
-        if what == UI_RESIZED { lay_out() page_geometry() ui_draw() redraw_all() continue }
+        if what == UI_RESIZED {
+            lay_out() page_geometry() ui_draw() redraw_all()
+            if asking_for != ASK_NOTHING { ui_paint_modal() present() }
+            continue
+        }
         if what == save_button { do_save() continue }
         if what == recovery_button { open_recovery() continue }
         var b = 0 while b < 3 { if what == document_tabs[b] { switch_document(b) } b = b + 1 }

@@ -2,7 +2,47 @@
 var ui_modal_first = -1
 var ui_modal_last = -1
 
-func ui_modal(first, last) { ui_modal_first = first ui_modal_last = last }
+func ui_modal(first, last) {
+    // A release or drag must never land on a newly exposed widget, even
+    // when a temporary dialog reuses the previous dialog's widget ids.
+    wid_pressed = -1 wid_hover = -1 area_held = -1 slider_held = -1
+    bar_widget = -1 press_widget = -1 press_row = -1 dragging = 0
+    click_widget = -1 click_row = -1
+    ui_modal_first = first ui_modal_last = last
+}
+
+func ui_in_scope(id) -> word {
+    return id >= 0 && id < wid_count && (ui_modal_first < 0 || id >= ui_modal_first && id <= ui_modal_last)
+}
+
+func ui_center_modal() {
+    let box = ui_modal_first
+    if box < 0 || wid_kind[box] != KIND_PANEL { return }
+    let dx = (win_w - wid_w[box]) / 2 - wid_x[box]
+    let dy = (win_h - wid_h[box]) / 2 - wid_y[box]
+    var i = box
+    while i <= ui_modal_last {
+        wid_x[i] = wid_x[i] + dx wid_y[i] = wid_y[i] + dy
+        i = i + 1
+    }
+}
+
+// Custom canvases redraw after layout. Paint the active dialog last so
+// resizing the parent never covers its fields with document content.
+func ui_paint_modal() {
+    if ui_modal_first < 0 { return }
+    var i = ui_modal_first
+    while i <= ui_modal_last { ui_paint(i) i = i + 1 }
+}
+
+func ui_end_dialog(count, focus, first, last) {
+    var i = count
+    while i < wid_count { wid_kind[i] = KIND_NONE i = i + 1 }
+    wid_count = count wid_focus = focus
+    ui_modal(first, last)
+    ui_center_modal()
+    ui_key = 0 ui_mods = 0 ui_clicked = 0 ui_what = 0
+}
 
 func ui_minimum(width, height) {
     var dimensions[2]
@@ -14,6 +54,7 @@ func ui_minimum(width, height) {
 // content after this returns; the original widgets and focus remain intact.
 func ui_confirm_changes(name) -> word {
     let count = wid_count let focus = wid_focus
+    let previous_first = ui_modal_first let previous_last = ui_modal_last
     if count + 6 > WIDGETS { return 0 }
     let box = ui_panel((win_w - 460) / 2, (win_h - 132) / 2, 460, 132)
     let label = ui_label(wid_x[box] + 20, wid_y[box] + 16, "Save changes before closing?")
@@ -24,26 +65,15 @@ func ui_confirm_changes(name) -> word {
     let save = ui_button(wid_x[box] + 300, wid_y[box] + 84, 140, 32, "Save and close")
     if save < 0 { wid_count = count return 0 }
     wid_value[save] = 1 wid_focus = save ui_modal(box, save)
-    var i = box
-    while i <= save { ui_paint(i) i = i + 1 }
+    ui_paint_modal()
     present()
     var result = 0
     while 1 {
         let what = ui_event()
-        if what == UI_RESIZED {
-            let dx = (win_w - 460) / 2 - wid_x[box]
-            let dy = (win_h - 132) / 2 - wid_y[box]
-            i = box
-            while i <= save { wid_x[i] = wid_x[i] + dx wid_y[i] = wid_y[i] + dy i = i + 1 }
-            ui_draw()
-        }
         if what == save { result = 1 break }
         if what == discard { result = -1 break }
         if what == cancel || what == UI_CLOSED || ui_key == KEY_ESCAPE { break }
     }
-    ui_modal(-1, -1)
-    i = count
-    while i < wid_count { wid_kind[i] = KIND_NONE i = i + 1 }
-    wid_count = count wid_focus = focus
+    ui_end_dialog(count, focus, previous_first, previous_last)
     return result
 }

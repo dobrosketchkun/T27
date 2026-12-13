@@ -357,11 +357,7 @@ func ask_for(what, title) {
     ui_unhide(ask_field)
     ui_unhide(ask_ok)
     ui_unhide(ask_cancel)
-    ui_paint(ask_panel)
-    ui_paint(ask_label)
-    ui_paint(ask_field)
-    ui_paint(ask_ok)
-    ui_paint(ask_cancel)
+    ui_paint_modal()
     present()
 }
 

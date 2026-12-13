@@ -163,6 +163,13 @@ and physical pages, with Refresh storage and Open Tasks. Tasks shows selected
 process pages, descriptors, CPU time and native-word I/O counts. Force stop
 requires a decision and may lose unsaved work; normal window closure is preferable.
 
+In a dialog, **Tab** and **Shift+Tab** cycle through visible, enabled
+controls. **Enter** activates the focused button or submits the field.
+**Space** activates a focused button. **Escape** or the window's Close
+action dismisses the active prompt first. Closing a nested confirmation
+returns focus to the previous dialog. In Paint's canvas size prompt, the
+order is width, height, OK, Cancel.
+
 The toolkit supplies keyboard focus, shared fields/clipboard, modal decisions,
 consistent icons and empty states. Help, Calculator and Archive Manager have
 native guest-drawn icons in the launcher and panel. Help is shipped as native

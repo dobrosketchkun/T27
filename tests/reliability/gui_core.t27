@@ -3,8 +3,40 @@ func verify(ok) {
     checks = checks + 1
     if ok == 0 { puts("GUI FAIL ") putnum(checks) newline() exit(1) }
 }
+func check_dialogs() {
+    let behind = ui_button(5, 5, 90, 30, "Outside")
+    let field = ui_field(20, 100, 180)
+    let skip = ui_button(20, 150, 90, 30, "Hidden")
+    let disabled = ui_button(120, 150, 90, 30, "Off")
+    let cancel = ui_button(220, 150, 90, 30, "Cancel")
+    ui_hide(skip) wid_enabled[disabled] = 0
+    wid_focus = behind
+    ui_moused(10, 10, 1, 0)
+    verify(wid_pressed == behind)
+    ui_modal(field, cancel)
+    verify(wid_pressed < 0 && ui_at(10, 10) < 0)
+    verify(ui_moused(10, 10, 0, 0) == UI_NOTHING)
+    ui_traverse() verify(wid_focus == field)
+    ui_traverse() verify(wid_focus == cancel)
+    ui_mods = 1 ui_traverse() verify(wid_focus == field)
+    ui_traverse() verify(wid_focus == cancel)
+    ui_mods = 0
+    // Actual keyboard input drives nested dialogs. The outer range must
+    // still prevent focus or clicks reaching the background afterwards.
+    verify(ui_confirm_changes("draft") == 0)
+    verify(ui_modal_first == field && ui_modal_last == cancel && wid_focus == cancel)
+    verify(ui_key == 0 && ui_at(10, 10) < 0)
+    verify(ui_confirm("Continue?", "Confirm with Space", "Continue") == 1)
+    verify(wid_count == cancel + 1 && wid_focus == cancel && ui_modal_first == field)
+    verify(ui_confirm("Continue?", "Cancel with Close", "Continue") == 0)
+    verify(ui_key == 0 && wid_focus == cancel)
+    ui_forget()
+    verify(ui_modal_first < 0 && wid_focus < 0 && wid_count == 0)
+}
+
 func main() {
     verify(ui_open("Desktop contract verification", 500, 300) >= 0)
+    check_dialogs()
     var params[7]
     params[2] = "iii" params[6] = 1000
     let narrow = interface_text(0, params)

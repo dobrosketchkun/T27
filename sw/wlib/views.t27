@@ -590,7 +590,7 @@ func rows_released(x, y) -> word {
     if over < 0 {
         return UI_NOTHING
     }
-    if wid_kind[over] != KIND_LIST {
+    if wid_kind[over] != KIND_LIST || wid_enabled[over] == 0 {
         return UI_NOTHING
     }
     let row = item_at(over, x, y)

@@ -129,6 +129,12 @@ func field_insert(id, c) {
     field_cursor[id] = field_cursor[id] + 1 field_anchor[id] = field_cursor[id]
 }
 
+func ui_focusable(id) -> word {
+    if ui_in_scope(id) == 0 || wid_enabled[id] == 0 { return 0 }
+    let kind = wid_kind[id]
+    return kind == KIND_BUTTON || kind == KIND_FIELD || kind == KIND_LIST || kind == KIND_AREA || kind == KIND_SLIDER
+}
+
 func ui_traverse() {
     var next = wid_focus
     var step = 1
@@ -138,12 +144,13 @@ func ui_traverse() {
         next = next + step
         if next >= wid_count { next = 0 }
         if next < 0 { next = wid_count - 1 }
-        let kind = wid_kind[next]
-        if (ui_modal_first < 0 || next >= ui_modal_first && next <= ui_modal_last) && wid_enabled[next] && (kind == KIND_BUTTON || kind == KIND_FIELD || kind == KIND_LIST || kind == KIND_AREA || kind == KIND_SLIDER) {
+        if ui_focusable(next) {
+            if next == wid_focus { return }
             let previous = wid_focus wid_focus = next
-            if previous >= 0 { ui_paint(previous) }
+            if ui_in_scope(previous) { ui_paint(previous) }
             ui_show(next) return
         }
         checked = checked + 1
     }
+    wid_focus = -1
 }

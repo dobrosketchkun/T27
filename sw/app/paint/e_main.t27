@@ -248,14 +248,7 @@ func ask_size(what) {
     ui_unhide(high_field)
     ui_unhide(size_ok)
     ui_unhide(size_cancel)
-    ui_paint(size_panel)
-    ui_paint(size_label)
-    ui_paint(wide_label)
-    ui_paint(high_label)
-    ui_paint(wide_field)
-    ui_paint(high_field)
-    ui_paint(size_ok)
-    ui_paint(size_cancel)
+    ui_paint_modal()
     present()
 }
 
@@ -333,18 +326,6 @@ func in_the_box(what) {
     if ui_key == KEY_ESCAPE {
         stop_asking()
         return
-    }
-    if ui_key == 9 {
-        // Tab between the two numbers, which is what anybody typing them
-        // will try.
-        if wid_focus == wide_field {
-            wid_focus = high_field
-        } else {
-            wid_focus = wide_field
-        }
-        ui_paint(wide_field)
-        ui_paint(high_field)
-        present()
     }
 }
 
@@ -679,7 +660,7 @@ func main() {
 
     while 1 == 1 {
         let what = ui_event()
-        if what == UI_RESIZED { show_all() paint_tools() paint_bars() present() continue }
+        if what == UI_RESIZED { show_all() paint_tools() paint_bars() ui_paint_modal() present() continue }
         if what == UI_CLOSED {
             exit(0)
         }

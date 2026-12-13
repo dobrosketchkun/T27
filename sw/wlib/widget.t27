@@ -179,8 +179,7 @@ func ui_forget() {
     wid_count = 0
     field_used = 0
     wid_focus = -1
-    wid_hover = -1
-    wid_pressed = -1
+    ui_modal(-1, -1)
 }
 
 func ui_open(title, w, h) -> word {
@@ -216,6 +215,7 @@ func ui_add(kind, x, y, w, h, label) -> word {
     let id = wid_count
     wid_count = wid_count + 1
     wid_kind[id] = kind
+    hidden_kind[id] = 0
     wid_x[id] = x
     wid_y[id] = y
     wid_w[id] = w
@@ -592,8 +592,10 @@ func ui_show_choice_change(id, was) {
 func ui_at(x, y) -> word {
     // Backwards, so the last widget added is the one on top.
     var i = wid_count - 1
-    while i >= 0 {
-        if (ui_modal_first < 0 || i >= ui_modal_first && i <= ui_modal_last) && wid_kind[i] != KIND_NONE {
+    var first = 0
+    if ui_modal_first >= 0 { first = ui_modal_first i = ui_modal_last }
+    while i >= first {
+        if wid_kind[i] != KIND_NONE {
             if wid_kind[i] != KIND_LABEL {
                 if x >= wid_x[i] {
                     if y >= wid_y[i] {
@@ -669,12 +671,15 @@ func ui_event_within(ms) -> word {
     }
     let kind = event[EVENT_OFF_KIND / 3]
     if kind == EVENT_CLOSE {
+        // Dismiss the active prompt before closing its parent window.
+        if ui_modal_first >= 0 { ui_key = KEY_ESCAPE return UI_NOTHING }
         return UI_CLOSED
     }
     if kind == EVENT_RESIZE {
         ui_colours()
         ui_measure()
         ui_layout()
+        ui_center_modal()
         ui_draw()
         return UI_RESIZED
     }
@@ -701,15 +706,19 @@ func ui_event_within(ms) -> word {
             }
             ui_key = 0 return UI_NOTHING
         }
-        if c == 9 && ui_alt() == 0 && ui_control() == 0 && (wid_focus < 0 || wid_kind[wid_focus] != KIND_AREA) { ui_traverse() return UI_NOTHING }
-        if wid_focus < 0 { return UI_NOTHING }
-        if wid_enabled[wid_focus] == 0 { return UI_NOTHING }
+        let focused = ui_focusable(wid_focus)
+        if c == 9 && ui_alt() == 0 && ui_control() == 0 && (focused == 0 || wid_kind[wid_focus] != KIND_AREA) {
+            ui_traverse()
+            if ui_modal_first >= 0 { ui_key = 0 }
+            return UI_NOTHING
+        }
+        if focused == 0 { return UI_NOTHING }
         if wid_kind[wid_focus] == KIND_SLIDER && (c == KEY_LEFT || c == KEY_RIGHT) {
             var step = 1 if c == KEY_LEFT { step = -1 }
             ui_slider_set(wid_focus, wid_value[wid_focus] + step)
             ui_show(wid_focus) ui_what = UI_MOVED return wid_focus
         }
-        if wid_kind[wid_focus] == KIND_BUTTON && (c == 10 || c == 13 || c == 32) && wid_enabled[wid_focus] { return wid_focus }
+        if wid_kind[wid_focus] == KIND_BUTTON && (c == 10 || c == 13 || c == 32) { return wid_focus }
         if wid_kind[wid_focus] == KIND_FIELD {
             return ui_typed(c)
         }
@@ -846,7 +855,9 @@ func ui_moused(x, y, buttons, wheel) -> word {
     // is not a press.
     if wheel != 0 {
         let over_now = ui_at(x, y)
+        if over_now < 0 && ui_modal_first >= 0 { return UI_NOTHING }
         if over_now >= 0 {
+            if wid_enabled[over_now] == 0 { return UI_NOTHING }
             if wid_kind[over_now] == KIND_AREA {
                 ui_what = UI_SCROLLED
                 ui_wheel = wheel
@@ -869,7 +880,7 @@ func ui_moused(x, y, buttons, wheel) -> word {
     // one, and the two branches below are about that: without this it fell
     // into the release arm and did nothing at all.
     if (buttons >> 2) % 3 > 0 {
-        if over >= 0 {
+        if over >= 0 && wid_enabled[over] {
             if wid_kind[over] == KIND_LIST {
                 return rows_pressed(over, x, y, buttons)
             }
@@ -982,7 +993,7 @@ func ui_moused(x, y, buttons, wheel) -> word {
         // on, which is how a press can be taken back.
         if wid_pressed >= 0 {
             if wid_pressed == over {
-                if wid_kind[over] == KIND_BUTTON {
+                if wid_kind[over] == KIND_BUTTON && wid_enabled[over] {
                     activated = over
                 }
             }

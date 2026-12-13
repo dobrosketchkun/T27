@@ -45,10 +45,21 @@ def run(image=None):
 
     shot, _ = launch("paint-format", "paint\n" + "\0" * 180 + "\x13")
     assert locate(shot, "PNG image (.png); extension added if omitted")
-    shot, tree = launch("paint-extension", "paint\n" + "\0" * 180 + "\x13" + "\0" * 180 + "/workspace/picture\n", frames=1200)
+    # Open Image > Canvas size by keyboard. Each Tab advances exactly once,
+    # first to height, then to OK. Check the saved dimensions as well as the name.
+    pause = "\0" * 15
+    resize = "paint\n" + "\0" * 180 + pause.join(["\t", "\t", "\t", "\r", "\x1b[B", "\r"])
+    maximize = f"\x1b[{do.tas_module().generated.isa.KEY_F10};3u"
+    shot, _ = launch("paint-dialog-maximized", resize + pause + maximize)
+    assert locate(shot, "how big a canvas", [490, 290, 300, 150])
+    dimensions = pause.join(["\x1b[97;5u321", "\t", "\x1b[97;5u234", "\t", "\r"])
+    keys = resize + pause + dimensions + "\0" * 60 + "\x13" + "\0" * 180 + "/workspace/picture\n"
+    shot, tree = launch("paint-extension", keys, frames=1450)
     data = tree["workspace"][1]["picture.png"][1]
     assert [mkimage._word_at(data, i) for i in range(8)] == list(b"\x89PNG\r\n\x1a\n")
-    print("ok: Paint save explains PNG and creates a PNG with its extension", flush=True)
+    size = bytes(mkimage._word_at(data, i) for i in range(16, 24))
+    assert (int.from_bytes(size[:4], "big"), int.from_bytes(size[4:], "big")) == (321, 234), size
+    print("ok: Paint keyboard resize, PNG format, dimensions and extension", flush=True)
 
     tas = do.tas_module()
     _, paths = do.program_sources("sw/app/calc")

@@ -50,11 +50,8 @@ func ui_confirm(title, detail_text, action) -> word {
         let event = ui_event()
         if event == accept { answer = 1 break }
         if event == cancel || event == UI_CLOSED || ui_key == KEY_ESCAPE { break }
-        if event == UI_RESIZED { ui_draw() }
     }
-    var i = count
-    while i < wid_count { wid_kind[i] = KIND_NONE i = i + 1 }
-    wid_count = count wid_focus = focus ui_modal(previous_first, previous_last)
+    ui_end_dialog(count, focus, previous_first, previous_last)
     ui_draw()
     return answer
 }

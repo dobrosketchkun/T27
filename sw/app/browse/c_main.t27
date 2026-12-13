@@ -199,11 +199,7 @@ func ask_for(prompt) {
     ui_unhide(ask_field)
     ui_unhide(ask_ok)
     ui_unhide(ask_cancel)
-    ui_paint(ask_panel)
-    ui_paint(ask_label)
-    ui_paint(ask_field)
-    ui_paint(ask_ok)
-    ui_paint(ask_cancel)
+    ui_paint_modal()
     present()
 }
 
@@ -323,7 +319,11 @@ func main() {
             if ready == 1 { fetch_read() continue }
             what = ui_event_within(0)
         } else { what = ui_event() }
-        if what == UI_RESIZED { browser_colours() draw_page() continue }
+        if what == UI_RESIZED {
+            browser_colours() draw_page()
+            if ui_modal_first >= 0 { ui_paint_modal() present() }
+            continue
+        }
         if what == UI_CLOSED { fetch_cancel() exit(0) }
         if job_pid >= 0 {
             if what == stop_button || ui_key == KEY_ESCAPE {

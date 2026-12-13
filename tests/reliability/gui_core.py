@@ -26,9 +26,13 @@ def run():
     after = do.BUILD / "gui-core-after.timg"
     shot = do.BUILD / "gui-core.ppm"
     disk.write_bytes(mkimage.build(kernel, [("session", tas.to_texe(memory, asm.entry()))], do.system_files()))
+    # Shift+Tab from Save to Keep editing, then Tab from Cancel to Continue.
+    # Close the third dialog with Alt+F4 and continue using the parent.
+    pause = "\0" * 25
+    keys = "\0" * 75 + pause.join(["\x1b[9;2u", "\r", "\t", " ", f"\x1b[{tas.generated.isa.KEY_F4};3u"])
     result = subprocess.run([str(do.FAST_GUI), "--rom", str(do.build_rom()), "--disk", str(disk),
-        "--disk-out", str(after), "--frames", "180", "--mouse", "", "--screenshot", str(shot)],
-        input=b"", capture_output=True, timeout=120)
+        "--disk-out", str(after), "--frames", "360", "--mouse", "", "--screenshot", str(shot)],
+        input=keys.encode(), capture_output=True, timeout=120)
     assert result.returncode == 0, result.stderr.decode(errors="replace")
     tree = mkimage.read_tree(after.read_bytes())
     assert do._guest_text(tree, "gui-tested") == "ok", result.stdout.decode(errors="replace")
@@ -55,6 +59,7 @@ def run():
     expect(95, 176, (194, 205, 224))
     expect(95, 182, mark)
     print("ok: sparse damage, fragmented repaint, draw_on and overlapping frame/content")
+    print("ok: nested dialog focus, Tab, Shift+Tab, Space, Enter and Close")
     print("ok: guest proportional metrics/clipping, maximize/restore, snapping, minimize/raise, title repaint")
     return 0
 
