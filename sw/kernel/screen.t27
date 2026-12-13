@@ -948,6 +948,7 @@ func screen_keys() {
             // not intercepted here -- there is no scrollback to move, and a
             // program that wants those keys should have them.
             win_post(win_focus, EVENT_KEY, event, @KBD_MODIFIERS, action)
+            if action == 0 { key_wakeup(win_owner[win_focus]) }
             continue
         }
         if event == 3 || ((event == 99 || event == 67) && (@KBD_MODIFIERS >> 1) % 3 != 0) {

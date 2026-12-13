@@ -68,20 +68,26 @@ def run(runs=1):
     from ui_reader import coverage
     glyph = coverage("A", 3)
     grid = ",".join(map(str, (*ORIGIN, len(glyph[0]), len(glyph), len(TEXT))))
-    host, guest = [], []
+    host, guest, written = [], [], []
     for trial in range(runs):
-        timings, delays = measure(disk, after, grid, trial)
+        timings, delays, words = measure(disk, after, grid, trial)
         host.extend(timings)
         guest.extend(delays)
-    p95 = sorted(host)[(95 * len(host) - 1) // 100]
+        written.append(words)
+    rank = (95 * len(host) - 1) // 100
+    host_p95 = sorted(host)[rank]
+    guest_p95 = sorted(guest)[rank]
     (do.BUILD / "latency-result.json").write_text(json.dumps({
         "clock": "emulated milliseconds", "samples": guest, "worst_ms": max(guest),
+        "median_ms": statistics.median(guest), "p95_ms": guest_p95,
+        "filler_words_per_run": written,
         "limit_ms": 250, "load": "resumable fsck and restricted disk filler",
         "host_present_ms": {"samples": host, "median": statistics.median(host),
-                            "p95": p95, "worst": max(host)},
+                            "p95": host_p95, "worst": max(host)},
     }, indent=2), encoding="utf-8")
-    print(f"ok: {len(host)} keys, worst guest redraw {max(guest):.3f} emulated ms, "
-          f"host presentation median {statistics.median(host):.3f} ms, p95 {p95:.3f} ms")
+    print(f"ok: {len(host)} keys, guest redraw p95 {guest_p95:.3f}, worst {max(guest):.3f} emulated ms, "
+          f"host presentation median {statistics.median(host):.3f}, p95 {host_p95:.3f}, "
+          f"worst {max(host):.3f} ms, filler wrote at least {min(written)} words per run")
     return 0
 
 
@@ -99,14 +105,15 @@ def measure(disk, after, grid, trial):
     assert result.returncode == 0, trace
     tree = mkimage.read_tree(after.read_bytes())
     assert do._guest_text(tree, "latency-document") == "ABCDEFGHIJKLMNOPQRSTUVWXYZ", tree.keys()
-    assert len(tree["fill"][1]["payload"][1]) > 243 * 6, "filler must have performed real writes"
+    words = len(tree["fill"][1]["payload"][1]) // 6
+    assert words > 243, "filler must have performed real writes"
     observed = tree["latency-times"][1]
     injected = {int(k): int(ns) for k, ns in re.findall(r"input key=(\d+) frame=\d+ ns=(\d+)", trace)}
     delays = [(mkimage._word_at(observed, i) * 1_000_000 - injected[65 + i]) / 1_000_000 for i in range(26)]
     # Guest timestamps have millisecond granularity; a negative sub-ms result
     # is rounding, not a clock mismatch. Measure completion of actual redraw.
     assert min(delays) > -1 and max(delays) <= 250, delays
-    return presented_delays(trace, shot), delays
+    return presented_delays(trace, shot), delays, words
 
 
 if __name__ == "__main__":

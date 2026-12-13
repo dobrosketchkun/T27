@@ -50,12 +50,22 @@ fingerprint followed by metadata and raw octets. Browse checks the fingerprint
 against its own pin store before accepting content. Only a successful exit
 after a complete stream makes the page available for saving.
 
+## Scheduling after a keypress
+
+When a deliberate keypress wakes a graphical application waiting for input,
+the scheduler gives it up to five slices to handle the event. A present,
+yield or blocking call ends the preference. Repeats cannot renew it. The
+scheduler resumes scanning after the interrupted process, so a series of
+keypresses cannot keep skipping one background worker.
+
 ## Validation
 
 Run `python tests/reliability/responsiveness.py --runs 8` in the development
 environment for 208 scripted keys across eight fresh sessions. The fixture
 starts two filesystem workers after the first key of each session. The
-result in `build/latency-result.json` includes two independent clocks.
+result in `build/latency-result.json` includes two independent clocks and
+the number of words written by the disk filler in each session. Check that
+background work continues when comparing scheduling changes.
 
 - Guest redraw completion uses the editor's tick reading after handling a key.
   The existing 250 ms bound applies to this simulated time.
@@ -77,8 +87,9 @@ fixture's default desktop layout. If it moves, update the verified origin in
   clicks/wheel/keys, retained Close, and accepted fresh input after resuming.
 - The same stalled-consumer checks cover the graphical terminal input queue.
 - Write receives an initial Enter, 300 repeat events and a release. Saving after
-  release and again after a longer run produces identical text (114 newlines in
-  the tested run), with no continuing edit backlog.
+  release and again after a longer run produces identical text. Scheduling can
+  affect how many repeats arrive before release. Neither save may include a
+  continuing edit backlog.
 - A local TLS Gemini fixture verifies the request has reached the server
   before releasing a response. Repeated clicks and scrolling leave the page
   at the top. Separate runs withhold the reply through Stop, navigation to a
