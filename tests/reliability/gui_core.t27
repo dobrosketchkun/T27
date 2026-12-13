@@ -89,6 +89,10 @@ func main() {
         n = n + 1
     }
     present()
+    // Cross the title and the bottom shadow in separate places.
+    fill(120, 8, 30, 24, mark)
+    fill(90, 170, 12, 16, mark)
+    present()
     // Separate exposed corners and a stripe under the front border and content.
     fill(2, 2, 8, 8, mark)
     fill(490, 290, 8, 8, mark)

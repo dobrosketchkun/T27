@@ -49,6 +49,11 @@ def run():
     expect(20, 123, mark)
     expect(26, 123, (211, 219, 232))  # Front window's left edge.
     expect(50, 123, (85, 136, 187))
+    expect(130, 18, (247, 249, 252))  # Title surface.
+    expect(130, 28, (85, 136, 187))
+    expect(95, 174, (211, 219, 232))
+    expect(95, 176, (194, 205, 224))
+    expect(95, 182, mark)
     print("ok: sparse damage, fragmented repaint, draw_on and overlapping frame/content")
     print("ok: guest proportional metrics/clipping, maximize/restore, snapping, minimize/raise, title repaint")
     return 0

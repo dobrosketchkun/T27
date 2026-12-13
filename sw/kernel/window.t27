@@ -417,22 +417,55 @@ func gui_rgb(r, g, b) -> word { return rgb(r * 728 / 255 - 364, g * 728 / 255 - 
 
 func win_draw_frame(id) {
     if win_is_dock(id) { return }
+    win_draw_edges(id, 0, 0, screen_width, screen_height)
+    win_draw_title(id)
+}
+
+func win_edge_colour() -> word {
+    if ui_appearance / 3 == 1 { return gui_rgb(64, 76, 94) }
+    return gui_rgb(211, 219, 232)
+}
+
+// Clip the side and bottom borders to the repair. They never require
+// restoring any pixels outside it, even with several overlapping windows.
+func win_draw_edges(id, x0, y0, x1, y1) {
+    let fx = win_frame_x(id)
+    let width = win_frame_w(id)
+    let edge = win_edge_colour()
+    let bottom = win_y[id] + win_h[id]
+    var clip[4]
+    clip[0] = x0 clip[1] = y0 clip[2] = x1 clip[3] = y1
+    if y0 < bottom {
+        win_edge_strip(fx + 1, win_y[id], WIN_BORDER - 1, win_h[id], edge, clip)
+        win_edge_strip(win_x[id] + win_w[id], win_y[id], WIN_BORDER - 1, win_h[id], edge, clip)
+    }
+    if y1 > bottom {
+        var shadow = gui_rgb(194, 205, 224)
+        if ui_appearance / 3 == 1 { shadow = gui_rgb(19, 24, 32) }
+        win_edge_strip(fx + 1, bottom, width - 2, 1, edge, clip)
+        win_edge_strip(fx + 1, bottom + 1, width - 2, WIN_BORDER - 1, shadow, clip)
+    }
+}
+
+func win_edge_strip(x, y, width, height, colour, clip) {
+    var right = x + width var bottom = y + height
+    if x < clip[0] { x = clip[0] }
+    if y < clip[1] { y = clip[1] }
+    if right > clip[2] { right = clip[2] }
+    if bottom > clip[3] { bottom = clip[3] }
+    if x < right && y < bottom { screen_fill(x, y, right - x, bottom - y, colour) }
+}
+
+func win_draw_title(id) {
     let fx = win_frame_x(id) let fy = win_frame_y(id)
-    let width = win_frame_w(id) let height = win_frame_h(id)
-    var edge = gui_rgb(211, 219, 232)
+    let width = win_frame_w(id)
+    let edge = win_edge_colour()
     var face = gui_rgb(247, 249, 252)
-    if ui_appearance / 3 == 1 { edge = gui_rgb(64, 76, 94) face = gui_rgb(33, 41, 54) }
+    if ui_appearance / 3 == 1 { face = gui_rgb(33, 41, 54) }
     var lettering = gui_rgb(114, 126, 145)
     if id == win_focus { lettering = gui_rgb(38, 50, 71) }
     if ui_appearance / 3 == 1 { lettering = gui_rgb(177, 190, 211) if id == win_focus { lettering = gui_rgb(232, 238, 247) } }
-    // Soft outer edge, a fine inner border and a quiet title surface.
-    var shadow = gui_rgb(194, 205, 224)
-    if ui_appearance / 3 == 1 { shadow = gui_rgb(19, 24, 32) }
     screen_fill(fx + 1, fy + 1, width - 2, WIN_TITLE_HEIGHT + WIN_BORDER - 1, edge)
-    screen_fill(fx + 1, win_y[id], WIN_BORDER - 1, win_h[id], edge)
-    screen_fill(win_x[id] + win_w[id], win_y[id], WIN_BORDER - 1, win_h[id], edge)
-    screen_fill(fx + 1, win_y[id] + win_h[id], width - 2, 1, edge)
-    screen_fill(fx + 1, win_y[id] + win_h[id] + 1, width - 2, WIN_BORDER - 1, shadow)
     screen_fill(fx + 2, fy + 2, width - 4, WIN_TITLE_HEIGHT + WIN_BORDER - 2, face)
     screen_fill(fx + 4, win_y[id] - 1, width - 8, 1, edge)
     win_draw_close(id, lettering)
@@ -647,23 +680,20 @@ func win_finished(id) {
 
 // Every window this process owns.
 func win_finished_by(slot) {
-    var id = 0
-    while id < WIN_WINDOWS {
-        if win_owner[id] == slot {
-            win_finished(id)
-        }
-        id = id + 1
+    var i = 0
+    while i < win_count {
+        let id = win_order[i]
+        if win_owner[id] == slot { win_finished(id) }
+        i = i + 1
     }
 }
 
-// Every window there is. For the moment when nothing is running: a program
-// that drew and then stopped without saying so should not be held back for
-// ever, and if nothing is running then nothing is drawing.
+// When nothing is running, no program is halfway through a picture.
 func win_finished_everywhere() {
-    var id = 0
-    while id < WIN_WINDOWS {
-        win_finished(id)
-        id = id + 1
+    var i = 0
+    while i < win_count {
+        win_finished(win_order[i])
+        i = i + 1
     }
 }
 
@@ -754,13 +784,18 @@ func win_repair_rect(place, rect) {
             if win_state[over] == WINDOW_LIVE && win_hidden[over] == 0 && win_is_dock(over) == layer {
                 win_paint_within(over, x0, y0, x1, y1)
                 if layer == 0 && win_frame_touched(over, x0, y0, x1, y1) != 0 {
-                    win_draw_frame(over)
-                    let fx = win_frame_x(over) let fy = win_frame_y(over)
-                    let right = fx + win_frame_w(over) let bottom = fy + win_frame_h(over)
-                    if fx < x0 { x0 = fx }
-                    if fy < y0 { y0 = fy }
-                    if right > x1 { x1 = right }
-                    if bottom > y1 { y1 = bottom }
+                    if y1 > win_y[over] { win_draw_edges(over, x0, y0, x1, y1) }
+                    // Text is rendered as a complete run. Only a hit on
+                    // the title bar can extend the repair into other windows.
+                    if y0 < win_y[over] {
+                        win_draw_title(over)
+                        let fx = win_frame_x(over) let fy = win_frame_y(over)
+                        let right = fx + win_frame_w(over)
+                        if fx < x0 { x0 = fx }
+                        if fy < y0 { y0 = fy }
+                        if right > x1 { x1 = right }
+                        if win_y[over] > y1 { y1 = win_y[over] }
+                    }
                 }
             }
             i = i + 1
