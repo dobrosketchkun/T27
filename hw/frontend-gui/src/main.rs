@@ -38,7 +38,7 @@ usage: t27-gui [options]
     --load <file>         load a flat image at 0 and start there, no ROM
     --ram <trytes>        RAM size (default 3^16 = 43046721)
     --steps <n>           instructions per turn (100000 live, 500000 scripted)
-    --stats               instructions and frames, to stderr, when it stops
+    --stats               instructions, frames and framebuffer work on exit
     --input-trace         report scripted key injection in guest ns and host us
     --trace-cells <grid>  hash a row of guest cells after each successful present
                           (x,y,cell_width,cell_height,count in guest pixels)
@@ -247,6 +247,8 @@ struct App {
     previous: Vec<i16>,
     scanned: u64,
     available: u64,
+    written: u64,
+    changed_pixels: u64,
     palette: screen::Palette,
     width: u32,
     height: u32,
@@ -316,7 +318,8 @@ impl App {
         // machine touched, then convert small blocks within changed spans.
         let mut touched = false;
         let mut scanned = 0;
-        let ok = self.machine.capture_display(base, len, |offset, data| {
+        let measure = self.stats && self.available != 0;
+        let written = self.machine.capture_display(base, len, |offset, data| {
             scanned += data.len();
             let previous = &mut self.previous[offset..offset + data.len()];
             if data == previous {
@@ -329,6 +332,10 @@ impl App {
                 if fresh == kept {
                     continue;
                 }
+                if measure {
+                    self.changed_pixels += fresh.chunks_exact(per_pixel)
+                        .zip(kept.chunks_exact(per_pixel)).filter(|(a, b)| a != b).count() as u64;
+                }
                 kept.copy_from_slice(fresh);
                 let first = (offset + block * BLOCK) / per_pixel;
                 for (i, pixel) in fresh.chunks_exact(per_pixel).enumerate() {
@@ -337,7 +344,8 @@ impl App {
                 touched = true;
             }
         });
-        if ok.is_some() {
+        if let Some(written) = written {
+            self.written += written;
             self.scanned += scanned as u64;
             self.available += len as u64;
         }
@@ -426,6 +434,8 @@ impl App {
         // to count.
         if self.stats {
             eprintln!("t27-gui: inspected {} of {} framebuffer trytes", self.scanned, self.available);
+            eprintln!("t27-gui: after first capture, wrote {} framebuffer trytes, {} pixels changed",
+                self.written, self.changed_pixels);
             eprintln!(
                 "t27-gui: {} instructions over {} frames, {} a frame",
                 self.machine.steps,
@@ -856,6 +866,8 @@ fn main() -> Result<(), String> {
         previous: Vec::new(),
         scanned: 0,
         available: 0,
+        written: 0,
+        changed_pixels: 0,
         palette: screen::Palette::new(),
         width,
         height,

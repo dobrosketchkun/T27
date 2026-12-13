@@ -883,6 +883,19 @@ fn a_pixel_packs_into_two_trytes() {
 }
 
 #[test]
+fn display_counts_repeated_writes_only_inside_the_captured_range() {
+    let mut m = screen_machine();
+    let capture = |m: &mut Machine, base| m.capture_display(base, 10, |_, _| {}).unwrap();
+    assert_eq!(capture(&mut m, 100_000), 0);
+    m.load(&[1; 14], 99_998).unwrap();
+    m.load(&[1; 4], 100_008).unwrap();
+    assert_eq!(capture(&mut m, 100_000), 12);
+    assert_eq!(capture(&mut m, 100_000), 0);
+    m.write_tryte(100_000, 1).unwrap();
+    assert_eq!(capture(&mut m, 100_001), 0);
+}
+
+#[test]
 fn display_tracks_partial_writes_and_invalidates_on_relocation_and_restore() {
     let mut m = screen_machine();
     let base = 100_000;

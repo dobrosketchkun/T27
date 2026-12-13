@@ -214,12 +214,14 @@ struct DisplayWrites {
     start: usize,
     end: usize,
     changed: Vec<bool>,
+    written: u64,
 }
 
 impl DisplayWrites {
     #[inline]
     fn mark(&mut self, start: usize, end: usize) {
         if start < self.end && end > self.start && start < end {
+            self.written += (end.min(self.end) - start.max(self.start)) as u64;
             let first = start.saturating_sub(self.start) / DISPLAY_CHUNK;
             let last = (end.min(self.end) - self.start - 1) / DISPLAY_CHUNK;
             self.changed[first..=last].fill(true);
@@ -602,9 +604,11 @@ impl Machine {
     /// Visit the physical framebuffer spans written since the previous flush.
     /// The first capture, a different range or a restore visits every span.
     /// The observer receives offsets in trytes relative to the frame start.
+    /// Return the number of trytes written, including repeated writes.
+    /// A new range starts tracking here, so has no prior writes to report.
     pub fn capture_display(
         &mut self, base: i64, len: usize, mut visit: impl FnMut(usize, &[i16]),
-    ) -> Option<()> {
+    ) -> Option<u64> {
         let start = usize::try_from(base).ok()?;
         let end = start.checked_add(len)?;
         let screen = self.ram.get(start..end)?;
@@ -613,6 +617,7 @@ impl Machine {
             display.start = start;
             display.end = end;
             display.changed = vec![true; len.div_ceil(DISPLAY_CHUNK)];
+            display.written = 0;
         }
         for (index, changed) in display.changed.iter_mut().enumerate() {
             if *changed {
@@ -621,7 +626,7 @@ impl Machine {
                 *changed = false;
             }
         }
-        Some(())
+        Some(std::mem::take(&mut display.written))
     }
 
     fn load_tryte(&mut self, addr: i64, access: Access) -> Result<i64, Trap> {
