@@ -286,8 +286,6 @@ func files_setup() {
     tree_list = ui_list(0, 0, TREE_WIDE, 100)
     main_list = ui_list(0, 0, 100, 100)
     row_height[tree_list] = 28 row_height[main_list] = 28
-    ui_list_icons(main_list, icons)
-    if choosing == CHOOSE_NOTHING { list_selection[main_list] = selected }
     status = ui_label(PAD, 0, "")
     // Made with the longer of the two words it will ever say: a button that
     // fits its first label and not its second clips the second.
@@ -384,7 +382,8 @@ func main() {
             if sort_mode == 0 { wid_label[sort_button] = "Sort: name" }
             if sort_mode == 1 { wid_label[sort_button] = "Sort: size" }
             if sort_mode == 2 { wid_label[sort_button] = "Sort: Z-A" }
-            gather() ui_draw()
+            if snapshot_count >= 0 { sort_here(snapshot_count) }
+            filter_rows() say_count() ui_draw()
         }
         var crumb = 0
         while crumb < crumb_count {

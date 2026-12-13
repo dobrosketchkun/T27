@@ -16,9 +16,9 @@ name, largest file first, and reverse name. Folders stay above files. Ctrl+L
 focuses the location; Ctrl+F focuses the filter. Search contents starts the guest
 recursive search command in a terminal that can be closed to cancel it.
 
-Files filters a complete folder listing in memory. Press F5 to pick up changes
-made by another application. When the listing reaches its 243-entry display
-limit, filtering scans the folder again so later entries remain searchable.
+Files sorts and filters a complete folder listing in memory. Selected items
+stay selected when their rows move. Filtering drops items that become hidden
+from the selection. Press F5 to read changes made by another application.
 
 Click selects; Ctrl-click toggles; Shift-click selects a range; Ctrl+A selects
 all. Copy/Cut/Paste also have Ctrl+C/X/V shortcuts. A batch holds at most 27
@@ -57,9 +57,11 @@ Files. Application input fields currently hold 80 characters; filesystem paths
 can hold up to 242. Longer existing paths can be reached through folder browsing
 rather than typing the complete path into one field.
 
-Files displays at most 243 matching entries and reports when that display limit
-is reached. Its sidebar expands six directory levels; navigation by location
-and ancestor buttons remains available beyond those displayed levels. There are
+Files grows its listing to fit the directory. If memory is tight, it can
+still show 243 matching entries and scans the folder again as the filter
+changes. A status message indicates omitted matches. The sidebar shows up to
+81 rows across six directory levels. The location field and ancestor buttons
+remain available beyond those limits. There are
 27 history entries, 27 bookmarks and 27 recent documents. The last successful
 writer wins if multiple Files windows update bookmarks concurrently.
 

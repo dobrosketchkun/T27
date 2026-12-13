@@ -22,7 +22,11 @@ def batches():
     disk = do.BUILD / "files-batch.timg"
     after = do.BUILD / "files-batch-after.timg"
     # guest_test builds the kernel immediately before this run.
-    disk.write_bytes(mkimage.build((do.BUILD / "kernel.texe").read_bytes(), programs, do.system_files()))
+    wide = {f"item-{i:03}": ("file", mkimage._words([42] * (i + 1)), False)
+            for i in reversed(range(270))}
+    wide["folder"] = ("dir", {})
+    tree = mkimage._system_tree(programs, do.system_files(), {"wide": ("dir", wide)})
+    disk.write_bytes(mkimage.build_tree((do.BUILD / "kernel.texe").read_bytes(), tree))
     subprocess.run([str(do.FAST_GUI), "--rom", str(do.build_rom()), "--disk", str(disk),
                     "--disk-out", str(after), "--frames", "800", "--mouse", ""],
                    input=b"", check=True, timeout=180)
@@ -34,7 +38,8 @@ def batches():
     elapsed = mkimage._word_at(report, 0)
     assert mkimage._word_at(report, 1) == 9000
     assert 0 < elapsed < 900, elapsed
-    print(f"ok: cancel, retry, recursive copy/delete, 9000 words in {elapsed} guest ms")
+    print(f"ok: large folder, filtering, sorting, cancel, retry, recursive copy/delete, "
+          f"9000 words in {elapsed} guest ms")
 
 
 if __name__ == "__main__":

@@ -4,82 +4,113 @@
 // one file holding the reading, the tree, the menu and the event loop puts
 // every branch out of range of the next.
 
-// ── numbers as text ──────────────────────────────────────────────────────
+record FileRow { name, size, kind, icon, amount, directory, picked }
+const ROW_WORDS = sizeof(FileRow) + DIR_NAME_WORDS + 12
 
-func size_of(index) -> word {
-    return size_text + index * 12 * 3
+// Allocate once per listing, using the length of the already open directory.
+// Keep the built-in storage available if the guest cannot grow its heap.
+func prepare_rows(count) {
+    if row_capacity >= count && row_capacity > 0 {
+        if extra_rows == 0 || count > BASE_ROWS { return }
+    }
+    free(extra_rows)
+    extra_rows = 0
+    row_capacity = BASE_ROWS
+    var base = base_rows
+    if count > BASE_ROWS {
+        extra_rows = try_alloc(count * STORAGE_WORDS * 3)
+        if extra_rows != 0 { base = extra_rows row_capacity = count }
+    }
+    let stride = row_capacity * 3
+    sorted_rows = base
+    visible_rows = sorted_rows + stride
+    name_at = visible_rows + stride
+    icons = name_at + stride
+    row_is_dir = icons + stride
+    size_at = row_is_dir + stride
+    kind_at = size_at + stride
+    row_size = kind_at + stride
+    selected = row_size + stride
+    row_storage = selected + stride
+    ui_list_icons(main_list, icons)
+    if choosing == CHOOSE_NOTHING { list_selection[main_list] = selected }
+    if view_mode == VIEW_DETAILS { ui_list_columns(main_list, size_at, kind_at) }
 }
 
-func kind_of(index) -> word {
-    return kind_text + index * 12 * 3
-}
-
-// ── this directory ───────────────────────────────────────────────────────
-
-// Directories first, then files, each alphabetical -- which is the order that
-// makes a list of a hundred things navigable. `..` is left out: the tree and
-// the up button are how you leave, and a row that means "somewhere else" in a
-// list of things that are here is a row that gets opened by accident.
 func gather() -> word {
     snapshot_count = -1
+    listing_partial = 0
+    listing_failed = 0
     found = 0
-    var clear = 0 while clear < MOST { selected[clear] = 0 clear = clear + 1 }
-    selection_anchor = -1
     let fd = open(here, OPEN_READ)
     if fd < 0 {
+        listing_failed = 1
+        publish_rows(field_at(search_field))
         return -1
     }
+    let words = seek(fd, 0, SEEK_END)
+    if words < 0 || seek(fd, 0, SEEK_START) < 0 {
+        close(fd) listing_failed = 1 publish_rows(field_at(search_field)) return -1
+    }
+    let count = words / DIR_ENTRY_WORDS
+    prepare_rows(count)
     let filter = field_at(search_field)
-    while found < MOST {
-        if read_entry(fd, entry) == 0 {
-            break
-        }
-        if is_self_or_parent(entry) != 0 {
-            continue
-        }
-        if contains(entry + DIR_OFF_NAME, filter) == 0 {
-            continue
-        }
-        take_entry()
-        found = found + 1
+    // Under memory pressure, filter during enumeration so a match near
+    // the end is reachable. A partial snapshot must never answer a new query.
+    let narrow = count > row_capacity && @filter != 0
+    var used = 0
+    while 1 {
+        let got = read(fd, entry, DIR_ENTRY_WORDS)
+        if got == 0 { break }
+        if got != DIR_ENTRY_WORDS { listing_failed = 1 break }
+        if @(entry + DIR_OFF_KIND) == KIND_FREE || is_self_or_parent(entry) { continue }
+        if narrow && contains(entry + DIR_OFF_NAME, filter) == 0 { continue }
+        if used == row_capacity { listing_partial = 1 break }
+        take_entry(used)
+        used = used + 1
     }
     close(fd)
-    sort_here()
-    // A partial listing cannot answer a wider search. Large folders keep
-    // filtering during enumeration so even the last entry can be found.
-    if @filter == 0 && found < MOST {
-        snapshot_count = found
-        var i = 0
-        while i < found {
-            snapshot_name[i] = name_at[i]
-            snapshot_icon[i] = icons[i]
-            snapshot_dir[i] = row_is_dir[i]
-            snapshot_size[i] = size_at[i]
-            snapshot_amount[i] = row_size[i]
-            snapshot_kind[i] = kind_at[i]
-            i = i + 1
-        }
-    }
-    return publish_rows(filter)
+    sort_here(used)
+    if narrow == 0 && listing_partial == 0 && listing_failed == 0 { snapshot_count = used }
+    return show_matches(filter, used, 0, 0)
 }
 
 func filter_rows() -> word {
     if snapshot_count < 0 { return gather() }
-    let filter = field_at(search_field)
+    // References stay valid across filters and sorts of this snapshot only.
+    // Save selection before overwriting any columns, then drop hidden picks.
+    var cursor = 0 var anchor = 0 var i = 0
+    while i < found {
+        let row:FileRow = visible_rows[i]
+        row.picked = selected[i]
+        if i == wid_value[main_list] { cursor = row }
+        if i == selection_anchor { anchor = row }
+        i = i + 1
+    }
+    return show_matches(field_at(search_field), snapshot_count, cursor, anchor)
+}
+
+func show_matches(filter, count, cursor, anchor) -> word {
     selection_anchor = -1
+    wid_value[main_list] = -1
     found = 0
     var i = 0
-    while i < snapshot_count {
-        if contains(snapshot_name[i], filter) {
-            selected[found] = 0
-            name_at[found] = snapshot_name[i]
-            icons[found] = snapshot_icon[i]
-            row_is_dir[found] = snapshot_dir[i]
-            size_at[found] = snapshot_size[i]
-            row_size[found] = snapshot_amount[i]
-            kind_at[found] = snapshot_kind[i]
+    while i < count {
+        let row:FileRow = sorted_rows[i]
+        if @filter == 0 || contains(row.name, filter) {
+            if row == cursor { wid_value[main_list] = found }
+            if row == anchor { selection_anchor = found }
+            visible_rows[found] = row
+            selected[found] = row.picked
+            name_at[found] = row.name
+            icons[found] = row.icon
+            row_is_dir[found] = row.directory
+            size_at[found] = row.size
+            row_size[found] = row.amount
+            kind_at[found] = row.kind
             found = found + 1
         }
+        row.picked = 0
         i = i + 1
     }
     return publish_rows(filter)
@@ -88,86 +119,60 @@ func filter_rows() -> word {
 func publish_rows(filter) -> word {
     list_empty[main_list] = "This folder is empty"
     if @filter != 0 { list_empty[main_list] = "No files match your search" }
-    ui_list_rows(main_list, name_at, found)
+    if listing_failed { list_empty[main_list] = "Cannot read folder" }
     list_top[main_list] = 0
-    wid_value[main_list] = -1
+    if found == 0 { wid_value[main_list] = -1 selection_anchor = -1 }
+    ui_list_rows(main_list, name_at, found)
     return found
 }
 
-// One entry, into the row `found` is about to become: its name, its icon, and
-// the two columns the details view shows beside it.
-func take_entry() {
-    let into = name_of(found)
-    ui_copy(into, entry + DIR_OFF_NAME)
-    name_at[found] = into
-    let directory = @(entry + DIR_OFF_KIND) == KIND_DIRECTORY
-    row_is_dir[found] = directory
-    row_size[found] = @(entry + DIR_OFF_LENGTH)
-    size_at[found] = size_of(found)
-    kind_at[found] = kind_of(found)
-    if directory != 0 {
-        icons[found] = ICON_FOLDER
-        ui_copy(size_at[found], "")
-        ui_copy(kind_at[found], "folder")
+func take_entry(index) {
+    let row:FileRow = row_storage + index * ROW_WORDS * 3
+    sorted_rows[index] = row
+    row.name = row + sizeof(FileRow) * 3
+    row.size = row.name + DIR_NAME_WORDS * 3
+    ui_copy(row.name, entry + DIR_OFF_NAME)
+    row.amount = @(entry + DIR_OFF_LENGTH)
+    row.picked = 0
+    row.directory = @(entry + DIR_OFF_KIND) == KIND_DIRECTORY
+    if row.directory {
+        row.icon = ICON_FOLDER row.kind = "folder"
+        ui_copy(row.size, "")
         return
     }
-    ui_number(size_at[found], 0, @(entry + DIR_OFF_LENGTH))
-    if is_runnable(entry) > 0 {
-        icons[found] = ICON_PROGRAM
-        ui_copy(kind_at[found], "program")
-        return
-    }
-    icons[found] = ICON_FILE
-    ui_copy(kind_at[found], "file")
+    ui_number(row.size, 0, row.amount)
+    if is_runnable(entry) > 0 { row.icon = ICON_PROGRAM row.kind = "program" }
+    else { row.icon = ICON_FILE row.kind = "file" }
 }
 
-// Folders above files, and alphabetical within each. Four arrays move together
-// with the names, because a row whose size belongs to a different row is worse
-// than no size at all.
-func sort_here() {
-    var i = 1
-    while i < found {
-        var j = i
-        while j > 0 {
-            if in_order(j - 1, j) != 0 {
-                break
+// Shell sort moves one pointer per row and finishes with an insertion
+// pass. Names, file sizes and kinds stay together in the same record.
+func sort_here(count) {
+    var gap = 1
+    while gap * 3 + 1 < count { gap = gap * 3 + 1 }
+    while gap > 0 {
+        var i = gap
+        while i < count {
+            let item = sorted_rows[i]
+            var j = i
+            while j >= gap {
+                if in_order(sorted_rows[j - gap], item) { break }
+                sorted_rows[j] = sorted_rows[j - gap]
+                j = j - gap
             }
-            swap_rows(j - 1, j)
-            j = j - 1
+            sorted_rows[j] = item
+            i = i + 1
         }
-        i = i + 1
+        gap = (gap - 1) / 3
     }
 }
 
-func in_order(a, b) -> word {
-    if row_is_dir[a] != row_is_dir[b] {
-        return row_is_dir[a]           // a folder comes first
-    }
-    if sort_mode == 1 && row_size[a] != row_size[b] { return row_size[a] > row_size[b] }
-    if sort_mode == 2 { return ui_before(name_at[b], name_at[a]) }
-    if ui_before(name_at[a], name_at[b]) != 0 {
-        return 1
-    }
-    return 0
-}
-
-func swap_rows(a, b) {
-    let amount = row_size[a] row_size[a] = row_size[b] row_size[b] = amount
-    let name = name_at[a]
-    name_at[a] = name_at[b]
-    name_at[b] = name
-    let icon = icons[a]
-    icons[a] = icons[b]
-    icons[b] = icon
-    let directory = row_is_dir[a]
-    row_is_dir[a] = row_is_dir[b]
-    row_is_dir[b] = directory
-    let size = size_at[a]
-    size_at[a] = size_at[b]
-    size_at[b] = size
-    let kind = kind_at[a]
-    kind_at[a] = kind_at[b]
-    kind_at[b] = kind
+func in_order(first, second) -> word {
+    let a:FileRow = first let b:FileRow = second
+    if a.directory != b.directory { return a.directory }
+    if sort_mode == 1 && a.amount != b.amount { return a.amount > b.amount }
+    if sort_mode == 2 { return ui_before(b.name, a.name) }
+    return ui_before(a.name, b.name)
 }
 
 // ── the tree ─────────────────────────────────────────────────────────────
@@ -232,6 +237,7 @@ func has_folders(where) -> word {
 
 func add_tree_row(name, full, depth) {
     if tree_count >= TREE_MOST {
+        tree_partial = 1
         return
     }
     ui_copy(tree_name_of(tree_count), name)
@@ -264,7 +270,7 @@ func add_children(where, depth) {
     }
     let child_names = try_alloc(TREE_MOST * DIR_NAME_WORDS * 3)
     let child_path = try_alloc(PATH_MAX_WORDS * 3)
-    if child_names == 0 || child_path == 0 { free(child_names) free(child_path) close(fd) return }
+    if child_names == 0 || child_path == 0 { tree_partial = 1 free(child_names) free(child_path) close(fd) return }
     var count = 0
     while count < TREE_MOST {
         if read_entry(fd, entry) == 0 {
@@ -283,6 +289,7 @@ func add_children(where, depth) {
 
     var i = 0
     while i < count {
+        if tree_count >= TREE_MOST { tree_partial = 1 break }
         let name = child_names + i * DIR_NAME_WORDS * 3
         join(child_path, where, name)
         add_tree_row(name, child_path, depth)
@@ -296,7 +303,9 @@ func add_children(where, depth) {
     free(child_names) free(child_path)
 }
 
+var tree_partial = 0
 func build_tree() {
+    tree_partial = 0
     tree_count = 0
     add_tree_row("/", "/", 0)
     if tree_count > 0 {
@@ -355,7 +364,9 @@ func say_count() {
     ui_copy(status_text, "")
     ui_number(status_text, 0, found)
     ui_append(status_text, " items")
-    if found == MOST { ui_append(status_text, " (display limit; filter to narrow)") }
+    if listing_partial { ui_append(status_text, " (memory limit; filter to narrow)") }
+    if listing_failed { ui_append(status_text, " (folder read failed)") }
+    if tree_partial { ui_append(status_text, " (sidebar limited)") }
     if have_held != 0 {
         // Which of the two it is, because "holding" alone does not say whether
         // pasting will leave the original where it was.

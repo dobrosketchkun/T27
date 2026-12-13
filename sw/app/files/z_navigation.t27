@@ -15,8 +15,6 @@ var crumb_paths[9 * PATH_MAX_WORDS]
 var crumb_labels[9 * 28]
 var crumb_count = 0
 var sort_mode = 0
-var row_size[MOST]
-var selected[MOST]
 var selection_anchor = -1
 var bookmarks[27 * PATH_MAX_WORDS]
 var bookmark_count = 0
