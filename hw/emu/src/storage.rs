@@ -1,10 +1,34 @@
 //! Host persistence for a block image: write and flush a sibling, then replace.
 use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
+
+/// The mount barrier can sync the image already on disk when every tryte
+/// matches. Never suppress a failed sync or trust only the file's size.
+pub(crate) fn sync_matching_image(path: &Path, image: &[i16]) -> io::Result<bool> {
+    if !fs::symlink_metadata(path).is_ok_and(|m| m.is_file()) {
+        return Ok(false);
+    }
+    let mut file = OpenOptions::new().read(true).write(true).open(path)?;
+    if file.metadata()?.len() != image.len() as u64 * 2 {
+        return Ok(false);
+    }
+    let mut buf = vec![0; 64 * 1024];
+    for part in image.chunks(buf.len() / 2) {
+        let bytes = &mut buf[..part.len() * 2];
+        file.read_exact(bytes)?;
+        if bytes.chunks_exact(2).zip(part).any(|(pair, value)| {
+            i16::from_le_bytes([pair[0], pair[1]]) != *value
+        }) {
+            return Ok(false);
+        }
+    }
+    file.sync_data()?;
+    Ok(true)
+}
 
 pub fn atomic_write(path: impl AsRef<Path>, bytes: &[u8]) -> io::Result<()> {
     let path = path.as_ref();
@@ -37,6 +61,50 @@ pub fn atomic_write(path: impl AsRef<Path>, bytes: &[u8]) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mount_sync_reuses_only_a_matching_in_place_image() {
+        use crate::devices::{Block, Device};
+        use t27_core::isa::format::SECTOR_TRYTES;
+        let path = std::env::temp_dir().join(format!("t27-mount-{}.timg", std::process::id()));
+        let name = path.to_str().unwrap();
+        let size = SECTOR_TRYTES as usize;
+        let image = vec![-17i16; size * 100];
+        let bytes = (-17i16).to_le_bytes().repeat(image.len());
+        fs::write(&path, &bytes).unwrap();
+        let mut block = Block::new(image, SECTOR_TRYTES);
+        block.set_primary_output(Some(name), name);
+        assert!(!block.backing_initialized(0));
+        block.write(4, 2).unwrap();
+        assert_eq!(block.read(5), Some(0));
+        assert!(block.backing_initialized(0));
+        assert_eq!(block.persisted_bytes(), 0);
+        block.deliver(1, &vec![3; size]);
+        block.write(4, 2).unwrap();
+        assert_eq!(block.persisted_bytes(), size as u64 * 2);
+        let updated = fs::read(&path).unwrap();
+        assert_eq!(&updated[size * 2..size * 4], [3, 0].repeat(size));
+
+        // Same length, different content at the very end.
+        let mut corrupt = updated.clone();
+        *corrupt.last_mut().unwrap() ^= 1;
+        fs::write(&path, corrupt).unwrap();
+        block.set_primary_output(Some(name), name);
+        block.write(4, 2).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), updated);
+        let baseline = block.persisted_bytes();
+        block.set_primary_output(Some("other"), name);
+        block.write(4, 2).unwrap();
+        assert_eq!(block.persisted_bytes() - baseline, bytes.len() as u64);
+        let saved = block.save();
+        block.set_primary_output(Some(name), name);
+        block.load(&saved);
+        let baseline = block.persisted_bytes();
+        block.write(4, 2).unwrap();
+        assert_eq!(block.persisted_bytes() - baseline, bytes.len() as u64);
+        fs::remove_file(path).unwrap();
+    }
+
     #[test]
     fn incremental_flush_writes_only_dirty_sectors_and_preserves_failed_prefix() {
         use crate::devices::{Block, Device};

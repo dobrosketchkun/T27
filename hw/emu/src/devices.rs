@@ -379,6 +379,8 @@ pub struct Block {
     io_failed: bool,
     #[cfg(not(target_arch = "wasm32"))]
     backing: [Option<std::path::PathBuf>; 2],
+    #[cfg(not(target_arch = "wasm32"))]
+    in_place: bool,
     /// One per drive. A machine that makes a disk needs somewhere to put it,
     /// and a disk and a disk image are the same size, so the drive it runs
     /// from can never hold one.
@@ -406,6 +408,8 @@ impl Block {
             io_failed: false,
             #[cfg(not(target_arch = "wasm32"))]
             backing: [None, None],
+            #[cfg(not(target_arch = "wasm32"))]
+            in_place: false,
             drive: 0,
             sector_trytes,
             sector: 0,
@@ -433,8 +437,17 @@ impl Block {
 
     #[cfg(not(target_arch = "wasm32"))]
     pub fn set_backing(&mut self, drive: usize, path: impl Into<std::path::PathBuf>) {
+        if drive == 0 { self.in_place = false; }
         self.backing[drive] = Some(path.into());
         self.needs_full[drive] = true;
+    }
+
+    /// Only an explicitly in-place boot may reuse the initial checkpoint.
+    /// A distinct output must always start with its own atomic image.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn set_primary_output(&mut self, input: Option<&str>, output: &str) {
+        self.set_backing(0, output);
+        self.in_place = input == Some(output);
     }
 
     pub fn persisted_bytes(&self) -> u64 { self.persisted_bytes }
@@ -447,9 +460,13 @@ impl Block {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(path) = self.backing.get(drive).and_then(|p| p.clone()) {
             if self.needs_full[drive] {
-                let bytes: Vec<u8> = self.current().iter().flat_map(|v| v.to_le_bytes()).collect();
-                crate::storage::atomic_write(path, &bytes)?;
-                self.persisted_bytes += bytes.len() as u64;
+                let existing = drive == 0 && self.in_place && self.dirty[drive].is_empty()
+                    && crate::storage::sync_matching_image(&path, self.current())?;
+                if !existing {
+                    let bytes: Vec<u8> = self.current().iter().flat_map(|v| v.to_le_bytes()).collect();
+                    crate::storage::atomic_write(path, &bytes)?;
+                    self.persisted_bytes += bytes.len() as u64;
+                }
             } else {
                 use std::io::{Seek, SeekFrom, Write};
                 let mut file = std::fs::OpenOptions::new().write(true).open(path)?;
@@ -655,6 +672,8 @@ impl Device for Block {
         // working image before incremental writes resume. Never lose dirty log
         // sectors by restoring against an unrelated or older backing file.
         self.needs_full = [true; 2];
+        #[cfg(not(target_arch = "wasm32"))]
+        { self.in_place = false; }
         self.dirty = Default::default();
     }
 }

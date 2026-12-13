@@ -694,7 +694,7 @@ fn main() -> Result<(), String> {
         Some(path) => Block::new(read_trytes(path)?, isa::format::SECTOR_TRYTES),
         None => Block::empty(),
     };
-    if let Some(path) = &options.disk_out { disk.set_backing(0, path); }
+    if let Some(path) = &options.disk_out { disk.set_primary_output(options.disk.as_deref(), path); }
     let mut machine = Machine::standard(ram, Box::new(NullConsole), disk);
     if options.rescue { machine.device_as::<t27_emu::MachineInfo>(9).unwrap().set_rescue(true); }
     if let Some(seconds) = options.time

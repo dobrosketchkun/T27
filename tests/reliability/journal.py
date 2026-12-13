@@ -23,12 +23,17 @@ def run():
     sector_bytes = tas.generated.isa.SECTOR_TRYTES * 2
 
     def execute(raw, script, label, fault=None):
-        disk = do.BUILD / f"journal-{label}.timg"
+        # Cases consume the returned bytes and keep individual logs. Reuse
+        # the scratch disk rather than retaining dozens of full images.
+        disk = do.BUILD / "journal-work.timg"
         disk.write_bytes(raw)
         args = [str(do.FAST_CLI), "--rom", str(rom), "--disk", str(disk), "--disk-out", str(disk),
                 "--max-steps", "100000000", "--stats", "--power-cut"]
         if fault: args += ["--block-fault", fault]
-        result = subprocess.run(args, input=script.encode(), capture_output=True, timeout=90)
+        # Use the shell's history opt-out. Otherwise its own save precedes
+        # the transaction under test and consumes the injected write failure.
+        commands = "".join(" " + line for line in script.splitlines(keepends=True))
+        result = subprocess.run(args, input=commands.encode(), capture_output=True, timeout=90)
         output = result.stdout.decode(errors="replace")
         stats = result.stderr.decode(errors="replace")
         (do.BUILD / f"journal-{label}.log").write_text(output + stats, encoding="utf-8")
@@ -50,24 +55,37 @@ def run():
         after, output, _ = execute(bytes(damaged), "exit\n", label)
         assert "invalid committed journal" in output, (label, output)
         assert after == bytes(damaged), "unsupported storage must fail before writing"
+    # Measure startup, save and exit together. Interrupt every physical
+    # sector write and include an uninterrupted trial just beyond the end.
+    _, _, idle = execute(baseline, "exit\n", "idle-volume")
+    _, output, saved = execute(baseline, "journal change\nexit\n", "save-volume")
+    assert "SAVE-ACK" in output
+    written = lambda text: int(re.search(r"persisted_bytes = (\d+)", text)[1])
+    extra = written(saved) - written(idle)
+    assert 0 < extra < sector_bytes * 40, extra
+    assert written(saved) < len(baseline) and written(saved) % sector_bytes == 0
+    sectors = written(saved) // sector_bytes
     pending = None
-    for nth in range(1, 29):
+    for nth in range(1, max(28, sectors + 1) + 1):
         cut, output, _ = execute(baseline, "journal change\nexit\n", f"cut-{nth}", f"persist:{nth}")
         assert "FAIL I/O containment" not in output, (nth, output)
         committed = mkimage._word_at(cut[log_start * sector_bytes:], 2)
-        if committed > 0 and pending is None: pending = cut
         repaired, recovered, _ = execute(cut, "cat /document\nfsck\nexit\n", f"recover-{nth}")
         assert "the disk is sound" in recovered, (nth, recovered)
         tree = mkimage.read_tree(repaired)
         document = do._guest_text(tree, "document")
         assert document in {"old\n", "new\n"}, (nth, document)
         assert do._guest_text(tree, "map") == document, nth
+        if committed > 0 and document == "new\n" and pending is None:
+            pending = cut
         if "SAVE-ACK" in output: assert document == "new\n", nth
         print(f"ok: journal persistence cut {nth}, {document.strip()}", flush=True)
     assert pending is not None, "matrix must interrupt a committed transaction"
     pending_count = mkimage._word_at(pending[log_start * sector_bytes:], 2)
-    assert pending_count + 1 <= 8, "extend the recovery cut matrix for this transaction"
-    for nth in range(1, 9):
+    assert 0 < pending_count <= tas.generated.isa.JOURNAL_CAPACITY
+    # Interrupt each home-sector write, the header clear and the first
+    # operation after replay. Larger directories can grow the transaction.
+    for nth in range(1, max(8, pending_count + 2) + 1):
         interrupted, _, _ = execute(pending, "exit\n", f"recovery-cut-{nth}", f"persist:{nth}")
         repaired, output, _ = execute(interrupted, "fsck\nexit\n", f"recovery-repeat-{nth}")
         tree = mkimage.read_tree(repaired)
@@ -86,13 +104,6 @@ def run():
         after, output, _ = execute(bytes(damaged), "exit\n", "damaged-" + label)
         assert "invalid committed journal" in output, (label, output)
         assert after == bytes(damaged), "validation must precede all home writes"
-    _, _, idle = execute(baseline, "exit\n", "idle-volume")
-    _, output, saved = execute(baseline, "journal change\nexit\n", "save-volume")
-    assert "SAVE-ACK" in output
-    written = lambda text: int(re.search(r"persisted_bytes = (\d+)", text)[1])
-    extra = written(saved) - written(idle)
-    assert (written(saved) - len(baseline)) // sector_bytes < 29, "extend the save cut matrix for this workload"
-    assert 0 < extra < sector_bytes * 40, extra
     print(f"ok: interrupted recovery, damaged-log rejection; small save adds {extra} physical bytes versus {len(baseline)}-byte disk", flush=True)
     return 0
 

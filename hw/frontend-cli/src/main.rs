@@ -213,7 +213,7 @@ fn run() -> Result<ExitCode, String> {
     if let Some(sectors) = options.blank {
         disk.load_second(vec![0; (sectors * isa::format::SECTOR_TRYTES) as usize]);
     }
-    if let Some(path) = &options.disk_out { disk.set_backing(0, path); }
+    if let Some(path) = &options.disk_out { disk.set_primary_output(options.disk.as_deref(), path); }
     if let Some(fault) = &options.block_fault {
         let (kind, nth) = fault.split_once(':').ok_or("--block-fault needs read|write|flush|persist:N")?;
         let command = match kind { "read" => 1, "write" => -1, "flush" => 2, "persist" => 3, _ => return Err("invalid block fault kind".into()) };

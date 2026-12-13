@@ -162,13 +162,14 @@ document representation. A failed sync means persistence is unconfirmed even
 if the new contents are visible in the current session. Abrupt termination can
 leave unused temporary siblings; later saves choose an unused name.
 
-With a native `--disk-out` backing file, successful guest sync flushes the image
-through a new host file and atomic replacement. Without backing, sync is only
-an in-memory operation. Unsynced changes may disappear on abrupt termination.
-Interrupted replacement leaves either the old image or the new image; Windows
-does not provide this implementation's POSIX directory-flush guarantee. This
-does not claim protection against faulty storage hardware or all physical
-power-loss behavior.
+With native `--disk-out`, the first sync establishes a backing image. A clean
+in-place mount can verify and sync the existing file when it matches the
+loaded image byte for byte. A different output path, a snapshot restore or
+a write before the first sync requires a full atomic checkpoint. Later syncs
+write dirty sectors and wait for the host ordering barrier. The guest journal
+handles interrupted sector writes. Without backing, sync is only an in-memory
+operation. Unsynced changes may disappear on abrupt termination. Windows
+does not provide this implementation's POSIX directory-flush guarantee.
 
 After an unexpected stop, boot the backed image and run `fsck`. `fsck repair`
 reclaims unreachable sectors only when structural checks pass; cyclic or shared
