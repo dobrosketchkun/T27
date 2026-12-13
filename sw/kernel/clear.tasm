@@ -35,6 +35,22 @@ cp_step:
 cp_done:
         jr    ra, 0
 
+; journal_checksum(a0 = sector, a1 = buffer) -> a0. Keep the running
+; checksum in a register during both staging and the commit verification.
+; The on-disk recurrence is result = result * 31 + word, in address order.
+journal_checksum:
+        li    t0, SECTOR_WORDS
+        li    t1, 31
+jc_word:
+        ldw   t2, a1, 0
+        mul   a0, a0, t1
+        add   a0, a0, t2
+        addi  a1, a1, 3
+        addi  t0, t0, -1
+        br3   t0, jc_done, jc_done, jc_word
+jc_done:
+        jr    ra, 0
+
 ; load_tryte(a0 = address) -> one tryte, and store_tryte(a0 = address, a1 =
 ; value). The language has no tryte-sized access, and there is exactly one
 ; thing that needs it: the word that lies across a page boundary.

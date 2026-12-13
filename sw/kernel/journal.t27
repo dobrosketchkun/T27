@@ -8,11 +8,7 @@ var journal_descriptors = 0
 var journal_header[SECTOR_WORDS]
 var journal_buffer[SECTOR_WORDS]
 
-func journal_checksum(sector, from) -> word {
-    var result = sector var i = 0
-    while i < SECTOR_WORDS { result = result * 31 + @(from + i * 3) i = i + 1 }
-    return result
-}
+extern func journal_checksum
 
 func journal_flush_device() -> word {
     if fs_io_error != 0 { return -1 }
