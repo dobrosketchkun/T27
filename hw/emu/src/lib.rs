@@ -157,6 +157,7 @@ pub struct Machine {
     /// How many times each instruction has run, indexed by `InsnDef::index`.
     pub executed: [u64; isa::INSNS.len()],
     ram: Vec<i16>, // one tryte per slot; ±9,841 fits comfortably
+    display: DisplayWrites,
     /// One entry per device slot. `IP` has exactly one trit per entry, which
     /// is why the slot count and the word width are the same number.
     slots: Vec<Option<Box<dyn Device>>>,
@@ -203,6 +204,28 @@ pub struct Machine {
 /// code, its stack and its data, and three pages is not many.
 const TLB_SLOTS: usize = 81;
 
+// Only the native display opts in. One flag covers 256 adjacent pixels.
+// A span may start outside the display and still end inside it.
+const DISPLAY_CHUNK: usize = 512;
+
+#[derive(Default)]
+struct DisplayWrites {
+    start: usize,
+    end: usize,
+    changed: Vec<bool>,
+}
+
+impl DisplayWrites {
+    #[inline]
+    fn mark(&mut self, start: usize, end: usize) {
+        if start < self.end && end > self.start && start < end {
+            let first = start.saturating_sub(self.start) / DISPLAY_CHUNK;
+            let last = (end.min(self.end) - self.start - 1) / DISPLAY_CHUNK;
+            self.changed[first..=last].fill(true);
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Cached {
     page: i64,
@@ -227,6 +250,7 @@ impl Machine {
             exit_status: None,
             executed: [0; isa::INSNS.len()],
             ram: vec![0; ram_trytes],
+            display: DisplayWrites::default(),
             slots: (0..t27_core::WORD_TRITS).map(|_| None).collect(),
             waited_ns: 0,
             ticking: Vec::new(),
@@ -351,6 +375,7 @@ impl Machine {
 
     pub(crate) fn replace_ram(&mut self, ram: Vec<i16>) {
         self.ram = ram;
+        self.display = DisplayWrites::default();
     }
 
     pub(crate) fn set_now_ns(&mut self, now_ns: i128) {
@@ -408,6 +433,7 @@ impl Machine {
                 && slot < self.ram.len()
             {
                 self.ram[slot] = *previous;
+                self.display.mark(slot, slot + 1);
             }
         }
         self.regs = change.regs;
@@ -429,6 +455,7 @@ impl Machine {
             ));
         }
         self.ram[at..end].copy_from_slice(image);
+        self.display.mark(at, end);
         Ok(())
     }
 
@@ -570,6 +597,31 @@ impl Machine {
         self.ram.get(start..start.checked_add(trytes)?)
     }
 
+    /// Visit the physical framebuffer spans written since the previous flush.
+    /// The first capture, a different range or a restore visits every span.
+    /// The observer receives offsets in trytes relative to the frame start.
+    pub fn capture_display(
+        &mut self, base: i64, len: usize, mut visit: impl FnMut(usize, &[i16]),
+    ) -> Option<()> {
+        let start = usize::try_from(base).ok()?;
+        let end = start.checked_add(len)?;
+        let screen = self.ram.get(start..end)?;
+        let display = &mut self.display;
+        if display.start != start || display.end != end {
+            display.start = start;
+            display.end = end;
+            display.changed = vec![true; len.div_ceil(DISPLAY_CHUNK)];
+        }
+        for (index, changed) in display.changed.iter_mut().enumerate() {
+            if *changed {
+                let offset = index * DISPLAY_CHUNK;
+                visit(offset, &screen[offset..len.min(offset + DISPLAY_CHUNK)]);
+                *changed = false;
+            }
+        }
+        Some(())
+    }
+
     fn load_tryte(&mut self, addr: i64, access: Access) -> Result<i64, Trap> {
         if addr < 0 {
             // Devices are the kernel's. A user program reaching for one is not
@@ -596,6 +648,7 @@ impl Machine {
             recorder.note_tryte(physical, self.ram[slot]);
         }
         self.ram[slot] = wrap_tryte(value) as i16;
+        self.display.mark(slot, slot + 1);
         self.forget_code_page_if_written(physical);
         Ok(())
     }
@@ -665,6 +718,7 @@ impl Machine {
                 self.ram[slot + i] = tryte as i16;
                 rest = (rest - tryte) / TRYTE_MODULUS;
             }
+            self.display.mark(slot, slot + isa::TRYTES_PER_WORD as usize);
             self.forget_code_page_if_written(slot as i64);
             return Ok(());
         }
@@ -814,6 +868,7 @@ impl Machine {
             }
             self.ram.copy_within(src..src + len, dst);
         }
+        self.display.mark(dst, dst + len);
         let half = (isa::mmu::PAGE_TRYTES - 1) / 2;
         if let Some(page) = self.code_page
             && to <= page.base + half && to + len as i64 > page.base - half

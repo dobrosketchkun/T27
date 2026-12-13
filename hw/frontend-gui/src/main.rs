@@ -245,6 +245,8 @@ struct App {
     /// The guest's own pixels as they were when they were last converted, so
     /// that a frame only pays for what moved.
     previous: Vec<i16>,
+    scanned: u64,
+    available: u64,
     palette: screen::Palette,
     width: u32,
     height: u32,
@@ -305,45 +307,39 @@ impl App {
         }
         let per_pixel = isa::pixel::TRYTES_PER_PIXEL as usize;
         let count = (self.width as usize) * (self.height as usize);
-        let Some(screen) = self.machine.physical_window(base, count * per_pixel) else {
-            return false;
-        };
-        if self.previous.len() != screen.len() {
-            self.previous = vec![i16::MIN; screen.len()];
+        let len = count * per_pixel;
+        if self.previous.len() != len {
+            self.previous = vec![i16::MIN; len];
         }
 
-        // A flush says the screen changed; it does not say where, and nearly
-        // all of it usually did not. Comparing against what was converted last
-        // time costs a `memcmp` of two megabytes -- which the host does at
-        // memory speed -- and saves converting the nine hundred thousand
-        // pixels that came out the same. A caret blinking in a terminal is
-        // then thirty-two pixels of work instead of a screenful.
-        const BLOCK: usize = 64; // trytes: 32 pixels, and a whole cache line or two
+        // A write can repaint identical pixels. Compare only the spans the
+        // machine touched, then convert small blocks within changed spans.
         let mut touched = false;
-        for (block, (fresh, kept)) in screen
-            .chunks_exact(BLOCK)
-            .zip(self.previous.chunks_exact_mut(BLOCK))
-            .enumerate()
-        {
-            if fresh == kept {
-                continue;
+        let mut scanned = 0;
+        let ok = self.machine.capture_display(base, len, |offset, data| {
+            scanned += data.len();
+            let previous = &mut self.previous[offset..offset + data.len()];
+            if data == previous {
+                return;
             }
-            kept.copy_from_slice(fresh);
-            let first = block * (BLOCK / per_pixel);
-            for i in 0..BLOCK / per_pixel {
-                self.pixels[first + i] =
-                    self.palette.pack(fresh[i * per_pixel], fresh[i * per_pixel + 1]);
-            }
-            touched = true;
-        }
-        // Whatever the block size did not divide, done the plain way.
-        let done = (screen.len() / BLOCK) * BLOCK;
-        for i in done / per_pixel..count {
-            let packed = self.palette.pack(screen[i * per_pixel], screen[i * per_pixel + 1]);
-            if self.pixels[i] != packed {
-                self.pixels[i] = packed;
+            const BLOCK: usize = 64;
+            for (block, (fresh, kept)) in data.chunks(BLOCK)
+                .zip(previous.chunks_mut(BLOCK)).enumerate()
+            {
+                if fresh == kept {
+                    continue;
+                }
+                kept.copy_from_slice(fresh);
+                let first = (offset + block * BLOCK) / per_pixel;
+                for (i, pixel) in fresh.chunks_exact(per_pixel).enumerate() {
+                    self.pixels[first + i] = self.palette.pack(pixel[0], pixel[1]);
+                }
                 touched = true;
             }
+        });
+        if ok.is_some() {
+            self.scanned += scanned as u64;
+            self.available += len as u64;
         }
         touched
     }
@@ -429,6 +425,7 @@ impl App {
         // window doing too much per event, and the only way to tell which is
         // to count.
         if self.stats {
+            eprintln!("t27-gui: inspected {} of {} framebuffer trytes", self.scanned, self.available);
             eprintln!(
                 "t27-gui: {} instructions over {} frames, {} a frame",
                 self.machine.steps,
@@ -842,6 +839,8 @@ fn main() -> Result<(), String> {
         surface: None,
         pixels: vec![0; (width * height) as usize],
         previous: Vec::new(),
+        scanned: 0,
+        available: 0,
         palette: screen::Palette::new(),
         width,
         height,

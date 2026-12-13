@@ -883,6 +883,83 @@ fn a_pixel_packs_into_two_trytes() {
 }
 
 #[test]
+fn display_tracks_partial_writes_and_invalidates_on_relocation_and_restore() {
+    let mut m = screen_machine();
+    let base = 100_000;
+    let size = DISPLAY_CHUNK * 3 + 2;
+    let mut view = vec![0; size];
+    let mut capture = |m: &mut Machine, addr| {
+        let mut read = 0;
+        m.capture_display(addr, size, |offset, data| {
+            view[offset..offset + data.len()].copy_from_slice(data);
+            read += data.len();
+        }).unwrap();
+        assert_eq!(view, m.physical_window(addr, size).unwrap());
+        read
+    };
+    assert_eq!(capture(&mut m, base), size);
+    assert_eq!(capture(&mut m, base), 0);
+    m.write_tryte(base - 1, 12).unwrap();
+    m.write_tryte(base + size as i64, 13).unwrap();
+    assert_eq!(capture(&mut m, base), 0);
+    m.write_word(base + DISPLAY_CHUNK as i64 - 1, 100_000).unwrap();
+    assert_eq!(capture(&mut m, base), 2 * DISPLAY_CHUNK);
+    m.load(&[4, 5, 6], base as usize + size - 2).unwrap();
+    assert_eq!(capture(&mut m, base), 2);
+    m.write_word(isa::dev::BLIT_DST, base - 2).unwrap();
+    m.write_word(isa::dev::BLIT_WIDTH, 3).unwrap();
+    m.write_word(isa::dev::BLIT_HEIGHT, 1).unwrap();
+    m.write_word(isa::dev::BLIT_VALUE, 9900).unwrap();
+    m.write_word(isa::dev::BLIT_OP, -1).unwrap();
+    assert_eq!(capture(&mut m, base), DISPLAY_CHUNK);
+    assert_eq!(capture(&mut m, base + 2), size);
+    m.replace_ram(vec![0; m.ram_trytes()]);
+    assert_eq!(capture(&mut m, base + 2), size);
+}
+
+#[test]
+fn random_rectangles_match_scalar_ram_and_incremental_capture() {
+    let mut fast = screen_machine();
+    let mut scalar = screen_machine();
+    scalar.record_history(1);
+    let mut rng = Rng::new(1987);
+    let mut frame = vec![0; 4096];
+    let base = 8000;
+    for pixel in &mut frame {
+        *pixel = wrap_tryte(rng.next_word()) as i16;
+    }
+    for m in [&mut fast, &mut scalar] {
+        m.load(&frame, base).unwrap();
+    }
+    fast.capture_display(base as i64, frame.len(), |_, _| {}).unwrap();
+    for trial in 0..500 {
+        let settings = [
+            (isa::dev::BLIT_SRC, 9900 + rng.next_word() % 512),
+            (isa::dev::BLIT_DST, 9900 + rng.next_word() % 512),
+            (isa::dev::BLIT_WIDTH, 1 + rng.next_word().rem_euclid(100)),
+            (isa::dev::BLIT_HEIGHT, 1 + rng.next_word().rem_euclid(8)),
+            (isa::dev::BLIT_SRC_STRIDE, rng.next_word() % 160),
+            (isa::dev::BLIT_DST_STRIDE, rng.next_word() % 160),
+            (isa::dev::BLIT_VALUE, rng.next_word()),
+            (isa::dev::BLIT_KEYED, i64::from(trial % 7 == 0)),
+            (isa::dev::BLIT_KEY, 0),
+            (isa::dev::BLIT_OP, if trial % 4 == 0 { -1 } else { 1 }),
+        ];
+        for m in [&mut fast, &mut scalar] {
+            for (addr, value) in settings {
+                m.write_word(addr, value).unwrap();
+            }
+        }
+        fast.capture_display(base as i64, frame.len(), |offset, data| {
+            frame[offset..offset + data.len()].copy_from_slice(data);
+        }).unwrap();
+        let expected = &scalar.ram[base..base + frame.len()];
+        assert_eq!(&fast.ram[base..base + frame.len()], expected, "trial {trial}");
+        assert_eq!(frame, expected, "capture {trial}");
+    }
+}
+
+#[test]
 fn ram_blits_match_pixel_order_across_overlaps_and_faults() {
     let mut fast = screen_machine();
     let mut scalar = screen_machine();
