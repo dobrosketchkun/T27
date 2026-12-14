@@ -104,6 +104,7 @@ func next_item(fd) -> word {
 
 func gather() -> word {
     snapshot_count = -1
+    folder_count = 0
     listing_partial = 0
     listing_failed = 0
     found = 0
@@ -136,7 +137,7 @@ func gather() -> word {
             // storage. Retry once with the filter applied before copying.
             if narrow == 0 && @filter != 0 {
                 if seek(fd, 0, SEEK_START) < 0 { listing_failed = 1 break }
-                start_directory() narrow = 1 used = 0 next = row_storage
+                start_directory() narrow = 1 used = 0 next = row_storage folder_count = 0
                 continue
             }
             listing_partial = 1 break
@@ -146,7 +147,10 @@ func gather() -> word {
     }
     close(fd)
     sort_here(used)
-    if narrow == 0 && listing_partial == 0 && listing_failed == 0 { snapshot_count = used }
+    if narrow == 0 && listing_partial == 0 && listing_failed == 0 {
+        ui_copy(snapshot_path, here)
+        snapshot_count = used
+    }
     return show_matches(filter, used, 0, 0)
 }
 
@@ -213,6 +217,10 @@ func take_entry(index, item, address) -> word {
     row.picked = 0
     row.directory = @(item + DIR_OFF_KIND) == KIND_DIRECTORY
     if row.directory {
+        // Preserve directory order even when the main pane is filtered
+        // or sorted. The names live as long as this complete snapshot.
+        if folder_count < TREE_MOST { snapshot_folders[folder_count] = row.name }
+        folder_count = folder_count + 1
         row.icon = ICON_FOLDER row.kind = "folder"
         ui_copy(row.size, "")
         return row.name + (size + 1) * 3
@@ -318,6 +326,7 @@ func set_opened(what, want) {
 // Does this directory hold any directories? What decides whether it gets a
 // mark you can click, so a folder with nothing under it does not pretend.
 func has_folders(where) -> word {
+    if snapshot_count >= 0 && ui_same(snapshot_path, where) { return folder_count > 0 }
     let fd = open(where, OPEN_READ)
     if fd < 0 {
         return 0
@@ -366,29 +375,35 @@ func add_children(where, depth) {
     if depth > 6 {
         return                         // deep enough for anything on this disk
     }
-    let fd = open(where, OPEN_READ)
-    if fd < 0 {
-        return
-    }
-    let child_names = try_alloc(TREE_MOST * DIR_NAME_WORDS * 3)
+    let cached = snapshot_count >= 0 && ui_same(snapshot_path, where)
+    if cached && folder_count == 0 { return }
     let child_path = try_alloc(PATH_MAX_WORDS * 3)
-    if child_names == 0 || child_path == 0 { tree_partial = 1 free(child_names) free(child_path) close(fd) return }
-    var count = 0
-    start_directory()
-    while count < TREE_MOST {
-        let item = next_item(fd)
-        if item < 0 { tree_partial = 1 break }
-        if item == 0 { break }
-        if @(item + DIR_OFF_KIND) != KIND_DIRECTORY { continue }
-        ui_copy(child_names + count * DIR_NAME_WORDS * 3, item + DIR_OFF_NAME)
-        count = count + 1
+    if child_path == 0 { tree_partial = 1 return }
+    var child_names = 0
+    var count = folder_count
+    if cached == 0 {
+        let fd = open(where, OPEN_READ)
+        if fd < 0 { free(child_path) return }
+        child_names = try_alloc(TREE_MOST * DIR_NAME_WORDS * 3)
+        if child_names == 0 { tree_partial = 1 free(child_path) close(fd) return }
+        count = 0
+        start_directory()
+        while count < TREE_MOST {
+            let item = next_item(fd)
+            if item < 0 { tree_partial = 1 break }
+            if item == 0 { break }
+            if @(item + DIR_OFF_KIND) != KIND_DIRECTORY { continue }
+            ui_copy(child_names + count * DIR_NAME_WORDS * 3, item + DIR_OFF_NAME)
+            count = count + 1
+        }
+        close(fd)
     }
-    close(fd)
 
     var i = 0
     while i < count {
         if tree_count >= TREE_MOST { tree_partial = 1 break }
-        let name = child_names + i * DIR_NAME_WORDS * 3
+        var name = child_names + i * DIR_NAME_WORDS * 3
+        if cached { name = snapshot_folders[i] }
         join(child_path, where, name)
         add_tree_row(name, child_path, depth)
         if is_opened(child_path) != 0 {

@@ -49,6 +49,9 @@ var row_size = 0
 var selected = 0
 var found = 0
 var snapshot_count = -1
+var snapshot_path[PATH_MAX_WORDS]
+var snapshot_folders[TREE_MOST]
+var folder_count = 0
 var listing_partial = 0
 var listing_failed = 0
 

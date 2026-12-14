@@ -103,5 +103,18 @@ func main() {
     verify(filter_rows() == 1 && ui_same(name_at[0], "second") && row_size[0] == 3)
     ui_copy(field_at(search_field), "")
     verify(filter_rows() == 2 && row_size[0] == 2 && row_size[1] == 3)
+    // The sidebar sees the unfiltered snapshot, including after resort.
+    verify(mkdir("/work/sub/one") == 0)
+    verify(has_folders(here) == 0 && has_folders("/work"))
+    ui_copy(field_at(search_field), "second")
+    verify(gather() == 1 && has_folders(here))
+    sort_mode = 2 sort_here(snapshot_count)
+    verify(filter_rows() == 1 && ui_same(name_at[0], "second"))
+    verify(mkdir("/work/sub/two") == 0)
+    tree_count = 0 add_children(here, 1)
+    verify(tree_count == 1 && ui_same(tree_at[0], "one"))
+    verify(gather() == 1)
+    tree_count = 0 add_children(here, 1)
+    verify(tree_count == 2 && ui_same(tree_at[0], "one") && ui_same(tree_at[1], "two"))
     puts("GUI file workflow checks passed\n") exit(0)
 }
