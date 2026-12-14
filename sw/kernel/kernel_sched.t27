@@ -1,0 +1,317 @@
+// Process lifetime, deadlines and scheduling. block records a retry.
+// wake_blocked checks readiness before schedule chooses a runnable slot.
+// screen.t27 calls key_wakeup to favor a waiting keyboard recipient.
+// It leaves queued events in window.t27 for the receiving process.
+
+// Nanoseconds, low word only. The timer counts in two words and this ignores
+// the high one on purpose: what deadlines need is *differences*, and a
+// difference of a few milliseconds is right even across the point where the low
+// word wraps, because word arithmetic wraps with it. An absolute time from one
+// word would not be.
+func now_ns() -> word {
+    return @TIMER_NOW_LO
+}
+
+// Has the moment stored in `until` arrived? Written as a subtraction for the
+// reason above.
+func time_reached(until) -> word {
+    if now_ns() - until >= 0 {
+        return 1
+    }
+    return 0
+}
+
+// ── scheduling ───────────────────────────────────────────────────────────
+
+func context(slot) -> word {
+    return saved + slot * REGS * 3
+}
+
+func activate(slot) {
+    current = slot
+    syswrite(SCRATCH, context(slot))
+    syswrite(PTROOT, proc_root[slot])
+    // TRET restores both of these, so they have to say what user mode should
+    // look like -- including interrupts on. Leaving PIE at zero would hand
+    // control to a process that can never be taken away from it.
+    syswrite(PMODE, MODE_USER)
+    syswrite(PIE, 1)
+    syswrite(USER_STEP, debug_step[slot])
+}
+
+// A process and everything descended from it. Closing a terminal's window has
+// to take the shell inside it, and whatever the shell was running.
+func kill_tree(slot) {
+    var i = 0
+    while i < NPROC {
+        if proc_state[i] != FREE {
+            if proc_parent[i] == slot {
+                if i != slot {
+                    kill_tree(i)
+                }
+            }
+        }
+        i = i + 1
+    }
+    if proc_state[slot] != FREE {
+        if proc_state[slot] != FINISHED {
+            finish(slot, -1)
+        }
+    }
+}
+
+// A process ends here whether it asked to or not. The slot stays FINISHED
+// until somebody collects the status, which is what makes wait() work.
+func finish(slot, status) {
+    if check_owner == slot { check_owner = -1 }
+    if proc_state[slot] == FREE || proc_state[slot] == FINISHED { return }
+    if modem_owned[slot] != 0 { @MODEM_CHANNEL = slot sys_modem_hangup() modem_owned[slot] = 0 }
+    var traced = 0
+    while traced < NPROC {
+        if traced != slot && debug_owner[traced] == slot && proc_parent[traced] == slot {
+            debug_owner[traced] = -1
+            kill_tree(traced)
+        }
+        traced = traced + 1
+    }
+    // Its windows go with it. A rectangle whose owner has gone is a rectangle
+    // nobody can ever draw in again.
+    if graphical != 0 {
+        win_close_owned(slot)
+        win_composite()
+    }
+    fd_close_all(slot)
+    mail_discard(slot)
+    free_page(page_of(proc_data[slot]))
+    proc_data[slot] = 0
+    if proc_root[slot] != 0 {
+        free_tree(proc_root[slot])
+        proc_root[slot] = 0
+    }
+    proc_state[slot] = FINISHED
+    while proc_extent > 0 && (proc_state[proc_extent - 1] == FREE || proc_state[proc_extent - 1] == FINISHED) { proc_extent = proc_extent - 1 }
+    clip_release_domain(domain[slot])
+    proc_status[slot] = status
+    live = live - 1
+    // Orphans have no waiter. Do not leave their slots permanently occupied,
+    // or let a future process reusing this slot inherit unrelated children.
+    var child = 0
+    while child < NPROC {
+        if child != slot && proc_parent[child] == slot {
+            proc_parent[child] = -1
+            if proc_state[child] == FINISHED { proc_state[child] = FREE }
+        }
+        child = child + 1
+    }
+    if proc_parent[slot] < 0 { proc_state[slot] = FREE }
+    if slot == desktop_owner && status != 0 { desktop_owner = -1 desktop_recovery() }
+}
+
+// A process that died says where, because "bad address" without one is a
+// message you cannot act on. Two wheres: the address it wanted, and the
+// instruction that wanted it. The second is the useful one -- build/*.tline
+// turns it into a source line -- and the first is not enough on its own,
+// because a null pointer says nothing about who followed it.
+func kill(slot, why, where, pc) {
+    retain_crash(slot, sysread(CAUSE), sysread(TVAL), pc)
+    console_write("kernel: ")
+    console_write(proc_name[slot])
+    console_write(why)
+    if where != 0 {
+        console_write(" ")
+        console_number(where)
+    }
+    if pc != 0 {
+        console_write(" at ")
+        console_number(pc)
+    }
+    console_write("\n")
+    finish(slot, -1)
+    schedule()
+}
+
+// Would the stream this process is waiting on answer it now?
+func io_would_answer(slot) -> word {
+    let s = proc_waiting[slot]
+    if s < 0 {
+        return 1
+    }
+    if stream_kind[s] == STREAM_FREE {
+        return 1
+    }
+    if stream_kind[s] == STREAM_CONSOLE {
+        if console_ready_on(stream_console[s]) != 0 {
+            return 1
+        }
+        return 0
+    }
+    if stream_kind[s] == STREAM_PIPE {
+        if proc_waitmode[slot] > 0 {
+            if pipe_waiting(s) > 0 {
+                return 1
+            }
+            if pipe_writers(s) == 0 {
+                return 1
+            }
+            return 0
+        }
+        if pipe_waiting(s) < SECTOR_WORDS {
+            return 1
+        }
+        if pipe_body(s) < 0 {
+            return 1
+        }
+        return 0
+    }
+    return 1
+}
+
+// Its window has something to say, or the time it asked for has passed.
+// Either way the call runs again and answers itself.
+func event_would_answer(i) -> word {
+    let id = win_of(i)
+    if id >= 0 {
+        if win_count_of[id] > 0 {
+            return 1
+        }
+    } else {
+        return 1                       // no window left; do not wait for one
+    }
+    if time_reached(proc_until[i]) != 0 {
+        return 1
+    }
+    return 0
+}
+
+// Anything whose reason for waiting has gone away becomes runnable again.
+func wake_blocked() {
+    serial_pump()
+    if serial_cancel > 0 { let group = serial_cancel serial_cancel = 0 cancel_group(group) }
+    // Before anything is decided: a datagram that has arrived is the only kind
+    // of news that can change who is runnable without a process asking.
+    net_poll()
+    var i = 0
+    while i < proc_extent {
+        if proc_state[i] == BLOCKED_IO {
+            if io_would_answer(i) != 0 {
+                // Re-run the TRAP: the call will find its answer this time.
+                proc_state[i] = READY
+            }
+        }
+        if proc_state[i] == BLOCKED_SET {
+            if wait_ready(i) != WOULD_BLOCK { proc_state[i] = READY }
+        }
+        if proc_state[i] == BLOCKED_EVENT {
+            if event_would_answer(i) != 0 {
+                proc_state[i] = READY
+            }
+        }
+        if proc_state[i] == BLOCKED_NET {
+            // A datagram for the socket it is waiting on, or the time it asked
+            // for has passed. Either way the call runs again and answers.
+            if net_would_answer(i) != 0 {
+                proc_state[i] = READY
+            }
+            if time_reached(proc_until[i]) != 0 {
+                proc_state[i] = READY
+            }
+        }
+        if proc_state[i] == BLOCKED_ON {
+            let target = proc_waiting[i]
+            if proc_state[target] == FINISHED {
+                proc_state[i] = READY
+                // Answer the call directly rather than re-running it, and step
+                // over the TRAP that asked.
+                saved[i * REGS + SLOT_A0] = proc_status[target]
+                saved[i * REGS + SLOT_EPC] = saved[i * REGS + SLOT_EPC] + 3
+                proc_state[target] = FREE
+            }
+        }
+        if debug_step[i] == 2 && proc_state[i] == READY {
+            debug_step[i] = 0 proc_state[i] = DEBUG_STOPPED
+        }
+        i = i + 1
+    }
+}
+
+// Give a sleeping window one bounded turn to handle a deliberate keypress.
+// Preserve the interrupted round-robin position so repeated input cannot
+// keep skipping the same background workers.
+var key_recipient = -1
+var key_slices = 0
+var resume_after = -1
+
+func key_wakeup(slot) {
+    if key_recipient >= 0 { return }
+    if proc_state[slot] != BLOCKED_EVENT && proc_state[slot] != BLOCKED_SET { return }
+    key_recipient = slot
+    key_slices = 5
+    resume_after = current
+}
+
+func schedule() {
+    while 1 == 1 {
+        wake_blocked()
+        var tries = 0
+        var slot = current
+        if key_recipient >= 0 {
+            if key_slices > 0 && proc_state[key_recipient] == READY {
+                key_slices = key_slices - 1
+                activate(key_recipient)
+                return
+            }
+            slot = resume_after
+            key_recipient = -1
+        }
+        while tries < proc_extent {
+            slot = slot + 1
+            if slot >= proc_extent {
+                slot = 0
+            }
+            if proc_state[slot] == READY {
+                activate(slot)
+                return
+            }
+            tries = tries + 1
+        }
+        if live == 0 {
+            fs_sync()
+            @HOST_EXIT = 0
+            return
+        }
+        // Nothing to say and nothing to run: this is exactly when what has
+        // been drawn should be on the screen -- and exactly when somebody is
+        // most likely to be moving the mouse. The timer only interrupts a
+        // *process*, so waiting at a prompt is precisely the state in which
+        // nothing else would ever look at the mouse again.
+        if graphical != 0 {
+            // Nothing is running, so nothing is halfway through a picture.
+            win_finished_everywhere()
+            screen_input_seen = 0
+            screen_keys()
+            screen_mouse()
+            // Only what somebody has said is ready. A program reading a
+            // directory blocks on the disk halfway through drawing its window,
+            // and nothing else is runnable while it waits -- so compositing
+            // here unconditionally put half-drawn windows on the screen, which
+            // is most of what the blinking was.
+            screen_flush_wanted()
+            if screen_input_seen { continue }
+        }
+        // Everyone is waiting for something. A real machine waits for an
+        // interrupt here rather than spinning a core to discover there is
+        // still nothing to do.
+        @HOST_IDLE = 0
+    }
+}
+
+func block(slot, why, on, mode) {
+    if slot == key_recipient { key_slices = 0 }
+    proc_state[slot] = why
+    proc_waiting[slot] = on
+    proc_waitmode[slot] = mode
+    // Come back to the TRAP itself, so the call is retried rather than
+    // returning a value nobody computed.
+    saved[slot * REGS + SLOT_EPC] = saved[slot * REGS + SLOT_EPC] - 3
+    schedule()
+}

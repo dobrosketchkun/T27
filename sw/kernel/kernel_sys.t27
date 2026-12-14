@@ -1,0 +1,514 @@
+// Filesystem, descriptor, heap and process creation calls.
+
+// ── the file calls ───────────────────────────────────────────────────────
+//
+// Names cross the boundary as strings and data as counted words. Every call
+// resolves its path against the calling process's own directory, so nothing
+// here has any idea where "here" is.
+
+var rename_entry[DIR_ENTRY_WORDS]
+var rename_name[DIR_NAME_WORDS]
+
+func sys_open(slot, path, mode) -> word {
+    let root = proc_root[slot]
+    if copy_in(root, path, path_buffer, PATH_MAX_WORDS) < 0 { return -1 }
+    let fd = fd_claim(slot)
+    if fd < 0 {
+        return -1
+    }
+
+    var ref = -1
+    if mode == OPEN_READ {
+        ref = path_lookup(proc_dir[slot], path_buffer)
+        if ref < 0 {
+            return -1
+        }
+    } else {
+        if path_parent(proc_dir[slot], path_buffer) < 0 {
+            return -1
+        }
+        let where = walk_dir
+        name_copy(rename_name, walk_name)
+        ref = dir_lookup(where, rename_name)
+        if ref < 0 {
+            let first = alloc_zeroed()
+            if first < 0 {
+                return -1
+            }
+            ref = dir_make(where, rename_name, KIND_FILE, first, 0, 0)
+            if ref < 0 {
+                free_chain(first)
+                return -1
+            }
+        } else {
+            let entry = entry_at(ref)
+            if @(entry + DIR_OFF_KIND) != KIND_FILE {
+                return -1
+            }
+            if mode == OPEN_WRITE {
+                // Truncate. The first sector stays, so the chain is never
+                // empty and nothing else has to cope with a file of none.
+                let head = @(entry + DIR_OFF_START)
+                let rest = table_get(head)
+                if rest > 0 {
+                    free_chain(rest)
+                    table_set(head, TABLE_LAST)
+                }
+                @(entry_at(ref) + DIR_OFF_LENGTH) = 0
+                dir_dirty = 1
+            }
+        }
+    }
+
+    let s = stream_open_file(ref, mode)
+    if s < 0 {
+        return -1
+    }
+    fd_put(slot, fd, s)
+    return fd
+}
+
+var pipe_ends[2]
+
+func sys_pipe(slot, into) -> word {
+    if stream_pipe(pipe_ends) < 0 {
+        return -1
+    }
+    let r = fd_claim(slot)
+    if r < 0 {
+        stream_free(pipe_ends[0])
+        stream_free(pipe_ends[1])
+        return -1
+    }
+    fd_put(slot, r, pipe_ends[0])
+    let w = fd_claim(slot)
+    if w < 0 {
+        fd_close(slot, r)
+        stream_free(pipe_ends[1])
+        return -1
+    }
+    fd_put(slot, w, pipe_ends[1])
+    user_write(proc_root[slot], into, r)
+    user_write(proc_root[slot], into + 3, w)
+    return 0
+}
+
+func sys_dup(slot, fd) -> word {
+    let s = fd_stream(slot, fd)
+    if s < 0 {
+        return -1
+    }
+    let fresh = fd_claim(slot)
+    if fresh < 0 {
+        return -1
+    }
+    fd_put(slot, fresh, s)
+    return fresh
+}
+
+func sys_delete(slot, path) -> word {
+    if copy_in(proc_root[slot], path, path_buffer, PATH_MAX_WORDS) < 0 { return -1 }
+    if path_parent(proc_dir[slot], path_buffer) < 0 {
+        return -1
+    }
+    let ref = dir_lookup(walk_dir, walk_name)
+    if ref < 0 {
+        return -1
+    }
+    let entry = entry_at(ref)
+    if @(entry + DIR_OFF_KIND) != KIND_FILE {
+        return -1
+    }
+    free_chain(@(entry + DIR_OFF_START))
+    dir_release(ref)
+    dir_flush()
+    table_flush()
+    return 0
+}
+
+func sys_mkdir(slot, path) -> word {
+    if copy_in(proc_root[slot], path, path_buffer, PATH_MAX_WORDS) < 0 { return -1 }
+    if path_parent(proc_dir[slot], path_buffer) < 0 {
+        return -1
+    }
+    let parent = walk_dir
+    name_copy(rename_name, walk_name)
+    if dir_lookup(parent, rename_name) >= 0 {
+        return -1
+    }
+    let first = alloc_zeroed()
+    if first < 0 {
+        return -1
+    }
+    // Build both links before publishing the directory. Each entry occupies a
+    // sector, so even an empty directory needs two successful allocations.
+    if dir_make(first, ".", KIND_DIRECTORY, first, 0, 0) < 0 || dir_make(first, "..", KIND_DIRECTORY, parent, 0, 0) < 0 {
+        dir_flush()
+        free_chain(first)
+        return -1
+    }
+    if dir_make(parent, rename_name, KIND_DIRECTORY, first, 0, 0) < 0 {
+        dir_flush()
+        free_chain(first)
+        return -1
+    }
+    dir_flush()
+    table_flush()
+    return 0
+}
+
+func dir_is_empty(start) -> word {
+    let limit = dir_capacity(start)
+    var i = 0
+    while i < limit {
+        let ref = dir_ref(start, i)
+        if ref < 0 {
+            return 1
+        }
+        let entry = entry_at(ref)
+        if @(entry + DIR_OFF_KIND) != KIND_FREE {
+            if names_match(entry, ".") == 0 {
+                if names_match(entry, "..") == 0 {
+                    return 0
+                }
+            }
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func sys_rmdir(slot, path) -> word {
+    if copy_in(proc_root[slot], path, path_buffer, PATH_MAX_WORDS) < 0 { return -1 }
+    if path_parent(proc_dir[slot], path_buffer) < 0 {
+        return -1
+    }
+    let ref = dir_lookup(walk_dir, walk_name)
+    if ref < 0 {
+        return -1
+    }
+    let entry = entry_at(ref)
+    if @(entry + DIR_OFF_KIND) != KIND_DIRECTORY {
+        return -1
+    }
+    let start = @(entry + DIR_OFF_START)
+    if start == fs_root {
+        return -1
+    }
+    if dir_is_empty(start) == 0 {
+        return -1
+    }
+    free_chain(start)
+    dir_release(ref)
+    dir_flush()
+    table_flush()
+    return 0
+}
+
+func sys_rename(slot, from, to) -> word {
+    let root = proc_root[slot]
+    if copy_in(root, from, path_buffer, PATH_MAX_WORDS) < 0 { return -1 }
+    if path_parent(proc_dir[slot], path_buffer) < 0 {
+        return -1
+    }
+    let source_dir = walk_dir
+    if names_match(walk_name, ".") != 0 || names_match(walk_name, "..") != 0 {
+        return -1
+    }
+    name_copy(rename_name, walk_name)
+    let source = dir_lookup(source_dir, rename_name)
+    if source < 0 {
+        return -1
+    }
+    // The whole entry, copied out before anything moves: it keeps its dates,
+    // its mode and its sectors, because renaming a file does not change it.
+    copy_words(rename_entry, entry_at(source), DIR_ENTRY_WORDS)
+
+    if copy_in(root, to, path_other, PATH_MAX_WORDS) < 0 { return -1 }
+    if path_parent(proc_dir[slot], path_other) < 0 {
+        return -1
+    }
+    let target_dir = walk_dir
+    if names_match(walk_name, ".") != 0 || names_match(walk_name, "..") != 0 {
+        return -1
+    }
+    let existing = dir_lookup(target_dir, walk_name)
+    if existing == source {
+        return 0
+    }
+    let is_dir = rename_entry[DIR_OFF_KIND / 3] == KIND_DIRECTORY
+    let head = rename_entry[DIR_OFF_START / 3]
+    var parent_ref = -1
+    if is_dir {
+        // Walking upward also catches aliases such as a/child/../child.
+        var ancestor = target_dir
+        var steps = 0
+        while 1 == 1 {
+            if ancestor == head || steps >= fs_total {
+                return -1
+            }
+            if ancestor == fs_root {
+                break
+            }
+            ancestor = dir_parent(ancestor)
+            steps = steps + 1
+        }
+        parent_ref = dir_lookup(head, "..")
+        if parent_ref < 0 {
+            return -1
+        }
+    }
+    var old_head = 0
+    var fresh = existing
+    if existing >= 0 {
+        let entry = entry_at(existing)
+        if @(entry + DIR_OFF_KIND) != KIND_FILE || is_dir {
+            return -1
+        }
+        old_head = @(entry + DIR_OFF_START)
+        // Replacing an open destination would leave its buffered writers
+        // pointing at the replacement. Refuse until it has been closed.
+        var opened = 0
+        while opened < NSTREAM {
+            if stream_kind[opened] == STREAM_FILE && stream_entry[opened] == existing {
+                return -1
+            }
+            opened = opened + 1
+        }
+    } else {
+        if source_dir == target_dir {
+            fresh = source
+        } else {
+            fresh = dir_claim(target_dir)
+        }
+    }
+    if fresh < 0 {
+        return -1
+    }
+    copy_words(entry_at(fresh), rename_entry, DIR_ENTRY_WORDS)
+    name_copy(entry_at(fresh), walk_name)
+    dir_dirty = 1
+    if fresh != source {
+        dir_release(source)
+    }
+    if parent_ref >= 0 {
+        @(entry_at(parent_ref) + DIR_OFF_START) = target_dir
+        dir_dirty = 1
+    }
+    var s = 0
+    while s < NSTREAM {
+        if stream_kind[s] == STREAM_FILE && stream_entry[s] == source {
+            stream_entry[s] = fresh
+        }
+        s = s + 1
+    }
+    if old_head > 0 {
+        free_chain(old_head)
+    }
+    dir_flush()
+    table_flush()
+    return 0
+}
+
+func sys_stat(slot, path, into) -> word {
+    if copy_in(proc_root[slot], path, path_buffer, PATH_MAX_WORDS) < 0 { return -1 }
+    let ref = path_lookup(proc_dir[slot], path_buffer)
+    if ref < 0 {
+        return 0
+    }
+    copy_to_user(proc_root[slot], into, entry_at(ref), DIR_ENTRY_WORDS)
+    return 1
+}
+
+// What may be done with a file. The mode is a word of permission trits, laid
+// out by spec/filesystem.toml; nothing here interprets them beyond the one the
+// loader looks at before it will run something.
+func sys_mode(slot, path, mode) -> word {
+    if copy_in(proc_root[slot], path, path_buffer, PATH_MAX_WORDS) < 0 { return -1 }
+    let ref = path_lookup(proc_dir[slot], path_buffer)
+    if ref < 0 {
+        return -1
+    }
+    @(entry_at(ref) + DIR_OFF_MODE) = mode
+    entry_touch(ref)
+    return 0
+}
+
+func sys_chdir(slot, path) -> word {
+    if copy_in(proc_root[slot], path, path_buffer, PATH_MAX_WORDS) < 0 { return -1 }
+    let dir = path_dir(proc_dir[slot], path_buffer)
+    if dir < 0 {
+        return -1
+    }
+    proc_dir[slot] = dir
+    return 0
+}
+
+func sys_getcwd(slot, into, limit) -> word {
+    let path = cwd_path(proc_dir[slot])
+    var n = 0
+    while @(path + n * 3) != 0 {
+        n = n + 1
+    }
+    if n + 1 > limit {
+        return -1
+    }
+    copy_to_user(proc_root[slot], into, path, n + 1)
+    return n
+}
+
+func sys_space(slot, into) -> word {
+    user_write(proc_root[slot], into, fs_total - fs_data)
+    user_write(proc_root[slot], into + 3, free_sectors())
+    return 0
+}
+
+func sys_check(slot, into, repair) -> word {
+    check_owner = -1
+    var opened = 0
+    while opened < NSTREAM {
+        if stream_kind[opened] == STREAM_FILE { stream_finish_file(opened) }
+        opened = opened + 1
+    }
+    let problems = check_disk(repair)
+    let root = proc_root[slot]
+    user_write(root, into, check_lost)
+    user_write(root, into + 3, check_shared)
+    user_write(root, into + 6, fs_total)
+    user_write(root, into + 9, free_sectors())
+    return problems
+}
+
+// The search path, in order: here, then what somebody installed, then what
+// came with the system. Written down in spec/filesystem.toml rather than
+// guessed at, because the shell, the launcher and the installer all have to
+// agree about where a program lives -- and because a program that cannot be
+// found by the name somebody typed is the commonest way a shell feels broken.
+//
+// Installed before system, so that replacing one of ours is done by installing
+// a program with the same name and nothing else.
+func spawn_search(name) -> word {
+    var ref = search_dir("apps", name)
+    if ref < 0 {
+        ref = search_dir("system", name)
+    }
+    return ref
+}
+
+// One directory of the search path.
+func search_dir(where, name) -> word {
+    let dir = dir_named(fs_root, where)
+    if dir < 0 {
+        return -1
+    }
+    return dir_lookup(dir, name)
+}
+
+// More memory, in trytes. Returns the old end, which is where the caller's new
+// room begins -- the same shape the call has had since it was written down in
+// spec/syscalls.toml and never implemented, because until something needed to
+// hold a picture whose size it could not know, nothing needed it.
+//
+// Remove a heap mapping and prune empty page tables after a failed growth.
+func table_empty(table) -> word {
+    var i = 0
+    while i < PAGE_ENTRIES {
+        if @(table + i * 3) != 0 { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+func undo_heap_page(root, virtual) {
+    let top = entry_slot(root, (virtual >> (2 * PAGE_INDEX_TRITS)) % PAGE_ENTRIES)
+    if @top == 0 { return }
+    let middle = (@top >> PTE_PPN) * PAGE_TRYTES
+    let mid = entry_slot(middle, (virtual >> PAGE_INDEX_TRITS) % PAGE_ENTRIES)
+    if @mid != 0 {
+        let leaves = (@mid >> PTE_PPN) * PAGE_TRYTES
+        let leaf = entry_slot(leaves, virtual % PAGE_ENTRIES)
+        if @leaf != 0 { free_page(@leaf >> PTE_PPN) @leaf = 0 }
+        if table_empty(leaves) != 0 { free_page(page_of(leaves)) @mid = 0 }
+    }
+    if table_empty(middle) != 0 { free_page(page_of(middle)) @top = 0 }
+}
+
+// Failed growth restores the original mappings and break. Released user
+// allocations remain reusable within the process until its address space exits.
+func sys_sbrk(slot, trytes) -> word {
+    let old = proc_break[slot]
+    if trytes <= 0 {
+        return old
+    }
+    // Bound the user heap well below the balanced address wrap point.
+    if trytes > 14348907 || old > 14348907 - trytes { return -1 }
+    let want = old + trytes
+    let root = proc_root[slot]
+    var page = proc_break_page[slot]
+    let needed = page_of(want - 1)
+    let extra = needed + 1 - page
+    if extra > 0 && (domain_usage(slot, 1) + extra > limit_pages[slot] || free_page_count() < extra + 30) {
+        return policy_fail(slot, ERROR_QUOTA)
+    }
+    while page <= needed {
+        let fresh = alloc_page()
+        if fresh < 0 {
+            while page > proc_break_page[slot] {
+                page = page - 1
+                undo_heap_page(root, page)
+            }
+            return -1
+        }
+        clear_page(fresh)
+        if map_page(root, page, fresh) < 0 {
+            free_page(fresh)
+            undo_heap_page(root, page)
+            while page > proc_break_page[slot] {
+                page = page - 1
+                undo_heap_page(root, page)
+            }
+            return -1
+        }
+        page = page + 1
+    }
+    proc_break_page[slot] = page
+    proc_break[slot] = want
+    return old
+}
+
+func sys_spawn(slot, path, command, in, out, err) -> word {
+    if domain_usage(slot, 0) >= limit_processes[slot] { return policy_fail(slot, ERROR_QUOTA) }
+    if domain[slot] > 0 {
+        var free_slots = 0 var index = 0
+        while index < NPROC { if proc_state[index] == FREE { free_slots = free_slots + 1 } index = index + 1 }
+        if free_slots <= 3 { return policy_fail(slot, ERROR_QUOTA) }
+    }
+    let root = proc_root[slot]
+    if copy_in(root, path, spawn_name, PATH_MAX_WORDS) < 0 { return -1 }
+    var ref = path_lookup(proc_dir[slot], spawn_name)
+    if ref >= 0 && path_allowed(slot, path, 0) == 0 { return policy_fail(slot, ERROR_DENIED) }
+    if ref < 0 {
+        // Not here, so down the search path.
+        ref = spawn_search(spawn_name)
+        if ref < 0 {
+            return -1
+        }
+    }
+    copy_in(root, command, spawn_args, ARGS_WORDS)
+
+    let child = load_program(ref, spawn_name, slot)
+    if child < 0 {
+        return -1
+    }
+    proc_dir[child] = proc_dir[slot]
+    proc_parent[child] = slot
+    authority_inherit(child, slot)
+    proc_group[child] = proc_group[slot]
+    if spawn_group[slot] > 0 { proc_group[child] = spawn_group[slot] }
+    copy_words(proc_data[child], proc_data[slot], ENV_WORDS)
+    fd_hand_over(child, slot, in, out, err)
+    // The command line lands on the child's second page, which no program of a
+    // sane size reaches into.
+    copy_out(proc_root[child], ARGS_BASE, spawn_args, ARGS_WORDS)
+    return child
+}
