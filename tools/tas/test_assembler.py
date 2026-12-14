@@ -55,6 +55,36 @@ def test_wrapping_is_modular():
     assert t.wrap(-limit - 1, 27) == limit
 
 
+def test_word_emission_matches_trit_reference():
+    assembler = Assembler()
+    memory = {}
+    for width in range(isa.TRITS_PER_TRYTE, isa.TRITS_PER_WORD + 1, isa.TRITS_PER_TRYTE):
+        edge = t.max_magnitude(width)
+        for value in (edge - 1, edge, edge + 1, edge * 3 + 2, 0):
+            for signed in (value, -value):
+                assembler._write_word(memory, 7, signed)
+                trits = t.to_trits(signed, isa.TRITS_PER_WORD)
+                for i in range(isa.TRYTES_PER_WORD):
+                    at = i * isa.TRITS_PER_TRYTE
+                    assert memory[7 + i] == t.from_trits(trits[at:at + isa.TRITS_PER_TRYTE])
+
+
+def test_instruction_fields_do_not_overlap():
+    for fields in isa.FORMATS.values():
+        occupied = set()
+        for field in fields:
+            positions = set(range(field["lo"], field["lo"] + field["width"]))
+            assert not occupied.intersection(positions)
+            assert positions <= set(range(isa.TRITS_PER_WORD))
+            occupied.update(positions)
+
+
+def test_space_clears_overlapping_data_and_preserves_extent():
+    memory = assemble(".word 1, 2, 3\n.org 3\n.space 3\n.space 0\n")
+    assert set(memory) == set(range(12))
+    assert [word_at(memory, at) for at in range(0, 12, 3)] == [1, 0, 0, 0]
+
+
 def test_negation_flips_every_trit():
     for value in [0, 1, -1, 42, -9_999, 3_812_798_742_493]:
         a = t.to_trits(value, 27)

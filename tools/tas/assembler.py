@@ -32,7 +32,8 @@ from . import ternary as t
 from .generated import isa
 
 WORD_TRYTES = isa.TRYTES_PER_WORD
-WORD_TRITS = isa.TRITS_PER_WORD
+TRYTE_RADIX = 3 ** isa.TRITS_PER_TRYTE
+TRYTE_BIAS = TRYTE_RADIX // 2
 
 REGISTER = re.compile(r"^r(\d+)$", re.IGNORECASE)
 LABEL_DEF = re.compile(r"^([A-Za-z_.][\w.]*):$")
@@ -266,7 +267,7 @@ class Assembler:
             words = self._const(where, operands[0])
             if words < 0:
                 raise AsmError(where, ".space needs a non-negative count")
-            self.items.append(Item(where, address, WORD_TRYTES * words, data=["0"] * words))
+            self.items.append(Item(where, address, WORD_TRYTES * words))
             return address + WORD_TRYTES * words
 
         if name == ".string":
@@ -288,6 +289,10 @@ class Assembler:
         for item in self.items:
             if item.mnemonic is not None:
                 self._write_word(memory, item.address, self._encode(item))
+            elif not item.data:
+                # .space must also clear earlier data when .org moves back.
+                for address in range(item.address, item.address + item.trytes):
+                    memory[address] = 0
             else:
                 for i, expression in enumerate(item.data):
                     value = self._value(item.where, expression)
@@ -295,10 +300,11 @@ class Assembler:
         return memory
 
     def _write_word(self, memory: dict[int, int], address: int, value: int) -> None:
-        trits = t.to_trits(value, WORD_TRITS)
+        # Bias before divmod so each remainder falls in the balanced
+        # tryte range. Dropping the last carry wraps to the word width.
         for i in range(WORD_TRYTES):
-            lo = i * isa.TRITS_PER_TRYTE
-            memory[address + i] = t.from_trits(trits[lo : lo + isa.TRITS_PER_TRYTE])
+            value, digit = divmod(value + TRYTE_BIAS, TRYTE_RADIX)
+            memory[address + i] = digit - TRYTE_BIAS
 
     def _encode(self, item: Item) -> int:
         definition = isa.INSNS[item.mnemonic]
@@ -311,10 +317,13 @@ class Assembler:
             )
 
         fields = {f["name"]: f for f in isa.FORMATS[definition["format"]]}
+        # Fields are disjoint and the operands below are range checked.
+        # A signed field contributes its value times its place, without
+        # converting the whole instruction to and from individual trits.
         word = 0
         for f in fields.values():
             if f["kind"] == "opcode":
-                word = t.with_field(word, f["lo"], f["width"], definition["opcode"])
+                word += definition["opcode"] * t.POW3[f["lo"]]
 
         for name, text in zip(expected, item.operands):
             f = fields[name]
@@ -325,7 +334,7 @@ class Assembler:
                     item.where,
                     f"{name} = {value} does not fit in {f['width']} trits (±{limit})",
                 )
-            word = t.with_field(word, f["lo"], f["width"], value)
+            word += value * t.POW3[f["lo"]]
         return word
 
     def _operand(self, item: Item, f: dict, text: str) -> int:
