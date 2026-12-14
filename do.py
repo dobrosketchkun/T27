@@ -2045,6 +2045,17 @@ def cmd_soak(argv: list[str]) -> int:
     return subprocess.call([sys.executable, "-u", str(ROOT / "tests/reliability/soak.py")], cwd=ROOT)
 
 
+def python_tests() -> int:
+    # GUI and headless runs can use different Windows accounts. Never share
+    # pytest's numbered temp directories or cache between concurrent suites.
+    BUILD.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=BUILD, prefix="pytest-") as scratch:
+        return subprocess.call(
+            [sys.executable, "-m", "pytest", "-q", "--no-header",
+             "--basetemp", str(Path(scratch) / "tmp"), "-p", "no:cacheprovider",
+             "tas", "tcomp", "mkimage"], cwd=ROOT / "tools")
+
+
 def cmd_test(argv: list[str]) -> int:
     """test [fast|integration|full]: cumulative verification; default full."""
     group = argv[0] if argv else "full"
@@ -2054,9 +2065,7 @@ def cmd_test(argv: list[str]) -> int:
     stages = [
         ("spec", lambda: cmd_check([])),
         ("rust", lambda: cargo("test", "--quiet", "--locked")),
-        ("python", lambda: subprocess.call(
-            [sys.executable, "-m", "pytest", "-q", "--no-header", "tas", "tcomp", "mkimage"],
-            cwd=ROOT / "tools")),
+        ("python", python_tests),
     ]
     integration = [
         ("conformance", lambda: cmd_conformance([])),
