@@ -37,11 +37,8 @@ def run():
         "--disk", str(pressured), "--disk-out", str(recovered), "--frames", "740", "--mouse", "",
         "--screenshot", str(shot)], input=do.desktop_keys(script).encode(), capture_output=True, timeout=180)
     assert result.returncode == 0, result.stderr.decode(errors="replace")
-    from tfont.reader import read
-    origin = do.window_origin(2)
-    actual = "\n".join(read(shot, ROOT / "sw/font/screen.tfont",
-        at=(origin[0] + 14, origin[1] + 52), size=(5, 1)))
-    assert actual == "first", actual
+    from ui_reader import locate
+    assert locate(shot, "first", style=3) == (118, 248), shot
     tree = mkimage.read_tree(recovered.read_bytes())
     recovery = tree["recovery"][1]
     contents = {do._guest_text(recovery, name) for name in recovery}
