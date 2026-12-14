@@ -13,7 +13,16 @@ func main() {
     if syscall(SYS_AUTHORITY, 1, AUTH_SANDBOX, "/fill") < 0 { exit(1) }
     let fd = open("payload", OPEN_WRITE)
     if fd < 0 { exit(1) }
-    while write(fd, payload, 243) == 243 { payload[0] = payload[0] + FILL_STEP }
+    if FILL_LIMIT > 0 {
+        var remaining = FILL_LIMIT
+        while remaining > 0 {
+            if write(fd, payload, 243) != 243 { exit(1) }
+            payload[0] = payload[0] + FILL_STEP
+            remaining = remaining - 1
+        }
+    } else {
+        while write(fd, payload, 243) == 243 { payload[0] = payload[0] + FILL_STEP }
+    }
     close(fd)
     while 1 { yield() }
 }

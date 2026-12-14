@@ -2,6 +2,7 @@
 from pathlib import Path
 import argparse
 import json
+import random
 import re
 import statistics
 import subprocess
@@ -56,7 +57,7 @@ def presented_delays(trace, screenshot):
     return delays, blocked, totals
 
 
-def run(runs=1, varying=False):
+def run(runs=1, varying=False, sectors=0, stagger=False):
     do.require_conda_env()
     do.cargo_build_fast()
     tas = do.tas_module()
@@ -80,7 +81,7 @@ def run(runs=1, varying=False):
     image = mkimage.install(image, "latency", tas.to_texe(memory, asm.entry()), True)
     worker_paths = [Path(__file__).with_name("latwork.t27"), ROOT / "sw/ulib/urt.t27"]
     worker = do.tcomp_module().compile_sources(
-        [("load.t27", f"const FILL_STEP = {int(varying)}\n")] +
+        [("load.t27", f"const FILL_STEP = {int(varying)}\nconst FILL_LIMIT = {sectors}\n")] +
         [(p.as_posix(), p.read_text()) for p in worker_paths])
     worker_asm, worker_memory = tas.assemble_sources([("latwork.tasm", worker),
         ("urt.tasm", (ROOT / "sw/ulib/urt.tasm").read_text())], origin=tas.generated.isa.PROGRAM_BASE)
@@ -94,7 +95,9 @@ def run(runs=1, varying=False):
     host, guest, written, totals = [], [], [], []
     blocked = {"flush": [], "write": [], "sync": []}
     for trial in range(runs):
-        timings, delays, words, overlaps, charges = measure(disk, after, grid, trial, varying)
+        timings, delays, words, overlaps, charges = measure(disk, after, grid, trial, varying, stagger)
+        if sectors:
+            assert words == sectors * 243, f"trial {trial}: expected {sectors} sectors, wrote {words // 243}"
         host.extend(timings)
         for phase in blocked:
             blocked[phase].extend(overlaps[phase])
@@ -108,6 +111,8 @@ def run(runs=1, varying=False):
         "clock": "emulated milliseconds", "samples": guest, "worst_ms": max(guest),
         "median_ms": statistics.median(guest), "p95_ms": guest_p95,
         "filler_words_per_run": written,
+        "sector_limit": sectors, "stagger": stagger,
+        "keys_overlapping_flush": sum(delay > 0 for delay in blocked["flush"]),
         "varying_payload": varying, "incremental_flushes_per_run": totals,
         "limit_ms": 250, "load": "resumable fsck and restricted disk filler",
         "host_present_ms": {"samples": host, "median": statistics.median(host),
@@ -121,9 +126,19 @@ def run(runs=1, varying=False):
     return 0
 
 
-def measure(disk, after, grid, trial, varying):
+def key_script(trial, stagger):
+    # Vary the phase relative to checkpoints without adding typing time.
+    gaps = [2] * (len(TEXT) - 1)
+    if stagger:
+        gaps[:24] = [1, 3] * 12
+        random.Random(trial).shuffle(gaps)
+    return "latency\n" + "\0" * 180 + TEXT[0] + "".join(
+        "\0" * gap + letter for gap, letter in zip(gaps, TEXT[1:])) + "\0" * 80
+
+
+def measure(disk, after, grid, trial, varying, stagger=False):
     import mkimage
-    keys = "latency\n" + "\0" * 180 + "\0\0".join(TEXT) + "\0" * 80
+    keys = key_script(trial, stagger)
     shot = do.BUILD / "latency.ppm"
     result = subprocess.run([str(do.FAST_GUI), "--rom", str(do.build_rom()), "--disk", str(disk),
         "--trace-cells", grid, "--screenshot", str(shot),
@@ -154,7 +169,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--varying", action="store_true", help="give each filler sector a unique sequence number")
+    parser.add_argument("--sectors", type=int, default=0, help="require an exact filler volume, zero for continuous writes")
+    parser.add_argument("--stagger", action="store_true", help="vary key spacing per run at the same mean rate")
     args = parser.parse_args()
     if args.runs < 1:
         parser.error("--runs must be positive")
-    raise SystemExit(run(args.runs, args.varying))
+    if args.sectors < 0 or args.sectors == 1:
+        parser.error("--sectors must be zero or at least two")
+    raise SystemExit(run(args.runs, args.varying, args.sectors, args.stagger))
