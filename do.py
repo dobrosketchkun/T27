@@ -350,18 +350,23 @@ def build_rom() -> Path:
     return rom
 
 
-def build_texe(target: str) -> tuple[str, bytes, object]:
+def build_texe(target: str, *, timings=None) -> tuple[str, bytes, object]:
     """Compile, assemble and package one program. Returns its name, its
     executable, and the assembler, whose labels a symbol file needs."""
     tas = tas_module()
     isa = tas.generated.isa
     name, sources = program_sources(target)
+    started = time.perf_counter()
     sources = compile_language(sources, BUILD / "asm" / name)
+    assembled_from = time.perf_counter()
     try:
         assembler, memory = tas.assemble_files(sources, origin=isa.PROGRAM_BASE)
         texe = tas.to_texe(memory, assembler.entry())
     except (tas.AsmError, tas.ImageError) as error:
         sys.exit(f"tas ({target}): {error}")
+    if timings is not None:
+        timings.update(language_s=assembled_from - started,
+                       assembly_s=time.perf_counter() - assembled_from)
     BUILD.mkdir(parents=True, exist_ok=True)
     (BUILD / f"{name}.texe").write_bytes(texe)
     return name, texe, assembler
@@ -559,12 +564,13 @@ def _digest(parts) -> str:
     return h.hexdigest()
 
 
-def _boot_compile(directory: Path) -> tuple[str, float]:
+def _boot_compile(directory: Path) -> tuple[str, float, dict]:
     start = time.perf_counter()
-    name, _, assembler = build_texe(str(directory))
+    timings = {}
+    name, _, assembler = build_texe(str(directory), timings=timings)
     if directory == KERNEL:
         write_symbols(name, assembler)
-    return name, time.perf_counter() - start
+    return name, time.perf_counter() - start, timings
 
 
 def _replace(path: Path, data: bytes) -> None:
@@ -653,9 +659,11 @@ def prepare_boot(fresh: bool, stats: dict) -> list[str]:
     if jobs > 1:
         from concurrent.futures import ProcessPoolExecutor
         with ProcessPoolExecutor(max_workers=jobs) as pool:
-            stats["compiled"] = dict(pool.map(_boot_compile, pending))
+            built = list(pool.map(_boot_compile, pending))
     else:
-        stats["compiled"] = dict(map(_boot_compile, pending))
+        built = list(map(_boot_compile, pending))
+    stats["compiled"] = {name: elapsed for name, elapsed, _ in built}
+    stats["phases"] = {name: timings for name, _, timings in built}
     stats["compile_s"] = time.perf_counter() - start
     start = time.perf_counter()
     current = {}

@@ -34,7 +34,7 @@ def test_incremental_boot(tmp_path, monkeypatch):
         if path == do.KERNEL:
             for suffix in ("tsym", "tline"):
                 (tmp_path / f"kernel.{suffix}").write_bytes(b"map")
-        return name, 0
+        return name, 0, {"language_s": 1, "assembly_s": 2}
 
     monkeypatch.setattr(do, "program_sources", sources)
     monkeypatch.setattr(do, "_boot_compile", compile_target)
@@ -43,6 +43,7 @@ def test_incremental_boot(tmp_path, monkeypatch):
         stats = {}
         do.prepare_boot(False, stats)
         assert set(stats["compiled"]) == set(expected)
+        assert stats["phases"] == {name: {"language_s": 1, "assembly_s": 2} for name in expected}
         assert stats["install"] == action
 
     all_names = ["kernel", "one", "two"]
