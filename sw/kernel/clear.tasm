@@ -32,9 +32,38 @@ fw_done:
 
 ; copy_words(a0 = to, a1 = from, a2 = count). Same reasoning as above: the
 ; compiler keeps three locals on the stack and reloads them every step. Bulk
-; movement between a kernel buffer and a user page goes through here, which is
-; what keeps reading a file from costing a thousand instructions a word.
+; movement between a kernel buffer and a user page goes through here. Nine
+; words divide a sector evenly. Keep the original forward load/store order.
 copy_words:
+        br3   a2, cp_done, cp_done, cp_start
+cp_start:
+        addi  a2, a2, -8
+        br3   a2, cp_tail, cp_tail, cp_block
+cp_block:
+        ldw   t0, a1, 0
+        stw   t0, a0, 0
+        ldw   t0, a1, 3
+        stw   t0, a0, 3
+        ldw   t0, a1, 6
+        stw   t0, a0, 6
+        ldw   t0, a1, 9
+        stw   t0, a0, 9
+        ldw   t0, a1, 12
+        stw   t0, a0, 12
+        ldw   t0, a1, 15
+        stw   t0, a0, 15
+        ldw   t0, a1, 18
+        stw   t0, a0, 18
+        ldw   t0, a1, 21
+        stw   t0, a0, 21
+        ldw   t0, a1, 24
+        stw   t0, a0, 24
+        addi  a0, a0, 27
+        addi  a1, a1, 27
+        addi  a2, a2, -9
+        br3   a2, cp_tail, cp_tail, cp_block
+cp_tail:
+        addi  a2, a2, 8
         br3   a2, cp_done, cp_done, cp_step
 cp_step:
         ldw   t0, a1, 0

@@ -34,6 +34,30 @@ func head_boundaries() {
     command("head", "head -n 1 /lines", text, 0)
     command("head", "head -n 0 /lines", "", 0)
 }
+// Exercise every kernel copy tail and unaligned transfers across sectors.
+func transfer_boundaries() {
+    var data[243] var result[245] var i = 0
+    while i < 243 { data[i] = i - 121 i = i + 1 }
+    let out = open("/transfers", OPEN_WRITE)
+    var n = 1
+    while n <= 243 {
+        need(write(out, data, n) == n)
+        n = n + 1
+    }
+    need(close(out) == 0)
+    let input = open("/transfers", OPEN_READ)
+    n = 1
+    while n <= 243 {
+        result[0] = 999 result[n + 1] = -999
+        need(read(input, result + 3, n) == n)
+        need(result[0] == 999 && result[n + 1] == -999)
+        i = 0
+        while i < n { need(result[i + 1] == data[i]) i = i + 1 }
+        n = n + 1
+    }
+    need(read(input, result, 1) == 0)
+    need(close(input) == 0)
+}
 func binary_comparison() {
     var data[244] var i = 0
     while i < 244 { data[i] = i - 100 i = i + 1 }
@@ -77,6 +101,7 @@ func main() {
     command("tee", "tee /copy", "pear\napple\napple\nbanana", 0)
     command("cmp", "cmp /input /copy", "", 0)
     binary_comparison()
+    transfer_boundaries()
     fixture("/other", "different")
     command("cmp", "cmp /input /other", "", 1)
     command("cat", "cat /missing", "", 2)
