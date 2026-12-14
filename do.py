@@ -716,14 +716,24 @@ def cmd_boot(argv: list[str]) -> int:
     if rest and rest[0] == "--":
         rest = rest[1:]
 
-    args = prepare_boot(fresh, stats)
+    # Cargo writes build/rust independently of the guest image. Still let
+    # Cargo validate its inputs on every launch, including toolchain changes.
+    from concurrent.futures import ThreadPoolExecutor
+
+    def build_frontend():
+        start = time.perf_counter()
+        # Match the workspace build used by the other commands. Selecting
+        # a single package can change Cargo's unified dependency features.
+        cargo_build_fast()
+        return time.perf_counter() - start
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        frontend = pool.submit(build_frontend)
+        args = prepare_boot(fresh, stats)
+        stats["prepare_s"] = time.perf_counter() - started
+        stats["cargo_s"] = frontend.result()
     disk = BUILD / "disk.timg"
-    cargo_start = time.perf_counter()
-    # The optimised build, for both windows and terminals: somebody is sitting
-    # at this one, and the debug emulator is about five times slower.
-    cargo_build_fast()
-    stats.update(cargo_s=time.perf_counter() - cargo_start,
-                 launch_s=time.perf_counter() - started)
+    stats["launch_s"] = time.perf_counter() - started
     if os.environ.get("T27_TIMINGS"):
         print(json.dumps(stats), file=sys.stderr, flush=True)
     # A person's session starts now, so the dates on the files they write mean

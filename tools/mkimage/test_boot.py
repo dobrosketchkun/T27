@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import sys
+from threading import Event
 
 import pytest
 import mkimage
@@ -9,6 +10,49 @@ from tas.generated import isa
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import do
+
+
+@pytest.mark.parametrize("screen", [False, True])
+def test_boot_overlaps_native_build_and_image(monkeypatch, tmp_path, screen):
+    compiling, preparing, finished = Event(), Event(), Event()
+
+    def build(*args):
+        assert args == ("build", "--quiet", "--release")
+        compiling.set()
+        assert preparing.wait(5)
+        finished.set()
+        return 0
+
+    def prepare(fresh, stats):
+        assert fresh
+        preparing.set()
+        assert compiling.wait(5)
+        return ["--disk", str(tmp_path / "disk.timg"), "--symbols", "kernel.tsym"]
+
+    def launch(args):
+        assert finished.is_set()
+        assert args[0] == str(do.FAST_GUI if screen else do.FAST_CLI)
+        assert ("--symbols" in args) == (not screen)
+        assert args[-1] == "--stats"
+        return 7
+
+    monkeypatch.setattr(do, "BUILD", tmp_path)
+    monkeypatch.setattr(do, "cargo", build)
+    monkeypatch.setattr(do, "prepare_boot", prepare)
+    monkeypatch.setattr(do.subprocess, "call", launch)
+    flags = ["--screen"] if screen else []
+    assert do.cmd_boot(flags + ["--fresh", "--", "--stats"]) == 7
+    monkeypatch.setattr(do, "cargo", lambda *args: 1)
+    with pytest.raises(SystemExit, match="cargo build"):
+        do.cmd_boot(flags + ["--fresh"])
+    monkeypatch.setattr(do, "cargo", build)
+
+    def failed_image(fresh, stats):
+        raise SystemExit("broken image")
+
+    monkeypatch.setattr(do, "prepare_boot", failed_image)
+    with pytest.raises(SystemExit, match="broken image"):
+        do.cmd_boot(flags)
 
 
 def test_panel_times():
