@@ -1,6 +1,7 @@
 """Measure boot preparation in an isolated build tag. Add --screen for native frames."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -17,6 +18,61 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import do
+
+
+def panel_times(lines):
+    """Match the verified final panel against successful native presents."""
+    frames = []
+    for elapsed, line in lines:
+        match = re.fullmatch(rb"present us=(\d+) cells=([0-9a-f]{16})", line.strip())
+        if match:
+            frames.append((elapsed, int(match[1]), match[2]))
+    if not frames:
+        raise RuntimeError("missing desktop presentation trace")
+    return next((wall, us) for wall, us, pixels in frames if pixels == frames[-1][2])
+
+
+def warm_desktop():
+    """Time the actual boot command, including Python startup and Cargo.
+
+    Receipt of the trace line is an upper bound on presentation. Match only
+    the stable controls, excluding the live clock and the mouse pointer.
+    """
+    from ui_reader import locate
+
+    shot = do.BUILD / "warm-desktop.ppm"
+    args = [sys.executable, str(ROOT / "do.py"), "boot", "--screen", "--",
+            "--stats", "--frames", "120", "--mouse", "", "--trace-cells", "0,0,360,48,1",
+            "--screenshot", str(shot)]
+    env = dict(os.environ, T27_TIMINGS="1")
+    shot.unlink(missing_ok=True)
+    lines = []
+
+    def record(stream):
+        for line in stream:
+            lines.append((time.perf_counter() - start, line))
+
+    with ThreadPoolExecutor(max_workers=1) as reader:
+        start = time.perf_counter()
+        with subprocess.Popen(args, cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.PIPE) as process:
+            trace = reader.submit(record, process.stderr)
+            try:
+                status = process.wait(timeout=120)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                raise
+            trace.result()
+    if status:
+        raise RuntimeError(b"".join(line for _, line in lines).decode(errors="replace"))
+    stats = next((json.loads(line) for _, line in lines if line.startswith(b"{")), None)
+    if not stats or stats["compiled"] or stats["install"] != "unchanged":
+        raise RuntimeError(f"expected a warm desktop launch, got {stats}")
+    for label in ("Applications", "Terminal", "Files"):
+        if locate(shot, label, [0, 0, 360, 48]) is None:
+            raise RuntimeError(f"missing desktop control {label}")
+    wall, guest = panel_times(lines)
+    return {"command_to_panel_s": wall, "emulator_to_panel_us": guest, "boot": stats}
 
 
 def rebuild_trials(report, runs, output):
@@ -152,6 +208,15 @@ def main():
         report["guest_instructions"] = int(re.search(r"(\d+) instructions over", trace)[1])
     if options.workloads:
         workloads(report, Path(args[args.index("--rom") + 1]), disk, options.runs)
+    if options.screen:
+        # The real command persists its disk. Run after the repeatable fixtures.
+        launches = report["warm_desktop"] = []
+        for _ in range(options.runs):
+            launches.append(warm_desktop())
+            print(f'Command to desktop controls {launches[-1]["command_to_panel_s"]:.3f}s', flush=True)
+            output.write_text(json.dumps(report, indent=2), encoding="utf-8")
+        report["command_to_panel_median_s"] = statistics.median(
+            trial["command_to_panel_s"] for trial in launches)
     output.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
 

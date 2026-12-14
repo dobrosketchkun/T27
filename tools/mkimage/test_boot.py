@@ -11,6 +11,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import do
 
 
+def test_panel_times():
+    from bench_boot import panel_times
+
+    lines = [(0.1, b"t27-gui: first guest frame in 10 us\n"),
+             (0.2, b"present us=100 cells=0000000000000000\n"),
+             (0.3, b"present us=200 cells=abcdef0123456789\r\n"),
+             (0.4, b"present us=300 cells=abcdef0123456789\n"),
+             (0.5, b"present us=400 cells=incomplete")]
+    assert panel_times(lines) == (0.3, 200)
+    with pytest.raises(RuntimeError, match="missing desktop"):
+        panel_times(lines[:1])
+
+
 def test_incremental_boot(tmp_path, monkeypatch):
     monkeypatch.setenv("T27_JOBS", "1")
     monkeypatch.setattr(do, "BUILD", tmp_path)
@@ -27,8 +40,11 @@ def test_incremental_boot(tmp_path, monkeypatch):
         path = Path(target)
         return path.name, [shared, path] if path in targets else [shared]
 
+    calls = []
+
     def compile_target(path):
         name = path.name
+        calls.append(name)
         data = bytes(isa.TEXE_HEADER_TRYTES * 2) + mkimage._words([1, 2, 3])
         (tmp_path / f"{name}.texe").write_bytes(data)
         if path == do.KERNEL:
@@ -41,7 +57,9 @@ def test_incremental_boot(tmp_path, monkeypatch):
 
     def boot(expected, action):
         stats = {}
+        calls.clear()
         do.prepare_boot(False, stats)
+        assert sorted(calls) == sorted(expected)
         assert set(stats["compiled"]) == set(expected)
         assert stats["phases"] == {name: {"language_s": 1, "assembly_s": 2} for name in expected}
         assert stats["install"] == action
