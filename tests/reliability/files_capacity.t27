@@ -1,0 +1,22 @@
+func capacity_check(ok, step) {
+    if ok == 0 { puts("FAIL capacity ") putnum(step) putc(10) exit(1) }
+}
+func main() {
+    ui_forget()
+    search_field = ui_field(0, 0, 300)
+    main_list = ui_list(0, 0, 900, 450)
+    ui_copy(here, "/wide")
+    let query = field_at(search_field)
+    @query = 0
+    capacity_check(gather() == BASE_ROWS && listing_partial && snapshot_count < 0, 1)
+    ui_copy(query, "zz-last")
+    let start = ticks()
+    capacity_check(filter_rows() == 1 && ui_same(name_at[0], "zz-last"), 2)
+    puts("last entry scan ms=") putnum(ticks() - start) putc(10)
+    capacity_check(listing_partial == 0 && listing_failed == 0 && snapshot_count < 0, 3)
+    ui_copy(query, "no-such-entry")
+    capacity_check(filter_rows() == 0 && listing_failed == 0 && listing_partial == 0, 4)
+    ui_copy(query, "item-00000")
+    capacity_check(filter_rows() == 1 && ui_same(name_at[0], "item-00000"), 5)
+    puts("capacity checks passed\n") exit(0)
+}

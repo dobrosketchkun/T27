@@ -8,7 +8,7 @@ sys.path.insert(0, str(ROOT))
 import do
 
 
-def guest_test(target, original_main, fixture_name, success, extra="", ram=None, persist=False, programs=(), emulator_args=(), timeout=180, max_steps=2000000000):
+def guest_test(target, original_main, fixture_name, success, extra="", ram=None, persist=False, programs=(), emulator_args=(), timeout=180, max_steps=2000000000, populate=None):
     do.require_conda_env()
     do.BUILD.mkdir(parents=True, exist_ok=True)
     tas = do.tas_module()
@@ -35,8 +35,11 @@ def guest_test(target, original_main, fixture_name, success, extra="", ram=None,
     _, kernel, _ = do.build_texe("sw/kernel")
     _, shell, _ = do.build_texe("sw/user/sh")
     additional = [(name, do.build_texe("sw/user/" + name)[1]) for name in programs]
-    image.write_bytes(mkimage.build(kernel, [("sh", shell),
-        ("guest-check", tas.to_texe(memory, asm.entry()))] + additional, []))
+    tree = mkimage._system_tree([("sh", shell),
+        ("guest-check", tas.to_texe(memory, asm.entry()))] + additional, [], {})
+    if populate is not None:
+        populate(mkimage, tree)
+    image.write_bytes(mkimage.build_tree(kernel, tree))
     output_path = do.BUILD / (fixture_name + "-output.log")
     with output_path.open("wb") as output_file:
         result = subprocess.run(
