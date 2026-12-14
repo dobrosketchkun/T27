@@ -7,6 +7,49 @@ sys.path.insert(0, str(ROOT))
 import do
 
 
+def archive_window():
+    tas = do.tas_module()
+    import mkimage
+    _, paths = do.program_sources("sw/app/archives")
+    sources = [(p.as_posix(), p.read_text(encoding="utf-8").replace("func main()", "func original_main()"))
+               for p in paths if p.suffix == ".t27"]
+    fixture = Path(__file__).with_name("archive_window.t27")
+    sources.append((fixture.as_posix(), fixture.read_text(encoding="utf-8")))
+    code = do.tcomp_module().compile_sources(sources)
+    asm, memory = tas.assemble_sources([("archive-window.tasm", code)] +
+        [(p.as_posix(), p.read_text()) for p in paths if p.suffix == ".tasm"],
+        origin=tas.generated.isa.PROGRAM_BASE)
+
+    def archive(count):
+        words = list(map(ord, "T27AR1"))
+        for i in range(count):
+            name = f"entry-{1000 + i}-abcdefghijklmnopqrstuvwxyz.txt"
+            words.extend([tas.generated.isa.KIND_FILE, len(name), 0, 4, *map(ord, name)])
+        words.append(0)
+        checksum = 0
+        for word in words:
+            checksum = (checksum * 257 + word) % 1_000_000_007
+        return ("file", mkimage._words(words + [checksum]), False)
+
+    programs = [("session", tas.to_texe(memory, asm.entry())), ("archive", do.build_texe("sw/user/archive")[1])]
+    files = {"small.t27ar": archive(1), "sample.t27ar": archive(128), "wide.t27ar": archive(751),
+             "broken.t27ar": ("file", mkimage._words([0] * 6), False)}
+    tree = mkimage._system_tree(programs, do.system_files(), files)
+    disk = do.BUILD / "archive-window.timg"
+    after = do.BUILD / "archive-window-after.timg"
+    disk.write_bytes(mkimage.build_tree(do.build_texe("sw/kernel")[1], tree))
+    result = subprocess.run([str(do.FAST_GUI), "--rom", str(do.build_rom()), "--disk", str(disk),
+        "--disk-out", str(after), "--frames", "650", "--mouse", ""],
+        input=b"\0" * 55 + b"\x1b", capture_output=True, timeout=180)
+    assert result.returncode == 0, result.stderr
+    tree = mkimage.read_tree(after.read_bytes())
+    report = tree["archive-result"][1]
+    code, elapsed, rows = [mkimage._word_at(report, i) for i in range(3)]
+    assert code == 0 and rows == 751, (code, elapsed, rows)
+    assert not any(name.startswith(".archive-log-") for name in tree)
+    print(f"ok: archive cancellation, retry, errors, late cancel, {rows} entries, 128 in {elapsed} guest ms", flush=True)
+
+
 def run(image=None):
     do.require_conda_env()
     if image is None:
@@ -57,6 +100,7 @@ def run(image=None):
     assert "backup.t27ar" in tree["workspace"][1]
     assert do._guest_text(tree["workspace"][1]["restored"][1], "note") == "important\n"
     print("ok: graphical archive create and extraction", flush=True)
+    archive_window()
     # Open a selected document through Files and the real delegation broker.
     script = "echo original > /workspace/delegated\nfiles /workspace\n" + "\0" * 350 + "\x01updated\x13"
     mouse = ";".join(["400,303,-"] * 220 + ["400,303,l", "400,303,-"] + ["400,303,-"] * 4 + ["400,303,l", "400,303,-"])

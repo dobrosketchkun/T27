@@ -1,8 +1,78 @@
 // The native archive command owns format validation and file operations.
 var archive_field = -1 var folder_field = -1 var contents = -1 var status = -1
 var inspect_button = -1 var create_button = -1 var extract_button = -1 var cancel_button = -1
-var worker = -1 var operation = 0 var started = 0 var log_path[243] var note[324]
-var lines[729 * 243] var rows[729] var row_count = 0
+var choose = -1 var choose_folder = -1
+var worker = -1 var output = -1 var operation = 0 var started = 0 var note[324]
+var prior_focus = -1 var last_second = -1
+var rows = 0 var row_count = 0 var capacity = 0 var partial = 0
+var incoming[SECTOR_WORDS] var pending[PATH_MAX_WORDS] var used = 0
+
+func archive_clear() {
+    ui_list_rows(contents, 0, 0)
+    list_top[contents] = 0
+    while row_count > 0 { row_count = row_count - 1 free(rows[row_count]) }
+    free(rows) rows = 0 capacity = 0 partial = 0 used = 0
+}
+
+// A pipe read can split a path anywhere. Keep only complete, terminated
+// strings in the list and grow the pointer table independently of the text.
+func archive_row() {
+    if row_count == capacity {
+        var next = capacity * 2
+        if next == 0 { next = 64 }
+        let table = try_alloc(next * 3)
+        if table == 0 { partial = 1 return }
+        var i = 0
+        while i < row_count { @(table + i * 3) = rows[i] i = i + 1 }
+        free(rows) rows = table capacity = next
+        ui_list_rows(contents, rows, row_count)
+    }
+    let text = try_alloc((used + 1) * 3)
+    if text == 0 { partial = 1 return }
+    pending[used] = 0
+    ui_copy(text, pending)
+    rows[row_count] = text row_count = row_count + 1 used = 0
+}
+
+func archive_read_output() -> word {
+    let got = read(output, incoming, SECTOR_WORDS)
+    // Continue draining after allocation failure so the writer can finish.
+    var i = 0
+    while i < got && partial == 0 {
+        let c = incoming[i]
+        if c == 10 { archive_row() }
+        else {
+            if used == PATH_MAX_WORDS - 1 { partial = 1 break }
+            pending[used] = c used = used + 1
+        }
+        i = i + 1
+    }
+    if got == 0 && used > 0 && partial == 0 { archive_row() }
+    return got
+}
+
+func archive_controls(idle) {
+    wid_enabled[archive_field] = idle wid_enabled[folder_field] = idle
+    wid_enabled[choose] = idle wid_enabled[choose_folder] = idle
+    wid_enabled[inspect_button] = idle wid_enabled[create_button] = idle wid_enabled[extract_button] = idle
+    wid_enabled[cancel_button] = 1 - idle
+}
+
+func archive_progress(seconds) {
+    last_second = seconds
+    if operation == 0 {
+        ui_copy(note, "Inspecting | ") ui_number(note, length_of(note), row_count)
+        ui_append(note, " entries | ")
+    }
+    if operation == 1 { ui_copy(note, "Creating archive | ") }
+    if operation == 2 { ui_copy(note, "Extracting archive | ") }
+    ui_number(note, length_of(note), seconds)
+    ui_append(note, " s | Escape cancels")
+    wid_label[status] = note
+    if list_count[contents] != row_count { ui_list_rows(contents, rows, row_count) ui_paint(contents) }
+    if seconds > 0 { ui_show(status) }
+}
+
 func archive_start(action) {
     if worker >= 0 { return }
     if @field_at(archive_field) == 0 { wid_label[status] = "Choose an archive file first" ui_show(status) return }
@@ -11,69 +81,110 @@ func archive_start(action) {
     if action == 0 { ui_append(command, "list ") }
     if action == 1 {
         if @field_at(folder_field) == 0 { wid_label[status] = "Enter a source folder" ui_show(status) return }
-        if ui_file_extension(field_at(archive_field), ".t27ar", FIELD_MAX) < 0 { wid_label[status] = "Archive name is too long" ui_show(status) return }
+        if ui_file_extension(field_at(archive_field), ".t27ar", FIELD_STORAGE) < 0 { wid_label[status] = "Archive name is too long" ui_show(status) return }
         field_length[archive_field] = length_of(field_at(archive_field)) field_reset(archive_field) ui_show(archive_field)
-        if stat(field_at(archive_field), info) > 0 {
+        let exists = stat(field_at(archive_field), info)
+        if exists < 0 { wid_label[status] = "Cannot check archive destination" ui_show(status) return }
+        if exists > 0 {
             if ui_confirm("Replace this archive?", field_at(archive_field), "Replace archive") == 0 { return }
         }
         ui_append(command, "create ")
     }
-    if action == 2 { ui_append(command, "extract ") }
-    if quote_word(command, field_at(archive_field), 729) < 0 { return }
+    if action == 2 {
+        if @field_at(folder_field) == 0 { wid_label[status] = "Enter a new destination folder" ui_show(status) return }
+        ui_append(command, "extract ")
+    }
+    if quote_word(command, field_at(archive_field), 729) < 0 { wid_label[status] = "Archive path is too long for this command" ui_show(status) return }
     if action != 0 {
         ui_append(command, " ")
-        if quote_word(command, field_at(folder_field), 729) < 0 { return }
+        if quote_word(command, field_at(folder_field), 729) < 0 { wid_label[status] = "Paths are too long for this command" ui_show(status) return }
     }
-    let log = open(log_path, OPEN_WRITE)
-    if log < 0 { wid_label[status] = "Cannot create operation log in this workspace" ui_show(status) return }
-    worker = spawn("/system/archive", command, -1, log, log) close(log)
-    if worker < 0 { wid_label[status] = "Cannot start archive command" ui_show(status) return }
-    operation = action started = ticks()
-    wid_enabled[archive_field] = 0 wid_enabled[folder_field] = 0
-    wid_enabled[inspect_button] = 0 wid_enabled[create_button] = 0 wid_enabled[extract_button] = 0
-    wid_enabled[cancel_button] = 1
-    row_count = 0 ui_list_rows(contents, rows, 0) ui_draw()
+    var ends[2]
+    if pipe(ends) < 0 { wid_label[status] = "Cannot open archive output pipe" ui_show(status) return }
+    worker = spawn("/system/archive", command, -1, ends[1], ends[1])
+    close(ends[1])
+    if worker < 0 { close(ends[0]) wid_label[status] = "Cannot start archive command" ui_show(status) return }
+    output = ends[0] operation = action started = ticks()
+    prior_focus = wid_focus wid_focus = cancel_button
+    archive_controls(0) archive_clear()
+    list_empty[contents] = "Operation running"
+    archive_progress(0) ui_draw()
 }
-func archive_log() {
-    row_count = 0
-    let fd = open(log_path, OPEN_READ)
-    if fd < 0 { return }
-    var c[1] var col = 0
-    while read(fd, c, 1) == 1 {
-        if row_count >= 728 { wid_label[status] = "List exceeds 728 entries; use archive list in Terminal for full output" break }
-        if c[0] == 10 || col >= 241 {
-            lines[row_count * 243 + col] = 0 rows[row_count] = lines + row_count * 243 * 3
-            row_count = row_count + 1 col = 0
-            if c[0] == 10 { continue }
-        }
-        lines[row_count * 243 + col] = c[0] col = col + 1
+
+// A late Cancel can arrive after the child has already exited. Drain its
+// remaining output and report the actual exit status in that case.
+func archive_finish(cancel, failed) {
+    var stopped = 0
+    if cancel {
+        if kill(worker) == 0 { stopped = 1 }
+        else { while archive_read_output() > 0 { } }
     }
-    if col > 0 && row_count < 729 { lines[row_count * 243 + col] = 0 rows[row_count] = lines + row_count * 243 * 3 row_count = row_count + 1 }
-    close(fd) ui_list_rows(contents, rows, row_count) list_top[contents] = 0
+    close(output) output = -1
+    let result = wait(worker) worker = -1
+    archive_controls(1) wid_focus = prior_focus
+    wid_label[status] = "Complete"
+    list_empty[contents] = "No entries to display"
+    if partial { wid_label[status] = "Incomplete listing. Use archive list in Terminal for full output." }
+    if result != 0 {
+        wid_label[status] = "Archive command failed. See details below."
+        if partial || row_count == 0 { wid_label[status] = "Archive command failed. Details unavailable." }
+    }
+    if stopped {
+        wid_label[status] = "Cancelled"
+        if operation == 1 { wid_label[status] = "Creation stopped. A staging file may remain." }
+        if operation == 2 { wid_label[status] = "Extraction stopped. The new folder may be incomplete." }
+    }
+    if failed { wid_label[status] = "Cannot read archive results. Check for partial output." }
+    ui_list_rows(contents, rows, row_count)
+    ui_draw()
 }
-func archive_cancel() {
-    if worker < 0 { return }
-    kill(worker) wait(worker) worker = -1
-    archive_controls()
-    wid_label[status] = "Cancelled. Partial new folder or staging file may remain; existing files kept."
-    archive_log() ui_draw()
+
+// Give input priority over a full pipe. Limit each turn to one sector and
+// sleep until input, output (including EOF), or the next visible clock tick.
+func archive_event() -> word {
+    if worker < 0 {
+        var idle[4]
+        idle[0] = WAIT_WINDOW idle[1] = 0
+        var count = 1
+        if ui_help_pid >= 0 { idle[2] = WAIT_CHILD idle[3] = ui_help_pid count = 2 }
+        wait_set(idle, count, -1)
+        return ui_event_within(0)
+    }
+    var interests[4]
+    interests[0] = WAIT_WINDOW interests[1] = 0
+    interests[2] = WAIT_READ interests[3] = output
+    let elapsed = ticks() - started
+    let seconds = divide(elapsed, 1000)
+    if seconds != last_second { archive_progress(seconds) }
+    let ready = wait_set(interests, 2, 1000 - modulo(elapsed, 1000))
+    if ready == 1 { return ui_event_within(0) }
+    if ready < 0 { archive_finish(1, 1) }
+    if ready == 2 {
+        let got = archive_read_output()
+        if got <= 0 { archive_finish(got < 0, got < 0) }
+    }
+    ui_key = 0
+    return UI_NOTHING
 }
-func archive_controls() {
-    wid_enabled[archive_field] = 1 wid_enabled[folder_field] = 1
-    wid_enabled[inspect_button] = 1 wid_enabled[create_button] = 1 wid_enabled[extract_button] = 1 wid_enabled[cancel_button] = 0
+
+func archive_set_path(id, path) {
+    field_length[id] = copy_line(field_at(id), path, FIELD_STORAGE)
+    field_reset(id)
 }
-func main() {
+
+func archive_setup() {
     if ui_open("Archive Manager", 900, 580) < 0 { exit(1) }
     ui_minimum(740, 400)
     let heading = ui_heading(0, 0, "Native archives") ui_pack(heading, -1, 1, 36)
     let label = ui_label(0, 0, "Archive file (.t27ar added when creating)") ui_pack(label, -1, 1, 24)
     let path_row = ui_panel(0, 0, 100, 56) ui_pack(path_row, -1, 1, 56)
-    let choose = ui_button(0, 0, 96, 32, "Choose...") ui_pack(choose, path_row, 4, 96)
+    choose = ui_button(0, 0, 96, 32, "Choose...") ui_pack(choose, path_row, 4, 96)
     archive_field = ui_field(0, 0, 600) ui_pack(archive_field, path_row, 0, 0)
     let destination = ui_label(0, 0, "Folder: existing source for Create; new destination for Extract") ui_pack(destination, -1, 1, 24)
     let folder_row = ui_panel(0, 0, 100, 56) ui_pack(folder_row, -1, 1, 56)
-    let choose_folder = ui_button(0, 0, 96, 32, "Choose...") ui_pack(choose_folder, folder_row, 4, 96)
+    choose_folder = ui_button(0, 0, 96, 32, "Choose...") ui_pack(choose_folder, folder_row, 4, 96)
     folder_field = ui_field(0, 0, 600) ui_pack(folder_field, folder_row, 0, 0)
+    field_limit[archive_field] = FIELD_STORAGE - 1 field_limit[folder_field] = FIELD_STORAGE - 1
     let actions = ui_panel(0, 0, 100, 44) ui_pack(actions, -1, 1, 44)
     inspect_button = ui_button(0, 0, 120, 32, "Inspect") ui_pack(inspect_button, actions, 3, 120)
     create_button = ui_button(0, 0, 120, 32, "Create") ui_pack(create_button, actions, 3, 120)
@@ -82,38 +193,32 @@ func main() {
     status = ui_label(0, 0, "Inspect validates the checksum before listing. F1 opens the guide.") ui_pack(status, -1, 2, 28)
     contents = ui_list(0, 0, 800, 300) ui_pack(contents, -1, 0, 0)
     list_empty[contents] = "Choose an archive and Inspect, or enter a source folder and Create."
-    ui_copy(log_path, ".archive-log-") ui_number(log_path, length_of(log_path), getpid())
-    var path[243]
-    if arg(1, path, 243) >= 0 { copy_line(field_at(archive_field), path, FIELD_MAX) field_length[archive_field] = length_of(path) field_reset(archive_field) }
+    var path[PATH_MAX_WORDS]
+    if arg(1, path, PATH_MAX_WORDS) >= 0 { archive_set_path(archive_field, path) }
     wid_focus = archive_field ui_layout() ui_draw()
-    while 1 {
-        let event = ui_event_within(250)
-        if event == UI_CLOSED { archive_cancel() delete(log_path) exit(0) }
-        if event == choose && worker < 0 {
-            if ui_choose_file("open", field_at(archive_field), path) == 0 {
-                copy_line(field_at(archive_field), path, FIELD_MAX) field_length[archive_field] = length_of(path) field_reset(archive_field) ui_show(archive_field)
-            }
-        }
-        if event == choose_folder && worker < 0 {
-            if ui_choose_file("folder", field_at(folder_field), path) == 0 {
-                copy_line(field_at(folder_field), path, FIELD_MAX) field_length[folder_field] = length_of(path) field_reset(folder_field) ui_show(folder_field)
-            }
-        }
-        if event == inspect_button { archive_start(0) }
-        if event == create_button { archive_start(1) }
-        if event == extract_button { archive_start(2) }
-        if event == cancel_button || ui_key == KEY_ESCAPE { archive_cancel() }
-        if worker >= 0 {
-            var state[16]
-            if proc(worker, state) == 0 || state[0] == 4 {
-                let result = wait(worker) worker = -1 archive_controls()
-                wid_label[status] = "Complete"
-                if result != 0 { wid_label[status] = "Failed; details below. Existing extraction destinations are never overwritten." }
-                archive_log() ui_draw()
-            } else {
-                ui_copy(note, "Working: ") ui_number(note, length_of(note), divide(ticks() - started, 1000))
-                ui_append(note, " seconds | Cancel stops the operation") wid_label[status] = note ui_show(status)
-            }
+}
+
+func archive_turn() {
+    var path[PATH_MAX_WORDS]
+    let event = archive_event()
+    if event == UI_CLOSED { if worker >= 0 { kill(worker) close(output) wait(worker) } exit(0) }
+    if event == choose && worker < 0 {
+        if ui_choose_file("open", field_at(archive_field), path) == 0 {
+            archive_set_path(archive_field, path) ui_show(archive_field)
         }
     }
+    if event == choose_folder && worker < 0 {
+        if ui_choose_file("folder", field_at(folder_field), path) == 0 {
+            archive_set_path(folder_field, path) ui_show(folder_field)
+        }
+    }
+    if event == inspect_button { archive_start(0) }
+    if event == create_button { archive_start(1) }
+    if event == extract_button { archive_start(2) }
+    if worker >= 0 && (event == cancel_button || ui_key == KEY_ESCAPE) { archive_finish(1, 0) }
+}
+
+func main() {
+    archive_setup()
+    while 1 { archive_turn() }
 }

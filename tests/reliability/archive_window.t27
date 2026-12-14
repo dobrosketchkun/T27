@@ -1,0 +1,78 @@
+// Run with the production window loop and a real /system/archive child.
+var measurements[3]
+
+func report(code) {
+    measurements[0] = code
+    let fd = open("/archive-result", OPEN_WRITE)
+    write(fd, measurements, 3) close(fd) sync()
+    while 1 { wait_set(0, 0, 1000) }
+}
+
+func inspect_file(path) {
+    archive_set_path(archive_field, path)
+    wid_focus = inspect_button
+    archive_start(0)
+    if worker < 0 || output < 0 || wid_focus != cancel_button { report(1) }
+    if wid_enabled[choose] || wid_enabled[choose_folder] || wid_enabled[create_button] { report(2) }
+}
+
+func finish_inspect() {
+    let child = worker
+    while worker >= 0 { archive_turn() }
+    var state[16]
+    if output >= 0 || proc(child, state) != 0 || wid_focus != inspect_button { report(3) }
+    if wid_enabled[cancel_button] || wid_enabled[choose] == 0 || wid_enabled[archive_field] == 0 { report(4) }
+}
+
+func main() {
+    archive_setup()
+    let long_path = "/workspace/abcdefghijklmnopqrstuvwxyz/abcdefghijklmnopqrstuvwxyz/abcdefghijklmnopqrstuvwxyz.t27ar"
+    archive_set_path(archive_field, long_path)
+    if ui_same(field_at(archive_field), long_path) == 0 || field_length[archive_field] > field_limit[archive_field] { report(12) }
+    inspect_file("/wide.t27ar")
+    finish_inspect()
+    if ui_same(wid_label[status], "Cancelled") == 0 { report(5) }
+
+    let start = ticks()
+    inspect_file("/sample.t27ar")
+    finish_inspect()
+    measurements[1] = ticks() - start
+    if row_count != 128 || partial { report(6) }
+
+    inspect_file("/broken.t27ar")
+    finish_inspect()
+    if row_count != 1 || ui_same(rows[0], "archive: invalid format") == 0 { report(7) }
+
+    // The child has exited, but its last pipe read is still pending.
+    inspect_file("/small.t27ar")
+    var interest[2]
+    interest[0] = WAIT_CHILD interest[1] = worker
+    if wait_set(interest, 1, 3000) != 1 { report(8) }
+    archive_finish(1, 0)
+    if ui_same(wid_label[status], "Complete") == 0 || row_count != 1 { report(9) }
+
+    inspect_file("/wide.t27ar")
+    finish_inspect()
+    measurements[2] = row_count
+    if row_count != 751 || partial || list_count[contents] != row_count { report(10) }
+    var i = 0
+    while i < row_count {
+        var expected[64]
+        ui_copy(expected, "entry-") ui_number(expected, 6, 1000 + i)
+        ui_append(expected, "-abcdefghijklmnopqrstuvwxyz.txt")
+        if ui_same(rows[i], expected) == 0 { report(11) }
+        i = i + 1
+    }
+    // Force the list allocator to fail while the worker has more than a
+    // pipeful left. It must still reach EOF, reap the child and restore input.
+    inspect_file("/sample.t27ar")
+    var ceiling[3] var usage[3]
+    syscall(SYS_LIMITS, 0, ceiling) syscall(SYS_LIMITS, 2, usage)
+    ceiling[0] = usage[0]
+    if syscall(SYS_LIMITS, 1, ceiling) != 0 { report(13) }
+    while try_alloc(16384) != 0 { }
+    while try_alloc(126) != 0 { }
+    finish_inspect()
+    if partial == 0 || row_count == 128 || ui_same(wid_label[status], "Complete") { report(14) }
+    report(0)
+}

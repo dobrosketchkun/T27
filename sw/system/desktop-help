@@ -80,7 +80,9 @@ Archive Manager: choose a native .t27ar archive, then Inspect to list its entrie
 Archive Manager: Create stores a folder in the archive path; keep archives outside it.
 Archive Manager: Extract requires a NEW destination folder, preserving existing folders.
 Archive Manager: operations use the same guest archive command as the terminal.
-Archive Manager: Cancel stops work; completed files or staging files may remain.
+Archive Manager: Escape or Cancel stops work. Completed files or staging files may remain.
+Archive Manager: Inspect shows entries as they arrive after validation.
+Archive Manager: If memory runs out, use archive list in Terminal for the full list.
 Archive Manager: validation detects malformed paths and accidental checksum corruption.
 Archive Manager: archives are not compressed or authenticated.
 Archive Manager: a backup on the same disk is not independent; export a copy off-machine.

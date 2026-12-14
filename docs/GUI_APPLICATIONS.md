@@ -62,9 +62,9 @@ the response. A suffix is added when the basename has no dot; explicit extension
 are preserved. Changing a suffix does not convert the file format. Archive
 creation similarly adds `.t27ar` when omitted. Folder selection returns
 the current browsed folder. Recent files are available in the picker as well as
-Files. Application input fields currently hold 80 characters; filesystem paths
-can hold up to 242. Longer existing paths can be reached through folder browsing
-rather than typing the complete path into one field.
+Files. Most input fields hold 80 characters. Archive Manager's path fields
+accept the full filesystem limit of 242 characters. For shorter fields,
+browse to the folder first.
 
 Files grows its listing to fit the directory. If memory is tight, it can
 still show 243 matching entries and scans the folder again as the filter
@@ -146,10 +146,16 @@ format using `/system/archive`. Choose an existing archive to inspect/extract;
 enter a new archive pathname to create. Choose an existing source folder, or
 type a **new** destination folder for extraction. Creation asks before replacing
 an archive. Extraction never overwrites an existing destination directory.
-Progress shows elapsed working time rather than an invented percentage.
-Cancel stops the worker; completed extracted files or staging files can remain.
-Errors appear in the results list. Inspection displays up to 728 entries and
-reports overflow; the terminal command provides the complete list.
+While the command runs, the path fields and both pickers are disabled.
+Progress shows the operation and elapsed time. Inspection also shows the
+number of entries received after checksum validation. Results and errors
+stream directly from the command. The list grows with available memory.
+If it cannot grow, the window marks the listing incomplete. Use
+`archive list` in Terminal to see the rest.
+
+Press **Escape** or choose **Cancel** to stop the worker. Completed extracted
+files or staging files can remain. Focus returns to the previous control.
+If the command has already finished, its actual result is shown.
 
 The native archive checksum detects accidental corruption; it is not a
 signature. There is no compression. Keep the archive outside the source folder,
