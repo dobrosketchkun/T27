@@ -104,6 +104,14 @@ guest build and five warm preparations. Each run creates a new folder under
 window. The first guest frame measures presentation. Applications can take
 longer to become interactive.
 
+Use `python tools/bench_boot.py --workloads` for a broader release build
+benchmark. It checks the CPU conformance workload, six graphical cases
+and at least 208 keystrokes in Write while filesystem checks and disk
+writes run in the guest. The JSON report separates host elapsed time,
+framebuffer work, guest redraw time and host presentation latency.
+Per-target language and assembly timings are worker durations and can
+overlap. Use the overall preparation time for wall-clock comparisons.
+
 `do.py` is a task runner, not part of the machine. Python compiles `sw/` into a disk image and has finished before anything starts; what runs the computer is a native binary that takes a ROM and a disk:
 
 ```

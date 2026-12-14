@@ -964,19 +964,22 @@ def cmd_screen(argv: list[str]) -> int:
         print("  no screen cases yet")
         return 0
 
-    sys.path.insert(0, str(ROOT / "tools"))
-    from tfont.reader import read as read_screen  # noqa: PLC0415
-
     # The optimised build: a frame is nearly a million pixels converted one at
     # a time, and the debug one turns a three-second check into a minute.
     cargo_build_fast()
     rom = build_rom()
     image, _ = assemble("sw/kernel")
-    font = ROOT / "sw" / "font" / "screen.tfont"
-    shot = BUILD / "screen-case.ppm"
+    return screen_cases(rom, image, load_toml(manifest)["case"])
 
+
+def screen_cases(rom, image, cases, metrics=None):
+    """Check scripted frames against the same assertions during tests and benchmarks."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    from tfont.reader import read as read_screen
+
+    font = ROOT / "sw" / "font" / "screen.tfont"
     failures = 0
-    for case in load_toml(manifest)["case"]:
+    for case in cases:
         name = case["name"]
         shot = BUILD / ("screen-" + re.sub(r"[^a-z0-9]+", "-", name.lower()) + ".ppm")
         command = [
@@ -987,12 +990,14 @@ def cmd_screen(argv: list[str]) -> int:
         mouse = case.get("mouse", "")
         if case.get("start_terminal"): mouse = desktop_mouse(mouse)
         command += ["--mouse", mouse]
+        started = time.perf_counter()
         result = subprocess.run(
             command,
             capture_output=True,
             input=(desktop_keys(case.get("type", "")) if case.get("start_terminal") else case.get("type", "")).encode("utf-8"),
             timeout=180,
         )
+        elapsed = time.perf_counter() - started
         if not shot.exists():
             print(f"  FAIL {name}")
             print(f"       nothing was presented: {result.stderr.decode('utf-8', 'replace').strip()}")
@@ -1002,6 +1007,20 @@ def cmd_screen(argv: list[str]) -> int:
             print(f"  FAIL {name}: {result.stderr.decode(errors='replace')}")
             failures += 1
             continue
+        if metrics is not None:
+            trace = result.stderr.decode(errors="replace")
+            values = {}
+            for pattern, keys in [
+                (r"first guest frame in (\d+) us", ("first_guest_frame_us",)),
+                (r"(\d+) instructions over (\d+) frames", ("instructions", "frames")),
+                (r"inspected (\d+) of (\d+) framebuffer", ("inspected_trytes", "available_trytes")),
+                (r"wrote (\d+) framebuffer trytes, (\d+) pixels changed", ("written_trytes", "changed_pixels")),
+            ]:
+                match = re.search(pattern, trace)
+                if not match:
+                    raise RuntimeError(f"{name}: missing GUI statistics in {trace}")
+                values.update(zip(keys, map(int, match.groups())))
+            metrics[name] = {"elapsed_s": elapsed, **values}
         if "busiest" in case:
             report = re.search(rb"(\d+) a frame", result.stderr)
             if not report or int(report.group(1)) > case["busiest"]:

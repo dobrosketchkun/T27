@@ -18,11 +18,51 @@ sys.path.insert(0, str(ROOT))
 import do
 
 
+def cpu_trials(runs):
+    case = next(c for c in do.load_toml(ROOT / "tests/conformance/cases.toml")["case"]
+                if c["name"] == "crypto")
+    args = do.emulator_args(case["program"])
+    trials = []
+    for _ in range(runs):
+        start = time.perf_counter()
+        result = subprocess.run([str(do.FAST_CLI), *args, "--stats", "--max-steps", str(case["steps"])],
+                                input=case.get("stdin", "").encode(), capture_output=True, timeout=180)
+        elapsed = time.perf_counter() - start
+        if result.returncode != case["exit"] or not do.output_matches(result.stdout.decode(), case["stdout"]):
+            raise RuntimeError(f"CPU workload failed: {result.stdout!r} {result.stderr!r}")
+        steps = int(re.search(rb"(\d+) instructions,", result.stderr)[1])
+        if trials and steps != trials[0]["instructions"]:
+            raise RuntimeError("CPU workload instruction count changed")
+        trials.append({"elapsed_s": elapsed, "instructions": steps, "instructions_per_s": steps / elapsed})
+    return trials
+
+
+def workloads(report, rom, disk, runs):
+    report["cpu"] = cpu_trials(runs)
+    print(f"CPU median {statistics.median(t['instructions_per_s'] for t in report['cpu']):,.0f} instructions/s")
+    names = {"graphical desktop", "moving", "edited in a window", "file manager",
+             "a window at rest", "a picture under the wheel"}
+    cases = [case for case in do.load_toml(ROOT / "tests/screen/cases.toml")["case"]
+             if case["name"] in names]
+    if {c["name"] for c in cases} != names:
+        raise RuntimeError("missing benchmark screen case")
+    report["graphics"] = {}
+    if do.screen_cases(rom, disk, cases, report["graphics"]):
+        raise RuntimeError("graphical workload assertions failed")
+    sys.path.insert(0, str(ROOT / "tests/reliability"))
+    import responsiveness
+    # One scripted run types 26 keys. Keep at least 200 observations.
+    if responsiveness.run(runs=max(8, runs), varying=True):
+        raise RuntimeError("editor input workload failed")
+    report["input"] = json.loads((do.BUILD / "latency-result.json").read_bytes())
+
+
 def main():
     do.require_conda_env()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runs", type=int, default=5, help="number of warm preparations")
     parser.add_argument("--screen", action="store_true", help="run the scripted native desktop")
+    parser.add_argument("--workloads", action="store_true", help="check CPU, screen and loaded editor input")
     options = parser.parse_args()
     if options.runs < 1:
         parser.error("--runs must be positive")
@@ -34,7 +74,9 @@ def main():
     do.BUILD.mkdir(parents=True)
     print(f"Results in {do.BUILD}", flush=True)
     trials = []
+    revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, capture_output=True)
     report = {"platform": platform.platform(), "python": platform.python_version(),
+              "revision": revision.stdout.strip() or None, "processor": platform.processor(),
               "jobs": os.getenv("T27_JOBS", "default"), "trials": trials}
     output = do.BUILD / "boot-results.json"
     for index in range(options.runs + 1):
@@ -53,11 +95,13 @@ def main():
         output.write_text(json.dumps(report, indent=2), encoding="utf-8")
     times = [t["prepare_s"] for t in trials[1:]]
     report["warm_median_s"] = statistics.median(times)
+    report["warm_range_s"] = [min(times), max(times)]
     print(f"Warm median {statistics.median(times):.3f}s, range {min(times):.3f}–{max(times):.3f}s")
-    if options.screen:
+    if options.screen or options.workloads:
         start = time.perf_counter()
         do.cargo_build_fast()
         report["cargo_s"] = time.perf_counter() - start
+    if options.screen:
         start = time.perf_counter()
         result = subprocess.run(
             [str(do.FAST_GUI), "--rom", args[args.index("--rom") + 1], "--disk", str(disk),
@@ -68,6 +112,8 @@ def main():
         print(trace, end="")
         report["first_guest_frame_us"] = int(re.search(r"first guest frame in (\d+) us", trace)[1])
         report["guest_instructions"] = int(re.search(r"(\d+) instructions over", trace)[1])
+    if options.workloads:
+        workloads(report, Path(args[args.index("--rom") + 1]), disk, options.runs)
     output.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
 
