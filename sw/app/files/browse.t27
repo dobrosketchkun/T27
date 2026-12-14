@@ -128,6 +128,11 @@ func scan_poll() -> word {
     return 0
 }
 
+// Only collapsed sidebar rows need speculative reads. Count batches so
+// deleted slots cost the same as live ones, even inside a single next_item.
+var probe_left = -1
+var tree_budget = -1
+
 func start_directory() {
     batch_offset = 0 batch_length = 0
 }
@@ -136,6 +141,13 @@ func start_directory() {
 func next_item(fd) -> word {
     while 1 {
         if batch_offset == batch_length {
+            if probe_left >= 0 {
+                if probe_left == 0 || tree_budget == 0 {
+                    tree_partial = 1 return 0
+                }
+                probe_left = probe_left - 1
+                if tree_budget > 0 { tree_budget = tree_budget - 1 }
+            }
             batch_length = read(fd, directory_batch, BATCH_WORDS)
             if batch_length == 0 { return 0 }
             if batch_length < 0 || batch_length % DIR_ENTRY_WORDS != 0 { return -1 }
@@ -398,16 +410,19 @@ func set_opened(what, want) {
     opened_count = opened_count + 1
 }
 
-// Does this directory hold any directories? What decides whether it gets a
-// mark you can click, so a folder with nothing under it does not pretend.
+// A bounded probe can leave the arrow unknown. Opening the folder in
+// the main pane always gets a full scan, independent of these budgets.
 func has_folders(where) -> word {
     if scan_stopped && ui_same(snapshot_path, where) { return 0 }
     if snapshot_count >= 0 && ui_same(snapshot_path, where) { return folder_count > 0 }
+    let probe = tree_budget >= 0
+    if probe && tree_budget == 0 { tree_partial = 1 return 0 }
     let fd = open(where, OPEN_READ)
     if fd < 0 {
         return 0
     }
     var some = 0
+    if probe { probe_left = 36 }
     start_directory()
     while 1 {
         let item = next_item(fd)
@@ -418,6 +433,7 @@ func has_folders(where) -> word {
             break
         }
     }
+    probe_left = -1
     close(fd)
     return some
 }
@@ -432,14 +448,12 @@ func add_tree_row(name, full, depth) {
     ui_copy(tree_path_of(tree_count), full)
     tree_depth[tree_count] = depth
     tree_icons[tree_count] = ICON_FOLDER
-    if has_folders(full) == 0 {
-        tree_open[tree_count] = 0      // nothing under it, so no mark
+    // Expanded rows are about to enumerate their children anyway.
+    tree_open[tree_count] = 0
+    if depth == 0 || is_opened(full) {
+        tree_open[tree_count] = 1
     } else {
-        if is_opened(full) != 0 {
-            tree_open[tree_count] = 1
-        } else {
-            tree_open[tree_count] = -1
-        }
+        if has_folders(full) { tree_open[tree_count] = -1 }
     }
     tree_count = tree_count + 1
 }
@@ -483,10 +497,12 @@ func add_children(where, depth) {
         if cached { name = snapshot_folders[i] }
         join(child_path, where, name)
         add_tree_row(name, child_path, depth)
-        if is_opened(child_path) != 0 {
+        let row = tree_count - 1
+        if tree_open[row] == 1 {
             // Its own name is safe now: this row has been added, and the next
             // level uses a buffer of its own by being one call deeper.
             add_children(child_path, depth + 1)
+            if tree_count == row + 1 { tree_open[row] = 0 }
         }
         i = i + 1
     }
@@ -496,12 +512,11 @@ func add_children(where, depth) {
 var tree_partial = 0
 func build_tree() {
     tree_partial = 0
+    tree_budget = 81
     tree_count = 0
     add_tree_row("/", "/", 0)
-    if tree_count > 0 {
-        tree_open[0] = 1               // the root is always open; there is no up
-    }
     add_children("/", 1)
+    tree_budget = -1
     ui_list_tree(tree_list, tree_depth, tree_open)
     ui_list_icons(tree_list, tree_icons)
     ui_list_rows(tree_list, tree_at, tree_count)

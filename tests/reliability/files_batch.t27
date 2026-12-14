@@ -117,14 +117,21 @@ func main() {
     let count = wid_count
     wid_focus = search_field
     ui_copy(here, "/fixture/large")
-    var scan[2]
+    var scan[3]
     let interrupted = gather()
     scan[0] = scan_read
     if interrupted != 0 || scan_stopped == 0 || found != 0 || snapshot_count >= 0 { scan[0] = -41 }
     if wid_focus != search_field || wid_count != count || ui_modal_first >= 0 { scan[0] = -42 }
     scan[1] = gather()
     if scan_stopped || snapshot_count != scan[1] || wid_count != count { scan[1] = -43 }
-    file_save("/scan-results", scan, 2)
+    snapshot_count = -1
+    set_opened("/fixture", 1)
+    let probing = ticks()
+    build_tree()
+    scan[2] = ticks() - probing
+    if tree_partial == 0 || tree_budget >= 0 || probe_left >= 0 { scan[2] = -44 }
+    set_opened("/fixture", 0)
+    file_save("/scan-results", scan, 3)
     mkdir("/source") mkdir("/target")
     check_listing()
     let data = alloc(9000 * 3)

@@ -35,7 +35,9 @@ def batches():
                    input=b"\0" * 38 + b"\x1b", check=True, timeout=180)
     tree = mkimage.read_tree(after.read_bytes())
     scan = tree["scan-results"][1]
-    interrupted, loaded = (mkimage._word_at(scan, i) for i in range(2))
+    interrupted, loaded, probing = (mkimage._word_at(scan, i) for i in range(3))
+    assert 0 <= probing < 500, probing
+    print(f"ok: sidebar with large collapsed folder in {probing} guest ms")
     assert 0 < interrupted < 2187 and loaded == 2187, (interrupted, loaded)
     print(f"ok: cancelled at entry {interrupted}, restored focus and retried {loaded} entries")
     timings = tree["listing-times"][1]
