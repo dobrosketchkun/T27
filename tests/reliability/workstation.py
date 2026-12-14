@@ -50,7 +50,7 @@ exit
     assert "comp: main.t27:" in output, output
     assert "survived" in output, output
     assert "continued" not in tree and "/continued" not in tree, tree.keys()
-    crash = re.search(r"kernel: \./app .* at (\d+)", output)
+    crash = re.search(r"^kernel: app died: bad address 1000000 at (\d+)$", output, re.M)
     assert crash, output
     disk = (do.BUILD / "workstation-after.timg").read_bytes()
     script = f"locate /fault/app.map {crash[1]}\n" + """cd /work
