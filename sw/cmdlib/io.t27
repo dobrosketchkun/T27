@@ -28,17 +28,31 @@ func cli_copy(fd, out) {
         cli_write(out, block, n)
     }
 }
+// Each input owns a cursor, a count and one sector of unread words.
+// Reset on open, even if the kernel reuses a descriptor number.
+func cli_reset(reader) { reader[0] = 0 reader[1] = 0 }
+func cli_ready(fd, reader) -> word {
+    if reader[0] == reader[1] {
+        reader[0] = 0
+        reader[1] = read(fd, reader + 6, SECTOR_WORDS)
+        if reader[1] < 0 { cli_fail("command: read failed") }
+    }
+    return reader[1] - reader[0]
+}
 // Return length, -1 for EOF; retain the newline and accept a final partial line.
-func cli_line(fd, into, limit) -> word {
-    var n = 0 var one[1]
+func cli_line(fd, reader, into, limit) -> word {
+    var n = 0
     while 1 {
-        let got = read(fd, one, 1)
-        if got < 0 { cli_fail("command: read failed") }
-        if got == 0 { if n == 0 { return -1 } break }
-        if one[0] == 0 { cli_fail("text: embedded NUL is not supported") }
+        if reader[0] == reader[1] && cli_ready(fd, reader) == 0 {
+            if n == 0 { return -1 }
+            break
+        }
+        let c = reader[2 + reader[0]]
+        reader[0] = reader[0] + 1
+        if c == 0 { cli_fail("text: embedded NUL is not supported") }
         if n >= limit - 1 { cli_fail("command: line exceeds supported limit") }
-        @(into + n * 3) = one[0] n = n + 1
-        if one[0] == 10 { break }
+        @(into + n * 3) = c n = n + 1
+        if c == 10 { break }
     }
     @(into + n * 3) = 0
     return n

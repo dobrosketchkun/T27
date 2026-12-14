@@ -55,6 +55,14 @@ func main() {
     command("search", "search -n red", "1:red\n3:red again\n", 0)
     command("search", "search -c red", "2\n", 0)
     command("search", "search absent", "", 1)
+    var boundary[500] var cursor = 0
+    while cursor < 484 { boundary[cursor] = 120 cursor = cursor + 1 }
+    boundary[242] = 10
+    copy_line(boundary + 484 * 3, "needle\nlast", 16)
+    fixture("/first", boundary)
+    fixture("/second", "needle\n")
+    command("search", "search -c needle /second /first", "1\n1\n", 0)
+    command("search", "search -n last /first", "3:last", 0)
     fixture("/other", "red\ngreen\nred again\n")
     command("diff", "diff /input /input", "", 0)
     command("diff", "diff /input /other", "@@ old 2 new 2 @@\n- blue\n+ green\n", 1)

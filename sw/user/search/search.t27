@@ -101,8 +101,9 @@ func main() {
     if more < 0 { copy_line(filename, "-", PATH_MAX_WORDS) }
     while 1 {
         let fd = cli_input(filename) var line_number = 0 var hits = 0
+        var reader[SECTOR_WORDS + 2] cli_reset(reader)
         while 1 {
-            let n = cli_line(fd, row, 19683) if n < 0 { break }
+            let n = cli_line(fd, reader, row, 19683) if n < 0 { break }
             line_number = line_number + 1
             if cli_contains(row, term) {
                 hits = hits + 1 total = total + 1

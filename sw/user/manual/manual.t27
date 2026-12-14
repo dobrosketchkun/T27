@@ -4,8 +4,9 @@ func main() {
     if have >= 0 && same_line(topic, "--help") { cli_text("manual [text]: search the installed command reference\n") exit(0) }
     let fd = cli_input("/system/commands.txt")
     var found = 0
+    var reader[SECTOR_WORDS + 2] cli_reset(reader)
     while 1 {
-        let n = cli_line(fd, row, 2187)
+        let n = cli_line(fd, reader, row, 2187)
         if n < 0 { break }
         if have < 0 || cli_contains(row, topic) { cli_write(FD_STDOUT, row, n) found = 1 }
     }

@@ -10,8 +10,9 @@ func main() {
     var fd = FD_STDIN
     if cli_arg(index, option, PATH_MAX_WORDS) >= 0 { fd = cli_input(option) }
     var row = alloc(19683 * 3)
+    var reader[SECTOR_WORDS + 2] cli_reset(reader)
     while 1 {
-        let n = cli_line(fd, row, 19683) if n < 0 { break }
+        let n = cli_line(fd, reader, row, 19683) if n < 0 { break }
         var at = 0 var which = 1 var start = 0
         while at < n && @(row + at * 3) != 10 {
             if @(row + at * 3) == delimiter { if which == field { break } which = which + 1 start = at + 1 }
