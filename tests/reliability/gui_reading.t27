@@ -4,9 +4,16 @@ func main() {
     body = alloc(BODY_MAX * 3) text = alloc(TEXT_MAX * 3)
     link_url = alloc(LINKS_MAX * URL_MAX_BYTES * 3) been_to = alloc(HISTORY_MAX * URL_MAX_BYTES * 3)
     history_push("gemini://one/") history_push("gemini://two/")
-    history_index = 0 history_push("gemini://three/")
+    // Back and forward commit their destination only after a page loads.
+    history_target = 0 history_push("gemini://one/")
+    verify(history_index == 0 && history_target == -1 && history_count == 2)
+    history_target = 1 history_push("gemini://two/")
+    verify(history_index == 1 && history_target == -1 && history_count == 2)
+    verify(ui_same(been_to, "gemini://one/") && ui_same(been_to + URL_MAX_BYTES * 3, "gemini://two/"))
+    history_target = 0 history_push("gemini://one/")
+    history_push("gemini://three/")
     verify(history_count == 2 && ui_same(been_to + URL_MAX_BYTES * 3, "gemini://three/"))
-    history_replay = 1 history_push("gemini://ignored/") verify(history_count == 2) history_replay = 0
+    verify(history_index == 1 && history_target == -1)
     page_cols = 70 cell_w = 12
     body[0] = 35 body[1] = 32 body[2] = 195 body[3] = 169 body[4] = 10 body_bytes = 5
     render_download() verify(line_count > 0 && text[line_at[0]] == 233)
