@@ -16,6 +16,27 @@ func command(program, arguments, expected, status) {
     if same_line(result, expected) == 0 { warn("output mismatch: ") warn(arguments) warn("\n") }
     need(same_line(result, expected))
 }
+func binary_comparison() {
+    var data[244] var i = 0
+    while i < 244 { data[i] = i - 100 i = i + 1 }
+    let file = open("/binary", OPEN_WRITE)
+    need(write(file, data, 244) == 244) close(file)
+    var ends[2] need(pipe(ends) == 0)
+    let child = spawn("cmp", "cmp /binary -", ends[0], -1, -1)
+    close(ends[0]) need(child >= 0)
+    need(write(ends[1], data, 7) == 7)
+    wait_set(0, 0, 20)
+    need(write(ends[1], data + 21, 237) == 237) close(ends[1])
+    need(wait(child) == 0)
+    let prefix = open("/prefix", OPEN_WRITE)
+    need(write(prefix, data, 243) == 243) close(prefix)
+    command("cmp", "cmp /binary /prefix", "", 1)
+    command("cmp", "cmp /prefix /binary", "", 1)
+    let suffix = open("/prefix", OPEN_APPEND)
+    need(write(suffix, data, 1) == 1) close(suffix)
+    command("cmp", "cmp /binary /prefix", "", 1)
+    command("cmp", "cmp - -", "", 2)
+}
 func hostile_archive() {
     var data[24] var i = 0 let magic = "T27AR1" let path = "../escape"
     while i < 6 { data[i] = @(magic + i * 3) i = i + 1 }
@@ -36,6 +57,7 @@ func main() {
     command("uniq", "uniq", "pear\napple\nbanana", 0)
     command("tee", "tee /copy", "pear\napple\napple\nbanana", 0)
     command("cmp", "cmp /input /copy", "", 0)
+    binary_comparison()
     fixture("/other", "different")
     command("cmp", "cmp /input /other", "", 1)
     command("cat", "cat /missing", "", 2)

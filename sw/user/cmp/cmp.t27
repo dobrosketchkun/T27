@@ -4,11 +4,22 @@ func main() {
     if cli_arg(1, a, PATH_MAX_WORDS) < 0 || cli_arg(2, b, PATH_MAX_WORDS) < 0 { cli_fail("cmp first second") }
     let left = cli_input(a) let right = cli_input(b)
     if left == FD_STDIN && right == FD_STDIN { cli_fail("cmp: only one input may be stdin") }
-    var x[1] var y[1]
+    var x[SECTOR_WORDS + 2] var y[SECTOR_WORDS + 2]
+    cli_reset(x) cli_reset(y)
     while 1 {
-        let nx = read(left, x, 1) let ny = read(right, y, 1)
-        if nx < 0 || ny < 0 { cli_fail("cmp: read failed") }
-        if nx != ny { exit(1) } if nx == 0 { break } if x[0] != y[0] { exit(1) }
+        let nx = cli_ready(left, x) let ny = cli_ready(right, y)
+        if nx == 0 || ny == 0 {
+            if nx != ny { exit(1) }
+            break
+        }
+        // Pipe reads can be shorter than file reads. Keep any unmatched suffix.
+        var count = nx if ny < count { count = ny }
+        var i = 0
+        while i < count {
+            if x[2 + x[0] + i] != y[2 + y[0] + i] { exit(1) }
+            i = i + 1
+        }
+        x[0] = x[0] + count y[0] = y[0] + count
     }
     cli_close(left) cli_close(right) exit(0)
 }
