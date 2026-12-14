@@ -24,6 +24,25 @@ func layout_trial(rows, wrap) -> word {
     return syscall(SYS_TICKS) - started
 }
 
+func shift_trial() {
+    clear_document()
+    var i = 0
+    while i < 4000 { insert_char(65 + i % 26) i = i + 1 }
+    caret_col = 5
+    let start = ticks()
+    i = 0
+    while i < 20 {
+        edit_begins() insert_char(90)
+        large_need(row_len[0] == 4001 && @(line_at(0) + 15) == 90, 37)
+        delete_back()
+        i = i + 1
+    }
+    puts("long line 20 insert/delete pairs ms=") putnum(ticks() - start) putc(10)
+    i = 0
+    while i < 4000 { large_need(@(line_at(0) + i * 3) == 65 + i % 26, 38) i = i + 1 }
+    large_need(row_len[0] == 4000 && @(line_at(0) + 12000) == 0 && caret_col == 5, 39)
+}
+
 func main() {
     text = document_new() undo_at = alloc(JOURNAL * ENTRY * 3)
     large_need(text != 0, 1)
@@ -63,6 +82,7 @@ func main() {
         wrap_mode = wrap_mode + 1
     }
     clear_document()
+    shift_trial()
     let output = open("/large", OPEN_WRITE)
     var row[100]
     var i = 0
@@ -75,11 +95,15 @@ func main() {
     i = 0
     while i < 40 { large_need(write(output, row, 100) == 100, 3) i = i + 1 }
     close(output)
+    let load_start = ticks()
     large_need(load("/large") == 0 && line_count == 3001 && row_len[3000] == 4000, 4)
+    puts("307000 words load ms=") putnum(ticks() - load_start) putc(10)
     caret_line = 3000 caret_col = 2000
     edit_begins() split_line()
     large_need(line_count == 3002 && row_len[3000] == 2000 && row_len[3001] == 2000, 5)
+    let undo_start = ticks()
     large_need(undo() == 1 && line_count == 3001 && row_len[3000] == 4000, 6)
+    puts("3001 rows undo split ms=") putnum(ticks() - undo_start) putc(10)
     caret_line = 2999 caret_col = 50 edit_begins() insert_char(233)
     large_need(row_len[2999] == 101 && @(line_at(2999) + 150) == 233, 7)
     large_need(save("/large-saved") == 0, 8)
@@ -89,11 +113,13 @@ func main() {
     // Roll back a partially changed bulk operation, including undo and caret.
     caret_line = 2999 caret_col = 50
     let old_count = undo_count
+    let rollback_start = ticks()
     large_need(edit_transaction_begin() == 0, 12)
     edit_begins() insert_char(90) split_line() document_error = 1
     edit_transaction_end()
     large_need(line_count == 3001 && row_len[2999] == 101 && caret_line == 2999 && caret_col == 50, 13)
     large_need(@(line_at(2999) + 150) == 233 && undo_count == old_count, 14)
+    puts("3001 rows rollback ms=") putnum(ticks() - rollback_start) putc(10)
     clear_document() insert_char(233) insert_char(1488) insert_char(128578)
     large_need(export_utf8("/external") == 0 && changed == 1, 15)
     clear_document()

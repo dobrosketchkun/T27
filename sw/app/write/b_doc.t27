@@ -323,15 +323,21 @@ func insert_char(c) {
         document_error = 1
         return
     }
-    var i = row_len[at]
-    while i > caret_col {
-        @(line_at(at) + i * 3) = @(line_at(at) + (i - 1) * 3)
-        i = i - 1
+    // Walk backward so the overlapping suffix is still readable.
+    let start = line_at(at) + caret_col * 3
+    var dest = line_at(at) + row_len[at] * 3
+    @(dest + 3) = 0
+    while dest >= start + 12 {
+        @dest = @(dest - 3)
+        @(dest - 3) = @(dest - 6)
+        @(dest - 6) = @(dest - 9)
+        @(dest - 9) = @(dest - 12)
+        dest = dest - 12
     }
+    while dest > start { @dest = @(dest - 3) dest = dest - 3 }
     remember(U_PUT, at, caret_col, c)
-    @(line_at(at) + caret_col * 3) = c
+    @start = c
     row_len[at] = row_len[at] + 1
-    @(line_at(at) + row_len[at] * 3) = 0
     caret_col = caret_col + 1
     changed = 1
 }
@@ -392,15 +398,19 @@ func join_line(at) {
 // One character before the caret.
 func delete_back() {
     if caret_col > 0 {
-        remember(U_TOOK, caret_line, caret_col - 1,
-                 @(line_at(caret_line) + (caret_col - 1) * 3))
-        var i = caret_col
-        while i < row_len[caret_line] {
-            @(line_at(caret_line) + (i - 1) * 3) = @(line_at(caret_line) + i * 3)
-            i = i + 1
+        var src = line_at(caret_line) + caret_col * 3
+        let end = line_at(caret_line) + row_len[caret_line] * 3
+        remember(U_TOOK, caret_line, caret_col - 1, @(src - 3))
+        // Walk forward, including the terminator.
+        while src + 9 <= end {
+            @(src - 3) = @src
+            @src = @(src + 3)
+            @(src + 3) = @(src + 6)
+            @(src + 6) = @(src + 9)
+            src = src + 12
         }
+        while src <= end { @(src - 3) = @src src = src + 3 }
         row_len[caret_line] = row_len[caret_line] - 1
-        @(line_at(caret_line) + row_len[caret_line] * 3) = 0
         caret_col = caret_col - 1
         changed = 1
         return
