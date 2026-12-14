@@ -5,10 +5,13 @@
 // every branch out of range of the next.
 
 record FileRow { name, size, kind, icon, amount, directory, picked }
-// Keep the on-disk fields from kind through link count next to the name.
+// Keep the on-disk fields from kind through link count before the name.
 // A pathname alone cannot tell a replacement from the item the user saw.
 const META_WORDS = 10
 const ROW_WORDS = sizeof(FileRow) + DIR_NAME_WORDS + META_WORDS + 12
+var row_end = 0
+
+func row_metadata(index) -> word { return name_at[index] - META_WORDS * 3 }
 
 func copy_metadata(dest, source) {
     var i = 0
@@ -26,7 +29,7 @@ func matches_snapshot(source, expected) -> word {
 }
 
 func check_row(source, index) -> word {
-    if index >= 0 && index < found && matches_snapshot(source, name_at[index] + DIR_OFF_KIND) { return 1 }
+    if index >= 0 && index < found && matches_snapshot(source, row_metadata(index)) { return 1 }
     say("Item changed or missing. Press F5 and select again.")
     return 0
 }
@@ -41,10 +44,20 @@ func prepare_rows(count) {
     extra_rows = 0
     row_capacity = BASE_ROWS
     var base = base_rows
+    var words = BASE_ROWS * STORAGE_WORDS
     if count > BASE_ROWS {
-        extra_rows = try_alloc(count * STORAGE_WORDS * 3)
-        if extra_rows != 0 { base = extra_rows row_capacity = count }
+        // Full-width names can exceed the heap's single allocation limit.
+        // Pack actual names back to back and budget 27 words per name if
+        // the worst-case reservation fails. Never truncate a long name.
+        var want = count * STORAGE_WORDS
+        extra_rows = try_alloc(want * 3)
+        if extra_rows == 0 {
+            want = count * (STORAGE_WORDS - DIR_NAME_WORDS + 27) + ROW_WORDS
+            extra_rows = try_alloc(want * 3)
+        }
+        if extra_rows != 0 { base = extra_rows row_capacity = count words = want }
     }
+    row_end = base + words * 3
     let stride = row_capacity * 3
     sorted_rows = base
     visible_rows = sorted_rows + stride
@@ -109,16 +122,26 @@ func gather() -> word {
     let filter = field_at(search_field)
     // Under memory pressure, filter during enumeration so a match near
     // the end is reachable. A partial snapshot must never answer a new query.
-    let narrow = count > row_capacity && @filter != 0
+    var narrow = count > row_capacity && @filter != 0
     var used = 0
+    var next = row_storage
     start_directory()
     while 1 {
         let item = next_item(fd)
         if item == 0 { break }
         if item < 0 { listing_failed = 1 break }
         if narrow && contains(item + DIR_OFF_NAME, filter) == 0 { continue }
-        if used == row_capacity { listing_partial = 1 break }
-        take_entry(used, item)
+        if used == row_capacity || next + ROW_WORDS * 3 > row_end {
+            // A folder with unusually long names exhausted the packed
+            // storage. Retry once with the filter applied before copying.
+            if narrow == 0 && @filter != 0 {
+                if seek(fd, 0, SEEK_START) < 0 { listing_failed = 1 break }
+                start_directory() narrow = 1 used = 0 next = row_storage
+                continue
+            }
+            listing_partial = 1 break
+        }
+        next = take_entry(used, item, next)
         used = used + 1
     }
     close(fd)
@@ -178,24 +201,26 @@ func publish_rows(filter) -> word {
     return found
 }
 
-func take_entry(index, item) {
-    let row:FileRow = row_storage + index * ROW_WORDS * 3
+func take_entry(index, item, address) -> word {
+    let row:FileRow = address
     sorted_rows[index] = row
-    row.name = row + sizeof(FileRow) * 3
-    row.size = row.name + (DIR_NAME_WORDS + META_WORDS) * 3
-    ui_copy(row.name, item + DIR_OFF_NAME)
-    copy_metadata(row.name + DIR_OFF_KIND, item + DIR_OFF_KIND)
+    row.size = row + sizeof(FileRow) * 3
+    let metadata = row.size + 12 * 3
+    row.name = metadata + META_WORDS * 3
+    let size = ui_copy(row.name, item + DIR_OFF_NAME)
+    copy_metadata(metadata, item + DIR_OFF_KIND)
     row.amount = @(item + DIR_OFF_LENGTH)
     row.picked = 0
     row.directory = @(item + DIR_OFF_KIND) == KIND_DIRECTORY
     if row.directory {
         row.icon = ICON_FOLDER row.kind = "folder"
         ui_copy(row.size, "")
-        return
+        return row.name + (size + 1) * 3
     }
     ui_number(row.size, 0, row.amount)
     if is_runnable(item) > 0 { row.icon = ICON_PROGRAM row.kind = "program" }
     else { row.icon = ICON_FILE row.kind = "file" }
+    return row.name + (size + 1) * 3
 }
 
 // Merge adjacent ordered runs. Already sorted directories need one scan.

@@ -2,7 +2,7 @@
 var held_paths[27 * PATH_MAX_WORDS]
 var held_metadata[27 * META_WORDS]
 func remember_item(slot, index) {
-    copy_metadata(held_metadata + slot * META_WORDS * 3, name_at[index] + DIR_OFF_KIND)
+    copy_metadata(held_metadata + slot * META_WORDS * 3, row_metadata(index))
 }
 var held_count = 0
 var operation_index = 0

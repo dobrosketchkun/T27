@@ -245,23 +245,18 @@ func ends_with(name, tail) -> word {
 // searching the whole disk: what a person means by typing in that box is
 // "show me the ones here whose name has this in it".
 func contains(name, what) -> word {
-    if @what == 0 {
-        return 1
-    }
-    var start = 0
-    while @(name + start * 3) != 0 {
-        var i = 0
-        while 1 == 1 {
-            let wanted = @(what + i * 3)
-            if wanted == 0 {
-                return 1
+    let first = @what
+    if first == 0 { return 1 }
+    var start = name
+    while @start != 0 {
+        if @start == first {
+            var offset = 3
+            while @(what + offset) != 0 && @(what + offset) == @(start + offset) {
+                offset = offset + 3
             }
-            if @(name + (start + i) * 3) != wanted {
-                break
-            }
-            i = i + 1
+            if @(what + offset) == 0 { return 1 }
         }
-        start = start + 1
+        start = start + 3
     }
     return 0
 }

@@ -210,7 +210,7 @@ func remove_chosen() {
     while i < found {
         if selected[i] {
             join(path, here, name_at[i])
-            if trash_store(path, name_at[i] + DIR_OFF_KIND) < 0 {
+            if trash_store(path, row_metadata(i)) < 0 {
                 gather() build_tree() ui_draw() say("Cannot trash item. Remaining items kept.") return
             }
         }
@@ -384,7 +384,7 @@ func rename_chosen() {
         return
     }
     ui_copy(rename_source, path)
-    copy_metadata(rename_metadata, name_at[row] + DIR_OFF_KIND)
+    copy_metadata(rename_metadata, row_metadata(row))
     ask_for_name(ASK_RENAME, "rename it to", name_at[row])
 }
 

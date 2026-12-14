@@ -8,6 +8,28 @@ func main() {
     ui_copy(here, "/wide")
     let query = field_at(search_field)
     @query = 0
+    let loading = ticks()
+    let total = gather()
+    puts("entries cached=") putnum(total) puts(" load ms=") putnum(ticks() - loading) putc(10)
+    capacity_check(total > 20000 && snapshot_count == total && listing_partial == 0, 6)
+    ui_copy(query, "zz-last")
+    let filtering = ticks()
+    capacity_check(filter_rows() == 1 && ui_same(name_at[0], "zz-last"), 7)
+    puts("cached last entry ms=") putnum(ticks() - filtering) putc(10)
+    // Exhaust the name budget early, as a directory of very long
+    // names would. A filtered refresh must restart and reach the tail.
+    let limit = row_end
+    row_end = row_storage + ROW_WORDS * 3
+    capacity_check(gather() == 1 && ui_same(name_at[0], "zz-last") && snapshot_count < 0, 9)
+    row_end = limit
+    // Retain the allocation and cap heap growth to force the fallback path.
+    var ceiling[3] var usage[3]
+    syscall(SYS_LIMITS, 0, ceiling) syscall(SYS_LIMITS, 2, usage)
+    ceiling[0] = usage[0]
+    capacity_check(syscall(SYS_LIMITS, 1, ceiling) == 0, 8)
+    let held = extra_rows
+    extra_rows = 0 row_capacity = 0
+    @query = 0
     capacity_check(gather() == BASE_ROWS && listing_partial && snapshot_count < 0, 1)
     ui_copy(query, "zz-last")
     let start = ticks()
@@ -18,5 +40,6 @@ func main() {
     capacity_check(filter_rows() == 0 && listing_failed == 0 && listing_partial == 0, 4)
     ui_copy(query, "item-00000")
     capacity_check(filter_rows() == 1 && ui_same(name_at[0], "item-00000"), 5)
+    free(held)
     puts("capacity checks passed\n") exit(0)
 }
