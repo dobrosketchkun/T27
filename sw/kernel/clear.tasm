@@ -109,3 +109,20 @@ load_tryte:
 store_tryte:
         stt   a1, a0, 0
         jr    ra, 0
+
+; pack_pixels(a0 = clipped surface address, a1 = words, a2 = pixel count).
+; Each pixel is the low 18 trits of its word. Store exactly two trytes,
+; including the last pixel where a word write would cross the right edge.
+pack_pixels:
+        br3   a2, pixel_done, pixel_done, pixel_next
+pixel_next:
+        ldw   t0, a1, 0
+        stt   t0, a0, 0
+        shfi  t0, t0, -9
+        stt   t0, a0, 1
+        addi  a0, a0, 2
+        addi  a1, a1, 3
+        addi  a2, a2, -1
+        br3   a2, pixel_done, pixel_done, pixel_next
+pixel_done:
+        jr    ra, 0

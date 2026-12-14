@@ -34,9 +34,32 @@ func check_dialogs() {
     verify(ui_modal_first < 0 && wid_focus < 0 && wid_count == 0)
 }
 
+func check_image_rows() {
+    // Deliberately unaligned clipped rows. The third tryte of each
+    // source word is outside the pixel, even when the word is negative.
+    var source[15]
+    var i = 0
+    while i < 15 {
+        source[i] = (i - 7) * 98765431
+        i = i + 1
+    }
+    fill(0, 0, 8, 4, 123456)
+    verify(draw_image(-2, -1, 5, 3, source) == 0)
+    i = 0
+    while i < 3 {
+        verify(pixel(i, 0) == source[7 + i] % 387420489)
+        verify(pixel(i, 1) == source[12 + i] % 387420489)
+        i = i + 1
+    }
+    verify(pixel(3, 0) == 123456 && pixel(3, 1) == 123456 && pixel(0, 2) == 123456)
+    fill(0, 3, 1, 1, 765432)
+    verify(draw_image(win_w - 1, 2, 5, 1, source) == 0)
+    verify(pixel(win_w - 1, 2) == source[0] % 387420489 && pixel(0, 3) == 765432)
+}
 func main() {
     verify(ui_open("Desktop contract verification", 500, 300) >= 0)
     check_dialogs()
+    check_image_rows()
     var params[7]
     params[2] = "iii" params[6] = 1000
     let narrow = interface_text(0, params)

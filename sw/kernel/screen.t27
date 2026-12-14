@@ -432,17 +432,10 @@ func sys_image(root, x, y, w, h, from) -> word {
         // Which row of the caller's block this is: clipping may have moved the
         // top edge down and the left edge right, and the block did not move.
         let source = from + ((clip_y - y + row) * w + (clip_x - x)) * 3
-        copy_from_user(root, image_row, source, clip_w)
-        var i = 0
-        while i < clip_w {
-            // One blit a pixel. A blitter operation is a handful of device
-            // register writes, which is cheaper than it sounds -- laying the
-            // row out as trytes first and moving it in one go was tried, and
-            // two `store_tryte` calls a pixel cost more than the blit did.
-            blit_fill(draw_at(clip_x + i, clip_y + row), 1, 1, draw_stride,
-                      image_row[i])
-            i = i + 1
-        }
+        // Draw only a complete row. A short user copy leaves stale words
+        // in image_row from an earlier call.
+        if copy_from_user(root, image_row, source, clip_w) != clip_w { return -1 }
+        pack_pixels(draw_at(clip_x, clip_y + row), image_row, clip_w)
         row = row + 1
     }
     win_touch(clip_x, clip_y, clip_w, clip_h)

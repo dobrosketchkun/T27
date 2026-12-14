@@ -128,6 +128,7 @@ func free_page(page) {
 
 extern func clear_words
 extern func copy_words
+extern func pack_pixels
 extern func load_tryte
 extern func store_tryte
 
