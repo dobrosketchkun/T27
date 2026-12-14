@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import shutil
 import statistics
 import subprocess
 import sys
@@ -16,6 +17,39 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import do
+
+
+def rebuild_trials(report, runs, output):
+    """Invalidate only private cache records, without modifying source files."""
+    manifest = do.BUILD / "boot.json"
+    disk = do.BUILD / "disk.timg"
+    initial = report["trials"][0]
+    runtime = do.ULIB / "urt.t27"
+    consumers = {directory.name for directory in do.program_dirs()
+                 if runtime in do.program_sources(str(directory))[1]}
+    targets = set(initial["compiled"])
+    if "write" not in consumers or not consumers <= targets:
+        raise RuntimeError("unexpected runtime dependency set")
+    report["rebuilds"] = {}
+    for label, invalid in [("write", {"write"}), ("user_runtime", consumers), ("all", targets)]:
+        group = report["rebuilds"][label] = {"trials": []}
+        for _ in range(runs):
+            records = json.loads(manifest.read_bytes())
+            for name in invalid:
+                del records[name]
+            manifest.write_text(json.dumps(records), encoding="utf-8")
+            trial = {}
+            start = time.perf_counter()
+            do.prepare_boot(label == "all", trial)
+            trial["prepare_s"] = time.perf_counter() - start
+            trial["sha256"] = hashlib.sha256(disk.read_bytes()).hexdigest()
+            if set(trial["compiled"]) != invalid or trial["sha256"] != initial["sha256"]:
+                raise RuntimeError(f"{label} rebuilt unexpected programs or changed the image")
+            group["trials"].append(trial)
+            print(f"{label}: {trial['prepare_s']:.3f}s, {len(invalid)} compiled", flush=True)
+            output.write_text(json.dumps(report, indent=2), encoding="utf-8")
+        times = [trial["prepare_s"] for trial in group["trials"]]
+        group.update(median_s=statistics.median(times), range_s=[min(times), max(times)])
 
 
 def cpu_trials(runs):
@@ -63,6 +97,7 @@ def main():
     parser.add_argument("--runs", type=int, default=5, help="number of warm preparations")
     parser.add_argument("--screen", action="store_true", help="run the scripted native desktop")
     parser.add_argument("--workloads", action="store_true", help="check CPU, screen and loaded editor input")
+    parser.add_argument("--rebuilds", action="store_true", help="time Write, user runtime and full cache misses")
     options = parser.parse_args()
     if options.runs < 1:
         parser.error("--runs must be positive")
@@ -74,9 +109,10 @@ def main():
     do.BUILD.mkdir(parents=True)
     print(f"Results in {do.BUILD}", flush=True)
     trials = []
-    revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, capture_output=True)
+    revision = (subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True,
+                               capture_output=True).stdout.strip() if shutil.which("git") else None)
     report = {"platform": platform.platform(), "python": platform.python_version(),
-              "revision": revision.stdout.strip() or None, "processor": platform.processor(),
+              "revision": revision, "processor": platform.processor(),
               "jobs": os.getenv("T27_JOBS", "default"), "trials": trials}
     output = do.BUILD / "boot-results.json"
     for index in range(options.runs + 1):
@@ -97,6 +133,8 @@ def main():
     report["warm_median_s"] = statistics.median(times)
     report["warm_range_s"] = [min(times), max(times)]
     print(f"Warm median {statistics.median(times):.3f}s, range {min(times):.3f}–{max(times):.3f}s")
+    if options.rebuilds:
+        rebuild_trials(report, options.runs, output)
     if options.screen or options.workloads:
         start = time.perf_counter()
         do.cargo_build_fast()

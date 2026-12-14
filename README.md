@@ -112,6 +112,13 @@ framebuffer work, guest redraw time and host presentation latency.
 Per-target language and assembly timings are worker durations and can
 overlap. Use the overall preparation time for wall-clock comparisons.
 
+Add `--rebuilds` to repeat three cache-miss scenarios for Write alone,
+every program using `urt.t27`, and the entire system. This invalidates
+records in the benchmark's private build directory, leaves source files
+alone and verifies each disk against the initial SHA-256. These timings
+measure recompilation of unchanged inputs. Use `--runs` to set the repeat
+count (default 5).
+
 `do.py` is a task runner, not part of the machine. Python compiles `sw/` into a disk image and has finished before anything starts; what runs the computer is a native binary that takes a ROM and a disk:
 
 ```
