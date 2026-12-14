@@ -29,7 +29,8 @@ def run(image=None):
     ports, reserves = [], []
     for _ in range(2):
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.bind(('127.0.0.1', 0)); ports.append(s.getsockname()[1]); reserves.append(s)
+        # Reserve on the same interfaces as the emulator and copy client.
+        s.bind(('0.0.0.0', 0)); ports.append(s.getsockname()[1]); reserves.append(s)
     for s in reserves: s.close()
     guest_port, host_port = ports
     transcript = (work / 'guest.log').open('w+b')
@@ -102,7 +103,9 @@ def run(image=None):
         from ui_reader import locate
         for online in (False, True):
             shot = work / ('guest-online.ppm' if online else 'guest-offline.ppm')
-            args = ['--net', str(host_port)] if online else []
+            # This separate launcher has no peer. Let the OS bind a fresh
+            # port atomically while keeping a nonzero simulated link address.
+            args = ['--net', '0', '--net-address', str(host_port)] if online else []
             result = subprocess.run([str(do.FAST_GUI), '--rom', str(do.build_rom()), '--disk', str(image),
                 '--frames', '650', '--screenshot', str(shot), *args],
                 input=do.desktop_keys('runapp /system/share\n').encode(), capture_output=True, timeout=120)
