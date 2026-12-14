@@ -6,13 +6,21 @@ func main() {
     }
     var fd = FD_STDIN
     if cli_arg(index, path, PATH_MAX_WORDS) >= 0 { fd = cli_input(path) }
-    var one[1] var lines = 0
+    var block[SECTOR_WORDS] var lines = 0
     while lines < count {
-        let n = read(fd, one, 1)
+        // A shared stdin may have another reader after us. In the worst
+        // case every word is a newline, so only request that many words.
+        var want = SECTOR_WORDS
+        if fd == FD_STDIN && count - lines < want { want = count - lines }
+        let n = read(fd, block, want)
         if n < 0 { cli_fail("head: read failed") }
         if n == 0 { break }
-        cli_write(FD_STDOUT, one, 1)
-        if one[0] == 10 { lines = lines + 1 }
+        var used = 0
+        while used < n && lines < count {
+            if block[used] == 10 { lines = lines + 1 }
+            used = used + 1
+        }
+        cli_write(FD_STDOUT, block, used)
     }
     cli_close(fd) exit(0)
 }

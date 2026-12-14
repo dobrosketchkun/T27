@@ -16,6 +16,24 @@ func command(program, arguments, expected, status) {
     if same_line(result, expected) == 0 { warn("output mismatch: ") warn(arguments) warn("\n") }
     need(same_line(result, expected))
 }
+func head_boundaries() {
+    var ends[2] need(pipe(ends) == 0)
+    need(write(ends[1], "\n\nnext", 6) == 6) close(ends[1])
+    let out = open("/leading", OPEN_WRITE)
+    let child = spawn("head", "head -n 2", ends[0], out, -1)
+    close(out) need(child >= 0 && wait(child) == 0)
+    var rest[5] need(read(ends[0], rest, 4) == 4) close(ends[0])
+    rest[4] = 0 need(same_line(rest, "next"))
+    command("cat", "cat /leading", "\n\n", 0)
+    var text[260] var i = 0
+    while i < 243 { text[i] = 120 i = i + 1 }
+    copy_line(text + 243 * 3, "\nnext", 17)
+    fixture("/lines", text)
+    command("head", "head -n 3 /lines", text, 0)
+    text[244] = 0
+    command("head", "head -n 1 /lines", text, 0)
+    command("head", "head -n 0 /lines", "", 0)
+}
 func binary_comparison() {
     var data[244] var i = 0
     while i < 244 { data[i] = i - 100 i = i + 1 }
@@ -52,6 +70,7 @@ func main() {
     fixture("/input", "pear\napple\napple\nbanana")
     command("cat", "cat", "pear\napple\napple\nbanana", 0)
     command("head", "head -n 2", "pear\napple\n", 0)
+    head_boundaries()
     command("tail", "tail -n 2", "apple\nbanana", 0)
     command("sort", "sort", "apple\napple\nbanana\npear\n", 0)
     command("uniq", "uniq", "pear\napple\nbanana", 0)
