@@ -1,0 +1,26 @@
+func check_help(ok) { if ok == 0 { puts("FAIL help\n") exit(1) } }
+func main() {
+    ui_forget()
+    search_box = ui_field(0, 0, 300)
+    results = ui_list(0, 0, 900, 450)
+    var data[2400] var i = 0
+    while i < 2300 { data[i] = 10 i = i + 1 }
+    i = 0
+    while i < 90 { data[i] = 97 data[2200 + i] = 98 i = i + 1 }
+    copy_line(data + 2288 * 3, "TeSt", 5)
+    let out = open("/guide", OPEN_WRITE)
+    check_help(write(out, data, 2292) == 2292) close(out)
+    let fd = open("/guide", OPEN_READ)
+    check_help(load_guide(fd)) close(fd)
+    help_filter()
+    check_help(help_count == 2112 && length_of(help_rows[0]) == 90)
+    wid_value[results] = 1 list_top[results] = 1
+    copy_line(field_at(search_box), "test", FIELD_MAX)
+    help_filter()
+    check_help(help_count == 2 && same_line(help_rows[1], "St"))
+    check_help(help_sources[0] == help_sources[1] && length_of(help_sources[1]) == 92)
+    check_help(wid_value[results] == -1 && list_top[results] == 0)
+    copy_line(field_at(search_box), "absent", FIELD_MAX)
+    help_filter() check_help(help_count == 0)
+    puts("help checks passed\n") exit(0)
+}
