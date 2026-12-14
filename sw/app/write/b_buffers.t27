@@ -12,23 +12,24 @@ var recovery_dirty[3]
 var recovery_info[DIR_ENTRY_WORDS]
 var transaction_dirty = 0
 
-// A bulk edit uses a private copy so allocation failure cannot partly replace
-// a selection or corrupt the previous undo history.
+// Only one snapshot can exist. Copy the row table and journal, leaving
+// unchanged rows shared even when splits or joins move their indices.
+var transaction_active = 0
 func edit_transaction_begin() -> word {
+    if transaction_active { return -1 }
     buffer_store()
-    let fresh = document_new()
+    let fresh = try_alloc(LINES * 3)
     if fresh == 0 { return -1 }
+    let journal = try_alloc(JOURNAL * ENTRY * 3)
+    if journal == 0 { free(fresh) return -1 }
     var i = 0
-    while i < line_count {
-        if storage_reserve(fresh, i, row_len[i] + 1) < 0 { document_free(fresh) return -1 }
-        var j = 0
-        while j <= row_len[i] {
-            @(fresh[i] + (j + 1) * 3) = @(line_at(i) + j * 3) j = j + 1
-        }
+    while i < LINES {
+        let row = text[i]
+        fresh[i] = row
+        if row != 0 { @row = 0 - @row }
         i = i + 1
     }
-    let journal = try_alloc(JOURNAL * ENTRY * 3)
-    if journal == 0 { document_free(fresh) return -1 }
+    transaction_active = 1
     i = 0
     // Copy logical entries in order, including any wrapped tail.
     while i < undo_count {
@@ -47,6 +48,7 @@ func edit_transaction_begin() -> word {
 }
 
 func edit_transaction_end() {
+    transaction_active = 0
     if document_error {
         document_free(text) free(undo_at)
         buffer_restore(active_buffer)

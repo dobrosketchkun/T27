@@ -346,6 +346,7 @@ func insert_char(c) {
 func split_line() {
     if line_count >= LINES { document_error = 1 return }
     let rest = row_len[caret_line] - caret_col
+    if storage_reserve(text, caret_line, 1) < 0 { document_error = 1 return }
     // Allocate the new row before changing either content or the undo journal.
     if storage_reserve(text, line_count, rest + 1) < 0 { document_error = 1 return }
     let fresh = text[line_count]
@@ -384,7 +385,7 @@ func join_line(at) {
     }
     row_len[at] = row_len[at] + take
     @(line_at(at) + row_len[at] * 3) = 0
-    free(text[at + 1])
+    row_release(text[at + 1])
     var j = at + 1
     while j < line_count - 1 {
         text[j] = text[j + 1] row_len[j] = row_len[j + 1]
@@ -398,6 +399,7 @@ func join_line(at) {
 // One character before the caret.
 func delete_back() {
     if caret_col > 0 {
+        if storage_reserve(text, caret_line, 1) < 0 { document_error = 1 return }
         var src = line_at(caret_line) + caret_col * 3
         let end = line_at(caret_line) + row_len[caret_line] * 3
         remember(U_TOOK, caret_line, caret_col - 1, @(src - 3))
@@ -456,6 +458,7 @@ func delete_selection() {
     }
     while caret_col > stop {
         delete_back()
+        if document_error { return }
     }
     while caret_line > from_line {
         let last = caret_line
@@ -467,10 +470,12 @@ func delete_selection() {
         }
         while caret_col > stop {
             delete_back()
+            if document_error { return }
         }
         caret_line = last
         caret_col = 0
         delete_back()
+        if document_error { return }
     }
     drop_mark()
 }

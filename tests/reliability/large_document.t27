@@ -43,6 +43,27 @@ func shift_trial() {
     large_need(row_len[0] == 4000 && @(line_at(0) + 12000) == 0 && caret_col == 5, 39)
 }
 
+func shared_rows_trial() {
+    clear_document()
+    insert_char(65) insert_char(66) split_line() insert_char(67) split_line() insert_char(68)
+    let first = line_at(0) let second = line_at(1) let last = line_at(2)
+    large_need(edit_transaction_begin() == 0 && edit_transaction_begin() < 0, 40)
+    caret_line = 0 caret_col = 1 edit_begins() delete_back()
+    large_need(line_at(0) != first && @first == 65 && @line_at(0) == 66, 41)
+    join_line(0)
+    large_need(line_at(1) == last && @second == 67 && same_line(line_at(0), "BC"), 42)
+    document_error = 1 edit_transaction_end()
+    large_need(line_at(0) == first && line_at(1) == second && line_at(2) == last, 43)
+    large_need(same_line(first, "AB") && same_line(second, "C") && same_line(last, "D"), 44)
+    large_need(edit_transaction_begin() == 0, 45)
+    caret_line = 0 caret_col = 1 edit_begins() split_line()
+    large_need(same_line(first, "AB") && line_at(2) == second && line_at(3) == last, 46)
+    edit_transaction_end()
+    large_need(line_count == 4 && same_line(line_at(0), "A") && same_line(line_at(1), "B"), 47)
+    large_need(undo() && same_line(line_at(0), "AB") && line_at(2) == last, 48)
+    large_need(@(second - 3) > 0 && @(last - 3) > 0, 49)
+}
+
 func main() {
     text = document_new() undo_at = alloc(JOURNAL * ENTRY * 3)
     large_need(text != 0, 1)
@@ -83,6 +104,7 @@ func main() {
     }
     clear_document()
     shift_trial()
+    shared_rows_trial()
     let output = open("/large", OPEN_WRITE)
     var row[100]
     var i = 0
@@ -106,7 +128,9 @@ func main() {
     puts("3001 rows undo split ms=") putnum(ticks() - undo_start) putc(10)
     caret_line = 2999 caret_col = 50 edit_begins() insert_char(233)
     large_need(row_len[2999] == 101 && @(line_at(2999) + 150) == 233, 7)
+    let save_start = ticks()
     large_need(save("/large-saved") == 0, 8)
+    puts("307001 words save ms=") putnum(ticks() - save_start) putc(10)
     large_need(buffer_new() == 0, 9)
     large_need(load("/large-saved") == 0 && row_len[2999] == 101 && row_len[3000] == 4000, 10)
     large_need(@(line_at(2999) + 150) == 233, 11)
