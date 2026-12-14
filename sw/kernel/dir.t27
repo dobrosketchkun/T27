@@ -175,11 +175,11 @@ func dir_make(start, name, kind, first, length, runnable) -> word {
     }
     name_copy(entry, name)
     @(entry + DIR_OFF_KIND) = kind
-    var mode = pow3(PERM_READ) + pow3(PERM_WRITE)
+    var mode = (1 << PERM_READ) + (1 << PERM_WRITE)
     if runnable != 0 {
-        mode = mode + pow3(PERM_EXECUTE)
+        mode = mode + (1 << PERM_EXECUTE)
     } else {
-        mode = mode - pow3(PERM_EXECUTE)
+        mode = mode - (1 << PERM_EXECUTE)
     }
     @(entry + DIR_OFF_MODE) = mode
     @(entry + DIR_OFF_START) = first

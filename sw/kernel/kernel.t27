@@ -165,18 +165,8 @@ func store_name(slot, source) -> word {
 // Extracting a field is a shift and a centred remainder, because REM already
 // gives the balanced value of the low trits. No masks, and no bias.
 
-func pow3(n) -> word {
-    var p = 1
-    var i = n
-    while i > 0 {
-        p = p * 3
-        i = i - 1
-    }
-    return p
-}
-
 func field(value, lo, width) -> word {
-    return (value >> lo) % pow3(width)
+    return (value >> lo) % (1 << width)
 }
 
 // The lowest address a page holds. A page is centred on its address, so this
@@ -209,7 +199,7 @@ func make_entry(kind, ppn, user, write, execute) -> word {
     if user != 0 {
         e = e + 81                      // trit 4
     }
-    return e + ppn * pow3(PTE_PPN)
+    return e + (ppn << PTE_PPN)
 }
 
 // Map one virtual page to one physical page, building tables as needed.
@@ -217,7 +207,7 @@ func map_page(root, virtual, physical) -> word {
     var table = root
     var level = PAGE_LEVELS - 1
     while level > 0 {
-        let slot = entry_slot(table, field(virtual, level * PAGE_INDEX_TRITS, PAGE_INDEX_TRITS))
+        let slot = entry_slot(table, (virtual >> (level * PAGE_INDEX_TRITS)) % PAGE_ENTRIES)
         var e = @slot
         if e == 0 {
             let fresh = alloc_page()
@@ -231,7 +221,7 @@ func map_page(root, virtual, physical) -> word {
         table = (e >> PTE_PPN) * PAGE_TRYTES
         level = level - 1
     }
-    let leaf = entry_slot(table, field(virtual, 0, PAGE_INDEX_TRITS))
+    let leaf = entry_slot(table, virtual % PAGE_ENTRIES)
     @leaf = make_entry(1, physical, 1, 1, 1)
     return 0
 }
@@ -467,7 +457,7 @@ func user_translate(root, address) -> word {
     var table = root
     var level = PAGE_LEVELS - 1
     while level >= 0 {
-        let e = @entry_slot(table, field(virtual, level * PAGE_INDEX_TRITS, PAGE_INDEX_TRITS))
+        let e = @entry_slot(table, (virtual >> (level * PAGE_INDEX_TRITS)) % PAGE_ENTRIES)
         if e == 0 {
             return 0
         }
@@ -492,7 +482,7 @@ func user_word(root, address) -> word {
             if seam == 0 {
                 return 0
             }
-            value = value * pow3(TRITS_PER_TRYTE) + load_tryte(seam)
+            value = (value << TRITS_PER_TRYTE) + load_tryte(seam)
             i = i - 1
         }
         return value
@@ -1557,13 +1547,13 @@ func table_empty(table) -> word {
 }
 
 func undo_heap_page(root, virtual) {
-    let top = entry_slot(root, field(virtual, 2 * PAGE_INDEX_TRITS, PAGE_INDEX_TRITS))
+    let top = entry_slot(root, (virtual >> (2 * PAGE_INDEX_TRITS)) % PAGE_ENTRIES)
     if @top == 0 { return }
     let middle = (@top >> PTE_PPN) * PAGE_TRYTES
-    let mid = entry_slot(middle, field(virtual, PAGE_INDEX_TRITS, PAGE_INDEX_TRITS))
+    let mid = entry_slot(middle, (virtual >> PAGE_INDEX_TRITS) % PAGE_ENTRIES)
     if @mid != 0 {
         let leaves = (@mid >> PTE_PPN) * PAGE_TRYTES
-        let leaf = entry_slot(leaves, field(virtual, 0, PAGE_INDEX_TRITS))
+        let leaf = entry_slot(leaves, virtual % PAGE_ENTRIES)
         if @leaf != 0 { free_page(@leaf >> PTE_PPN) @leaf = 0 }
         if table_empty(leaves) != 0 { free_page(page_of(leaves)) @mid = 0 }
     }
