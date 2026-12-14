@@ -25,12 +25,19 @@ def batches():
     wide = {f"item-{i:03}": ("file", mkimage._words([42] * (i + 1)), False)
             for i in reversed(range(270))}
     wide["folder"] = ("dir", {})
-    tree = mkimage._system_tree(programs, do.system_files(), {"wide": ("dir", wide)})
+    large = {f"file-{i:04}": ("file", b"", False) for i in range(2187)}
+    # Keep the scan workload out of the root sidebar's copy benchmark.
+    tree = mkimage._system_tree(programs, do.system_files(),
+                                {"wide": ("dir", wide), "fixture": ("dir", {"large": ("dir", large)})})
     disk.write_bytes(mkimage.build_tree((do.BUILD / "kernel.texe").read_bytes(), tree))
     subprocess.run([str(do.FAST_GUI), "--rom", str(do.build_rom()), "--disk", str(disk),
-                    "--disk-out", str(after), "--frames", "800", "--mouse", ""],
-                   input=b"", check=True, timeout=180)
+                    "--disk-out", str(after), "--frames", "1100", "--mouse", ""],
+                   input=b"\0" * 38 + b"\x1b", check=True, timeout=180)
     tree = mkimage.read_tree(after.read_bytes())
+    scan = tree["scan-results"][1]
+    interrupted, loaded = (mkimage._word_at(scan, i) for i in range(2))
+    assert 0 < interrupted < 2187 and loaded == 2187, (interrupted, loaded)
+    print(f"ok: cancelled at entry {interrupted}, restored focus and retried {loaded} entries")
     timings = tree["listing-times"][1]
     listing, sorting, refresh = (mkimage._word_at(timings, i) for i in range(3))
     print(f"271 entries: list {listing}, reverse sort {sorting}, filtered refresh {refresh} guest ms")

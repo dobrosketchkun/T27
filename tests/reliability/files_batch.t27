@@ -114,6 +114,17 @@ func check_limited_listing() {
 
 func main() {
     files_setup()
+    let count = wid_count
+    wid_focus = search_field
+    ui_copy(here, "/fixture/large")
+    var scan[2]
+    let interrupted = gather()
+    scan[0] = scan_read
+    if interrupted != 0 || scan_stopped == 0 || found != 0 || snapshot_count >= 0 { scan[0] = -41 }
+    if wid_focus != search_field || wid_count != count || ui_modal_first >= 0 { scan[0] = -42 }
+    scan[1] = gather()
+    if scan_stopped || snapshot_count != scan[1] || wid_count != count { scan[1] = -43 }
+    file_save("/scan-results", scan, 2)
     mkdir("/source") mkdir("/target")
     check_listing()
     let data = alloc(9000 * 3)

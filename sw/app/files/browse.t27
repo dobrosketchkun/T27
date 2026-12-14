@@ -83,6 +83,51 @@ var merge_rows = 0
 var batch_offset = 0
 var batch_length = 0
 
+// A large refresh reuses the row storage. Detach the previous list before
+// resizing or repainting, and keep all input confined to the progress box.
+var scan_box = -1
+var scan_label = -1
+var scan_cancel = -1
+var scan_skipped = 0
+var scan_read = 0
+var scan_total = 0
+var scan_update = 0
+var scan_message[81]
+var scan_stopped = 0
+
+func scan_begin(count) {
+    if count < 729 || win_id < 0 || wid_count + 3 > WIDGETS { return }
+    scan_total = count scan_read = 0 scan_skipped = 0 scan_update = 0
+    ui_list_rows(main_list, 0, 0)
+    list_empty[main_list] = "Reading folder..."
+    scan_box = ui_panel(0, 0, 420, 112)
+    scan_label = ui_label(18, 16, "Reading folder...")
+    wid_w[scan_label] = 384
+    scan_cancel = ui_button(274, 62, 128, 34, "Cancel")
+    wid_focus = scan_cancel
+    ui_modal(scan_box, scan_cancel) ui_center_modal() ui_draw()
+}
+
+func scan_poll() -> word {
+    scan_skipped = scan_skipped + 1
+    if scan_skipped < 81 { return 0 }
+    scan_skipped = 0
+    let what = ui_event_within(0)
+    if what == UI_RESIZED { lay_out() ui_draw() }
+    if what == scan_cancel || what == UI_CLOSED || ui_key == KEY_ESCAPE {
+        scan_stopped = 1 return 1
+    }
+    if scan_read >= 0 && ticks() >= scan_update {
+        ui_copy(scan_message, "Reading folder  ")
+        ui_number(scan_message, length_of(scan_message), scan_read)
+        ui_append(scan_message, " / ")
+        ui_number(scan_message, length_of(scan_message), scan_total)
+        wid_label[scan_label] = scan_message ui_show(scan_label)
+        scan_update = ticks() + 200
+    }
+    return 0
+}
+
 func start_directory() {
     batch_offset = 0 batch_length = 0
 }
@@ -98,11 +143,16 @@ func next_item(fd) -> word {
         }
         let item = directory_batch + batch_offset * 3
         batch_offset = batch_offset + DIR_ENTRY_WORDS
+        if scan_box >= 0 {
+            scan_read = scan_read + 1
+            if scan_poll() { return 0 }
+        }
         if @(item + DIR_OFF_KIND) != KIND_FREE && is_self_or_parent(item) == 0 { return item }
     }
 }
 
 func gather() -> word {
+    scan_stopped = 0
     snapshot_count = -1
     folder_count = 0
     listing_partial = 0
@@ -119,6 +169,8 @@ func gather() -> word {
         close(fd) listing_failed = 1 publish_rows(field_at(search_field)) return -1
     }
     let count = words / DIR_ENTRY_WORDS
+    let focus = wid_focus let first = ui_modal_first let last = ui_modal_last
+    scan_begin(count)
     prepare_rows(count)
     let filter = field_at(search_field)
     // Under memory pressure, filter during enumeration so a match near
@@ -137,7 +189,7 @@ func gather() -> word {
             // storage. Retry once with the filter applied before copying.
             if narrow == 0 && @filter != 0 {
                 if seek(fd, 0, SEEK_START) < 0 { listing_failed = 1 break }
-                start_directory() narrow = 1 used = 0 next = row_storage folder_count = 0
+                start_directory() narrow = 1 used = 0 next = row_storage folder_count = 0 scan_read = 0
                 continue
             }
             listing_partial = 1 break
@@ -146,12 +198,27 @@ func gather() -> word {
         used = used + 1
     }
     close(fd)
-    sort_here(used)
+    if scan_box >= 0 && scan_stopped == 0 {
+        scan_read = -1 wid_label[scan_label] = "Sorting folder..." ui_show(scan_label)
+    }
+    if scan_stopped == 0 { sort_here(used) }
+    if scan_box >= 0 {
+        ui_end_dialog(scan_box, focus, first, last)
+        scan_box = -1
+    }
+    ui_copy(snapshot_path, here)
+    if scan_stopped {
+        folder_count = 0
+        show_matches(filter, 0, 0, 0)
+        ui_draw()
+        return 0
+    }
     if narrow == 0 && listing_partial == 0 && listing_failed == 0 {
-        ui_copy(snapshot_path, here)
         snapshot_count = used
     }
-    return show_matches(filter, used, 0, 0)
+    let shown = show_matches(filter, used, 0, 0)
+    if count >= 729 && win_id >= 0 { ui_draw() }
+    return shown
 }
 
 func filter_rows() -> word {
@@ -199,6 +266,7 @@ func publish_rows(filter) -> word {
     list_empty[main_list] = "This folder is empty"
     if @filter != 0 { list_empty[main_list] = "No files match your search" }
     if listing_failed { list_empty[main_list] = "Cannot read folder" }
+    if scan_stopped { list_empty[main_list] = "Folder scan cancelled. Press F5 to retry." }
     list_top[main_list] = 0
     if found == 0 { wid_value[main_list] = -1 selection_anchor = -1 }
     ui_list_rows(main_list, name_at, found)
@@ -238,10 +306,14 @@ func run_end(rows, start, count) -> word {
     if end >= count { return end }
     let forward = in_order(rows[start], rows[end])
     end = end + 1
-    while end < count && in_order(rows[end - 1], rows[end]) == forward { end = end + 1 }
+    while end < count && in_order(rows[end - 1], rows[end]) == forward {
+        if scan_box >= 0 && scan_poll() { return count }
+        end = end + 1
+    }
     if forward == 0 {
         var left = start var right = end - 1
         while left < right {
+            if scan_box >= 0 && scan_poll() { return count }
             let saved = rows[left]
             rows[left] = rows[right] rows[right] = saved
             left = left + 1 right = right - 1
@@ -256,11 +328,14 @@ func sort_here(count) {
         var runs = 0
         while start < count {
             let middle = run_end(sorted_rows, start, count)
+            if scan_stopped { return }
             if start == 0 && middle == count { return }
             var end = middle
             if middle < count { end = run_end(sorted_rows, middle, count) }
+            if scan_stopped { return }
             var left = start var right = middle
             while start < end {
+                if scan_box >= 0 && scan_poll() { return }
                 if right == end || (left < middle && in_order(sorted_rows[left], sorted_rows[right])) {
                     merge_rows[start] = sorted_rows[left]
                     left = left + 1
@@ -326,6 +401,7 @@ func set_opened(what, want) {
 // Does this directory hold any directories? What decides whether it gets a
 // mark you can click, so a folder with nothing under it does not pretend.
 func has_folders(where) -> word {
+    if scan_stopped && ui_same(snapshot_path, where) { return 0 }
     if snapshot_count >= 0 && ui_same(snapshot_path, where) { return folder_count > 0 }
     let fd = open(where, OPEN_READ)
     if fd < 0 {
@@ -372,6 +448,7 @@ func add_tree_row(name, full, depth) {
 // Names are copied out before descending: the entry buffer is one buffer, and
 // reading a child's directory would write over the parent's name.
 func add_children(where, depth) {
+    if scan_stopped && ui_same(snapshot_path, where) { return }
     if depth > 6 {
         return                         // deep enough for anything on this disk
     }
@@ -474,6 +551,7 @@ func go_to(where) {
 }
 
 func say_count() {
+    if scan_stopped { say("Folder scan cancelled. Press F5 to retry.") return }
     ui_copy(status_text, "")
     ui_number(status_text, 0, found)
     ui_append(status_text, " items")
