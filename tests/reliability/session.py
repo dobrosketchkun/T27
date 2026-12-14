@@ -38,8 +38,9 @@ def run():
     shot = do.BUILD / "session-diagnostic.ppm"
     # The compiler error opens the real editor at its source location. Repair
     # the source using actual select-all, typing and save events.
+    repair = "func main() { puts(greeting()) newline() exit(0) }"
     script = ("cd /work\necho func main() { let value = } > main.t27\nproject build\nproject fix\n"
-        + "\0" * 700 + "\x01func main() { puts(greeting()) newline() exit(0) }\x13" + "\0" * 100)
+        + "\0" * 700 + "\x01" + repair + "\x13" + "\0" * 100)
     result = subprocess.run([str(do.FAST_GUI), "--rom", str(do.build_rom()), "--disk", str(disk),
         "--disk-out", str(disk), "--frames", "1240", "--screenshot", str(shot), "--mouse", ""],
         input=do.desktop_keys(script).encode(), capture_output=True, timeout=180)
@@ -47,10 +48,8 @@ def run():
     tree = mkimage.read_tree(disk.read_bytes())
     assert "puts(greeting())" in do._guest_text(tree["work"][1], "main.t27")
     assert "comp: main.t27:" in do._guest_text(tree["work"][1], "build.log")
-    from tfont.reader import read
-    origin = do.window_origin(2)
-    shown = list(read(shot, ROOT / "sw/font/screen.tfont", at=(origin[0]+14, origin[1]+52), size=(13, 1)))
-    assert shown == ["func main() {"], shown
+    from ui_reader import locate
+    assert locate(shot, repair, style=3) == (118, 248), shot
     case = next(c for c in do.load_toml(ROOT / "tests/network/cases.toml")["case"] if c.get("kind") == "browse")
     assert do._network_browsed(case, do.build_rom(), disk) == 0
     disk.write_bytes((do.BUILD / "net-browse.timg").read_bytes())
