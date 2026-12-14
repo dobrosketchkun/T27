@@ -1,0 +1,368 @@
+// Window and clipboard calls. window.t27 owns pending events and removes
+// them in win_next_event. Scheduler readiness checks only inspect the queue.
+
+// ── windows ──────────────────────────────────────────────────────────────
+//
+// A window with a console in it is a thing you read from and write to, so
+// asking for one hands back a descriptor. The interesting thing to do with it
+// is give it to a child: a terminal is then "ask for a window, start a shell on
+// it, wait", and nothing in the shell knows any of it happened.
+
+func sys_window(slot, title, w, h) -> word {
+    if graphical == 0 {
+        return -1
+    }
+    copy_in(proc_root[slot], title, spawn_name, WIN_TITLE_WORDS)
+    let fd = fd_claim(slot)
+    if fd < 0 {
+        return -1
+    }
+    let id = win_open(slot, spawn_name, w, h)
+    if id < 0 {
+        return -1
+    }
+    let con = con_open(id)
+    if con < 0 {
+        win_close(id)
+        return -1
+    }
+    let s = stream_alloc()
+    if s < 0 {
+        win_close(id)
+        con_close(con)
+        return -1
+    }
+    stream_kind[s] = STREAM_CONSOLE
+    stream_console[s] = con
+    fd_put(slot, fd, s)
+    win_composite()
+    return fd
+}
+
+// Any window, not only this process's own: a panel that lists what is open has
+// to be able to ask about windows it does not own. What it still cannot ask is
+// where any of them are -- see spec/windows.toml, and the record with no
+// position field in it.
+func sys_window_info(slot, which, into) -> word {
+    var id = which
+    if id == -2 {
+        let stream = fd_stream(slot, FD_STDOUT)
+        if stream < 0 || stream_kind[stream] != STREAM_CONSOLE { return -1 }
+        let console = stream_console[stream]
+        if console < 0 { return -1 }
+        id = con_window[console]
+    } else { if id < 0 { id = win_of(slot) } }
+    if id < 0 {
+        return -1
+    }
+    if id >= WIN_WINDOWS {
+        return -1
+    }
+    if win_state[id] != WINDOW_LIVE {
+        return -1
+    }
+    let root = proc_root[slot]
+    user_write(root, into + WIN_OFF_ID, id)
+    user_write(root, into + WIN_OFF_WIDTH, win_w[id])
+    user_write(root, into + WIN_OFF_HEIGHT, win_h[id])
+    var focus = -1
+    if id == win_focus {
+        focus = 1
+    }
+    if win_hidden[id] { focus = 0 }
+    user_write(root, into + WIN_OFF_FOCUS, focus)
+    let con = win_console[id]
+    var columns = 0
+    var lines = 0
+    if con >= 0 {
+        columns = con_columns[con]
+        lines = con_lines[con]
+    }
+    user_write(root, into + WIN_OFF_COLUMNS, columns)
+    user_write(root, into + WIN_OFF_LINES, lines)
+    return 0
+}
+
+func sys_event(slot, into) -> word {
+    let id = win_of(slot)
+    if id < 0 {
+        return 0
+    }
+    return win_next_event(id, proc_root[slot], into)
+}
+
+// A window with nothing in it, for a program that draws its own pixels. It
+// gets an id rather than a descriptor: there is nothing to read from it and
+// nothing to write to it, and what you do with it is draw.
+func sys_surface(slot, title, w, h) -> word {
+    if graphical == 0 {
+        return -1
+    }
+    copy_in(proc_root[slot], title, spawn_name, WIN_TITLE_WORDS)
+    let id = win_open(slot, spawn_name, w, h)
+    if id < 0 {
+        return -1
+    }
+    var background = gui_rgb(247, 249, 252)
+    if ui_appearance / 3 == 1 { background = gui_rgb(33, 41, 54) }
+    blit_fill(win_base[id], win_w[id], win_h[id], win_stride(id), background)
+    win_composite()
+    return id
+}
+
+// A window fastened to an edge of the screen. Any program may ask for one --
+// what makes a panel a panel is this call, not who is calling it.
+func sys_dock(slot, title, edge, thickness) -> word {
+    if graphical == 0 {
+        return -1
+    }
+    if edge == DOCK_NONE {
+        return -1
+    }
+    copy_in(proc_root[slot], title, spawn_name, WIN_TITLE_WORDS)
+    // Thickness one way, the whole screen the other. win_open clamps to the
+    // smallest window there can be, so a strip asks for the screen's measure
+    // and is trimmed to the edge afterwards.
+    var w = screen_width
+    var h = thickness
+    if edge == DOCK_LEFT {
+        w = thickness
+        h = screen_height
+    }
+    if edge == DOCK_RIGHT {
+        w = thickness
+        h = screen_height
+    }
+    let was = win_focus
+    let id = win_open(slot, spawn_name, w, h)
+    if id < 0 {
+        return -1
+    }
+    win_edge[id] = edge
+    // The smallest a *window* may be does not apply to a strip: a panel is
+    // meant to be thin, and win_open would otherwise round it up to something
+    // that takes a tenth of the screen.
+    if edge == DOCK_LEFT {
+        win_w[id] = thickness
+    } else {
+        if edge == DOCK_RIGHT {
+            win_w[id] = thickness
+        } else {
+            win_h[id] = thickness
+        }
+    }
+    win_place_dock(id)
+    win_respect_docks()
+    // It does not take the keyboard. Clicking a panel while typing in an
+    // editor must not take the keyboard away from the editor, and neither must
+    // opening one.
+    win_focus = was
+    win_composite()
+    return id
+}
+
+// Which of this process's windows the drawing calls paint into. Only its own:
+// a program that could draw in somebody else's window is a program that can
+// forge anything on the screen.
+func sys_draw_on(slot, which) -> word {
+    if which < 0 {
+        draw_choice[slot] = -1
+        return 0
+    }
+    if which >= WIN_WINDOWS {
+        return -1
+    }
+    if win_state[which] != WINDOW_LIVE {
+        return -1
+    }
+    if win_owner[which] != slot {
+        return -1
+    }
+    draw_choice[slot] = which
+    return 0
+}
+
+// The windows there are, bottom of the stacking order first, which is the
+// order a panel wants to list them in.
+func sys_window_list(slot, into, limit) -> word {
+    let root = proc_root[slot]
+    var written = 0
+    var i = 0
+    while i < win_count {
+        if written >= limit {
+            return written
+        }
+        let id = win_order[i]
+        if win_state[id] == WINDOW_LIVE {
+            user_write(root, into + written * 3, id)
+            written = written + 1
+        }
+        i = i + 1
+    }
+    return written
+}
+
+// Only the window's own program may rename it. A title is what a window says
+// it is, and a window that anything could rename is a window that says nothing
+// dependable.
+func sys_window_rename(slot, id, from) -> word {
+    if id < 0 {
+        return -1
+    }
+    if id >= WIN_WINDOWS {
+        return -1
+    }
+    if win_state[id] != WINDOW_LIVE {
+        return -1
+    }
+    if win_owner[id] != slot {
+        return -1
+    }
+    copy_in(proc_root[slot], from, spawn_name, WIN_TITLE_WORDS)
+    var i = 0
+    while i < WIN_TITLE_WORDS {
+        @(win_title_at(id) + i * 3) = @(spawn_name + i * 3)
+        i = i + 1
+    }
+    win_draw_frame(id)
+    screen_show_soon()
+    screen_dirty = 1
+    return 0
+}
+
+func sys_window_title(slot, id, into) -> word {
+    if id < 0 {
+        return -1
+    }
+    if id >= WIN_WINDOWS {
+        return -1
+    }
+    if win_state[id] != WINDOW_LIVE {
+        return -1
+    }
+    return copy_to_user(proc_root[slot], into, win_title_at(id), WIN_TITLE_WORDS) - WIN_TITLE_WORDS
+}
+
+func sys_window_raise(slot, id) -> word {
+    if id < 0 {
+        return -1
+    }
+    if id >= WIN_WINDOWS {
+        return -1
+    }
+    if win_state[id] != WINDOW_LIVE {
+        return -1
+    }
+    if id != win_focus {
+        win_raise(id)
+        win_composite()
+    }
+    return 0
+}
+
+func sys_window_close(slot, id) -> word {
+    if id < 0 {
+        return -1
+    }
+    if id >= WIN_WINDOWS {
+        return -1
+    }
+    if win_state[id] != WINDOW_LIVE {
+        return -1
+    }
+    win_ask_close(id)
+    return 0
+}
+
+// ── the clipboard ────────────────────────────────────────────────────────
+//
+// One piece of text, held here because it has to outlive the program that
+// copied it, and the kernel is the only thing two programs that never run at
+// the same time can both see.
+
+var clipboard[CLIP_WORDS]
+var clip_length = 0
+var private_clipboard[NPROC]
+var private_clip_domain[NPROC]
+var private_clip_length[NPROC]
+
+func clip_domain_live(id) -> word {
+    var i = 0
+    while i < NPROC {
+        if proc_state[i] != FREE && proc_state[i] != FINISHED && domain[i] == id { return 1 }
+        i = i + 1
+    }
+    return 0
+}
+
+func clip_release_domain(id) {
+    if id <= 0 || clip_domain_live(id) { return }
+    var i = 0
+    while i < NPROC {
+        if private_clip_domain[i] == id {
+            if private_clipboard[i] != 0 { free_page(page_of(private_clipboard[i])) }
+            private_clipboard[i] = 0 private_clip_domain[i] = 0 private_clip_length[i] = 0
+        }
+        i = i + 1
+    }
+}
+
+func clip_private(slot) -> word {
+    var i = 0
+    var spare = -1
+    while i < NPROC {
+        if private_clip_domain[i] == domain[slot] { return i }
+        if spare < 0 && (private_clip_domain[i] == 0 || clip_domain_live(private_clip_domain[i]) == 0) { spare = i }
+        i = i + 1
+    }
+    if spare < 0 { return -1 }
+    private_clip_domain[spare] = domain[slot]
+    private_clip_length[spare] = 0
+    return spare
+}
+
+func sys_clip_put(slot, from, count) -> word {
+    var n = count
+    if n < 0 {
+        return -1
+    }
+    if n > CLIP_WORDS {
+        n = CLIP_WORDS
+    }
+    if domain[slot] > 0 {
+        let index = clip_private(slot)
+        if index < 0 { return policy_fail(slot, ERROR_QUOTA) }
+        if n > 0 && private_clipboard[index] == 0 {
+            if free_page_count() <= 30 { return policy_fail(slot, ERROR_QUOTA) }
+            let page = alloc_page()
+            if page < 0 { return policy_fail(slot, ERROR_QUOTA) }
+            private_clipboard[index] = page_bottom(page)
+        }
+        private_clip_length[index] = copy_from_user(proc_root[slot], private_clipboard[index], from, n)
+        return private_clip_length[index]
+    }
+    clip_length = copy_from_user(proc_root[slot], clipboard, from, n)
+    return clip_length
+}
+
+func sys_clip_get(slot, into, limit) -> word {
+    if limit < 0 { return -1 }
+    if domain[slot] > 0 {
+        let index = clip_private(slot)
+        if index < 0 { return policy_fail(slot, ERROR_QUOTA) }
+        var count = private_clip_length[index]
+        if count > limit { count = limit }
+        if count > 0 { copy_to_user(proc_root[slot], into, private_clipboard[index], count) }
+        return private_clip_length[index]
+    }
+    var n = clip_length
+    if n > limit {
+        n = limit
+    }
+    if n > 0 {
+        copy_to_user(proc_root[slot], into, clipboard, n)
+    }
+    // What there was, not what fitted: a program that asked for too little
+    // should be able to tell, and ask again with room.
+    return clip_length
+}
