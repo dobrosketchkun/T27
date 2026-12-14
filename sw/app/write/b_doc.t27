@@ -63,6 +63,7 @@ func load_descriptor(fd) -> word {
     if staged == 0 { close(fd) document_error = 1 return -1 }
     var row = 0
     var col = 0
+    var current = staged[0]
     var bad = 0
     while bad == 0 {
         let got = read(fd, chunk, CHUNK)
@@ -72,13 +73,18 @@ func load_descriptor(fd) -> word {
         while i < got {
             let c = chunk[i]
             if c == 10 {
-                @(staged[row] + (col + 1) * 3) = 0
+                @(current + (col + 1) * 3) = 0
                 loaded_lengths[row] = col
                 row = row + 1 col = 0
                 if row >= LINES || storage_reserve(staged, row, 1) < 0 { bad = 1 break }
+                current = staged[row]
             } else {
-                if c == 0 || storage_reserve(staged, row, col + 2) < 0 { bad = 1 break }
-                @(staged[row] + (col + 1) * 3) = c
+                if c == 0 { bad = 1 break }
+                if col + 2 > @current {
+                    if storage_reserve(staged, row, col + 2) < 0 { bad = 1 break }
+                    current = staged[row]
+                }
+                @(current + (col + 1) * 3) = c
                 col = col + 1
             }
             i = i + 1
@@ -132,6 +138,25 @@ func save_sibling(where) -> word {
     return -1
 }
 
+// A row owns one extra word for its terminator. Borrow it for a newline
+// during the synchronous write and restore it before handling any error.
+func write_rows(fd) -> word {
+    var words = 0 var i = 0
+    while i < line_count {
+        let data = line_at(i)
+        var size = row_len[i]
+        let end = data + size * 3
+        if i + 1 < line_count { @end = 10 size = size + 1 }
+        var written = 0
+        if size > 0 { written = write(fd, data, size) }
+        @end = 0
+        if written != size { return -1 }
+        words = words + size
+        i = i + 1
+    }
+    return words
+}
+
 func save(where) -> word {
     if document::server > 0 && ui_same(where, document::path) {
         return save_delegated()
@@ -143,24 +168,10 @@ func save(where) -> word {
     if fd < 0 {
         return -1
     }
-    var i = 0
-    while i < line_count {
-        if row_len[i] > 0 {
-            if write(fd, line_at(i), row_len[i]) != row_len[i] {
-                close(fd)
-                delete(save_temp)
-                return -1
-            }
-        }
-        if i + 1 < line_count {
-            chunk[0] = 10
-            if write(fd, chunk, 1) != 1 {
-                close(fd)
-                delete(save_temp)
-                return -1
-            }
-        }
-        i = i + 1
+    if write_rows(fd) < 0 {
+        close(fd)
+        delete(save_temp)
+        return -1
     }
     if close(fd) < 0 {
         delete(save_temp)
@@ -187,21 +198,10 @@ func save_delegated() -> word {
     if save_sibling(".document") < 0 { return -1 }
     let output = open(save_temp, OPEN_WRITE)
     if output < 0 { return -1 }
-    var words = 0
-    var i = 0
-    var bad = 0
-    while i < line_count {
-        if write(output, line_at(i), row_len[i]) != row_len[i] { bad = 1 break }
-        words = words + row_len[i]
-        if i + 1 < line_count {
-            if write(output, "\n", 1) != 1 { bad = 1 break }
-            words = words + 1
-        }
-        i = i + 1
-    }
-    if close(output) < 0 { bad = 1 }
+    let words = write_rows(output)
+    let closed = close(output)
     var result = -1
-    if bad == 0 {
+    if words >= 0 && closed == 0 {
         let input = open(save_temp, OPEN_READ)
         if input >= 0 { result = document::commit(input, words) close(input) }
     }
