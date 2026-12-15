@@ -863,7 +863,8 @@ func win_repair() {
 // in the wrong place -- so the buffer is blanked and the console draws itself
 // again out of its scrollback, which is the copy that was never in pixels.
 
-func win_resize(id, w, h) {
+// The caller composites once position, size and stacking order agree.
+func win_resize(id, w, h) -> word {
     var width = w
     var height = h
     if width < win_minw[id] {
@@ -880,7 +881,7 @@ func win_resize(id, w, h) {
     }
     if width == win_w[id] {
         if height == win_h[id] {
-            return
+            return 0
         }
     }
     damage_count[id] = 0
@@ -899,7 +900,7 @@ func win_resize(id, w, h) {
     // A program that draws its own window has to be told; one that only writes
     // to a console does not, because the console did the work for it.
     win_post(id, EVENT_RESIZE, width, height, 0)
-    win_composite()
+    return 1
 }
 
 // The corner you take hold of to do it. It sits inside the window rather than

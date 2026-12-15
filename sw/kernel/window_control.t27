@@ -13,16 +13,17 @@ func win_remember(id) {
     @(at + 6) = win_w[id] @(at + 9) = win_h[id]
 }
 
-func win_set_geometry(id, x, y, w, h) {
+func win_set_geometry(id, x, y, w, h) -> word {
     win_work_area()
     var width = w var height = h
     if width < win_minw[id] { width = win_minw[id] }
     if height < win_minh[id] { height = win_minh[id] }
     if width > work_w - WIN_BORDER * 2 { width = work_w - WIN_BORDER * 2 }
     if height > work_h - WIN_TITLE_HEIGHT - WIN_BORDER * 2 { height = work_h - WIN_TITLE_HEIGHT - WIN_BORDER * 2 }
+    let old_x = win_x[id] let old_y = win_y[id]
     win_position(id, x, y, width)
-    win_resize(id, width, height)
-    win_composite()
+    if win_resize(id, width, height) { return 1 }
+    return old_x != win_x[id] || old_y != win_y[id]
 }
 
 func win_action(id, operation) {
@@ -85,13 +86,13 @@ func sys_window_control(slot, id, operation, data) -> word {
         let w = user_word(root, data) let h = user_word(root, data + 3)
         if w < WIN_MIN_WIDTH || w > WIN_MAX_WIDTH || h < WIN_MIN_HEIGHT || h > WIN_MAX_HEIGHT { return -1 }
         win_minw[id] = w win_minh[id] = h
-        win_set_geometry(id, win_x[id], win_y[id], win_w[id], win_h[id])
+        if win_set_geometry(id, win_x[id], win_y[id], win_w[id], win_h[id]) { win_composite() }
         return 0
     }
     if operation >= 1 && operation <= 5 { win_action(id, operation) return 0 }
     if operation == 6 {
         win_mode[id] = 0
-        win_set_geometry(id, user_word(root, data), user_word(root, data + 3), user_word(root, data + 6), user_word(root, data + 9))
+        if win_set_geometry(id, user_word(root, data), user_word(root, data + 3), user_word(root, data + 6), user_word(root, data + 9)) { win_composite() }
         return 0
     }
     return -1

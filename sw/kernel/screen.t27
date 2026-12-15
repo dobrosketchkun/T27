@@ -1225,8 +1225,9 @@ func mouse_drag(x, y) {
         return
     }
     if size_id >= 0 {
-        hide_pointer()
-        win_resize(size_id, x + size_dx - win_x[size_id], y + size_dy - win_y[size_id])
+        if win_resize(size_id, x + size_dx - win_x[size_id], y + size_dy - win_y[size_id]) {
+            win_composite()
+        }
         return
     }
     if mouse_id >= 0 {
