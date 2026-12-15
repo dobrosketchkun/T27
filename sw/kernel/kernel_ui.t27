@@ -224,9 +224,7 @@ func sys_window_rename(slot, id, from) -> word {
         @(win_title_at(id) + i * 3) = @(spawn_name + i * 3)
         i = i + 1
     }
-    win_draw_frame(id)
-    screen_show_soon()
-    screen_dirty = 1
+    win_update_title(id)
     return 0
 }
 

@@ -628,12 +628,8 @@ func draw_text_glyph(c, x, y, ink_colour, paper_colour) -> word {
     return cell_w
 }
 
-// A glyph straight onto the screen, in a colour, with nothing behind it. The
-// compositor needs this for the titles it draws on frames: the atlas is
-// rendered in the console's two colours, so copying from it paints a slab of
-// console over the title bar rather than lettering on it -- which is what it
-// did, and looked exactly as wrong as it sounds.
-func draw_screen_glyph(c, x, y, ink_colour) {
+// Transparent lettering for title surfaces when the UI font is unavailable.
+func title_glyph(c, x, y, ink_colour) {
     var glyph = c - font_first
     if glyph < 0 {
         glyph = 63 - font_first
@@ -641,26 +637,14 @@ func draw_screen_glyph(c, x, y, ink_colour) {
     if glyph >= font_count {
         glyph = 63 - font_first
     }
-    if x < 0 {
-        return
-    }
-    if y < 0 {
-        return
-    }
-    if x + cell_w > screen_width {
-        return
-    }
-    if y + cell_h > screen_height {
-        return
-    }
     var row = 0
     while row < font_height {
         let bits = font_row(glyph, row)
         var col = 0
         while col < font_width {
             if (bits >> col) % 3 > 0 {
-                blit_fill(screen_at(x + col * CELL_SCALE, y + row * CELL_SCALE),
-                          CELL_SCALE, CELL_SCALE, screen_stride, ink_colour)
+                title_fill(x + col * CELL_SCALE, y + row * CELL_SCALE,
+                           CELL_SCALE, CELL_SCALE, ink_colour)
             }
             col = col + 1
         }

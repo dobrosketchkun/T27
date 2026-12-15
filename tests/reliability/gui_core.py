@@ -64,6 +64,8 @@ def run():
         expect(x, 178, mark)
     expect(26, 123, (211, 219, 232))  # Front window's left edge.
     expect(50, 123, (85, 136, 187))
+    expect(200, -1, (247, 249, 252))  # Upper title covers the lower divider.
+    expect(15, -1, (211, 219, 232))
     expect(130, 18, (247, 249, 252))  # Title surface.
     expect(130, 28, (85, 136, 187))
     expect(95, 174, (211, 219, 232))

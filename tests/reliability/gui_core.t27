@@ -156,6 +156,9 @@ func main() {
     fill(490, 290, 8, 8, mark)
     fill(18, 120, 120, 8, mark)
     present()
+    // The back title extends under the foreground title. Renaming it must
+    // leave the exposed and covered portions in the correct stacking order.
+    window_rename(win_id, "Background")
     verify(file_save("/gui-tested", "ok", 2) == 0)
     sync()
     while 1 { wait_event(event, 1000) }
