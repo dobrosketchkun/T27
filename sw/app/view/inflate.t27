@@ -292,6 +292,36 @@ func put_out(value) -> word {
     return 0
 }
 
+// Split a match only where a ring pointer wraps or a scanline ends. Copy
+// forward even for short distances, since the next source can be a byte
+// written by this same match. Keep the unfiltered bytes in the history.
+func inflate_match(distance, remaining) -> word {
+    while remaining > 0 {
+        var source = out_slot - distance
+        if source < 0 { source = source + HISTORY_BYTES }
+        var count = remaining
+        if count > HISTORY_BYTES - source { count = HISTORY_BYTES - source }
+        if count > HISTORY_BYTES - out_slot { count = HISTORY_BYTES - out_slot }
+        if count > png_stride + 1 - png_used { count = png_stride + 1 - png_used }
+        var from = out_base + source * 3
+        var into = out_base + out_slot * 3
+        var row = png_row + png_used * 3
+        let stop = into + count * 3
+        while into < stop {
+            let value = @from
+            @into = value @row = value
+            from = from + 3 into = into + 3 row = row + 3
+        }
+        out_at = out_at + count
+        out_slot = out_slot + count
+        if out_slot == HISTORY_BYTES { out_slot = 0 }
+        remaining = remaining - count
+        png_used = png_used + count
+        if png_used > png_stride && png_finish_row() < 0 { return -1 }
+    }
+    return 0
+}
+
 // Literals, and lengths with a distance behind them. The back-reference reads
 // from a 32 KiB history ring. Completed PNG rows can be converted immediately
 // without retaining the whole uncompressed byte stream.
@@ -335,15 +365,7 @@ func inflate_codes() -> word {
             if out_at + length > out_room {
                 return -1
             }
-            // Advance one byte at a time: overlapping matches read bytes
-            // that this very match has just added to the history ring.
-            var n = 0
-            while n < length {
-                var source = out_slot - distance
-                if source < 0 { source = source + HISTORY_BYTES }
-                if put_out(@(out_base + source * 3)) < 0 { return -1 }
-                n = n + 1
-            }
+            if inflate_match(distance, length) < 0 { return -1 }
         }
     }
     return 0

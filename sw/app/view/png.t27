@@ -268,6 +268,10 @@ func png_byte(value) -> word {
     png_row[png_used] = value
     png_used = png_used + 1
     if png_used <= png_stride { return 0 }
+    return png_finish_row()
+}
+
+func png_finish_row() -> word {
     let kind = @png_row let here = png_row + 3 let above = png_above + 3
     if kind < 0 || kind > 4 { return pic_says("invalid PNG row filter") }
     if kind == 1 { row_sub(here, png_stride, png_channels) }

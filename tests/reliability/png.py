@@ -91,6 +91,30 @@ func main() {
             r, g, b = image.getpixel((x, y))
             source += f'verify(pic_pixels[{y * width + x}] == rgb(level_of({r}), level_of({g}), level_of({b})))\n'
         source += 'free(file) file = 0 free(pic_pixels) pic_pixels = 0 heap_trim()\n'
+    # Force both ring pointers to wrap at different offsets within one
+    # overlapping match. Each scanline has filter Sub and samples 7,31,1,7,31.
+    # Filtering a completed line must leave the history untouched.
+    source += '''
+    out_base = alloc(HISTORY_BYTES * 3)
+    out_at = HISTORY_BYTES - 2 out_slot = out_at out_room = out_at + 18
+    out_base[out_slot - 3] = 1 out_base[out_slot - 2] = 7 out_base[out_slot - 1] = 31
+    pic_width = 5 pic_height = 3 pic_pixels = alloc(15 * 3)
+    png_channels = 1 png_colour = PNG_GREY png_stride = 5 png_used = 0 png_y = 0
+    png_row = alloc(6 * 3) png_above = alloc(6 * 3)
+    fill_level_table()
+    verify(inflate_match(3, 18) == 0)
+    verify(out_slot == 16 && out_at == out_room && png_y == 3 && png_used == 0)
+    var expected[5]
+    expected[0] = 7 expected[1] = 38 expected[2] = 39 expected[3] = 46 expected[4] = 77
+    var pixel = 0
+    while pixel < 15 {
+        let shade = level_of(expected[modulo(pixel, 5)])
+        verify(pic_pixels[pixel] == rgb(shade, shade, shade))
+        pixel = pixel + 1
+    }
+    verify(out_base[13] == 1 && out_base[14] == 7 && out_base[15] == 31)
+    free(png_row) free(png_above) free(pic_pixels) free(out_base)
+'''
     source += 'puts("PNG decode checks passed\\n") exit(0)\n}\n'
     sources.append(('png-check.t27', source))
     assembly = do.tcomp_module().compile_sources(sources)

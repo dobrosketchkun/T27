@@ -19,6 +19,8 @@ var left = 0
 var viewer_loading = 0
 var viewer_cancelled = 0
 var viewer_refresh = 0
+var viewer_stage = 0
+var viewer_next = 0
 
 func viewer_progress(stage, done, total) -> word {
     if viewer_loading == 0 { return 0 }
@@ -35,12 +37,17 @@ func viewer_progress(stage, done, total) -> word {
         if kind == EVENT_RESIZE {
             ui_colours() ui_measure() ui_layout()
             wid_y[viewer_status] = win_h - 30 wid_w[viewer_status] = win_w - 16
-            ui_draw() viewer_refresh = 0
+            ui_draw() viewer_refresh = 0 viewer_stage = 0
         }
     }
+    // Guest time can advance much faster than wall time. Keep polling on
+    // every batch, but paint at most twenty counters per stage.
+    if viewer_stage == stage && done < viewer_next { return 0 }
     let now_ms = ticks()
     if now_ms < viewer_refresh { return 0 }
     viewer_refresh = now_ms + 125
+    viewer_stage = stage
+    viewer_next = done + 1 + divide(total, 20)
     ui_copy(viewer_message, stage)
     if total > 0 {
         ui_append(viewer_message, "  ")
@@ -55,7 +62,7 @@ func viewer_progress(stage, done, total) -> word {
 }
 
 func viewer_begin() {
-    viewer_loading = 1 viewer_cancelled = 0 viewer_refresh = 0
+    viewer_loading = 1 viewer_cancelled = 0 viewer_refresh = 0 viewer_stage = 0
     wid_y[viewer_status] = win_h - 30 wid_w[viewer_status] = win_w - 16
 }
 
