@@ -758,6 +758,37 @@ fn as_user(m: &mut Machine) {
 }
 
 #[test]
+fn fetch_cache_checks_centered_page_edges_and_address_spaces() {
+    let mut m = paged(false, false, true, true);
+    let page = mmu::PAGE_TRYTES;
+    let half = (page - 1) / 2;
+    let physical = 20 * page;
+    m.write_word(physical - half, 101).unwrap();
+    m.write_word(physical + half - 2, -202).unwrap();
+    m.write_word(page, 303).unwrap();
+    as_user(&mut m);
+    m.fetch_word(page).unwrap();
+    assert_eq!(m.fetch_word(page - half).unwrap(), 101);
+    assert_eq!(m.fetch_word(page + half - 2).unwrap(), -202);
+    for addr in [page - half - 1, page + half - 1, page + half, page + half + 1] {
+        assert_eq!(m.fetch_word(addr).unwrap_err().cause, cause::PAGE_FAULT);
+    }
+    m.sys[sysreg::PTROOT as usize] = 0;
+    assert_eq!(m.fetch_word(page).unwrap(), 303);
+}
+
+#[test]
+fn fetch_cache_respects_zero_and_rewritten_code() {
+    let mut m = bare(20_000);
+    m.write_word(0, 7).unwrap();
+    assert_eq!(m.fetch_word(0).unwrap(), 7);
+    assert!(m.code_page.is_some());
+    assert_eq!(m.fetch_word(-1).unwrap_err().cause, cause::PAGE_FAULT);
+    m.write_word(0, -9).unwrap();
+    assert_eq!(m.fetch_word(0).unwrap(), -9);
+}
+
+#[test]
 fn a_mapped_page_translates_and_an_unmapped_one_faults() {
     let mut m = paged(true, true, false, true);
     m.write_word(20 * mmu::PAGE_TRYTES, 4242).unwrap(); // physically

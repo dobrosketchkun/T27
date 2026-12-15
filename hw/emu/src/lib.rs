@@ -46,7 +46,8 @@ pub const DEFAULT_RAM_TRYTES: usize = 43_046_721; // 3^16, ≈82 MiB of host mem
 /// and this is how the cache knows it is looking at one.
 #[derive(Clone, Copy)]
 struct CodePage {
-    page: i64,
+    /// Virtual address of offset zero, so hits need no page division.
+    center: i64,
     stamp: (i64, i64),
     /// RAM index of offset zero. Offsets are centred, so this is the middle.
     base: i64,
@@ -780,38 +781,37 @@ impl Machine {
     }
 
     /// Read an instruction. A page may permit reads and forbid execution.
+    #[inline]
     fn fetch_word(&mut self, addr: i64) -> Result<i64, Trap> {
         if addr < 0 {
             return Err(self.trap(cause::PAGE_FAULT, addr));
         }
         const HIGHEST: i64 = (isa::mmu::PAGE_TRYTES - 1) / 2;
-        let (page, offset) = paging::split(addr);
-        if offset + (isa::TRYTES_PER_WORD - 1) <= HIGHEST {
-            if let Some(cached) = self.code_page
-                && cached.page == page
-                && cached.stamp == self.address_stamp()
-            {
+        if let Some(cached) = self.code_page {
+            let offset = addr - cached.center;
+            if (-HIGHEST..=HIGHEST - (isa::TRYTES_PER_WORD - 1)).contains(&offset)
+                && cached.stamp == self.address_stamp() {
                 let slot = (cached.base + offset) as usize;
                 #[cfg(feature = "profile")]
                 { self.profile.page_hits += 1; }
                 return Ok(word_from(&self.ram[slot..slot + isa::TRYTES_PER_WORD as usize]));
             }
-            if let Some(slot) = self.contiguous(addr, Access::Fetch)? {
-                // Remember the page only if all of it is in RAM: the cache
-                // reads without checking, so what it remembers must be safe to
-                // read anywhere in it.
-                let base = slot as i64 - offset;
-                if base - HIGHEST >= 0
-                    && base + HIGHEST + (isa::TRYTES_PER_WORD - 1) < self.ram.len() as i64
-                {
-                    self.code_page = Some(CodePage {
-                        page,
-                        stamp: self.address_stamp(),
-                        base,
-                    });
-                }
-                return Ok(word_from(&self.ram[slot..slot + isa::TRYTES_PER_WORD as usize]));
+        }
+        self.fetch_uncached(addr)
+    }
+
+    fn fetch_uncached(&mut self, addr: i64) -> Result<i64, Trap> {
+        const HIGHEST: i64 = (isa::mmu::PAGE_TRYTES - 1) / 2;
+        if let Some(slot) = self.contiguous(addr, Access::Fetch)? {
+            let (_, offset) = paging::split(addr);
+            let center = addr - offset;
+            let base = slot as i64 - offset;
+            // Only cache a span fully backed by RAM. Virtual page zero
+            // starts at address zero since negative fetches always fault.
+            if base >= center.min(HIGHEST) && base + HIGHEST < self.ram.len() as i64 {
+                self.code_page = Some(CodePage { center, stamp: self.address_stamp(), base });
             }
+            return Ok(word_from(&self.ram[slot..slot + isa::TRYTES_PER_WORD as usize]));
         }
         let mut value = 0i64;
         for i in (0..isa::TRYTES_PER_WORD).rev() {
