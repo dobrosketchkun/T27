@@ -545,14 +545,29 @@ func kernel_trap_work() {
     let value = sysread(TVAL)
     let slot = current
 
+    if checkpoint_writer >= 0 {
+        // Bound the detour even if the recipient loops or never presents.
+        if cause == CAUSE_INTERRUPT && value == 1 && key_slices > 1 {
+            key_slices = key_slices - 1
+            @TIMER_IRQ_ACK = 0
+            return
+        }
+        if cause != CAUSE_SYSCALL || repaint_call(slot, value) == 0 { finish_checkpoint() }
+    }
     if cause == CAUSE_SYSCALL {
         copy_short = 0
         let disk_was_failed = fs_io_error
         handle_syscall(slot, value)
-        if journal_on != 0 && journal_count >= JOURNAL_THRESHOLD && fs_io_error == 0 {
-            fs_sync()
+        if checkpoint_writer >= 0 {
+            if value == SYS_PRESENT || copy_short != 0 { finish_checkpoint() }
+        } else { if journal_on != 0 && journal_count >= JOURNAL_THRESHOLD && fs_io_error == 0 {
+            if graphical && value == SYS_WRITE && slot == current && proc_state[slot] == READY &&
+                debug_step[slot] == 0 && copy_short == 0 && serial_cancel == 0 {
+                checkpoint_after_write(slot)
+                if checkpoint_writer >= 0 { return }
+            } else { fs_sync() }
             if value == SYS_CHECK_WORK && check_owner == slot { check_revision = fs_revision }
-        }
+        } }
         if disk_was_failed == 0 && fs_io_error != 0 {
             saved[slot * REGS + SLOT_A0] = policy_fail(slot, ERROR_IO)
         }

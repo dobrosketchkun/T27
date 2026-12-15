@@ -142,7 +142,7 @@ def workloads(report, rom, disk, runs):
     sys.path.insert(0, str(ROOT / "tests/reliability"))
     import responsiveness
     # One scripted run types 26 keys. Keep at least 200 observations.
-    if responsiveness.run(runs=max(8, runs), varying=True):
+    if responsiveness.run(runs=max(8, runs), varying=True, stagger=True, require_replay=True):
         raise RuntimeError("editor input workload failed")
     report["input"] = json.loads((do.BUILD / "latency-result.json").read_bytes())
 

@@ -36,7 +36,12 @@ def presented_delays(trace, screenshot):
     phases = [tuple(map(int, row)) for row in re.findall(
         r"bytes=(\d+) write_start_us=(\d+) sync_start_us=(\d+) sync_end_us=(\d+)", trace)]
     assert phases and all(write <= sync <= done for _, write, sync, done in phases)
+    # This fixture starts with one mount checkpoint. Each subsequent
+    # transaction flushes log, header, home sectors, then cleared header.
+    assert len(flushes) == len(phases) + 1 and len(phases) % 4 == 0
+    replay = [(flushes[i + 2][1], flushes[i + 3][0]) for i in range(0, len(phases), 4)]
     totals = {"bytes": sum(size for size, *_ in phases), "count": len(phases),
+              "keys_during_replay": 0,
               "write_ms": sum(sync - write for _, write, sync, _ in phases) / 1000,
               "sync_ms": sum(done - sync for _, _, sync, done in phases) / 1000}
     intervals = {"flush": flushes, "write": [(w, s) for _, w, s, _ in phases],
@@ -48,6 +53,8 @@ def presented_delays(trace, screenshot):
         expected = frames[-1][1][i]
         assert not any(row[i] == expected for us, row in frames if us < start), letter
         end = next(us for us, row in frames if us >= start and row[i] == expected)
+        if any(ack <= start and end <= commit for ack, commit in replay):
+            totals["keys_during_replay"] += 1
         delays.append((end - start) / 1000)
         # A single flush can delay multiple queued keys. This measures the
         # overlap for each key, not total time spent flushing the disk.
@@ -57,7 +64,7 @@ def presented_delays(trace, screenshot):
     return delays, blocked, totals
 
 
-def run(runs=1, varying=False, sectors=0, stagger=False):
+def run(runs=1, varying=False, sectors=0, stagger=False, require_replay=False):
     do.require_conda_env()
     do.cargo_build_fast()
     tas = do.tas_module()
@@ -107,19 +114,23 @@ def run(runs=1, varying=False, sectors=0, stagger=False):
     rank = (95 * len(host) - 1) // 100
     host_p95 = sorted(host)[rank]
     guest_p95 = sorted(guest)[rank]
+    during_replay = sum(trial["keys_during_replay"] for trial in totals)
     (do.BUILD / "latency-result.json").write_text(json.dumps({
         "clock": "emulated milliseconds", "samples": guest, "worst_ms": max(guest),
         "median_ms": statistics.median(guest), "p95_ms": guest_p95,
         "filler_words_per_run": written,
         "sector_limit": sectors, "stagger": stagger,
         "keys_overlapping_flush": sum(delay > 0 for delay in blocked["flush"]),
+        "keys_during_replay": during_replay,
         "varying_payload": varying, "incremental_flushes_per_run": totals,
         "limit_ms": 250, "load": "resumable fsck and restricted disk filler",
         "host_present_ms": {"samples": host, "median": statistics.median(host),
                             **{f"{name}_overlap_ms": values for name, values in blocked.items()},
                             "p95": host_p95, "worst": max(host)},
     }, indent=2), encoding="utf-8")
-    print(f"ok: {len(host)} keys, guest redraw p95 {guest_p95:.3f}, worst {max(guest):.3f} emulated ms, "
+    if require_replay:
+        assert during_replay, "no key was injected and presented between the header and home barriers"
+    print(f"ok: {len(host)} keys, {during_replay} during replay, guest redraw p95 {guest_p95:.3f}, worst {max(guest):.3f} emulated ms, "
           f"host presentation median {statistics.median(host):.3f}, p95 {host_p95:.3f}, "
           f"worst {max(host):.3f} ms ({blocked['flush'][host.index(max(host))]:.3f} ms flushing), "
           f"filler wrote at least {min(written)} words per run")
@@ -171,9 +182,10 @@ if __name__ == "__main__":
     parser.add_argument("--varying", action="store_true", help="give each filler sector a unique sequence number")
     parser.add_argument("--sectors", type=int, default=0, help="require an exact filler volume, zero for continuous writes")
     parser.add_argument("--stagger", action="store_true", help="vary key spacing per run at the same mean rate")
+    parser.add_argument("--require-replay", action="store_true", help="require a complete key repaint during journal replay")
     args = parser.parse_args()
     if args.runs < 1:
         parser.error("--runs must be positive")
     if args.sectors < 0 or args.sectors == 1:
         parser.error("--sectors must be zero or at least two")
-    raise SystemExit(run(args.runs, args.varying, args.sectors, args.stagger))
+    raise SystemExit(run(args.runs, args.varying, args.sectors, args.stagger, args.require_replay))

@@ -923,7 +923,14 @@ func show_pointer() {
 var screen_input_seen = 0
 
 func screen_keys() {
+    drain_keys(0)
+}
+
+func drain_keys(windows_only) {
     while @KBD_READY > 0 {
+        // Console interrupts may cancel jobs and close files. Leave them
+        // queued while a checkpoint owns the filesystem.
+        if windows_only && (win_focus < 0 || win_console[win_focus] >= 0) { return }
         let event = @KBD_EVENT
         if event == 0 {
             return

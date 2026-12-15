@@ -241,6 +241,52 @@ var key_recipient = -1
 var key_slices = 0
 var resume_after = -1
 
+// The writer has not returned from SYS_WRITE. Only its foreground window
+// peer can run during this interval, and only for a bounded repaint.
+var checkpoint_writer = -1
+var checkpoint_replayed = 0
+
+func repaint_before_flush(writer, replayed) -> word {
+    if key_recipient >= 0 || @KBD_READY <= 0 || win_focus < 0 { return 0 }
+    let reader = win_owner[win_focus]
+    if reader < 0 || reader == writer || proc_state[reader] != BLOCKED_EVENT || debug_step[reader] != 0 { return 0 }
+    drain_keys(1)
+    if key_recipient != reader { return 0 }
+    checkpoint_writer = writer
+    checkpoint_replayed = replayed
+    proc_state[reader] = READY
+    activate(reader)
+    return 1
+}
+
+func checkpoint_after_write(writer) {
+    if fs_prepare() < 0 { return }
+    if repaint_before_flush(writer, 0) { return }
+    if journal_replay() <= 0 { return }
+    if repaint_before_flush(writer, 1) { return }
+    journal_finish()
+}
+
+func finish_checkpoint() {
+    let writer = checkpoint_writer
+    checkpoint_writer = -1
+    var result = 0
+    if checkpoint_replayed { result = journal_finish() }
+    else { result = journal_commit() }
+    if result < 0 { saved[writer * REGS + SLOT_A0] = policy_fail(writer, ERROR_IO) }
+}
+
+// No call here may touch the filesystem, change processes or sleep.
+func repaint_call(slot, number) -> word {
+    if number == SYS_WAIT_EVENT {
+        let id = win_of(slot)
+        return id >= 0 && win_count_of[id] > 0
+    }
+    return number == SYS_TICKS || number == SYS_EVENT || number == SYS_FILL || number == SYS_DRAW_ON ||
+        number == SYS_COPY || number == SYS_IMAGE || number == SYS_PIXEL ||
+        number == SYS_TEXT || number == SYS_UI_TEXT || number == SYS_PRESENT
+}
+
 func key_wakeup(slot) {
     if key_recipient >= 0 { return }
     if proc_state[slot] != BLOCKED_EVENT && proc_state[slot] != BLOCKED_SET { return }
@@ -250,6 +296,9 @@ func key_wakeup(slot) {
 }
 
 func schedule() {
+    // Never let the writer return to user mode with its checkpoint pending,
+    // even if a drawing call gains a blocking path in the future.
+    if checkpoint_writer >= 0 { finish_checkpoint() }
     while 1 == 1 {
         wake_blocked()
         var tries = 0

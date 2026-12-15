@@ -30,6 +30,14 @@ func journal_write(sector, from) {
 }
 
 func journal_commit() -> word {
+    let result = journal_replay()
+    if result <= 0 { return result }
+    return journal_finish()
+}
+
+// A positive result means the home writes still need their barrier.
+// The committed header stays intact until journal_finish succeeds.
+func journal_replay() -> word {
     if journal_on == 0 { return -1 }
     if fs_io_error != 0 { return -1 }
     if journal_count == 0 { return journal_flush_device() }
@@ -51,12 +59,17 @@ func journal_commit() -> word {
         raw_write_sector(@(journal_descriptors + slot * 6), journal_buffer)
         slot = slot + 1
     }
+    if fs_io_error != 0 { return -1 }
+    return 1
+}
+
+func journal_finish() -> word {
     if journal_flush_device() < 0 { return -1 }
     journal_header[2] = 0
     journal_header[3] = JOURNAL_MAGIC + JOURNAL_VERSION
     raw_write_sector(journal_start, journal_header)
     if journal_flush_device() < 0 { return -1 }
-    slot = 0
+    var slot = 0
     while slot < journal_count {
         @(journal_map + @(journal_descriptors + slot * 6) * 3) = 0
         slot = slot + 1

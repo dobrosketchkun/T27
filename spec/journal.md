@@ -38,6 +38,14 @@ guest runtime writes finish short transfers. Remaining capacity accommodates
 metadata flushes. Exhaustion poisons the mount rather than publishing a partial
 transaction. A reboot restores the last committed transaction.
 
+During an automatic write checkpoint, the kernel may let a window blocked
+on keyboard input repaint before the first barrier or between replay and
+the home-sector barrier. The writer cannot return during this interval.
+Only the waiting window runs, with a bounded timer budget. Presenting,
+blocking, requesting storage or exhausting that budget finishes the
+checkpoint before normal scheduling resumes. The writer receives any I/O
+error. Explicit synchronization still runs all phases without a detour.
+
 Sector persistence is the emulator's failure unit. Tests interrupt writes at
 every durability phase, including recovery; this model does not claim to emulate
 all host-filesystem or physical-device failure modes.

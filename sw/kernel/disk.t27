@@ -268,6 +268,12 @@ func mount() -> word {
 
 // Everything buffered goes to the disk, and the disk says so.
 func fs_sync() -> word {
+    if fs_prepare() < 0 { return -1 }
+    return journal_commit()
+}
+
+// Stage all dirty metadata under the caller's identity before a checkpoint.
+func fs_prepare() -> word {
     if fs_io_error != 0 { return -1 }
     var s = 0
     while s < NSTREAM {
@@ -278,7 +284,7 @@ func fs_sync() -> word {
     table_flush()
     super_write(STATE_CLEAN)
     if fs_io_error != 0 { return -1 }
-    return journal_commit()
+    return 0
 }
 
 func storage_call(slot, number, a0) -> word {
