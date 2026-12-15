@@ -1,0 +1,43 @@
+// Link the kernel walker into a guest test with synthetic page tables.
+// Only the table addresses are dereferenced. No privileged access is needed.
+extern func user_translate
+
+func expect_translation(root, address, expected) {
+    if user_translate(root, address) != expected {
+        puts("FAIL translation at ") putnum(address) newline() exit(1)
+    }
+}
+
+func main() {
+    let buffer = alloc(4 * PAGE_TRYTES)
+    let first = (buffer / PAGE_TRYTES + 1) * PAGE_TRYTES
+    let second = first + PAGE_TRYTES
+    let third = second + PAGE_TRYTES
+    let bias = (PAGE_ENTRIES - 1) / 2
+    let edge = (PAGE_TRYTES - 1) / 2
+    var high = -bias
+    while high <= bias {
+        // Distinct permutations exercise every index at every level.
+        let middle = high * 5 % PAGE_ENTRIES
+        let low = high * 13 % PAGE_ENTRIES
+        let address = ((high * PAGE_ENTRIES + middle) * PAGE_ENTRIES + low) * PAGE_TRYTES
+        let a = first + (high + bias) * 3
+        let b = second + (middle + bias) * 3
+        let c = third + (low + bias) * 3
+        @a = 0 @b = 0 @c = 0
+        expect_translation(first, address, 0)
+        @a = ((second / PAGE_TRYTES) << PTE_PPN) - 1
+        expect_translation(first, address, 0)
+        @b = ((third / PAGE_TRYTES) << PTE_PPN) - 1
+        expect_translation(first, address, 0)
+        @c = (17 << PTE_PPN) + 121
+        expect_translation(first, address - edge, 17 * PAGE_TRYTES - edge)
+        expect_translation(first, address + edge, 17 * PAGE_TRYTES + edge)
+        @c = (23 << PTE_PPN) + 1
+        expect_translation(first, address, 23 * PAGE_TRYTES)
+        high = high + 1
+    }
+    free(buffer)
+    puts("translation checks passed\n")
+    exit(0)
+}

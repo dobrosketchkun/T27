@@ -1,0 +1,38 @@
+; user_translate(a0 = physical root, a1 = user address) -> physical
+; address or zero. Walk the tables built by map_page, one index at a
+; time. Keep the centered offset in a1 until we reach the leaf.
+user_translate:
+        li    a2, PAGE_TRYTES
+        div   t0, a1, a2
+        rem   a1, a1, a2
+        li    a3, PAGE_INDEX_TRITS
+        li    a4, PAGE_LEVELS
+        addi  a4, a4, -1
+        mul   a4, a4, a3
+        sub   a4, zero, a4
+        li    a5, PAGE_ENTRIES
+        ; Bias a balanced index by (PAGE_ENTRIES - 1) / 2.
+        addi  t1, a5, -1
+        li    t2, 2
+        div   t1, t1, t2
+        li    t2, PTE_PPN
+        sub   t2, zero, t2
+ut_level:
+        shf   t3, t0, a4
+        rem   t3, t3, a5
+        add   t3, t3, t1
+        shfi  t3, t3, 1
+        add   t3, t3, a0
+        ldw   t3, t3, 0
+        br3   t3, ut_entry, ut_missing, ut_entry
+ut_entry:
+        shf   a0, t3, t2
+        mul   a0, a0, a2
+        add   a4, a4, a3
+        br3   a4, ut_level, ut_level, ut_leaf
+ut_leaf:
+        add   a0, a0, a1
+        jr    ra, 0
+ut_missing:
+        li    a0, 0
+        jr    ra, 0

@@ -8,7 +8,7 @@ sys.path.insert(0, str(ROOT))
 import do
 
 
-def guest_test(target, original_main, fixture_name, success, extra="", ram=None, persist=False, programs=(), emulator_args=(), timeout=180, max_steps=2000000000, populate=None):
+def guest_test(target, original_main, fixture_name, success, extra="", ram=None, persist=False, programs=(), emulator_args=(), timeout=180, max_steps=2000000000, populate=None, assembly_files=()):
     do.require_conda_env()
     do.BUILD.mkdir(parents=True, exist_ok=True)
     tas = do.tas_module()
@@ -26,7 +26,7 @@ def guest_test(target, original_main, fixture_name, success, extra="", ram=None,
     assembly = do.BUILD / (fixture_name + "-check.tasm")
     assembly.write_text(compiler.compile_sources(sources), encoding="utf-8")
     asm, memory = tas.assemble_files(
-        [assembly] + [p for p in paths if p.suffix == ".tasm"],
+        [assembly] + [p for p in paths if p.suffix == ".tasm"] + list(assembly_files),
         origin=tas.generated.isa.PROGRAM_BASE,
     )
     image = do.BUILD / (fixture_name + "-check.timg")
@@ -51,7 +51,10 @@ def guest_test(target, original_main, fixture_name, success, extra="", ram=None,
         )
     output = output_path.read_text(errors="replace")
     print(output)
-    if result.returncode or success not in output or "FAIL" in output:
+    # Lifecycle tests deliberately fault child copies of guest-check before
+    # reporting success. A fault after that marker is a failed fixture.
+    _, marker, tail = output.rpartition(success)
+    if result.returncode or not marker or "FAIL" in output or "kernel: guest-check died:" in tail:
         print(result.stderr.decode(errors="replace"))
         return 1
     return 0
@@ -90,6 +93,8 @@ if __name__ == "__main__":
         or guest_test("sw/user/cp", "cp.t27", "authority", "authority and quota checks passed")
         or guest_test("sw/user/cp", "cp.t27", "diskquota", "disk reserve checks passed")
         or guest_test("sw/user/grow", "grow.t27", "memory", "memory checks passed")
+        or guest_test("sw/user/grow", "grow.t27", "translate", "translation checks passed",
+                      assembly_files=(do.KERNEL / "translate.tasm",))
         or guest_test("sw/user/grow", "grow.t27", "arguments", "argument checks passed")
         or guest_test("sw/user/debug", "debug.t27", "debug", "debugger checks passed")
         or guest_test("sw/user/runapp", "runapp.t27", "runapp", "application policy checks passed", programs=("runapp",))
