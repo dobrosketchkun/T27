@@ -55,6 +55,13 @@ def run():
     expect(5, 5, mark)
     expect(493, 293, mark)
     expect(20, 123, mark)
+    for y in (0, 123, 177):
+        expect(24, y, mark)
+        expect(271, y, mark)
+    for x in (25, 270):
+        expect(x, 123, (211, 219, 232))
+        expect(x, 177, (194, 205, 224))
+        expect(x, 178, mark)
     expect(26, 123, (211, 219, 232))  # Front window's left edge.
     expect(50, 123, (85, 136, 187))
     expect(130, 18, (247, 249, 252))  # Title surface.

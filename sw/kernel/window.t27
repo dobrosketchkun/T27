@@ -417,7 +417,7 @@ func gui_rgb(r, g, b) -> word { return rgb(r * 728 / 255 - 364, g * 728 / 255 - 
 
 func win_draw_frame(id) {
     if win_is_dock(id) { return }
-    win_draw_edges(id, 0, 0, screen_width, screen_height)
+    win_draw_edges(id)
     win_draw_title(id)
 }
 
@@ -426,34 +426,17 @@ func win_edge_colour() -> word {
     return gui_rgb(211, 219, 232)
 }
 
-// Clip the side and bottom borders to the repair. They never require
-// restoring any pixels outside it, even with several overlapping windows.
-func win_draw_edges(id, x0, y0, x1, y1) {
+func win_draw_edges(id) {
     let fx = win_frame_x(id)
     let width = win_frame_w(id)
     let edge = win_edge_colour()
     let bottom = win_y[id] + win_h[id]
-    var clip[4]
-    clip[0] = x0 clip[1] = y0 clip[2] = x1 clip[3] = y1
-    if y0 < bottom {
-        win_edge_strip(fx + 1, win_y[id], WIN_BORDER - 1, win_h[id], edge, clip)
-        win_edge_strip(win_x[id] + win_w[id], win_y[id], WIN_BORDER - 1, win_h[id], edge, clip)
-    }
-    if y1 > bottom {
-        var shadow = gui_rgb(194, 205, 224)
-        if ui_appearance / 3 == 1 { shadow = gui_rgb(19, 24, 32) }
-        win_edge_strip(fx + 1, bottom, width - 2, 1, edge, clip)
-        win_edge_strip(fx + 1, bottom + 1, width - 2, WIN_BORDER - 1, shadow, clip)
-    }
-}
-
-func win_edge_strip(x, y, width, height, colour, clip) {
-    var right = x + width var bottom = y + height
-    if x < clip[0] { x = clip[0] }
-    if y < clip[1] { y = clip[1] }
-    if right > clip[2] { right = clip[2] }
-    if bottom > clip[3] { bottom = clip[3] }
-    if x < right && y < bottom { screen_fill(x, y, right - x, bottom - y, colour) }
+    screen_fill(fx + 1, win_y[id], WIN_BORDER - 1, win_h[id], edge)
+    screen_fill(win_x[id] + win_w[id], win_y[id], WIN_BORDER - 1, win_h[id], edge)
+    var shadow = gui_rgb(194, 205, 224)
+    if ui_appearance / 3 == 1 { shadow = gui_rgb(19, 24, 32) }
+    screen_fill(fx + 1, bottom, width - 2, 1, edge)
+    screen_fill(fx + 1, bottom + 1, width - 2, WIN_BORDER - 1, shadow)
 }
 
 func win_draw_title(id) {
@@ -593,9 +576,8 @@ func win_in_close(id, x, y) -> word {
 
 // ── damage ───────────────────────────────────────────────────────────────
 //
-// A window changed, so that window is drawn again -- and so is everything
-// above it in the order, because those overlap it. Nothing below is touched.
-// The cost is what changed plus what covers it, rather than the screen.
+// Repair only exposed parts of a changed window. Geometry and stacking
+// changes still go through win_composite.
 
 
 var win_edge[27]                       // which edge it is fastened to, or 0
@@ -738,71 +720,62 @@ func win_paint_within(id, x0, y0, x1, y1) {
               screen_at(ax0, ay0), screen_stride, ax1 - ax0, ay1 - ay0)
 }
 
-// Does a rectangle of the screen touch any part of a window's frame? The frame
-// is four thin bars around the content, so "inside the frame and not inside the
-// content" is the whole of the test.
-func win_frame_touched(id, x0, y0, x1, y1) -> word {
-    if x1 <= win_frame_x(id) {
-        return 0
-    }
-    if y1 <= win_frame_y(id) {
-        return 0
-    }
-    if x0 >= win_frame_x(id) + win_frame_w(id) {
-        return 0
-    }
-    if y0 >= win_frame_y(id) + win_frame_h(id) {
-        return 0
-    }
-    if x0 >= win_x[id] {
-        if y0 >= win_y[id] {
-            if x1 <= win_x[id] + win_w[id] {
-                if y1 <= win_y[id] + win_h[id] {
-                    return 0       // wholly inside the content
-                }
+// Leave opaque pixels above the damaged window in the framebuffer. Reading
+// them back from the upper window could reveal an unfinished drawing. Each
+// cut leaves at most four disjoint strips, all starting at the next window,
+// so depth is bounded by WIN_WINDOWS. Docks cover every ordinary window.
+var covering[WIN_WINDOWS]
+var cover_count = 0
+
+func win_covering(place) {
+    cover_count = 0
+    let dock = win_is_dock(win_order[place])
+    var i = 0
+    while i < win_count {
+        let over = win_order[i]
+        if win_hidden[over] == 0 && win_state[over] == WINDOW_LIVE {
+            let layer = win_is_dock(over)
+            if layer > dock || (layer == dock && i > place) {
+                covering[cover_count] = over
+                cover_count = cover_count + 1
             }
         }
+        i = i + 1
     }
-    return 1
 }
 
-// Start at the changed surface. Redrawing a frame can only disturb
-// windows above it, so grow the bounds as we go up, in one pass.
-// Docks come last even when their position in win_order is lower.
-func win_repair_rect(place, rect) {
-    let id = win_order[place]
-    var x0 = win_x[id] + damage_left[rect]
-    var y0 = win_y[id] + damage_top[rect]
-    var x1 = win_x[id] + damage_right[rect]
-    var y1 = win_y[id] + damage_bottom[rect]
-    win_paint_within(id, x0, y0, x1, y1)
-    var layer = win_is_dock(id)
-    var i = place + 1
-    while layer < 2 {
-        while i < win_count {
-            let over = win_order[i]
-            if win_state[over] == WINDOW_LIVE && win_hidden[over] == 0 && win_is_dock(over) == layer {
-                win_paint_within(over, x0, y0, x1, y1)
-                if layer == 0 && win_frame_touched(over, x0, y0, x1, y1) != 0 {
-                    if y1 > win_y[over] { win_draw_edges(over, x0, y0, x1, y1) }
-                    // Text is rendered as a complete run. Only a hit on
-                    // the title bar can extend the repair into other windows.
-                    if y0 < win_y[over] {
-                        win_draw_title(over)
-                        let fx = win_frame_x(over) let fy = win_frame_y(over)
-                        let right = fx + win_frame_w(over)
-                        if fx < x0 { x0 = fx }
-                        if fy < y0 { y0 = fy }
-                        if right > x1 { x1 = right }
-                        if win_y[over] > y1 { y1 = win_y[over] }
-                    }
-                }
-            }
-            i = i + 1
+func win_visible(id, start, x0, y0, x1, y1) {
+    var i = start
+    while i < cover_count {
+        let over = covering[i]
+        i = i + 1
+        var left = win_x[over] var top = win_y[over]
+        var right = left + win_w[over] var bottom = top + win_h[over]
+        if win_is_dock(over) == 0 {
+            // The outermost column on either side and the first row of
+            // the title are transparent. The shadow includes its last row.
+            left = left - WIN_BORDER + 1
+            right = right + WIN_BORDER - 1
+            top = top - WIN_TITLE_HEIGHT - WIN_BORDER + 1
+            bottom = bottom + WIN_BORDER
         }
-        layer = layer + 1
-        i = 0
+        if left >= x1 || right <= x0 || top >= y1 || bottom <= y0 { continue }
+        if y0 < top {
+            win_visible(id, i, x0, y0, x1, top)
+            y0 = top
+        }
+        if bottom < y1 {
+            win_visible(id, i, x0, bottom, x1, y1)
+            y1 = bottom
+        }
+        if x0 < left { win_visible(id, i, x0, y0, left, y1) }
+        if right < x1 { win_visible(id, i, right, y0, x1, y1) }
+        return
     }
+    if pointer_shown && pointer_x < x1 && pointer_y < y1 && pointer_x + pointer_w > x0 && pointer_y + pointer_h > y0 {
+        hide_pointer()
+    }
+    win_paint_within(id, x0, y0, x1, y1)
 }
 
 func win_repair() {
@@ -811,11 +784,12 @@ func win_repair() {
         let id = win_order[i]
         if damage_count[id] != 0 {
             if win_state[id] == WINDOW_LIVE && win_hidden[id] == 0 {
-                hide_pointer()
+                win_covering(i)
                 var rect = id * DAMAGE_LIMIT
                 let end = rect + damage_count[id]
                 while rect < end {
-                    win_repair_rect(i, rect)
+                    win_visible(id, 0, win_x[id] + damage_left[rect], win_y[id] + damage_top[rect],
+                                win_x[id] + damage_right[rect], win_y[id] + damage_bottom[rect])
                     rect = rect + 1
                 }
             }

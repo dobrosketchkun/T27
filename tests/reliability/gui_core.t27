@@ -137,6 +137,9 @@ func main() {
     present()
     verify(draw_on(win_id) == 0)
     let mark = ui_rgb(204, 68, 34)
+    // Span both transparent margins, the content and the shadow.
+    fill(22, 0, 254, 182, mark)
+    present()
     // Overflow the damage list in the exposed strip below the front window.
     var n = 0
     while n < 6 {
