@@ -12,6 +12,8 @@ pub mod history;
 pub mod modem;
 pub mod net;
 pub mod paging;
+#[cfg(feature = "profile")]
+pub mod profile;
 pub mod screen;
 pub mod snapshot;
 #[cfg(not(target_arch = "wasm32"))]
@@ -157,6 +159,8 @@ pub struct Machine {
     display_flushed: bool,
     /// How many times each instruction has run, indexed by `InsnDef::index`.
     pub executed: [u64; isa::INSNS.len()],
+    #[cfg(feature = "profile")]
+    pub profile: profile::Profile,
     ram: Vec<i16>, // one tryte per slot; ±9,841 fits comfortably
     display: DisplayWrites,
     /// One entry per device slot. `IP` has exactly one trit per entry, which
@@ -253,6 +257,8 @@ impl Machine {
             display_flushed: false,
             exit_status: None,
             executed: [0; isa::INSNS.len()],
+            #[cfg(feature = "profile")]
+            profile: profile::Profile::default(),
             ram: vec![0; ram_trytes],
             display: DisplayWrites::default(),
             slots: (0..t27_core::WORD_TRITS).map(|_| None).collect(),
@@ -543,12 +549,16 @@ impl Machine {
         if let Some(cached) = self.tlb[line]
             && cached.page == page
         {
+            #[cfg(feature = "profile")]
+            { self.profile.tlb_hits += 1; }
             if !cached.entry.user || !cached.entry.permits(access) {
                 return Err(self.trap(cause::PAGE_FAULT, address));
             }
             return Ok(paging::join(cached.entry.ppn, offset));
         }
 
+        #[cfg(feature = "profile")]
+        { self.profile.tlb_misses += 1; }
         let mut table = root;
         for level in (0..isa::mmu::LEVELS).rev() {
             let slot = paging::entry_address(table, paging::index(page, level));
@@ -782,6 +792,8 @@ impl Machine {
                 && cached.stamp == self.address_stamp()
             {
                 let slot = (cached.base + offset) as usize;
+                #[cfg(feature = "profile")]
+                { self.profile.page_hits += 1; }
                 return Ok(word_from(&self.ram[slot..slot + isa::TRYTES_PER_WORD as usize]));
             }
             if let Some(slot) = self.contiguous(addr, Access::Fetch)? {
@@ -988,7 +1000,11 @@ impl Machine {
     /// that could have changed it says so: a tick that raised one, a register
     /// read or written, or the host reaching in to push a key.
     fn asserting_slot(&mut self) -> Option<i64> {
+        #[cfg(feature = "profile")]
+        { self.profile.irq_checks += 1; }
         if self.irq_stale {
+            #[cfg(feature = "profile")]
+            { self.profile.irq_scans += 1; }
             self.irq_slot = self.lowest_asserting();
             self.irq_stale = false;
         }
@@ -1156,8 +1172,12 @@ impl Machine {
     /// Execute one instruction, returning the next PC.
     fn execute(&mut self) -> Result<i64, Trap> {
         let word = self.fetch_word(self.pc)?;
+        #[cfg(feature = "profile")]
+        self.profile.fetched(self.address_stamp(), self.pc);
         let at = decode_slot_of(word);
         if self.decoded[at].word != word {
+            #[cfg(feature = "profile")]
+            { self.profile.decode_misses += 1; }
             let (def, ops) = match t27_core::decode_fast(word) {
                 Some(pair) => pair,
                 None => return Err(self.trap(cause::ILLEGAL_INSTRUCTION, word)),

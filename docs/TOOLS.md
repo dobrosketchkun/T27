@@ -123,6 +123,17 @@ The ROM is loaded at address 0 and started there; it finds the kernel on the dis
 | `--net <port>`, `--net-peer <where>`, `--net-address <n>` | the link between machines (§6) |
 | `--seed <n>` | use deterministic test randomness; unsuitable for real TLS connections |
 
+For an instrumented terminal build, run
+`cargo build --release -p t27-cli --features profile` from `hw/` and invoke
+the resulting `t27` directly with `--stats`. It reports successful instruction
+fetches, code page hits, decode misses, TLB hits and misses, and interrupt
+checks and rescans. Every 1,009th fetched PC contributes a sample. The
+report lists the 20 busiest sampled addresses and counts samples dropped
+after 32,768 distinct sites. Supply `--symbols` for kernel labels. User PCs
+are grouped by page table root, which may be reused during a long run.
+Counters belong to the host and continue across snapshot restores. Use
+the default build for timing comparisons.
+
 Native runs use operating-system randomness by default. The raw WASM interface
 has no system entropy source and refuses entropy reads unless explicitly seeded.
 Snapshot format 2 records this mode; older snapshots are rejected. ISA 2.1 also

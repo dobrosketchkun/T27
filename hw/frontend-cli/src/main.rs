@@ -304,6 +304,8 @@ fn run() -> Result<ExitCode, String> {
     };
 
     if options.stats {
+        #[cfg(feature = "profile")]
+        print_profile(&machine.profile, &symbols);
         eprintln!(
             "\n{} {} — {} instructions, {} ns, pc {}",
             isa::ARCHITECTURE,
@@ -414,6 +416,23 @@ fn run_waiting(machine: &mut Machine, max_steps: u64) -> Result<(), Fault> {
         // looking at the wire is how a machine sleeps through its own mail.
         machine.pump_wire();
         std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+}
+
+#[cfg(feature = "profile")]
+fn print_profile(p: &t27_emu::profile::Profile, symbols: &Symbols) {
+    eprintln!("profile fetches={} page_hits={} decode_misses={} tlb_hits={} tlb_misses={} irq_checks={} irq_scans={} dropped={}",
+              p.fetches, p.page_hits, p.decode_misses, p.tlb_hits, p.tlb_misses,
+              p.irq_checks, p.irq_scans, p.dropped);
+    let mut sites: Vec<_> = p.samples.iter().collect();
+    sites.sort_by_key(|&(_, count)| std::cmp::Reverse(*count));
+    for (&(root, pc), count) in sites.into_iter().take(20) {
+        // The ROM/kernel map cannot resolve a user program at a reused PC.
+        let owner = match root {
+            Some(table) => format!("user root={table}"),
+            None => format!("kernel {}", symbols.name(pc)),
+        };
+        eprintln!("sample count={count} pc={pc} {owner}");
     }
 }
 

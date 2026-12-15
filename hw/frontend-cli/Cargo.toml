@@ -9,6 +9,9 @@ description = "Headless T27: run an image, serial console to stdout."
 name = "t27"
 path = "src/main.rs"
 
+[features]
+profile = ["t27-emu/profile"]
+
 [dependencies]
 t27-core.workspace = true
 t27-emu.workspace = true

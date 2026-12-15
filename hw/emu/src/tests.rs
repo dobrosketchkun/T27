@@ -245,6 +245,21 @@ fn runaway_programs_hit_the_step_limit() {
     assert!(matches!(m.run(1_000), Err(Fault::StepLimit { .. })));
 }
 
+#[cfg(feature = "profile")]
+#[test]
+fn profile_counts_cache_hits_without_changing_execution() {
+    let mut m = bare(60_000);
+    let pc = isa::mmu::PAGE_TRYTES;
+    m.load(&asm(&[("JMP", Operands { imm: pc, ..Default::default() })]), pc as usize).unwrap();
+    m.pc = pc;
+    assert!(matches!(m.run(2018), Err(Fault::StepLimit { .. })));
+    assert_eq!(m.pc, pc);
+    assert_eq!(m.profile.fetches, 2018);
+    assert_eq!(m.profile.page_hits, 2017);
+    assert_eq!(m.profile.decode_misses, 1);
+    assert_eq!(m.profile.samples.get(&(None, pc)), Some(&2));
+}
+
 // ─── differential fuzzing ─────────────────────────────────────────────────
 //
 // The emulator's ALU works on host i64/i128; t27_core::reference does the same
