@@ -1,26 +1,30 @@
-; clear.tasm — zero a run of words, as fast as this machine can.
-;
-; The compiler's version of the same loop costs about forty instructions a
-; word: the pointer and the counter live on the stack, so each step reloads
-; them. Here they live in registers and the loop is four instructions, which
-; is what turns starting a program from a million instructions into a hundred
-; thousand. Everything the kernel does before handing over runs through here.
-;
-; a0 = address, a1 = count in words. Follows the ordinary calling convention,
-; so the compiler can call it like anything else.
-
+; clear_words(a0 = address, a1 = count) falls through to fill_words
+; with zero. Pages and sectors both hold a multiple of nine words.
 clear_words:
-        br3   a1, cw_done, cw_done, cw_step
-cw_step:
-        stw   zero, a0, 0
-        addi  a0, a0, 3
-        addi  a1, a1, -1
-        br3   a1, cw_done, cw_done, cw_step
-cw_done:
-        jr    ra, 0
+        li    a2, 0
 
-; fill_words(a0 = address, a1 = count, a2 = value).
+; fill_words(a0 = address, a1 = count, a2 = value). Check the sign
+; before biasing the counter so even the most negative count is a no-op.
 fill_words:
+        br3   a1, fw_done, fw_done, fw_start
+fw_start:
+        addi  a1, a1, -8
+        br3   a1, fw_tail, fw_tail, fw_block
+fw_block:
+        stw   a2, a0, 0
+        stw   a2, a0, 3
+        stw   a2, a0, 6
+        stw   a2, a0, 9
+        stw   a2, a0, 12
+        stw   a2, a0, 15
+        stw   a2, a0, 18
+        stw   a2, a0, 21
+        stw   a2, a0, 24
+        addi  a0, a0, 27
+        addi  a1, a1, -9
+        br3   a1, fw_tail, fw_tail, fw_block
+fw_tail:
+        addi  a1, a1, 8
         br3   a1, fw_done, fw_done, fw_step
 fw_step:
         stw   a2, a0, 0
