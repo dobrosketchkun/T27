@@ -30,10 +30,14 @@ def run():
     # Close the third dialog with Alt+F4 and continue using the parent.
     pause = "\0" * 25
     keys = "\0" * 75 + pause.join(["\x1b[9;2u", "\r", "\t", " ", f"\x1b[{tas.generated.isa.KEY_F4};3u"])
-    result = subprocess.run([str(do.FAST_GUI), "--rom", str(do.build_rom()), "--disk", str(disk),
-        "--disk-out", str(after), "--frames", "360", "--mouse", "", "--screenshot", str(shot)],
-        input=keys.encode(), capture_output=True, timeout=120)
-    assert result.returncode == 0, result.stderr.decode(errors="replace")
+    def capture(mouse):
+        result = subprocess.run([str(do.FAST_GUI), "--rom", str(do.build_rom()), "--disk", str(disk),
+            "--disk-out", str(after), "--frames", "360", "--mouse", mouse, "--screenshot", str(shot)],
+            input=keys.encode(), capture_output=True, timeout=120)
+        assert result.returncode == 0, result.stderr.decode(errors="replace")
+        return result
+
+    result = capture("")
     tree = mkimage.read_tree(after.read_bytes())
     assert do._guest_text(tree, "gui-tested") == "ok", result.stdout.decode(errors="replace")
     width, height, pixels = do.read_ppm(shot)
@@ -58,6 +62,13 @@ def run():
     expect(95, 174, (211, 219, 232))
     expect(95, 176, (194, 205, 224))
     expect(95, 182, mark)
+    # After the guest stops drawing, move across an edge, then park with
+    # just one pixel visible. No wrapped rows or stale save-under pixels.
+    capture("0,0,;" * 320 + "1279,400,;" * 20 + "1279,719,")
+    parked = do.read_ppm(shot)[2]
+    assert parked[-3:] != pixels[-3:], "cursor missing at bottom right"
+    assert parked[:-3] == pixels[:-3], "moving the cursor changed the desktop"
+    print("ok: idle pointer refresh, right and bottom clipping and restore")
     print("ok: sparse damage, fragmented repaint, draw_on and overlapping frame/content")
     print("ok: nested dialog focus, Tab, Shift+Tab, Space, Enter and Close")
     print("ok: guest proportional metrics/clipping, maximize/restore, snapping, minimize/raise, title repaint")

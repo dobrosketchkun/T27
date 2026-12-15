@@ -876,12 +876,15 @@ func render_pointer() {
     render_size_shape()
 }
 
+var pointer_w = 0
+var pointer_h = 0
+
 func hide_pointer() {
     if pointer_shown == 0 {
         return
     }
     blit_copy(pointer_save, POINTER_W * PIXEL_TRYTES,
-              screen_at(pointer_x, pointer_y), screen_stride, POINTER_W, POINTER_H)
+              screen_at(pointer_x, pointer_y), screen_stride, pointer_w, pointer_h)
     pointer_shown = 0
 }
 
@@ -892,18 +895,23 @@ func show_pointer() {
     if pointer_live == 0 {
         return
     }
-    if pointer_x < 0 {
+    if pointer_x < 0 || pointer_y < 0 || pointer_x >= screen_width || pointer_y >= screen_height {
         return
     }
     if pointer_shown != 0 {
         return
     }
+    // Keep the sprite stride even when the visible part is a single pixel.
+    pointer_w = POINTER_W
+    pointer_h = POINTER_H
+    if pointer_x + pointer_w > screen_width { pointer_w = screen_width - pointer_x }
+    if pointer_y + pointer_h > screen_height { pointer_h = screen_height - pointer_y }
     blit_copy(screen_at(pointer_x, pointer_y), screen_stride,
-              pointer_save, POINTER_W * PIXEL_TRYTES, POINTER_W, POINTER_H)
+              pointer_save, POINTER_W * PIXEL_TRYTES, pointer_w, pointer_h)
     @BLIT_SRC = pointer_frame(pointer_kind)
     @BLIT_DST = screen_at(pointer_x, pointer_y)
-    @BLIT_WIDTH = POINTER_W
-    @BLIT_HEIGHT = POINTER_H
+    @BLIT_WIDTH = pointer_w
+    @BLIT_HEIGHT = pointer_h
     @BLIT_SRC_STRIDE = POINTER_W * PIXEL_TRYTES
     @BLIT_DST_STRIDE = screen_stride
     @BLIT_KEY = POINTER_KEY
@@ -1015,9 +1023,18 @@ func screen_mouse() {
     if screen_base == 0 {
         return
     }
-    while @MOUSE_NEXT != 0 {
-        screen_input_seen = 1
+    if @MOUSE_NEXT == 0 { return }
+    screen_input_seen = 1
+    while 1 {
         one_sample()
+        if @MOUSE_NEXT == 0 { break }
+    }
+    // Keep every input transition but paint only the final position. A
+    // pending scene flush will put the cursor back after repairing damage.
+    // Otherwise publish the framebuffer directly, leaving surfaces alone.
+    if pointer_live && pointer_shown == 0 && flush_wanted == 0 {
+        show_pointer()
+        @FB_FLUSH = 0
     }
 }
 
@@ -1093,11 +1110,6 @@ func one_sample() {
         if was_middle <= 0 {
             paste_next = 0
         }
-    }
-
-    show_pointer()
-    if moved != 0 {
-        screen_dirty = 1
     }
 }
 
