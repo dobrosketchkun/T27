@@ -282,6 +282,7 @@ func png_byte(value) -> word {
     }
     let previous = png_above png_above = png_row png_row = previous
     png_used = 0 png_y = png_y + 1
+    if viewer_progress("Decoding PNG rows", png_y, pic_height) { return -1 }
     return 0
 }
 
@@ -349,6 +350,7 @@ func png_parse(file, length) -> word {
     var at = 8
     var seen_header = 0
     while at + 8 <= length {
+        if viewer_progress("Reading PNG", at, length) { return -1 }
         let size = big_word(file, at)
         let body = at + 8
         let final_chunk = is_type(file, at + 4, "IEND")
@@ -374,9 +376,11 @@ func png_parse(file, length) -> word {
                 return pic_says("its data comes before its header")
             }
             i = 0
+            let source = file + body * 3 let target = packed + packed_length * 3
             while i < size {
-                @(packed + (packed_length + i) * 3) = item(file, body + i)
-                i = i + 1
+                let stop = i + 4096
+                while i < size && i < stop { target[i] = source[i] i = i + 1 }
+                if viewer_progress("Reading PNG", body + i, length) { return -1 }
             }
             packed_length = packed_length + size
         }

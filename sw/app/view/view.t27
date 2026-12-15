@@ -14,6 +14,51 @@ var file_length = 0
 var top = 0                            // which pixel row is at the top
 var left = 0
 
+// Decoder tests also run without a window. Interactive loads poll between
+// bounded batches and update only the status strip while the image is busy.
+var viewer_loading = 0
+var viewer_cancelled = 0
+var viewer_refresh = 0
+
+func viewer_progress(stage, done, total) -> word {
+    if viewer_loading == 0 { return 0 }
+    if viewer_cancelled { return 1 }
+    var pending = WIN_EVENTS
+    while pending > 0 && window_event(event) > 0 {
+        pending = pending - 1
+        let kind = event[EVENT_OFF_KIND / 3]
+        if kind == EVENT_CLOSE { exit(0) }
+        if kind == EVENT_KEY && event[EVENT_OFF_A / 3] == KEY_ESCAPE {
+            viewer_cancelled = 1
+            return 1
+        }
+        if kind == EVENT_RESIZE {
+            ui_colours() ui_measure() ui_layout()
+            wid_y[viewer_status] = win_h - 30 wid_w[viewer_status] = win_w - 16
+            ui_draw() viewer_refresh = 0
+        }
+    }
+    let now_ms = ticks()
+    if now_ms < viewer_refresh { return 0 }
+    viewer_refresh = now_ms + 125
+    ui_copy(viewer_message, stage)
+    if total > 0 {
+        ui_append(viewer_message, "  ")
+        ui_number(viewer_message, length_of(viewer_message), done)
+        ui_append(viewer_message, " / ")
+        ui_number(viewer_message, length_of(viewer_message), total)
+    }
+    ui_append(viewer_message, "    Esc to cancel")
+    wid_label[viewer_status] = viewer_message
+    ui_show(viewer_status)
+    return 0
+}
+
+func viewer_begin() {
+    viewer_loading = 1 viewer_cancelled = 0 viewer_refresh = 0
+    wid_y[viewer_status] = win_h - 30 wid_w[viewer_status] = win_w - 16
+}
+
 // The file, byte by byte in words. Read in sector-sized pieces because a
 // descriptor hands over words and a picture is bytes: the file is read as
 // words and taken apart here, which is where the format is known.
@@ -34,6 +79,9 @@ func read_descriptor(fd) -> word {
     if file == 0 { close(fd) return -1 }
     var used = 0
     while used < file_length {
+        if viewer_progress("Reading bytes", used, file_length) {
+            close(fd) free(file) file = 0 return -1
+        }
         var want = file_length - used
         if want > READ_CHUNK { want = READ_CHUNK }
         let got = read(fd, file + used * 3, want)
@@ -64,6 +112,10 @@ func complain(what) {
     free(file) file = 0
     free(pic_pixels) pic_pixels = 0
     heap_trim()
+    if viewer_loading {
+        ui_confirm("Cannot open picture", what, "Close")
+        exit(1)
+    }
     if ui_open("Cannot open picture", 640, 180) >= 0 {
         ui_heading(16, 16, "Cannot open picture")
         let detail = ui_label(16, 58, what) wid_w[detail] = 608
@@ -179,8 +231,7 @@ func viewer_decode() -> word {
     if is_jpeg(file, file_length) { return jpeg_read(file, file_length) }
     return png_read(file, file_length)
 }
-func viewer_adjacent(direction) {
-    if delegated { ui_confirm("Selected file only", "Folder navigation requires opening View directly on a folder's image.", "Close") viewer_draw() return }
+func viewer_neighbor(direction, next_path) -> word {
     var folder[243] var candidate[243] var edge[243] var info[DIR_ENTRY_WORDS]
     copy_line(folder, path, 243)
     var end = 0 var i = 0
@@ -188,9 +239,12 @@ func viewer_adjacent(direction) {
     let current = last_part(path)
     if end == 0 { ui_copy(folder, "/") } else { folder[end] = 0 }
     let fd = open(folder, OPEN_READ)
-    if fd < 0 { return }
+    if fd < 0 { return 0 }
     candidate[0] = 0 edge[0] = 0
+    var entries = 0
     while read_entry(fd, info) {
+        entries = entries + 1
+        if entries % 27 == 0 && viewer_progress("Scanning folder", 0, 0) { close(fd) return 0 }
         let name = info + DIR_OFF_NAME
         if info[DIR_OFF_KIND / 3] == KIND_DIRECTORY { continue }
         let n = length_of(name)
@@ -204,31 +258,35 @@ func viewer_adjacent(direction) {
     }
     close(fd)
     if candidate[0] == 0 { ui_copy(candidate, edge) }
-    if candidate[0] == 0 { return }
-    if length_of(folder) + length_of(candidate) + 2 > 243 { return }
-    var next_path[243] ui_copy(next_path, folder)
+    if candidate[0] == 0 { return 0 }
+    if length_of(folder) + length_of(candidate) + 2 > 243 { return 0 }
+    ui_copy(next_path, folder)
     if ui_same(folder, "/") == 0 { ui_append(next_path, "/") } ui_append(next_path, candidate)
+    return ui_same(next_path, path) == 0
+}
+
+func viewer_adjacent(direction) {
+    if delegated { ui_confirm("Selected file only", "Folder navigation requires opening View directly on a folder's image.", "Close") viewer_draw() return }
+    var next_path[243]
+    viewer_begin()
+    if viewer_neighbor(direction, next_path) == 0 {
+        viewer_loading = 0 viewer_draw() return
+    }
+    viewer_refresh = 0
     let old_pixels = pic_pixels let old_width = pic_width let old_height = pic_height
-    if read_all(next_path) < 0 { free(file) file = 0 return }
-    let result = viewer_decode() free(file) file = 0
+    var result = -1
+    pic_pixels = 0
+    if read_all(next_path) >= 0 { result = viewer_decode() }
+    free(file) file = 0 viewer_loading = 0
     if result < 0 {
-        if pic_pixels != old_pixels { free(pic_pixels) }
+        free(pic_pixels)
         pic_pixels = old_pixels pic_width = old_width pic_height = old_height
-        ui_confirm("Cannot open picture", "Unsupported or damaged picture; previous image retained.", "Close")
+        if viewer_cancelled == 0 { ui_confirm("Cannot open picture", "Could not load picture. Previous image retained.", "Close") }
     } else { free(old_pixels) ui_copy(path, next_path) left = 0 top = 0 rotation = 0 fitting = 1 }
     viewer_draw()
 }
 func main() {
     if arg(1, path, PATH_MAX_WORDS) < 0 { if ui_choose_file("open", "", path) < 0 { exit(0) } }
-    var loaded = -1
-    if same_line(path, "--document") {
-        var endpoint[32]
-        if arg(2, endpoint, 32) < 0 || arg(3, path, PATH_MAX_WORDS) < 0 { complain("invalid delegation") }
-        delegated = 1 loaded = read_descriptor(document::bind(number_of(endpoint), path))
-    } else { loaded = read_all(path) }
-    if loaded < 0 { complain("cannot open that") }
-    if viewer_decode() < 0 { complain(pic_trouble) }
-    free(file) file = 0
     if ui_open("View", 900, 600) < 0 { complain("no window") }
     ui_minimum(760, 320)
     previous_button = ui_button_fit(8, 5, "Previous")
@@ -237,8 +295,24 @@ func main() {
     minus_button = ui_button_fit(290, 5, "-") plus_button = ui_button_fit(336, 5, "+")
     rotate_button = ui_button_fit(382, 5, "Rotate") info_button = ui_button_fit(470, 5, "Properties")
     let edit_button = ui_button_fit(590, 5, "Edit in Paint")
-    viewer_status = ui_label(8, 570, "")
-    ui_draw() viewer_draw()
+    viewer_status = ui_label(8, 570, "Opening picture...")
+    viewer_begin()
+    ui_draw()
+    var loaded = -1
+    if same_line(path, "--document") {
+        var endpoint[32]
+        if arg(2, endpoint, 32) < 0 || arg(3, path, PATH_MAX_WORDS) < 0 { complain("invalid delegation") }
+        delegated = 1 loaded = read_descriptor(document::bind(number_of(endpoint), path))
+    } else { loaded = read_all(path) }
+    if viewer_cancelled { exit(0) }
+    if loaded < 0 { complain("cannot open that") }
+    if viewer_decode() < 0 {
+        if viewer_cancelled { exit(0) }
+        complain(pic_trouble)
+    }
+    free(file) file = 0
+    viewer_loading = 0
+    viewer_draw()
     while 1 {
         let what = ui_event_within(250)
         if painter >= 0 { var child[16] if proc(painter, child) == 0 || child[0] == 4 { wait(painter) painter = -1 } }

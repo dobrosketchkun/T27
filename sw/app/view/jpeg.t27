@@ -504,11 +504,12 @@ func take_restart() {
     }
 }
 
-func decode_scan() {
+func decode_scan() -> word {
     var mcu = 0
     var since = 0
     let total = mcu_across * mcu_down
     while mcu < total {
+        if mcu % 9 == 0 && viewer_progress("Decoding JPEG blocks", mcu, total) { return -1 }
         let my = divide(mcu, mcu_across)
         decode_mcu(mcu - my * mcu_across, my)
         mcu = mcu + 1
@@ -522,6 +523,7 @@ func decode_scan() {
             }
         }
     }
+    return 0
 }
 
 // -- the segments a file is made of ---------------------------------------
@@ -739,6 +741,7 @@ func make_pixels() -> word {
     }
     var y = 0
     while y < pic_height {
+        if viewer_progress("Converting JPEG rows", y, pic_height) { return -1 }
         var x = 0
         while x < pic_width {
             @(pic_pixels + (y * pic_width + x) * 3) = colour_at(x, y)
@@ -827,7 +830,12 @@ func jpeg_parse(file, length) -> word {
     }
     fill_tables()
     var at = 2
+    var next_check = 0
     while at + 1 < length {
+        if at >= next_check {
+            if viewer_progress("Reading JPEG", at, length) { return -1 }
+            next_check = at + 4096
+        }
         if jpeg_byte(at) != 255 {
             at = at + 1                // padding between segments, which is legal
             continue
@@ -852,7 +860,7 @@ func jpeg_parse(file, length) -> word {
             bits_at = at + size
             bits_left = 0
             bits_done = 0
-            decode_scan()
+            if decode_scan() < 0 { return -1 }
             return make_pixels()
         }
         at = at + size

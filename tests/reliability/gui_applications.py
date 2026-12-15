@@ -92,6 +92,19 @@ def run(image=None):
     pixels = Image.open(shot)
     assert max(abs(a-b) for a,b in zip(pixels.getpixel((570, 350)), (200, 40, 40))) <= 12
     print("ok: native image fit and clockwise rotation", flush=True)
+    # Page Down wraps to the much larger tall.png. Check the in-progress
+    # label before cancelling, then navigate the other way to exercise JPEG.
+    delay = "\0" * 120
+    browse = "view /system/testcard.png\n" + delay + f"\x1b[{isa.KEY_PAGE_DOWN};1u"
+    shot, _ = launch("gui-view-progress", browse, 410)
+    assert locate(shot, "Decoding PNG rows") and locate(shot, "Esc to cancel")
+    cancel = browse + delay + "\x1b" + delay
+    shot, _ = launch("gui-view-cancel", cancel + "r", 700)
+    assert locate(shot, "160 x 120 pixels | 100% | testcard.png")
+    assert max(abs(a-b) for a,b in zip(Image.open(shot).getpixel((570, 350)), (200, 40, 40))) <= 12
+    shot, _ = launch("gui-view-retry", cancel + f"\x1b[{isa.KEY_PAGE_UP};1u", 880)
+    assert locate(shot, "testcard.jpg")
+    print("ok: PNG progress, cancellation, rotation of retained pixels and JPEG retry", flush=True)
     script = "mkdir /workspace/project\necho important > /workspace/project/note\narchives\n" + pause
     script += "/workspace/backup.t27ar\t\t/workspace/project\t\t\r" + pause * 2
     # Back from Create through Inspect to the folder field; extraction uses a new folder.

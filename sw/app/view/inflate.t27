@@ -505,6 +505,7 @@ func inflate(from, from_length, into, into_room) -> word {
 
     var last = 0
     while last == 0 {
+        if viewer_progress("Decoding PNG rows", png_y, pic_height) { return -1 }
         last = take_bits(1)
         if last < 0 {
             return -1
