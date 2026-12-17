@@ -326,13 +326,15 @@ func decode_picture(packed, packed_length) -> word {
 }
 
 func rgb_row(row, out) {
-    var x = 0
-    var at = row
-    while x < pic_width {
-        @(out + x * 3) = rgb(level_table[@at], level_table[@(at + 3)],
-                             level_table[@(at + 6)])
-        at = at + 9
-        x = x + 1
+    let stop = out + pic_width * 3
+    let levels = level_table
+    while out < stop {
+        // Place the three balanced channels as in rgb(), without a call
+        // and three stacked arguments for every pixel in the row.
+        let red = levels[@row] * LEVELS2
+        let green = levels[@(row + 3)] * LEVELS
+        @out = levels[@(row + 6)] + green + red
+        row = row + 9 out = out + 3
     }
 }
 
