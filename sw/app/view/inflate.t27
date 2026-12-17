@@ -281,7 +281,7 @@ func decode(count_base, symbol_base) -> word {
 // ── blocks ───────────────────────────────────────────────────────────────
 
 func put_out(value) -> word {
-    if out_at >= out_room {
+    if out_at >= out_room || value < 0 || value > 255 {
         return -1
     }
     set_item(out_base, out_slot, value)
@@ -307,11 +307,14 @@ func inflate_match(distance, remaining) -> word {
         var into = out_base + out_slot * 3
         var row = png_row + png_used * 3
         let stop = into + count * 3
+        var sum = png_sum
         while into < stop {
             let value = @from
+            sum = sum + value
             @into = value @row = value
             from = from + 3 into = into + 3 row = row + 3
         }
+        png_sum = sum
         out_at = out_at + count
         out_slot = out_slot + count
         if out_slot == HISTORY_BYTES { out_slot = 0 }

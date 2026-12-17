@@ -112,14 +112,23 @@ func row_up(here, above, stride, y) {
     if y == 0 {
         return                         // nothing above: the bytes stand
     }
-    var x = 0
-    while x < stride {
-        var out = @(here + x * 3) + @(above + x * 3)
-        if out > 255 {
-            out = out - 256
-        }
-        @(here + x * 3) = out
-        x = x + 1
+    let end = here + stride * 3
+    while here < end {
+        var out = @here + @above
+        if out > 255 { out = out - 256 }
+        @here = out
+        here = here + 3 above = above + 3
+    }
+}
+
+// An Up row with zero residuals is identical to the previous row. Keep
+// png_above as the unfiltered reference, including for a later Paeth row.
+func png_repeat_row(target) {
+    let stop = target + pic_width * 3
+    var source = target - pic_width * 3
+    while target < stop {
+        @target = @source
+        target = target + 3 source = source + 3
     }
 }
 
@@ -262,9 +271,13 @@ func read_palette(file, body, size) {
 // not, and a checksum would only say so twice.
 var png_row = 0 var png_above = 0 var png_stride = 0
 var png_used = 0 var png_y = 0
+// Sum includes the filter byte. A row is at most 4096 * 4 + 1 bytes,
+// so the sum fits in a word. Both literals and matches contribute.
+var png_sum = 0
 
 // Keep only two scanlines; DEFLATE has its own bounded history ring.
 func png_byte(value) -> word {
+    png_sum = png_sum + value
     png_row[png_used] = value
     png_used = png_used + 1
     if png_used <= png_stride { return 0 }
@@ -274,25 +287,29 @@ func png_byte(value) -> word {
 func png_finish_row() -> word {
     let kind = @png_row let here = png_row + 3 let above = png_above + 3
     if kind < 0 || kind > 4 { return pic_says("invalid PNG row filter") }
-    if kind == 1 { row_sub(here, png_stride, png_channels) }
-    if kind == 2 { row_up(here, above, png_stride, png_y) }
-    if kind == 3 { row_average(here, above, png_stride, png_channels, png_y) }
-    if kind == 4 { row_paeth(here, above, png_stride, png_channels, png_y) }
     let target = pic_pixels + png_y * pic_width * 3
-    if png_colour == PNG_RGB { rgb_row(here, target) }
-    else {
-        var x = 0
-        while x < pic_width { target[x] = pixel_from(here, x, png_channels) x = x + 1 }
+    if kind == 2 && png_y > 0 && png_sum == kind {
+        png_repeat_row(target)
+    } else {
+        if kind == 1 { row_sub(here, png_stride, png_channels) }
+        if kind == 2 { row_up(here, above, png_stride, png_y) }
+        if kind == 3 { row_average(here, above, png_stride, png_channels, png_y) }
+        if kind == 4 { row_paeth(here, above, png_stride, png_channels, png_y) }
+        if png_colour == PNG_RGB { rgb_row(here, target) }
+        else {
+            var x = 0
+            while x < pic_width { target[x] = pixel_from(here, x, png_channels) x = x + 1 }
+        }
+        let previous = png_above png_above = png_row png_row = previous
     }
-    let previous = png_above png_above = png_row png_row = previous
-    png_used = 0 png_y = png_y + 1
+    png_sum = 0 png_used = 0 png_y = png_y + 1
     if viewer_progress("Decoding PNG rows", png_y, pic_height) { return -1 }
     return 0
 }
 
 func decode_picture(packed, packed_length) -> word {
     png_stride = pic_width * png_channels
-    png_used = 0 png_y = 0
+    png_sum = 0 png_used = 0 png_y = 0
     png_row = try_alloc((png_stride + 1) * 3)
     png_above = try_alloc((png_stride + 1) * 3)
     png_raw = try_alloc(HISTORY_BYTES * 3)

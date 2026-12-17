@@ -106,10 +106,14 @@ def run(image=None):
     # Page Down wraps to the much larger tall.png. Check the in-progress
     # label before cancelling, then navigate the other way to exercise JPEG.
     delay = "\0" * 120
-    browse = "view /system/testcard.png\n" + delay + f"\x1b[{isa.KEY_PAGE_DOWN};1u"
-    shot, _ = launch("gui-view-progress", browse, 410)
+    opening = "view /system/testcard.png\n" + delay
+    # The terminal shortcut takes 140 frames. Page Down takes one. Check
+    # the frame immediately before the scripted Escape reaches the decoder.
+    decoding = "\0" * 45
+    browse = opening + f"\x1b[{isa.KEY_PAGE_DOWN};1u" + decoding
+    shot, _ = launch("gui-view-progress", browse, 140 + len(opening) + 1 + len(decoding))
     assert locate(shot, "Decoding PNG rows") and locate(shot, "Esc to cancel")
-    cancel = browse + delay + "\x1b" + delay
+    cancel = browse + "\x1b" + delay
     shot, _ = launch("gui-view-cancel", cancel + "r", 700)
     assert locate(shot, "160 x 120 pixels | 100% | testcard.png")
     assert max(abs(a-b) for a,b in zip(Image.open(shot).getpixel((570, 350)), (200, 40, 40))) <= 12

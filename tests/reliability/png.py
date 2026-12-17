@@ -39,6 +39,18 @@ def fixtures():
         yield b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', header) + b''.join(
             chunk(b'IDAT', packed[i:i + 997]) for i in range(0, len(packed), 997)
         ) + chunk(b'IEND', b'')
+    # First-row Up has no reference. Then repeat nonuniform data twice,
+    # change only the last byte (with wrap), repeat again and use Paeth.
+    # Exercise literals and history matches with the same scanlines.
+    blank = bytes(27)
+    raw = b"".join(bytes([kind]) + residual for kind, residual in [
+        (2, blank), (0, bytes(range(229, 256))), (2, blank), (2, blank),
+        (2, blank[:-1] + bytes([3])), (2, blank), (4, blank),
+    ])
+    header = struct.pack(">IIBBBBB", 9, 7, 8, 2, 0, 0, 0)
+    for level in (0, 6):
+        yield (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', header)
+               + chunk(b'IDAT', zlib.compress(raw, level)) + chunk(b'IEND', b''))
     for mode in ('L', 'LA', 'P', 'RGBA', 'RGB'):
         size = (1920, 1088) if mode == 'RGB' else (128, 96)
         picture = Image.new(mode, size)
@@ -87,7 +99,10 @@ func main() {
         files[name] = ('file', mkimage._words(data), False)
         source += f'puts("PNG {index}: {width}x{height}\\n")\nverify(read_all("/cases/{name}") >= 0)\nverify(viewer_decode() == 0)\n'
         source += f'verify(pic_width == {width} && pic_height == {height})\n'
-        for x, y in [(0, 0), (width // 2, height // 2), (width - 1, height - 1)]:
+        points = [(0, 0), (width // 2, height // 2), (width - 1, height - 1)]
+        if width * height <= 100:
+            points = [(x, y) for y in range(height) for x in range(width)]
+        for x, y in points:
             r, g, b = image.getpixel((x, y))
             source += f'verify(pic_pixels[{y * width + x}] == rgb(level_of({r}), level_of({g}), level_of({b})))\n'
         source += 'free(file) file = 0 free(pic_pixels) pic_pixels = 0 heap_trim()\n'
@@ -102,6 +117,7 @@ func main() {
     png_channels = 1 png_colour = PNG_GREY png_stride = 5 png_used = 0 png_y = 0
     png_row = alloc(6 * 3) png_above = alloc(6 * 3)
     fill_level_table()
+    verify(put_out(-1) < 0 && put_out(256) < 0)
     verify(inflate_match(3, 18) == 0)
     verify(out_slot == 16 && out_at == out_room && png_y == 3 && png_used == 0)
     var expected[5]
