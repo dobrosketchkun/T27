@@ -364,7 +364,7 @@ func gen_index_offset(offset) {
     let fixed = small_constant(offset)
     if small_ok != 0 {
         if within(fixed * 3, IMM_REACH) != 0 {
-            emit_offset("addi", R_A0, R_A0, fixed * 3)
+            if fixed != 0 { emit_offset("addi", R_A0, R_A0, fixed * 3) }
             return
         }
     }
@@ -572,8 +572,13 @@ func arm_target(op, arm, keep, false_label) -> word {
     return false_label
 }
 
-// Leave -1, 0 or +1 in a0 for `left <op> right`.
+// BR3 only needs the sign. Comparing against zero already has it.
 func gen_compare(n) {
+    let fixed = small_constant(slot(n, 2))
+    if small_ok && fixed == 0 {
+        gen_expression(slot(n, 1))
+        return
+    }
     if is_simple(slot(n, 2)) != 0 {
         gen_expression(slot(n, 1))
         into(slot(n, 2), R_T0)
@@ -646,6 +651,10 @@ func gen_expression(n) {
         if small_ok != 0 {
             if within(fixed * 3, IMM_REACH) != 0 {
                 gen_expression(slot(n, 0))
+                if fixed == 0 {
+                    emit_offset("ldw", R_A0, R_A0, 0)
+                    return
+                }
                 emit_offset("addi", R_T0, R_A0, fixed * 3)
                 emit_offset("ldw", R_A0, R_T0, 0)
                 return

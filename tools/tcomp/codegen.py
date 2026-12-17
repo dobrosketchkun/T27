@@ -569,7 +569,8 @@ class Generator:
             if isinstance(target, ast.Index):
                 fixed = self.small_constant(target.offset)
                 if fixed is not None and abs(fixed * 3) <= 265_720:
-                    self.emit(f"addi  a0, a0, {fixed * 3}")
+                    if fixed:
+                        self.emit(f"addi  a0, a0, {fixed * 3}")
                 elif self.is_simple(target.offset):
                     self.into(target.offset, "t0")
                     self.emit("shfi  t0, t0, 1")
@@ -691,10 +692,13 @@ class Generator:
         self.emit_label(keep)
 
     def compare(self, node: ast.Binary) -> None:
+        """Leave the comparison sign for BR3, the only consumer."""
+        if self.small_constant(node.right) == 0:
+            self.expression(node.left)
+            return
         if self.compare_into_a0(node):
             return
 
-        """Leave -1, 0 or +1 in a0 for `left <op> right`."""
         self.expression(node.left)
         self.push()
         self.expression(node.right)
@@ -752,6 +756,9 @@ class Generator:
                 fixed = self.small_constant(node.offset)
                 if fixed is not None and abs(fixed * 3) <= 265_720:
                     self.expression(node.base)
+                    if not fixed:
+                        self.emit("ldw   a0, a0, 0")
+                        return
                     self.emit(f"addi  t0, a0, {fixed * 3}")
                 elif self.is_simple(node.offset):
                     self.expression(node.base)
@@ -975,7 +982,8 @@ class Generator:
         small = self.small_constant(node.right)
         if small is not None and node.op in ("+", "-"):
             self.expression(node.left)
-            self.emit(f"addi  a0, a0, {small if node.op == '+' else -small}")
+            if small:
+                self.emit(f"addi  a0, a0, {small if node.op == '+' else -small}")
             return
 
         if self.is_simple(node.right):

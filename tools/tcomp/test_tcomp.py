@@ -180,6 +180,22 @@ def test_a_comparison_in_a_condition_uses_cmp_and_br3():
     assert "cmp" in assembly and "br3" in assembly
 
 
+@pytest.mark.parametrize("op", ["==", "!=", "<", ">", "<=", ">="])
+def test_zero_comparison_branches_on_operand_sign(op):
+    assembly = compile_ok(f"const ZERO = 0\nfunc f(x) -> word {{ if x {op} ZERO {{ return 2 }} return x {op} 0 }}")
+    assert "cmp   " not in assembly and assembly.count("br3   ") == 2
+    shadowed = compile_ok(f"const ZERO = 0\nfunc f(x, ZERO) -> word {{ return x {op} ZERO }}")
+    assert "cmp   " in shadowed
+
+
+def test_zero_offsets_keep_the_load_and_store():
+    assembly = compile_ok("func f(p) -> word { p[0] = 7 return p[0] + 0 }")
+    assert "addi  a0, a0, 0" not in assembly
+    assert "addi  t0, a0, 0" not in assembly
+    assert "stw   t0, a0, 0" in assembly
+    assert "ldw   a0, a0, 0" in assembly
+
+
 def test_a_right_shift_is_a_left_shift_by_a_negated_amount():
     # One shift instruction exists; the sign of the amount picks the direction.
     assembly = compile_ok("func main() { let a = 9\n let b = 2\n let x = a >> b }")

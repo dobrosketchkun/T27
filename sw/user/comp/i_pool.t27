@@ -103,12 +103,12 @@ func gen_binary(n) {
         // inside it. Addressing is made of these: `x + 3`, `at - 1`.
         if op == OP_PLUS {
             gen_expression(slot(n, 1))
-            emit_offset("addi", R_A0, R_A0, fixed)
+            if fixed != 0 { emit_offset("addi", R_A0, R_A0, fixed) }
             return
         }
         if op == OP_MINUS {
             gen_expression(slot(n, 1))
-            emit_offset("addi", R_A0, R_A0, 0 - fixed)
+            if fixed != 0 { emit_offset("addi", R_A0, R_A0, 0 - fixed) }
             return
         }
     }
