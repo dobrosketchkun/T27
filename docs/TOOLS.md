@@ -123,6 +123,16 @@ The ROM is loaded at address 0 and started there; it finds the kernel on the dis
 | `--net <port>`, `--net-peer <where>`, `--net-address <n>` | the link between machines (§6) |
 | `--seed <n>` | use deterministic test randomness; unsuitable for real TLS connections |
 
+Run `tools/bench_codegen.py` with the project interpreter to measure the
+kernel and all installed programs. Pass directories such as `sw/user/comp`
+and `sw/app/view` to measure just those targets. Each run creates an isolated
+`build/codegen_*/codegen.json` with executable sizes, compilation and assembly
+times, instruction counts by opcode and source, and temporary pushes
+(`stw a0, sp, 0` in generated code). The repeated source count sums the
+instructions attributed to each file beyond its largest single copy.
+Relocation, data and alignment affect how much space a linker could save.
+Use `--coverage` on a guest workload to count instructions actually executed.
+
 For an instrumented terminal build, run
 `cargo build --release -p t27-cli --features profile` from `hw/` and invoke
 the resulting `t27` directly with `--stats`. It reports successful instruction
