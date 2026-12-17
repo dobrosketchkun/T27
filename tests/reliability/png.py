@@ -1,6 +1,7 @@
 """Decode ordinary host PNGs inside the guest, within View's memory budget."""
 from pathlib import Path
 import io
+import random
 import struct
 import subprocess
 import sys
@@ -67,6 +68,30 @@ def fixtures():
         picture.save(output, format='PNG', bits=8)
         yield output.getvalue()
 
+    # Narrow rows, small palettes and noisy data give the matcher
+    # different distances and lengths than the repeated scanlines above.
+    rng = random.Random(2701)
+    for width, height, colors in [(1, 3000, 4), (37, 111, 2), (189, 55, 256),
+                                  (500, 70, 8), (9, 9, 5), (17, 809, 3)]:
+        image = Image.new('RGB', (width, height))
+        palette = [tuple(rng.randrange(256) for _ in range(3)) for _ in range(colors)]
+        image.putdata([rng.choice(palette) for _ in range(width * height)])
+        output = io.BytesIO()
+        image.save(output, format='PNG')
+        yield output.getvalue()
+
+
+def reference_pixels(image, isa, mkimage):
+    """Pack Pillow's RGB bytes independently using the display's balanced levels."""
+    span = isa.PIXEL_WHITE - isa.PIXEL_BLACK
+    levels = [isa.PIXEL_BLACK + i * span // 255 for i in range(256)]
+    base = span + 1
+    raw = bytearray()
+    for r, g, b in struct.iter_unpack('BBB', image.tobytes()):
+        pixel = (levels[r] * base + levels[g]) * base + levels[b]
+        raw.extend(mkimage._word_bytes(pixel))
+    return bytes(raw)
+
 
 def run(local_disk=None):
     do.require_conda_env()
@@ -74,6 +99,8 @@ def run(local_disk=None):
     import mkimage
     samples = list(fixtures())
     samples.extend((ROOT / 'sw/pictures' / name).read_bytes() for name in ('tall.png', 'testcard.png'))
+    built_in = len(samples)
+    checked = 0
     if local_disk:
         def walk(tree):
             for name, node in tree.items():
@@ -104,12 +131,15 @@ func main() {
         source += f'puts("PNG {index}: {width}x{height}\\n")\nverify(read_all("/cases/{name}") >= 0)\n'
         source += 'began = ticks() verify(viewer_decode() == 0) putnum(ticks() - began) puts(" guest ms\\n")\n'
         source += f'verify(pic_width == {width} && pic_height == {height})\n'
-        points = [(0, 0), (width // 2, height // 2), (width - 1, height - 1)]
-        if width * height <= 100:
-            points = [(x, y) for y in range(height) for x in range(width)]
-        for x, y in points:
-            r, g, b = image.getpixel((x, y))
-            source += f'verify(pic_pixels[{y * width + x}] == rgb(level_of({r}), level_of({g}), level_of({b})))\n'
+        if index < built_in:
+            files[f'expected{index}'] = ('file', reference_pixels(image, tas.generated.isa, mkimage), False)
+            source += f'check_pixels("/cases/expected{index}")\n'
+            checked += width * height
+        else:
+            # Arbitrary local collections may not fit alongside full reference images.
+            for x, y in [(0, 0), (width // 2, height // 2), (width - 1, height - 1)]:
+                r, g, b = image.getpixel((x, y))
+                source += f'verify(pic_pixels[{y * width + x}] == rgb(level_of({r}), level_of({g}), level_of({b})))\n'
         source += 'free(file) file = 0 free(pic_pixels) pic_pixels = 0 heap_trim()\n'
     # Force both ring pointers to wrap at different offsets within one
     # overlapping match. Each scanline has filter Sub and samples 7,31,1,7,31.
@@ -154,6 +184,7 @@ func main() {
     output = (do.BUILD / 'png-check.log').read_text(encoding='utf-8', errors='replace')
     print(output)
     assert result.returncode == 0 and 'PNG decode checks passed' in output and 'FAIL' not in output, result.stderr
+    print(f"ok: {checked:,} pixels matched Pillow across {built_in} built-in PNGs")
     return 0
 
 

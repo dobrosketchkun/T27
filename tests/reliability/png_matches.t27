@@ -57,3 +57,26 @@ func check_matches() {
     check_match(100, 300, 258)
     free(png_row) free(out_base)
 }
+
+
+// Compare every decoded pixel without retaining a second image in the guest.
+func check_pixels(pathname) {
+    let fd = open(pathname, OPEN_READ)
+    verify(fd >= 0)
+    var buf[243]
+    var index = 0
+    let count = pic_width * pic_height
+    while index < count {
+        let n = read(fd, buf, 243)
+        verify(n > 0 && index + n <= count)
+        var j = 0
+        while j < n {
+            if pic_pixels[index] != buf[j] {
+                puts("pixel mismatch at ") putnum(index) newline()
+                verify(0)
+            }
+            index = index + 1 j = j + 1
+        }
+    }
+    close(fd)
+}
