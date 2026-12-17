@@ -131,6 +131,16 @@ times, instruction counts by opcode and source, and temporary pushes
 (`stw a0, sp, 0` in generated code). The repeated source count sums the
 instructions attributed to each file beyond its largest single copy.
 Relocation, data and alignment affect how much space a linker could save.
+The `source_times` entries split parsing (including tokenization) and
+function generation by source. A repeat visit is any compilation of the
+same path after the first in this run. Each unit can have different names
+and constants in scope, so repeated time is an upper bound on potential
+savings. Timings exclude branch relaxation and assembly from both phases.
+
+The `data` section measures generated globals and literal pools in trytes.
+The unreferenced count checks direct instruction operands only. Inspect
+assembly and indirect uses before treating storage as removable.
+
 The `runtime` section counts functions in `sw/ulib` and `sw/wlib`. Starting
 from all non-library code and data, it follows operands that name library
 functions, including transitively referenced helpers. The unreferenced count

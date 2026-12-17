@@ -11,6 +11,8 @@ import json
 from pathlib import Path
 import sys
 import uuid
+from time import perf_counter
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -48,13 +50,59 @@ def runtime_references(asm, sources):
             "unreferenced_instructions": sum(n for k, n in sizes.items() if k not in seen)}
 
 
+def profile_build(directory, sources, timings):
+    """Time the real compiler without adding instrumentation to ordinary builds."""
+    compiler = do.tcomp_module()
+    from tcomp import parser
+
+    parse = parser.parse
+    generate = compiler.Generator.function
+    per_file = defaultdict(Counter)
+
+    def parse_file(text, filename, *args, **kwargs):
+        start = perf_counter()
+        tree = parse(text, filename, *args, **kwargs)
+        per_file[sources[filename]]["parse_s"] += perf_counter() - start
+        return tree
+
+    def function(generator, node):
+        start = perf_counter()
+        generate(generator, node)
+        per_file[sources[node.file]]["functions_s"] += perf_counter() - start
+
+    with patch.object(parser, "parse", parse_file), patch.object(compiler.Generator, "function", function):
+        result = do.build_texe(str(directory), timings=timings)
+    timings["source_times"] = per_file
+    return result
+
+
+def generated_data(asm):
+    """Count generated storage with and without a directly named reference."""
+    labels = {pc: name for name, pc in asm.labels.items()}
+    references = {operand for item in asm.items if item.mnemonic for operand in item.operands}
+    sizes = defaultdict(Counter)
+    owner = None
+    for item in asm.items:
+        if item.mnemonic or not item.where.rsplit(":", 1)[0].endswith(".gen.tasm"):
+            owner = None
+            continue
+        owner = labels.get(item.address, owner)
+        if owner is None:
+            continue
+        kind = "literals" if owner.startswith((".str", ".word")) else "globals"
+        sizes[kind]["trytes"] += item.trytes
+        if owner not in references:
+            sizes[kind]["unreferenced_trytes"] += item.trytes
+    return sizes
+
+
 def measure(directory):
     name, paths = do.program_sources(str(directory))
     sources = {p.as_posix(): p.relative_to(ROOT).as_posix() for p in paths}
     counts = Counter()
     instructions = Counter()
     timings = {}
-    _, executable, asm = do.build_texe(str(directory), timings=timings)
+    _, executable, asm = profile_build(directory, sources, timings)
     spills = 0
     for item in asm.items:
         if item.mnemonic is None:
@@ -72,6 +120,7 @@ def measure(directory):
         "opcodes": counts,
         "temporary_pushes": spills,
         "source_instructions": instructions,
+        "data": generated_data(asm),
         "runtime": runtime_references(asm, sources),
         **timings,
     }
@@ -116,6 +165,17 @@ def main():
     runtime = sum(p["runtime"]["instructions"] for p in programs.values())
     unused = sum(p["runtime"]["unreferenced_instructions"] for p in programs.values())
     print(f"{unused:,} of {runtime:,} runtime instructions outside the direct symbol graph")
+    for kind in ("globals", "literals"):
+        data = sum((p["data"][kind] for p in programs.values()), Counter())
+        print(f"{kind}: {data['unreferenced_trytes']:,} of {data['trytes']:,} trytes without direct references")
+    for phase in ("parse_s", "functions_s"):
+        costs = defaultdict(list)
+        for program in programs.values():
+            for path, times in program["source_times"].items():
+                costs[path].append(times[phase])
+        total = sum(sum(samples) for samples in costs.values())
+        repeated = sum(sum(samples[1:]) for samples in costs.values())
+        print(f"{phase}: {repeated:.3f} of {total:.3f} seconds on repeat visits to a source")
     output.write_text(json.dumps({"programs": programs, "shared_sources": shared},
                                  indent=2, sort_keys=True), encoding="utf-8")
 
