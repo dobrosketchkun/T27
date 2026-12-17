@@ -1197,7 +1197,7 @@ def compile_sources(sources: list[tuple[str, str]], *, prune: bool = False) -> s
     need no forward declarations of each other. Use prune only for a program
     entered at main with no external references to its code or data.
     """
-    from .parser import parse
+    from .parser import _parse_for_codegen
     from .builtins import BUILTIN_CONSTANTS as builtin
 
     declarations = []
@@ -1207,7 +1207,8 @@ def compile_sources(sources: list[tuple[str, str]], *, prune: bool = False) -> s
     constants = dict(builtin)
     records, bindings = {}, {}
     for filename, text in sources:
-        declarations.extend(parse(text, filename, constants, records, bindings).declarations)
+        tree = _parse_for_codegen(text, filename, constants, records, bindings)
+        declarations.extend(tree.declarations)
     label = sources[0][0] if sources else "<input>"
     return Generator(label).generate(ast.Program(declarations=declarations), prune=prune)
 

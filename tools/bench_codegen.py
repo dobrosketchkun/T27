@@ -55,7 +55,7 @@ def profile_build(directory, sources, timings):
     compiler = do.tcomp_module()
     from tcomp import parser
 
-    parse = parser.parse
+    parse = parser._parse_for_codegen
     generate = compiler.Generator.function
     per_file = defaultdict(Counter)
 
@@ -70,7 +70,7 @@ def profile_build(directory, sources, timings):
         generate(generator, node)
         per_file[sources[node.file]]["functions_s"] += perf_counter() - start
 
-    with patch.object(parser, "parse", parse_file), patch.object(compiler.Generator, "function", function):
+    with patch.object(parser, "_parse_for_codegen", parse_file), patch.object(compiler.Generator, "function", function):
         result = do.build_texe(str(directory), timings=timings)
     timings["source_times"] = per_file
     return result

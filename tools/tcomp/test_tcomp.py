@@ -437,3 +437,41 @@ def test_prune_cli_combines_multiple_sources(tmp_path):
     assert main(["--prune", *args]) == 0
     code = out.read_text(encoding="utf-8")
     assert "used:" in code and "extra:" not in code
+
+
+def test_reused_files_respect_current_constants_and_source_edits():
+    unit = ("lib", "var data[SIZE]")
+    assert ".space 3" in compile_sources([("a", "const SIZE = 3"), unit])
+    assert ".space 8" in compile_sources([("b", "const SIZE = 8"), unit])
+    assert ".space 5" in compile_sources([("lib", "var data[5]")])
+    with pytest.raises(ParseError, match="lib"):
+        compile_sources([unit])
+
+
+def test_reused_files_replay_declarations_and_check_missing_names(monkeypatch):
+    from . import parser
+
+    seen = []
+    original = parser.parse
+
+    def count(text, filename, *args):
+        seen.append(filename)
+        return original(text, filename, *args)
+
+    monkeypatch.setattr(parser, "parse", count)
+    shared = ("shape", "record Pair { x, y } const N = 7 var p:Pair")
+    first = compile_sources([shared, ("use", "var values[N] func main() { p.y = 1 }")])
+    second = compile_sources([shared, ("use", "var values[N] func main() { p.x = 2 }")])
+    assert ".space 7" in first and ".space 7" in second
+    assert seen.count("shape") == 1
+    with pytest.raises(ParseError, match="duplicate record"):
+        compile_sources([("early", "record Pair { a }"), shared])
+
+
+def test_reused_file_rechecks_bindings_and_record_layout():
+    use = ("field", "func main() { p.y = 1 }")
+    compile_sources([("one", "record R { x, y } var p:R"), use])
+    with pytest.raises(ParseError):
+        compile_sources([("two", "record R { x, z } var p:R"), use])
+    with pytest.raises(ParseError):
+        compile_sources([("three", "record R { x, y } var p"), use])

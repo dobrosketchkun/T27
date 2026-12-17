@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict
+from threading import Lock
+
 from . import ast
 from .builtins import BUILTIN_CONSTANTS
 from .lexer import Token, tokenize
@@ -477,4 +480,82 @@ def parse(source: str, filename: str = "<input>", constants: dict | None = None,
           records=None, bindings=None) -> ast.Program:
     tree = Parser(source, filename, constants, records, bindings).parse()
     stamp(tree, filename)
+    return tree
+
+
+# A build worker repeatedly compiles runtime files under different declarations.
+# Cache only private trees consumed read-only by code generation. Public parse()
+# still returns a fresh mutable tree. A file may both read and define a name.
+_ABSENT = object()
+
+
+class _Scope:
+    """Track the parser's incoming dependencies and outgoing declarations."""
+
+    def __init__(self, parent):
+        self.parent = parent
+        self.reads = {}
+        self.writes = {}
+
+    def get(self, name, default=None):
+        if name in self.writes:
+            return self.writes[name]
+        # A missing type binding and an untyped global both yield "".
+        # Membership tests still distinguish absence via _ABSENT.
+        value = self.parent.get(name, default)
+        if name in self.reads and self.reads[name][0] is not default:
+            # Multiple lookup styles require exact presence and value.
+            self.reads[name] = (_ABSENT, self.parent.get(name, _ABSENT))
+        else:
+            self.reads[name] = (default, value)
+        return value
+
+    def __contains__(self, name):
+        return self.get(name, _ABSENT) is not _ABSENT
+
+    def __getitem__(self, name):
+        value = self.get(name, _ABSENT)
+        if value is _ABSENT:
+            raise KeyError(name)
+        return value
+
+    def __setitem__(self, name, value):
+        self.writes[name] = value
+
+
+_parsed = OrderedDict()
+_cache_lock = Lock()
+
+
+def _parse_for_codegen(source, filename, constants, records, bindings):
+    # Bound the retained source and tree count per worker. Large one-off
+    # files do not evict the libraries used by the next compilation.
+    if len(source) > 65536:
+        return parse(source, filename, constants, records, bindings)
+    key = filename, source
+    tables = constants, records, bindings
+    with _cache_lock:
+        entry = _parsed.get(key)
+        if entry is not None:
+            _parsed.move_to_end(key)
+    if entry is not None:
+        tree, dependencies, changes = entry
+        if all(table.get(name, default) == value
+               for table, reads in zip(tables, dependencies)
+               for name, (default, value) in reads.items()):
+            for table, writes in zip(tables, changes):
+                table.update(writes)
+            return tree
+
+    scopes = [_Scope(table) for table in tables]
+    tree = parse(source, filename, *scopes)
+    # Keep just the observed values, never an entire earlier unit's scope.
+    dependencies = [scope.reads for scope in scopes]
+    changes = [scope.writes for scope in scopes]
+    for table, writes in zip(tables, changes):
+        table.update(writes)
+    with _cache_lock:
+        _parsed[key] = tree, dependencies, changes
+        if len(_parsed) > 16:
+            _parsed.popitem(last=False)
     return tree

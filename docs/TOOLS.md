@@ -131,6 +131,12 @@ times, instruction counts by opcode and source, and temporary pushes
 (`stw a0, sp, 0` in generated code). The repeated source count sums the
 instructions attributed to each file beyond its largest single copy.
 Relocation, data and alignment affect how much space a linker could save.
+Each host compiler worker keeps up to 16 parsed files of at most 65,536
+characters each. A hit requires identical text and filename and the same
+results for every lookup of an incoming constant, record or type binding.
+Declarations are replayed into the current unit and code is generated
+again. The cache lasts only for the life of the worker.
+
 The `source_times` entries split parsing (including tokenization) and
 function generation by source. A repeat visit is any compilation of the
 same path after the first in this run. Each unit can have different names
