@@ -240,7 +240,7 @@ def tcomp_module():
 def closed_program(sources: list[Path]) -> bool:
     """Only the installed user programs with known non-calling assembly."""
     safe = {ULIB / "urt.tasm", USER / "comp/spec.tasm", USER / "asm/isa.tasm",
-            USER / "debug/break.tasm"}
+            USER / "debug/break.tasm", APP / "view/match.tasm"}
     return (bool(sources) and sources[0].parent.parent in (USER, APP)
             and all(p.suffix == ".t27" or p in safe for p in sources))
 

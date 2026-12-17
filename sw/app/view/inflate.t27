@@ -292,6 +292,8 @@ func put_out(value) -> word {
     return 0
 }
 
+extern func inflate_copy
+
 // Split a match only where a ring pointer wraps or a scanline ends. Copy
 // forward even for short distances, since the next source can be a byte
 // written by this same match. Keep the unfiltered bytes in the history.
@@ -303,18 +305,10 @@ func inflate_match(distance, remaining) -> word {
         if count > HISTORY_BYTES - source { count = HISTORY_BYTES - source }
         if count > HISTORY_BYTES - out_slot { count = HISTORY_BYTES - out_slot }
         if count > png_stride + 1 - png_used { count = png_stride + 1 - png_used }
-        var from = out_base + source * 3
-        var into = out_base + out_slot * 3
-        var row = png_row + png_used * 3
-        let stop = into + count * 3
-        var sum = png_sum
-        while into < stop {
-            let value = @from
-            sum = sum + value
-            @into = value @row = value
-            from = from + 3 into = into + 3 row = row + 3
-        }
-        png_sum = sum
+        let from = out_base + source * 3
+        let into = out_base + out_slot * 3
+        let row = png_row + png_used * 3
+        png_sum = inflate_copy(from, into, row, count, distance) + png_sum
         out_at = out_at + count
         out_slot = out_slot + count
         if out_slot == HISTORY_BYTES { out_slot = 0 }

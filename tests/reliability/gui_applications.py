@@ -109,7 +109,7 @@ def run(image=None):
     opening = "view /system/testcard.png\n" + delay
     # The terminal shortcut takes 140 frames. Page Down takes one. Check
     # the frame immediately before the scripted Escape reaches the decoder.
-    decoding = "\0" * 45
+    decoding = "\0" * 24
     browse = opening + f"\x1b[{isa.KEY_PAGE_DOWN};1u" + decoding
     shot, _ = launch("gui-view-progress", browse, 140 + len(opening) + 1 + len(decoding))
     assert locate(shot, "Decoding PNG rows") and locate(shot, "Esc to cancel")
