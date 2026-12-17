@@ -177,6 +177,20 @@ are grouped by page table root, which may be reused during a long run.
 Counters belong to the host and continue across snapshot restores. Use
 the default build for timing comparisons.
 
+Run `tools/bench_view.py` with the project interpreter to profile the
+picture wheel test. It builds the GUI with the same sampling feature in
+`build/rust-view-profile/` and writes the disk, screenshots, raw samples
+and `view.json` in a fresh `build/view_*/` directory. The report groups
+samples by View function and kernel function or assembly label. Samples
+count work at the current PC and exclude callees. The script identifies
+View by samples in both the inflater and the scaled drawing loop. It stops
+if the page table is ambiguous or samples were dropped.
+
+Both runs open the same PNG, click 1:1 and run for the same number of
+frames. The control omits wheel events. The difference in total guest
+instructions estimates the extra work of scrolling, including scheduling
+and repainting. Each screenshot checks the expected image boundary.
+
 Native runs use operating-system randomness by default. The raw WASM interface
 has no system entropy source and refuses entropy reads unless explicitly seeded.
 Snapshot format 2 records this mode; older snapshots are rejected. ISA 2.1 also

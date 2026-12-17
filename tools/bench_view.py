@@ -59,6 +59,17 @@ def summarize(asm, kernel_asm, trace):
                 view_root=candidates[0], functions=dict(view.most_common()))
 
 
+def without_wheel(case):
+    """Keep the click, pointer position and frame count while suppressing scroll."""
+    events = case["mouse"].split(";")
+    stationary = ";".join(",".join(event.split(",")[:3]) for event in events)
+    if stationary == case["mouse"]:
+        raise ValueError("wheel workload has no scroll events")
+    # At 1:1 the red/black boundary is 180 pixels lower before scrolling.
+    pixels = [[x, y + 180, *rgb] for x, y, *rgb in case["pixel"]]
+    return dict(case, name="a picture before scrolling", mouse=stationary, pixel=pixels)
+
+
 def main():
     do.require_conda_env()
     do.BUILD = ROOT / "build" / ("view_" + uuid.uuid4().hex[:12])
@@ -69,16 +80,24 @@ def main():
     case, = (c for c in do.load_toml(ROOT / "tests/screen/cases.toml")["case"]
              if c["name"] == "a picture under the wheel")
     metrics = {}
-    if do.cargo("build", "--release", "-p", "t27-gui", "--features", "profile"):
+    # Leave the regular release GUI untouched during concurrent runs.
+    target = ROOT / "build" / "rust-view-profile"
+    do.FAST_GUI = target / "release" / do.GUI_EXE
+    if do.cargo("build", "--release", "-p", "t27-gui", "--features", "profile",
+                "--target-dir", str(target)):
         sys.exit("cannot build profiling GUI")
-    if do.screen_cases(do.BUILD / "rom.bin", do.BUILD / "disk.timg", [case], metrics):
+    control = without_wheel(case)
+    if do.screen_cases(do.BUILD / "rom.bin", do.BUILD / "disk.timg", [case, control], metrics):
         sys.exit("wheel screen check failed")
-    profile, = do.BUILD.glob("screen-*.profile")
+    profile = do.BUILD / "screen-a-picture-under-the-wheel.profile"
     _, _, kernel = do.build_texe("sw/kernel")
     report = summarize(asm, kernel, profile.read_text(encoding="utf-8"))
     report["instructions"] = metrics[case["name"]]["instructions"]
+    report["stationary"] = metrics[control["name"]]["instructions"]
+    report["scroll_delta"] = report["instructions"] - report["stationary"]
     (do.BUILD / "view.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(report["instructions"], "instructions,", report["samples"], "samples")
+    print(report["stationary"], "without wheel events,", report["scroll_delta"], "additional instructions")
     for group in ("functions", "kernel"):
         print(group)
         for name, count in list(report[group].items())[:10]:
