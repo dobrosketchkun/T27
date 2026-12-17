@@ -262,6 +262,7 @@ func gen_statement(n) {
         return
     }
     if what == N_ASM {
+        inline_asm = 1
         gen_asm(slot(n, 0))
         return
     }

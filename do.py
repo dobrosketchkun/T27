@@ -237,6 +237,18 @@ def tcomp_module():
     return tcomp
 
 
+def closed_program(sources: list[Path]) -> bool:
+    """Only the installed user programs with known non-calling assembly."""
+    safe = {ULIB / "urt.tasm", USER / "comp/spec.tasm", USER / "asm/isa.tasm",
+            USER / "debug/break.tasm"}
+    return (bool(sources) and sources[0].parent.parent in (USER, APP)
+            and all(p.suffix == ".t27" or p in safe for p in sources))
+
+
+def compiler_command(sources: list[Path]) -> str:
+    return "comp --prune " if closed_program(sources) else "comp "
+
+
 def compile_language(sources: list[Path], output: Path | None = None) -> list[Path]:
     """Turn every .t27 into .tasm, leaving .tasm sources alone.
 
@@ -253,7 +265,8 @@ def compile_language(sources: list[Path], output: Path | None = None) -> list[Pa
         # All of them at once, so names are visible across files without
         # forward declarations — the same unit rule tas uses for assembly.
         assembly = tcomp.compile_sources(
-            [(path.as_posix(), path.read_text(encoding="utf-8")) for path in language]
+            [(path.as_posix(), path.read_text(encoding="utf-8")) for path in language],
+            prune=closed_program(sources),
         )
     except (tcomp.LexError, tcomp.ParseError, tcomp.CompileError) as error:
         sys.exit(f"tcomp: {error}")
@@ -1773,10 +1786,10 @@ def cmd_compiler(argv: list[str]) -> int:
             for i, path in enumerate(language)
         ]
         image = _guest_disk(["sh", "comp"], [(leaf[6:], text) for leaf, text in pairs])
-        script = "comp " + " ".join(leaf for leaf, _ in pairs) + " built.tasm\n"
+        script = compiler_command(paths) + " ".join(leaf for leaf, _ in pairs) + " built.tasm\n"
         said, tree = _guest_run(image, script, "compiler")
         got = _guest_text(tree, "built.tasm")
-        want = tcomp.compile_sources(pairs)
+        want = tcomp.compile_sources(pairs, prune=closed_program(paths))
         lines = sum(text.count("\n") for _, text in pairs)
         if got == want:
             print(f"  ok   {name} \u2014 {lines} lines, every character")
@@ -1813,7 +1826,7 @@ def cmd_selfhost(argv: list[str]) -> int:
         files.append((leaf, path.read_text(encoding="utf-8")))
     image = _guest_disk(["sh", "comp", "asm"], files)
     script = (
-        "comp " + " ".join(language) + " self.tasm\n"
+        compiler_command(paths) + " ".join(language) + " self.tasm\n"
         + "asm self.tasm " + " ".join(assembly) + " comp2\n"
     )
     said, tree = _guest_run(image, script, "selfhost")
@@ -1907,7 +1920,7 @@ def cmd_image(argv: list[str]) -> int:
     # a file like any other, and the new disk wants it under the name the
     # kernel looks for.
     script = (
-        "comp " + " ".join(language) + " echo.tasm\n"
+        compiler_command(paths) + " ".join(language) + " echo.tasm\n"
         + "asm echo.tasm " + " ".join(assembly) + " echo\n"
         + "mkimg /apps/kernel.texe echo /system/sh\n"
     )
@@ -2009,7 +2022,7 @@ def cmd_rebuild(argv: list[str]) -> int:
             (language if path.suffix == ".t27" else assembly).append("/apps/" + leaf)
         out = "kernel.texe" if target == "sw/kernel" else name
         made.append(out)
-        script.append("comp " + " ".join(language) + " w.tasm")
+        script.append(compiler_command(paths) + " ".join(language) + " w.tasm")
         script.append("asm w.tasm " + " ".join(assembly) + " " + out)
         script.append("rm w.tasm")
     # The data files come across as they are: a font is a font.

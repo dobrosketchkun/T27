@@ -18,7 +18,7 @@ var flush_used = 0
 var out_fd = 0
 
 func usage() {
-    warn("usage: comp <source.t27>... <output.tasm>")
+    warn("usage: comp [--prune] <source.t27>... <output.tasm>")
     newline()
     exit(1)
 }
@@ -61,7 +61,9 @@ func collect_declarations(start, count) {
         }
         if what == N_FUNC {
             sym_add(slot(n, 0), slot(n, 1), SYM_FUNC, slot(n, 3))
-            @sym_field(sym_find(slot(n, 0), slot(n, 1)), SYM_RESULT) = slot(n, 6)
+            let symbol = sym_find(slot(n, 0), slot(n, 1))
+            @sym_field(symbol, SYM_RESULT) = slot(n, 6)
+            set_slot(n, 7, symbol)
         }
         i = i + 1
     }
@@ -79,6 +81,94 @@ func has_main(start, count) -> word {
         i = i + 1
     }
     return 0
+}
+
+// Only a closed program can discard functions. Assembly may supply its
+// own entry point or call back into an ordinary, unpruned unit.
+var prune = 0
+var inline_asm = 0
+var first_call = 0
+var live = 0
+var body_end = 0
+var body_start = 0
+
+func begin_pruning() {
+    first_call = alloc(sym_count * 3)
+    live = alloc(sym_count * 3)
+    body_end = alloc(sym_count * 3)
+    body_start = line_count
+    var i = 0
+    while i < sym_count {
+        @(first_call + i * 3) = 0
+        @(live + i * 3) = -2
+        i = i + 1
+    }
+}
+
+// Calls have already passed name and arity checks. Use two spare slots
+// in each call node to thread the caller's list without allocating edges.
+func note_call(n, callee) {
+    let head = first_call + slot(this_func, 7) * 3
+    set_slot(n, 4, callee)
+    set_slot(n, 5, @head)
+    @head = n
+}
+
+func keep_reachable(start, count) {
+    if inline_asm != 0 {
+        // Any label can be named by hand-written instructions.
+        free(first_call)
+        free(live)
+        free(body_end)
+        return
+    }
+    // The live table also holds the work list. -2 means unseen, -1
+    // terminates the list. Mark on insertion so recursion visits once.
+    var pending = sym_find("main", 4)
+    @(live + pending * 3) = -1
+    while pending >= 0 {
+        var edge = @(first_call + pending * 3)
+        pending = @(live + pending * 3)
+        while edge != 0 {
+            let target = slot(edge, 4)
+            if @(live + target * 3) == -2 {
+                @(live + target * 3) = pending
+                pending = target
+            }
+            edge = slot(edge, 5)
+        }
+    }
+
+    // Retain declaration order. Only compact the line descriptors, leaving
+    // all literal pools intact. Relax branches after the final layout.
+    var from = body_start
+    var to = from
+    var i = 0
+    while i < count {
+        let n = item(start, i)
+        if kind(n) == N_FUNC {
+            let symbol = slot(n, 7)
+            let end = @(body_end + symbol * 3)
+            if @(live + symbol * 3) != -2 {
+                if from == to {
+                    to = end
+                } else {
+                    while from < end {
+                        @(line_start + to * 3) = @(line_start + from * 3)
+                        @(line_len + to * 3) = @(line_len + from * 3)
+                        to = to + 1
+                        from = from + 1
+                    }
+                }
+            }
+            from = end
+        }
+        i = i + 1
+    }
+    line_count = to
+    free(first_call)
+    free(live)
+    free(body_end)
 }
 
 // A unit with a `main` is a program and gets an entry sequence. One without
@@ -100,13 +190,18 @@ func generate(start, count) {
         end_line()
         emit_plain("halt")
         emit_blank()
+        if prune != 0 { begin_pruning() }
+    } else {
+        prune = 0
     }
 
     var i = 0
     while i < count {
         let n = item(start, i)
         if kind(n) == N_FUNC {
+            if prune != 0 { last_file = -1 }
             gen_function(n)
+            if prune != 0 { @(body_end + slot(n, 7) * 3) = line_count }
             if failed != 0 {
                 return
             }
@@ -114,6 +209,7 @@ func generate(start, count) {
         i = i + 1
     }
 
+    if prune != 0 { keep_reachable(start, count) }
     relax_branches()
 
     emit_blank()
@@ -222,6 +318,12 @@ func main() {
     load_spec_names()
 
     var i = 1
+    arg(1, scratch, PATH_WORDS)
+    if text_is(scratch, length_of(scratch), "--prune") != 0 {
+        if count < 4 { usage() }
+        prune = 1
+        i = 2
+    }
     while i < count - 1 {
         arg(i, scratch, PATH_WORDS)
         if read_source(lasting_copy(scratch)) < 0 {

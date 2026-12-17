@@ -358,3 +358,42 @@ def test_a_branch_over_a_long_body_goes_by_way_of_a_jump():
 def test_a_branch_that_reaches_costs_nothing():
     assembly = compile_ok(long_body(20))
     assert ".far" not in assembly
+
+
+def test_prune_follows_calls_in_arguments_and_recursive_components():
+    unit = [("calls", """
+func first(n) -> word { if n == 0 { return 1 } return second(n - 1) }
+func dead() { other() }
+func other() { dead() }
+func second(n) -> word { return first(n) }
+func use(x) {}
+func main() { use(first(5)) }
+""")]
+    all_code = compile_sources(unit)
+    code = compile_sources(unit, prune=True)
+    for name in ("first", "second", "use", "main"):
+        assert f"\n{name}:\n" in code
+    for name in ("dead", "other"):
+        assert f"\n{name}:\n" in all_code
+        assert f"\n{name}:\n" not in code
+        assert f"{name}.return" not in code
+
+
+def test_prune_preserves_debug_locations_pools_and_library_exports():
+    library = [("lib", 'func unused() { let s = "saved" } func kept() {}')]
+    assert compile_sources(library, prune=True) == compile_sources(library)
+    code = compile_sources(library + [("app", "func main() { kept() }")], prune=True)
+    assert '        .line "lib", 1\nkept:' in code
+    assert "unused:" not in code
+    assert ".str0:" in code
+
+
+def test_prune_still_checks_unreachable_bodies():
+    with pytest.raises(CompileError, match="missing"):
+        compile_sources([("bad", "func main() {} func dead() { missing() }")], prune=True)
+
+
+def test_prune_keeps_possible_inline_assembly_targets():
+    code = compile_sources([("app", 'func main() { asm "call helper" } func helper() {}')],
+                           prune=True)
+    assert "\nhelper:\n" in code

@@ -118,7 +118,7 @@ class Generator:
 
     # ─── program ───────────────────────────────────────────────────────────
 
-    def generate(self, program: ast.Program) -> str:
+    def generate(self, program: ast.Program, *, prune: bool = False) -> str:
         declared = set(self.consts)
         self.function_returns = {}
         self.discarded_call = None
@@ -151,9 +151,35 @@ class Generator:
             self.emit("halt")
             self.lines.append("")
 
+        # Check every body, even if unused. Keep literal pools and globals
+        # intact. Only the code and its local debug records are removable.
+        self.calls = {} if prune and "main" in self.functions else None
+        self.inline_asm = False
+        prefix = len(self.lines)
+        bodies = {}
         for declaration in program.declarations:
             if isinstance(declaration, ast.Func):
+                if self.calls is not None:
+                    self.calls[declaration.name] = set()
+                    self.last_line = None  # a preceding .line may disappear
+                    first = len(self.lines)
                 self.function(declaration)
+                if self.calls is not None:
+                    bodies[declaration.name] = (first, len(self.lines))
+
+        if self.calls is not None and not self.inline_asm:
+            live = {"main"}
+            pending = ["main"]
+            while pending:
+                for callee in self.calls[pending.pop()]:
+                    if callee not in live:
+                        live.add(callee)
+                        pending.append(callee)
+            kept = self.lines[:prefix]
+            for name, (first, end) in bodies.items():
+                if name in live:
+                    kept.extend(self.lines[first:end])
+            self.lines = kept
 
         self.relax_branches()
 
@@ -526,6 +552,7 @@ class Generator:
                 self.discarded_call = None
 
             case ast.Asm():
+                self.inline_asm = True  # arbitrary label references
                 for line in node.text.splitlines():
                     if line.strip():
                         self.emit(line.strip())
@@ -1121,6 +1148,8 @@ class Generator:
         for index, arg in enumerate(node.args):
             if self.is_simple(arg):
                 self.into(arg, f"a{index}")
+        if self.calls is not None and node.callee in self.functions:
+            self.calls[self.current.name].add(node.callee)
         self.emit(f"call  {node.callee}")
 
     # ─── literal pools ─────────────────────────────────────────────────────
@@ -1151,11 +1180,12 @@ class Generator:
         return self.words[value]
 
 
-def compile_sources(sources: list[tuple[str, str]]) -> str:
+def compile_sources(sources: list[tuple[str, str]], *, prune: bool = False) -> str:
     """Compile several files as one unit, the way tas assembles several.
 
     Names are visible across all of them, so a program and the runtime it uses
-    need no forward declarations of each other.
+    need no forward declarations of each other. Use prune only for a program
+    entered at main with no assembly references to language functions.
     """
     from .parser import parse
     from .builtins import BUILTIN_CONSTANTS as builtin
@@ -1169,7 +1199,7 @@ def compile_sources(sources: list[tuple[str, str]]) -> str:
     for filename, text in sources:
         declarations.extend(parse(text, filename, constants, records, bindings).declarations)
     label = sources[0][0] if sources else "<input>"
-    return Generator(label).generate(ast.Program(declarations=declarations))
+    return Generator(label).generate(ast.Program(declarations=declarations), prune=prune)
 
 
 def compile_source(source: str, filename: str) -> str:

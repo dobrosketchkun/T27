@@ -5,32 +5,36 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from .codegen import CompileError, compile_source
+from .codegen import CompileError, compile_sources
 from .lexer import LexError
 from .parser import ParseError
 
-USAGE = "usage: python -m tcomp <input.t27> -o <output.tasm>"
+USAGE = "usage: python -m tcomp [--prune] <input.t27>... -o <output.tasm>"
 
 
 def main(argv: list[str]) -> int:
-    source = output = None
+    paths = []
+    output = None
+    prune = False
     rest = iter(argv)
     for arg in rest:
         if arg == "-o":
             output = next(rest, None)
+        elif arg == "--prune":
+            prune = True
         elif arg in ("-h", "--help"):
             print(USAGE)
             return 0
         else:
-            source = arg
+            paths.append(Path(arg))
 
-    if source is None:
+    if not paths:
         print(USAGE, file=sys.stderr)
         return 2
 
-    path = Path(source)
     try:
-        assembly = compile_source(path.read_text(encoding="utf-8"), path.as_posix())
+        sources = [(path.as_posix(), path.read_text(encoding="utf-8")) for path in paths]
+        assembly = compile_sources(sources, prune=prune)
     except (LexError, ParseError, CompileError) as error:
         print(f"tcomp: {error}", file=sys.stderr)
         return 1

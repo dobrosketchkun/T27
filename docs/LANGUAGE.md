@@ -348,6 +348,25 @@ A program under `sw/user` or `sw/app` is installed on the disk by any build of
 `sw/kernel` and started by name from the shell. Anything else — `sw/hello`,
 `sw/gcd`, a scratch directory — is standalone and runs with `do.py run`.
 
+### Removing unused functions
+
+For a complete program entered only through `main`, use `comp --prune` on
+the guest or `python -m tcomp --prune` on the host. Give the compiler all
+language sources together. Keep the default when another assembly file
+calls into the program or takes the address of a function.
+
+Both compilers check every function before following calls from `main`.
+They retain reachable functions in declaration order, including recursive
+groups, and remove the other bodies and their local debug records before
+branch relaxation. Global storage and literal pools remain intact. Units
+without `main` and units containing inline assembly keep every function.
+
+`do.py` selects this mode for user and desktop programs whose assembly
+inputs are limited to runtime storage, the assembler and compiler tables,
+and debug trap instructions. Additional assembly files disable it. Keep
+those four inputs free of references to language functions or remove the
+affected path from `closed_program`.
+
 Errors name the file and the line:
 
 ```

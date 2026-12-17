@@ -255,7 +255,9 @@ func gen_call(n) {
     }
     let count = slot(n, 3)
     if sort == SYM_FUNC {
-        if sym_value(p, len) != count {
+        let symbol = sym_find(p, len)
+        if prune != 0 { note_call(n, symbol) }
+        if @sym_field(symbol, SYM_VALUE) != count {
             gen_error(n, "that function takes a different number of arguments")
             return
         }

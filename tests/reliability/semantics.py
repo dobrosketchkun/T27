@@ -143,6 +143,7 @@ func sum(n) -> word { if n == 0 { return calc::BASE } return n + calc::sum(n - 1
 const BASE = 7
 func sum(n) -> word { return n + other::BASE }
 ''')]
+    source += "\nfunc dead_a() { dead_b() } func dead_b() { dead_a() }\n"
     pairs = modules + [("/apps/oracle.t27", source), ("/apps/rt.t27", runtime)]
     invalid = [
         "func main() { var a[0] }",
@@ -157,19 +158,24 @@ func sum(n) -> word { return n + other::BASE }
         "func main() { return 1 }", "func f() -> word { return; }",
         "func f() {} func main() { let x = f() }",
     ]
+    invalid.append("func main() {} func unused() { missing() }")
+    callback = 'func main() { asm "call helper" } func helper() {}'
     image = do._guest_disk(["sh", "comp", "asm"],
-                           [("oracle.t27", source), ("rt.t27", runtime), ("rt.tasm", storage)]
+                           [("oracle.t27", source), ("rt.t27", runtime), ("rt.tasm", storage),
+                            ("callback.t27", callback)]
                            + [(name[6:], text) for name, text in modules]
                            + [(f"bad{i}.t27", text) for i, text in enumerate(invalid)])
     tas = do.tas_module()
     asm, memory = tas.assemble_sources([
-        ("oracle.tasm", do.tcomp_module().compile_sources(pairs)), ("rt.tasm", storage)],
+        ("oracle.tasm", do.tcomp_module().compile_sources(pairs, prune=True)), ("rt.tasm", storage)],
         origin=tas.generated.isa.PROGRAM_BASE)
     import mkimage
     image = mkimage.install(image, "host-oracle", tas.to_texe(memory, asm.entry()), True)
-    script = "".join(f"comp /apps/bad{i}.t27 bad{i}.tasm\n" for i in range(len(invalid)))
+    script = "".join(f"comp --prune /apps/bad{i}.t27 bad{i}.tasm\n" for i in range(len(invalid)))
+    script += "comp --prune /apps/callback.t27 callback.tasm\n"
     script += ("comp /apps/calc.t27 /apps/other.t27 /apps/oracle.t27 /apps/rt.t27 oracle.tasm\n"
-              "asm oracle.tasm /apps/rt.tasm guest-oracle\n"
+              "comp --prune /apps/calc.t27 /apps/other.t27 /apps/oracle.t27 /apps/rt.t27 small.tasm\n"
+              "asm small.tasm /apps/rt.tasm guest-oracle\n"
               "host-oracle\nguest-oracle\nexit\n")
     output, tree = do._guest_run(image, script, "semantic-oracle")
     for i in range(len(invalid)):
@@ -179,6 +185,15 @@ func sum(n) -> word { return n + other::BASE }
             return 1
     if do._guest_text(tree, "oracle.tasm") != do.tcomp_module().compile_sources(pairs):
         print("FAIL host/guest assembly differs for semantic oracle")
+        return 1
+    callback_code = do._guest_text(tree, "callback.tasm")
+    if "helper:" not in callback_code or callback_code != do.tcomp_module().compile_sources(
+            [("/apps/callback.t27", callback)], prune=True):
+        print("FAIL inline assembly callback lost")
+        return 1
+    small = do._guest_text(tree, "small.tasm")
+    if "dead_a:" in small or small != do.tcomp_module().compile_sources(pairs, prune=True):
+        print("FAIL pruned host/guest assembly or unused recursion")
         return 1
     (do.BUILD / "semantic-oracle.out").write_text(output, encoding="utf-8")
     got = re.findall(r"^result (-?\d+)\s*$", output, re.M)
