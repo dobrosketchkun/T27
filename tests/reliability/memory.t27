@@ -1,6 +1,8 @@
 var blocks[81]
 extern func fill_words
 extern func clear_words
+extern func pack_pixels
+extern func load_tryte
 func require(ok) {
     if ok == 0 { puts("FAIL memory reuse\n") exit(1) }
 }
@@ -22,8 +24,41 @@ func check_fills() {
         n = n + 1
     }
 }
+// Compare packed pixels against the two low trytes of each source
+// word, with a guard on each side for every destination alignment.
+func check_pixels() {
+    var source[39]
+    var surface[30]
+    var i = 0
+    while i < 39 {
+        source[i] = (i - 19) * 1234567
+        i = i + 1
+    }
+    var offset = 0
+    while offset < 3 {
+        let into = surface + 3 + offset
+        var n = -1
+        while n <= 39 {
+            fill_words(surface, 30, 1 + 19683 + 19683 * 19683)
+            pack_pixels(into, source, n)
+            require(load_tryte(into - 1) == 1)
+            if n < 0 { require(load_tryte(into) == 1) }
+            else { require(load_tryte(into + 2 * n) == 1) }
+            i = 0
+            while i < n {
+                require(load_tryte(into + 2 * i) == load_tryte(source + 3 * i))
+                require(load_tryte(into + 2 * i + 1) == load_tryte(source + 3 * i + 1))
+                i = i + 1
+            }
+            n = n + 1
+        }
+        offset = offset + 1
+    }
+}
+
 func main() {
     check_fills()
+    check_pixels()
     require(try_alloc(-1) == 0)
     require(try_alloc(14348908) == 0)
     free(0)

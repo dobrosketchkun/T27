@@ -144,6 +144,54 @@ store_tryte:
 ; Each pixel is the low 18 trits of its word. Store exactly two trytes,
 ; including the last pixel where a word write would cross the right edge.
 pack_pixels:
+        br3   a2, pixel_done, pixel_done, pixel_start
+pixel_start:
+        ; As in fill_words, bias the count so only complete blocks enter.
+        addi  a2, a2, -8
+        br3   a2, pixel_tail, pixel_tail, pixel_block
+pixel_block:
+        ldw   t0, a1, 0
+        stt   t0, a0, 0
+        shfi  t0, t0, -9
+        stt   t0, a0, 1
+        ldw   t0, a1, 3
+        stt   t0, a0, 2
+        shfi  t0, t0, -9
+        stt   t0, a0, 3
+        ldw   t0, a1, 6
+        stt   t0, a0, 4
+        shfi  t0, t0, -9
+        stt   t0, a0, 5
+        ldw   t0, a1, 9
+        stt   t0, a0, 6
+        shfi  t0, t0, -9
+        stt   t0, a0, 7
+        ldw   t0, a1, 12
+        stt   t0, a0, 8
+        shfi  t0, t0, -9
+        stt   t0, a0, 9
+        ldw   t0, a1, 15
+        stt   t0, a0, 10
+        shfi  t0, t0, -9
+        stt   t0, a0, 11
+        ldw   t0, a1, 18
+        stt   t0, a0, 12
+        shfi  t0, t0, -9
+        stt   t0, a0, 13
+        ldw   t0, a1, 21
+        stt   t0, a0, 14
+        shfi  t0, t0, -9
+        stt   t0, a0, 15
+        ldw   t0, a1, 24
+        stt   t0, a0, 16
+        shfi  t0, t0, -9
+        stt   t0, a0, 17
+        addi  a0, a0, 18
+        addi  a1, a1, 27
+        addi  a2, a2, -9
+        br3   a2, pixel_tail, pixel_tail, pixel_block
+pixel_tail:
+        addi  a2, a2, 8
         br3   a2, pixel_done, pixel_done, pixel_next
 pixel_next:
         ldw   t0, a1, 0
