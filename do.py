@@ -1030,6 +1030,11 @@ def screen_cases(rom, image, cases, metrics=None):
                 if not match:
                     raise RuntimeError(f"{name}: missing GUI statistics in {trace}")
                 values.update(zip(keys, map(int, match.groups())))
+            counts = re.search(r"^t27-gui: opcodes (.+)$", trace, re.M)
+            if not counts:
+                raise RuntimeError(f"{name}: missing GUI opcode counts")
+            values["opcodes"] = {op: int(n) for op, n in
+                                 (item.split("=") for item in counts[1].split())}
             metrics[name] = {"elapsed_s": elapsed, **values}
         if "busiest" in case:
             report = re.search(rb"(\d+) a frame", result.stderr)

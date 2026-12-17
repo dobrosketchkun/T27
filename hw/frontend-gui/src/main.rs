@@ -38,7 +38,7 @@ usage: t27-gui [options]
     --load <file>         load a flat image at 0 and start there, no ROM
     --ram <trytes>        RAM size (default 3^16 = 43046721)
     --steps <n>           instructions per turn (100000 live, 500000 scripted)
-    --stats               instructions, frames and framebuffer work on exit
+    --stats               instructions by opcode, frames and framebuffer work on exit
     --input-trace         report scripted keys and native disk flush intervals
     --trace-cells <grid>  hash a row of guest cells after each successful present
                           (x,y,cell_width,cell_height,count in guest pixels)
@@ -433,6 +433,10 @@ impl App {
         // window doing too much per event, and the only way to tell which is
         // to count.
         if self.stats {
+            let counts = isa::INSNS.iter()
+                .map(|def| format!("{}={}", def.mnemonic, self.machine.executed[def.index]))
+                .collect::<Vec<_>>();
+            eprintln!("t27-gui: opcodes {}", counts.join(" "));
             eprintln!("t27-gui: inspected {} of {} framebuffer trytes", self.scanned, self.available);
             eprintln!("t27-gui: after first capture, wrote {} framebuffer trytes, {} pixels changed",
                 self.written, self.changed_pixels);

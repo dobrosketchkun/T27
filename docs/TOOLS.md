@@ -139,6 +139,10 @@ even an unreachable application routine contributes its references. No code
 is removed by this analysis.
 
 Use `--coverage` on a guest workload to count instructions actually executed.
+The graphical frontend includes per-opcode counts in `--stats`. The
+`graphics` entries from `tools/bench_boot.py --workloads` save these as
+`opcodes`. Their sum can be below the step count because a step may
+handle an interrupt or fault before reaching a decoded instruction.
 
 For an instrumented terminal build, run
 `cargo build --release -p t27-cli --features profile` from `hw/` and invoke
