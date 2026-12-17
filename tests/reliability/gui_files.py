@@ -30,16 +30,25 @@ def batches():
     tree = mkimage._system_tree(programs, do.system_files(),
                                 {"wide": ("dir", wide), "fixture": ("dir", {"large": ("dir", large)})})
     disk.write_bytes(mkimage.build_tree((do.BUILD / "kernel.texe").read_bytes(), tree))
-    subprocess.run([str(do.FAST_GUI), "--rom", str(do.build_rom()), "--disk", str(disk),
-                    "--disk-out", str(after), "--frames", "1100", "--mouse", ""],
-                   input=b"\0" * 38 + b"\x1b", check=True, timeout=180)
-    tree = mkimage.read_tree(after.read_bytes())
-    scan = tree["scan-results"][1]
-    interrupted, loaded, probing = (mkimage._word_at(scan, i) for i in range(3))
-    assert 0 <= probing < 500, probing
+    # Escape during the read, then on a fresh disk during sorting. The
+    # guest reports -1 while sorting and distinct errors for lost focus,
+    # incomplete cancellation or a failed retry.
+    rom = do.build_rom()
+    for delay, phase in ((30, "reading"), (38, "sorting")):
+        subprocess.run([str(do.FAST_GUI), "--rom", str(rom), "--disk", str(disk),
+                        "--disk-out", str(after), "--frames", "1100", "--mouse", ""],
+                       input=b"\0" * delay + b"\x1b", check=True, timeout=180)
+        tree = mkimage.read_tree(after.read_bytes())
+        scan = tree["scan-results"][1]
+        interrupted, loaded, probing = (mkimage._word_at(scan, i) for i in range(3))
+        assert 0 <= probing < 500, probing
+        assert loaded == 2187, (phase, interrupted, loaded)
+        if phase == "reading":
+            assert 0 < interrupted < loaded, interrupted
+        else:
+            assert interrupted == -1, interrupted
+        print(f"ok: cancelled while {phase}, restored focus and retried {loaded} entries")
     print(f"ok: sidebar with large collapsed folder in {probing} guest ms")
-    assert 0 < interrupted < 2187 and loaded == 2187, (interrupted, loaded)
-    print(f"ok: cancelled at entry {interrupted}, restored focus and retried {loaded} entries")
     timings = tree["listing-times"][1]
     listing, sorting, refresh = (mkimage._word_at(timings, i) for i in range(3))
     print(f"271 entries: list {listing}, reverse sort {sorting}, filtered refresh {refresh} guest ms")
