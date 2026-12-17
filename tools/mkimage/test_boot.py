@@ -151,3 +151,26 @@ def test_incremental_boot(tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match="interrupted"):
         do.prepare_boot(False, {})
     assert disk.read_bytes() == before
+
+
+def test_build_preserves_functions_for_separate_assembly(monkeypatch, tmp_path):
+    # A local file with the runtime's basename can still call into the unit.
+    monkeypatch.setattr(do, "USER", tmp_path / "user")
+    monkeypatch.setattr(do, "BUILD", tmp_path / "build")
+    app = do.USER / "sample"
+    app.mkdir(parents=True)
+    source = app / "sample.t27"
+    source.write_text("func main() {} func callback() {}", encoding="utf-8")
+    assembly = app / "urt.tasm"
+    assembly.write_text("        call callback\n", encoding="utf-8")
+
+    assert do.compiler_command([source]) == "comp --prune "
+    generated, = do.compile_language([source])
+    assert "callback:" not in generated.read_text(encoding="utf-8")
+
+    sources = [source, assembly]
+    assert do.compiler_command(sources) == "comp "
+    generated, other = do.compile_language(sources)
+    assert other == assembly
+    assert "callback:" in generated.read_text(encoding="utf-8")
+    assert not do.closed_program([do.KERNEL / "main.t27"])

@@ -397,3 +397,17 @@ def test_prune_keeps_possible_inline_assembly_targets():
     code = compile_sources([("app", 'func main() { asm "call helper" } func helper() {}')],
                            prune=True)
     assert "\nhelper:\n" in code
+
+
+def test_prune_cli_combines_multiple_sources(tmp_path):
+    from .__main__ import main
+
+    app, lib, out = (tmp_path / name for name in ("app.t27", "lib.t27", "out.tasm"))
+    app.write_text("func main() { used() }", encoding="utf-8")
+    lib.write_text("func used() {} func extra() {}", encoding="utf-8")
+    args = [str(app), str(lib), "-o", str(out)]
+    assert main(args) == 0
+    assert "extra:" in out.read_text(encoding="utf-8")
+    assert main(["--prune", *args]) == 0
+    code = out.read_text(encoding="utf-8")
+    assert "used:" in code and "extra:" not in code
