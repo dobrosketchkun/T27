@@ -45,6 +45,25 @@ record Single { value }
 var global_record:Single
 func total(p:Pair) -> word { return p.left + p.right }
 func combine(a, b) -> word { return a * 3 + b }
+var sequence = 0
+func stamp(n) -> word { sequence = sequence * 10 + n return n }
+func six(a, b, c, d, e, f) -> word { return a + b * 2 + c * 3 + d * 4 + e * 5 + f * 6 }
+func indexed(p) -> word {
+    p[stamp(1)] = stamp(2)
+    @p = stamp(3)
+    return p[0] * 10 + p[1]
+}
+func signs(x) -> word {
+    return (x < 0) + (x <= 0) * 2 + (x == 0) * 4 + (x != 0) * 8 + (x >= 0) * 16 + (x > 0) * 32
+}
+func advance(x) -> word {
+    var at = x
+    at = at + 1
+    if at >= 0 { return 0 }
+    at = at - 1
+    if at <= 0 { return 0 }
+    return at
+}
 func recursive(n) -> word {
     var before = 13
     var a[3]
@@ -94,10 +113,25 @@ while i <= 9 {
     i = i + 1
 }
 puts("result ") putnum(sum) puts("\\n")
+var slots[2]
+puts("result ") putnum(indexed(slots)) puts("\\n")
+puts("result ") putnum(sequence) puts("\\n")
+sequence = 0
+let nested = six(stamp(1), 2, stamp(3), combine(stamp(4), stamp(5)), 6, stamp(7))
+puts("result ") putnum(nested) puts("\\n")
+if sequence == 0 && stamp(8) { exit(8) }
+if sequence != 0 || stamp(9) { puts("result ") putnum(sequence) puts("\\n") }
+let largest = 3812798742493
+puts("result ") putnum(signs(0 - largest)) puts("\\n")
+puts("result ") putnum(signs(0)) puts("\\n")
+puts("result ") putnum(signs(largest)) puts("\\n")
+puts("result ") putnum(advance(largest)) puts("\\n")
 exit(0)
 }
 '''
     expected = [str(value) for _, value in expressions] + ["26", "6", "42", "21", "0", "225", "42", "0", "187"]
+    expected += ["32", "123", str(1 + 4 + 9 + 4 * (3 * 4 + 5) + 30 + 42), "13457",
+                 "11", "22", "56", str((3**27 - 1) // 2)]
     runtime = (ROOT / "sw/ulib/urt.t27").read_text(encoding="utf-8")
     storage = (ROOT / "sw/ulib/urt.tasm").read_text(encoding="utf-8")
     modules = [("/apps/calc.t27", '''module calc
