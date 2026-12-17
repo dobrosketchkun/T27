@@ -1,11 +1,7 @@
 """Code generation: syntax tree to `.tasm`.
 
-Single-accumulator with a stack. A binary operation evaluates its left side
-into `a0`, pushes it, evaluates its right side into `a0`, pops the left into
-`t0`, and combines. Verbose, and obviously correct — which is the right trade
-for a first compiler on a machine whose own correctness was only just
-established. There is no register allocator, no instruction selection beyond
-one obvious choice per node, and no optimisation.
+Expressions use a0 for results and spill temporaries to the stack when
+needed. Selected locals stay in callee-saved registers.
 
 The output goes through `tas` rather than straight to an image, so everything
 E2 built keeps working: the generated assembly is readable when codegen is
@@ -395,12 +391,12 @@ class Generator:
             raise CompileError(self.where(node), "local frame exceeds 88560 words")
         self.at(node)
         self.emit_label(node.name)
-        self.emit("addi  sp, sp, -6")
-        self.emit("stw   ra, sp, 3")
-        self.emit("stw   fp, sp, 0")
-        self.emit("mov   fp, sp")
-        if slots or used:
-            self.emit(f"addi  sp, sp, {-WORD * (slots + len(used))}")
+        self.function_asm = False
+        frame = WORD * (slots + len(used))
+        self.emit(f"addi  sp, sp, {-frame - 6}")
+        self.emit(f"stw   ra, sp, {frame + 3}")
+        self.emit(f"stw   fp, sp, {frame}")
+        self.emit(f"addi  fp, sp, {frame}")
         # A callee-saved register is the caller's, so it is put back on the way
         # out. The slots for that sit above the locals, which are counted from
         # the frame pointer downwards.
@@ -427,10 +423,14 @@ class Generator:
         self.emit_label(f"{node.name}.return")
         for register, where in self.saved_registers:
             self.emit(f"ldw   {register}, fp, {where}")
-        self.emit("mov   sp, fp")
-        self.emit("ldw   fp, sp, 0")
-        self.emit("ldw   ra, sp, 3")
-        self.emit("addi  sp, sp, 6")
+        # Compiler spills balance at statement boundaries. Assembly may leave
+        # extra words on the stack, so recover its stack pointer from fp.
+        if self.function_asm:
+            self.emit("mov   sp, fp")
+            frame = 0
+        self.emit(f"ldw   fp, sp, {frame}")
+        self.emit(f"ldw   ra, sp, {frame + 3}")
+        self.emit(f"addi  sp, sp, {frame + 6}")
         self.emit("ret")
         for name, offset in self.locals.items():
             register = self.in_register.get(name)
@@ -523,6 +523,7 @@ class Generator:
                 self.discarded_call = None
 
             case ast.Asm():
+                self.function_asm = True
                 self.inline_asm = True  # arbitrary label references
                 for line in node.text.splitlines():
                     if line.strip():

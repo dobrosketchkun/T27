@@ -326,6 +326,8 @@ func allocate_local(p, n, node) -> word {
     return offset
 }
 
+var function_asm = 0
+
 func gen_function(n) {
     if slot(n, 3) > 6 {
         gen_error(n, "at most six parameters (spec/abi.toml)")
@@ -343,13 +345,12 @@ func gen_function(n) {
 
     at_node(n)
     emit_label_span(slot(n, 0), slot(n, 1))
-    emit_offset("addi", R_SP, R_SP, -6)
-    emit_offset("stw", R_RA, R_SP, 3)
-    emit_offset("stw", R_FP, R_SP, 0)
-    emit_two("mov", R_FP, R_SP)
-    if frame_slots + reg_count > 0 {
-        emit_offset("addi", R_SP, R_SP, 0 - 3 * (frame_slots + reg_count))
-    }
+    function_asm = 0
+    var frame = 3 * (frame_slots + reg_count)
+    emit_offset("addi", R_SP, R_SP, 0 - frame - 6)
+    emit_offset("stw", R_RA, R_SP, frame + 3)
+    emit_offset("stw", R_FP, R_SP, frame)
+    emit_offset("addi", R_FP, R_SP, frame)
     // A callee-saved register is the caller's, so it goes back on the way
     // out. Its slot sits above the locals, which are counted downwards.
     saved_count = 0
@@ -399,10 +400,14 @@ func gen_function(n) {
         emit_offset("ldw", saved_reg[i], R_FP, saved_where[i])
         i = i + 1
     }
-    emit_two("mov", R_SP, R_FP)
-    emit_offset("ldw", R_FP, R_SP, 0)
-    emit_offset("ldw", R_RA, R_SP, 3)
-    emit_offset("addi", R_SP, R_SP, 6)
+    // Only inline assembly can leave the stack unbalanced.
+    if function_asm != 0 {
+        emit_two("mov", R_SP, R_FP)
+        frame = 0
+    }
+    emit_offset("ldw", R_FP, R_SP, frame)
+    emit_offset("ldw", R_RA, R_SP, frame + 3)
+    emit_offset("addi", R_SP, R_SP, frame + 6)
     emit_plain("ret")
     i = 0
     while i < local_count {

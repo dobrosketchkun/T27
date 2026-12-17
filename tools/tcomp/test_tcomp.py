@@ -35,6 +35,21 @@ def test_local_array_address_cannot_be_reassigned():
         compile_ok("func main() { var a[1] a = 2 }")
 
 
+def test_largest_frame_keeps_header_in_range():
+    code = compile_ok("func main() { var a[88560] }")
+    for instruction in ("addi  sp, sp, -265686", "stw   ra, sp, 265683",
+                        "stw   fp, sp, 265680", "addi  fp, sp, 265680",
+                        "ldw   fp, sp, 265680", "ldw   ra, sp, 265683",
+                        "addi  sp, sp, 265686"):
+        assert instruction in code
+
+
+def test_inline_stack_adjustment_restores_sp_only_in_that_function():
+    code = compile_ok('func adjust() { var a[2] asm "addi sp, sp, -3" } func main() { adjust() }')
+    assert "mov   sp, fp" in code.split("adjust.return:")[1].split("main:")[0]
+    assert code.count("mov   sp, fp") == 1
+
+
 def test_local_arrays_cannot_overflow_frame_immediates():
     with pytest.raises(CompileError, match="frame"):
         compile_ok("func main() { var a[88560] var b = 1 }")
