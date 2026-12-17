@@ -531,7 +531,7 @@ def _parse_for_codegen(source, filename, constants, records, bindings):
     # Bound the retained source and tree count per worker. Large one-off
     # files do not evict the libraries used by the next compilation.
     if len(source) > 65536:
-        return parse(source, filename, constants, records, bindings)
+        return parse(source, filename, constants, records, bindings), {}
     key = filename, source
     tables = constants, records, bindings
     with _cache_lock:
@@ -539,13 +539,13 @@ def _parse_for_codegen(source, filename, constants, records, bindings):
         if entry is not None:
             _parsed.move_to_end(key)
     if entry is not None:
-        tree, dependencies, changes = entry
+        parsed, dependencies, changes = entry
         if all(table.get(name, default) == value
                for table, reads in zip(tables, dependencies)
                for name, (default, value) in reads.items()):
             for table, writes in zip(tables, changes):
                 table.update(writes)
-            return tree
+            return parsed
 
     scopes = [_Scope(table) for table in tables]
     tree = parse(source, filename, *scopes)
@@ -554,8 +554,11 @@ def _parse_for_codegen(source, filename, constants, records, bindings):
     changes = [scope.writes for scope in scopes]
     for table, writes in zip(tables, changes):
         table.update(writes)
+    # Function analysis belongs to this particular parse. A new tree must
+    # start empty even if its file and function names have not changed.
+    parsed = tree, {}
     with _cache_lock:
-        _parsed[key] = tree, dependencies, changes
+        _parsed[key] = parsed, dependencies, changes
         if len(_parsed) > 16:
             _parsed.popitem(last=False)
-    return tree
+    return parsed

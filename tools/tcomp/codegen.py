@@ -21,6 +21,8 @@ Frame layout, per spec/abi.toml (the stack grows down):
 
 from __future__ import annotations
 
+from typing import NamedTuple
+
 from . import ast
 from .lexer import parse_trits  # noqa: F401  (re-exported for tests)
 
@@ -64,9 +66,55 @@ COMPARISONS = {
 }
 
 
+class LocalFacts(NamedTuple):
+    name_count: int
+    slots: int
+    # Eligible names and use counts, in declaration order for tie breaking.
+    candidates: tuple[tuple[str, int], ...]
+
+
+def local_facts(function: ast.Func) -> LocalFacts:
+    """One walk for frame size, declarations, address-taking and use counts."""
+    names = [param.name for param in function.params]
+    slots = len(names)
+    addressed = set()
+    counts = {}
+
+    def visit(node):
+        nonlocal slots
+        if isinstance(node, ast.Let):
+            names.append(node.name)
+            slots += node.size or 1
+            if node.size:
+                addressed.add(node.name)
+        if isinstance(node, (ast.Name, ast.Let)):
+            counts[node.name] = counts.get(node.name, 0) + 1
+        if isinstance(node, ast.AddressOf) and isinstance(node.target, ast.Name):
+            addressed.add(node.target.name)
+        if isinstance(node, ast.Assign) and isinstance(node.target, ast.Name):
+            # As in the guest compiler, score the store and the target name.
+            name = node.target.name
+            counts[name] = counts.get(name, 0) + 1
+        for value in vars(node).values():
+            if isinstance(value, ast.Node):
+                visit(value)
+            elif isinstance(value, list):
+                for child in value:
+                    if isinstance(child, ast.Node):
+                        visit(child)
+
+    for statement in function.body:
+        visit(statement)
+    candidates = tuple((name, counts.get(name, 0)) for name in dict.fromkeys(names)
+                       if name not in addressed)
+    return LocalFacts(len(names), slots, candidates)
+
+
 class Generator:
     def __init__(self, filename: str) -> None:
         self.filename = filename
+        # Only compile_sources supplies caches tied to private parsed trees.
+        self._analysis: dict[str, dict[str, LocalFacts]] = {}
         self.lines: list[str] = []
         self.data: dict[str, str] = {}
         self.consts: dict[str, int] = dict(BUILTIN_CONSTANTS)
@@ -306,71 +354,8 @@ class Generator:
     # There are eight callee-saved registers doing nothing; the busiest few
     # locals go in them, and the rest keep their slots.
     #
-    # Two rules decide eligibility. A local whose address is taken has to be
-    # somewhere addressable, so it stays in the frame. And an array declared
-    # with `var name[n]` is a slab in the frame, not a value -- but those are
-    # globals here, so only the first rule ever fires.
-
+    # Arrays and locals whose address is taken stay in the frame.
     SAVED_REGISTERS = ["s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7"]
-
-    def addressed_names(self, node, found=None):
-        """Locals somebody took the address of. Those cannot leave the frame."""
-        if found is None:
-            found = set()
-        if isinstance(node, ast.AddressOf):
-            if isinstance(node.target, ast.Name):
-                found.add(node.target.name)
-        if isinstance(node, ast.Let) and node.size:
-            found.add(node.name)
-        for value in vars(node).values() if hasattr(node, "__dict__") else []:
-            if isinstance(value, ast.Node):
-                self.addressed_names(value, found)
-            elif isinstance(value, list):
-                for item in value:
-                    if isinstance(item, ast.Node):
-                        self.addressed_names(item, found)
-        return found
-
-    def name_uses(self, node, counts=None):
-        """How often each name is mentioned. A loop counter beats a name used
-        once, and the registers should go to whatever is read most."""
-        if counts is None:
-            counts = {}
-        if isinstance(node, ast.Name):
-            counts[node.name] = counts.get(node.name, 0) + 1
-        if isinstance(node, ast.Let):
-            counts[node.name] = counts.get(node.name, 0) + 1
-        if isinstance(node, ast.Assign) and isinstance(node.target, ast.Name):
-            counts[node.target.name] = counts.get(node.target.name, 0) + 1
-        for value in vars(node).values() if hasattr(node, "__dict__") else []:
-            if isinstance(value, ast.Node):
-                self.name_uses(value, counts)
-            elif isinstance(value, list):
-                for item in value:
-                    if isinstance(item, ast.Node):
-                        self.name_uses(item, counts)
-        return counts
-
-    def declared_names(self, node, names=None):
-        """Every parameter and `let`, in the order they are declared."""
-        if names is None:
-            names = []
-        if isinstance(node, ast.Func):
-            names.extend(p.name for p in node.params)
-            for statement in node.body:
-                self.declared_names(statement, names)
-            return names
-        if isinstance(node, ast.Let):
-            names.append(node.name)
-            return names
-        for value in vars(node).values() if hasattr(node, "__dict__") else []:
-            if isinstance(value, ast.Node):
-                self.declared_names(value, names)
-            elif isinstance(value, list):
-                for item in value:
-                    if isinstance(item, ast.Node):
-                        self.declared_names(item, names)
-        return names
 
     # A register is not free: it belongs to the caller, so it is saved on the
     # way in and put back on the way out. Two instructions a call, against one
@@ -379,21 +364,21 @@ class Generator:
     # must not be made slower for the sake of tidiness.
     USES_TO_EARN_A_REGISTER = 4
 
-    def plan_registers(self, node: ast.Func) -> None:
-        self.in_register = {}
-        addressed = self.addressed_names(node)
-        counts = self.name_uses(node)
-        wanted = [
-            n
-            for n in dict.fromkeys(self.declared_names(node))
-            if n not in addressed and counts.get(n, 0) >= self.USES_TO_EARN_A_REGISTER
-        ]
-        wanted.sort(key=lambda n: -counts.get(n, 0))
-        for name, register in zip(wanted, self.SAVED_REGISTERS):
-            self.in_register[name] = register
+    def plan_registers(self, candidates: tuple[tuple[str, int], ...]) -> None:
+        wanted = [(name, count) for name, count in candidates
+                  if count >= self.USES_TO_EARN_A_REGISTER]
+        wanted.sort(key=lambda pair: -pair[1])
+        self.in_register = dict(zip((name for name, _ in wanted), self.SAVED_REGISTERS))
 
     def function(self, node: ast.Func) -> None:
-        if len(self.declared_names(node)) > 256:
+        # Names are unique within a unit. A fresh parse owns a fresh table.
+        cache = self._analysis.get(node.name)
+        facts = cache.get(node.name) if cache is not None else None
+        if facts is None:
+            facts = local_facts(node)
+            if cache is not None:
+                cache[node.name] = facts
+        if facts.name_count > 256:
             raise CompileError(self.where(node), "at most 256 local names")
         if len(node.params) > 6:
             raise CompileError(self.where(node), "at most six parameters (spec/abi.toml)")
@@ -402,9 +387,9 @@ class Generator:
         self.local_arrays = set()
         self.local_words = 0
         self.mutable = set()
-        self.plan_registers(node)
+        self.plan_registers(facts.candidates)
 
-        slots = self.count_locals(node)
+        slots = facts.slots
         used = [r for r in self.SAVED_REGISTERS if r in self.in_register.values()]
         if slots + len(used) > 88560:
             raise CompileError(self.where(node), "local frame exceeds 88560 words")
@@ -454,27 +439,6 @@ class Generator:
         self.lines.append("")
         self.current = None
         self.in_register = {}
-
-    def count_locals(self, node) -> int:
-        """Every `let` in the function, including inside nested blocks.
-
-        Scopes do not reuse slots: a frame with one slot per declaration is
-        simpler to reason about, and a function with enough locals to care is
-        a function that wants splitting.
-        """
-        if isinstance(node, ast.Func):
-            return len(node.params) + sum(self.count_locals(s) for s in node.body)
-        if isinstance(node, ast.Let):
-            return node.size or 1
-        if isinstance(node, ast.If):
-            return sum(self.count_locals(s) for s in node.then + node.otherwise)
-        if isinstance(node, ast.While):
-            return sum(self.count_locals(s) for s in node.body)
-        if isinstance(node, ast.Block):
-            return sum(self.count_locals(s) for s in node.body)
-        if isinstance(node, ast.Branch):
-            return sum(self.count_locals(s) for s in node.negative + node.zero + node.positive)
-        return 0
 
     def allocate(self, name: str, node=None, size=1) -> int:
         # A second `var` of the same name in one function used to overwrite the
@@ -1206,11 +1170,14 @@ def compile_sources(sources: list[tuple[str, str]], *, prune: bool = False) -> s
     # which is why they are threaded through rather than collected afterwards.
     constants = dict(builtin)
     records, bindings = {}, {}
+    generator = Generator(sources[0][0] if sources else "<input>")
     for filename, text in sources:
-        tree = _parse_for_codegen(text, filename, constants, records, bindings)
+        tree, analysis = _parse_for_codegen(text, filename, constants, records, bindings)
         declarations.extend(tree.declarations)
-    label = sources[0][0] if sources else "<input>"
-    return Generator(label).generate(ast.Program(declarations=declarations), prune=prune)
+        for declaration in tree.declarations:
+            if isinstance(declaration, ast.Func):
+                generator._analysis[declaration.name] = analysis
+    return generator.generate(ast.Program(declarations=declarations), prune=prune)
 
 
 def compile_source(source: str, filename: str) -> str:

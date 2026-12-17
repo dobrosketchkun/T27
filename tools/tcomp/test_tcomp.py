@@ -475,3 +475,34 @@ def test_reused_file_rechecks_bindings_and_record_layout():
         compile_sources([("two", "record R { x, z } var p:R"), use])
     with pytest.raises(ParseError):
         compile_sources([("three", "record R { x, y } var p"), use])
+
+
+def test_function_analysis_reused_but_constants_and_calls_rechecked(monkeypatch):
+    from . import codegen
+
+    original = codegen.local_facts
+    visits = []
+
+    def analyze(node):
+        visits.append(node.name)
+        return original(node)
+
+    monkeypatch.setattr(codegen, "local_facts", analyze)
+    lib = ("reused", "func load_value() -> word { return plus(VALUE) }")
+    one = ("a", "const VALUE = 25 func plus(n) -> word { return n }")
+    two = ("b", "const VALUE = 37 func plus(n) -> word { return n }")
+    assert "a0, 25" in compile_sources([one, lib])
+    assert "a0, 37" in compile_sources([two, lib])
+    assert visits.count("load_value") == 1
+    bad = ("b", "const VALUE = 37 func plus() -> word { return 0 }")
+    with pytest.raises(CompileError, match="argument"):
+        compile_sources([bad, lib])
+
+
+def test_cached_frame_tracks_array_sizes_and_address_taken_locals():
+    lib = ("frame", "func frame() { var a[SIZE] var v = 1 let p = &v @p = a[0] }")
+    for size in (3, 8, 3):
+        code = compile_sources([("constants", f"const SIZE = {size}"), lib])
+        assert f";@var 1 frame v fp {-3 * (size + 1)}" in code
+    edited = ("frame", "func frame() { var v = 1 v = v + v + v }")
+    assert ";@var 1 frame v reg" in compile_sources([edited])

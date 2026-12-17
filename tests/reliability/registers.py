@@ -15,7 +15,7 @@ from tcomp import ast
 from tcomp.codegen import Generator, compile_sources
 
 
-def weighted(self, node, counts=None, weight=1):
+def weighted(node, counts=None, weight=1):
     if counts is None: counts = {}
     if isinstance(node, ast.While): weight = min(64, weight * 8)
     if isinstance(node, (ast.Name, ast.Let)):
@@ -23,16 +23,20 @@ def weighted(self, node, counts=None, weight=1):
     if isinstance(node, ast.Assign) and isinstance(node.target, ast.Name):
         counts[node.target.name] = counts.get(node.target.name, 0) + weight
     for value in vars(node).values() if hasattr(node, "__dict__") else []:
-        if isinstance(value, ast.Node): weighted(self, value, counts, weight)
+        if isinstance(value, ast.Node): weighted(value, counts, weight)
         elif isinstance(value, list):
             for item in value:
-                if isinstance(item, ast.Node): weighted(self, item, counts, weight)
+                if isinstance(item, ast.Node): weighted(item, counts, weight)
     return counts
 
 
 def run():
     do.require_conda_env()
-    original = Generator.name_uses
+    original = Generator.plan_registers
+    def loop_weighted(generator, candidates):
+        counts = weighted(generator.current)
+        original(generator, tuple((name, counts.get(name, 0)) for name, _ in candidates))
+
     tas = do.tas_module()
     rom = do.build_rom()
     results = {}
@@ -40,8 +44,8 @@ def run():
         for target in ["sw/gcd", "sw/crypto"]:
             name, paths = do.program_sources(target)
             variants = {}
-            for label, planner in [("baseline", original), ("loop_weighted", weighted)]:
-                Generator.name_uses = planner
+            for label, planner in [("baseline", original), ("loop_weighted", loop_weighted)]:
+                Generator.plan_registers = planner
                 assembly = compile_sources([(p.as_posix(), p.read_text(encoding="utf-8"))
                                             for p in paths if p.suffix == ".t27"])
                 path = do.BUILD / f"bench-{name}-{label}.tasm"
@@ -58,7 +62,7 @@ def run():
             results[name] = {k: v["instructions"] for k, v in variants.items()}
             print(name, results[name], flush=True)
     finally:
-        Generator.name_uses = original
+        Generator.plan_registers = original
     (do.BUILD / "register-experiment.json").write_text(json.dumps(results, indent=2) + "\n")
 
 

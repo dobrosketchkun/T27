@@ -134,8 +134,11 @@ Relocation, data and alignment affect how much space a linker could save.
 Each host compiler worker keeps up to 16 parsed files of at most 65,536
 characters each. A hit requires identical text and filename and the same
 results for every lookup of an incoming constant, record or type binding.
-Declarations are replayed into the current unit and code is generated
-again. The cache lasts only for the life of the worker.
+Each cached tree also keeps the frame size, local count and eligible
+register candidates with their use counts for each function. A new parse
+discards that analysis. The compiler replays declarations, checks calls
+and constants, and emits instructions and debug records in the current
+unit. The cache lasts only for the life of the worker.
 
 The `source_times` entries split parsing (including tokenization) and
 function generation by source. A repeat visit is any compilation of the
