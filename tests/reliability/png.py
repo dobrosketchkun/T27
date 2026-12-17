@@ -73,6 +73,7 @@ def run(local_disk=None):
     tas = do.tas_module()
     import mkimage
     samples = list(fixtures())
+    samples.extend((ROOT / 'sw/pictures' / name).read_bytes() for name in ('tall.png', 'testcard.png'))
     if local_disk:
         def walk(tree):
             for name, node in tree.items():
@@ -84,8 +85,11 @@ def run(local_disk=None):
     _, paths = do.program_sources('sw/app/view')
     sources = [(p.as_posix(), p.read_text(encoding='utf-8').replace('func main()', 'func original_main()'))
                for p in paths if p.suffix == '.t27']
+    matches = Path(__file__).with_name('png_matches.t27')
+    sources.append((matches.as_posix(), matches.read_text(encoding='utf-8')))
     source = '''func verify(ok) { if ok == 0 { puts("FAIL PNG ") puts(pic_trouble) newline() exit(1) } }
 func main() {
+    var began = 0
     var limits[3]
     limits[0] = 729 limits[1] = 9 limits[2] = 6
     verify(syscall(SYS_AUTHORITY, 1, AUTH_SANDBOX, "/") == 0)
@@ -97,7 +101,8 @@ func main() {
         width, height = image.size
         name = f'case{index}.png'
         files[name] = ('file', mkimage._words(data), False)
-        source += f'puts("PNG {index}: {width}x{height}\\n")\nverify(read_all("/cases/{name}") >= 0)\nverify(viewer_decode() == 0)\n'
+        source += f'puts("PNG {index}: {width}x{height}\\n")\nverify(read_all("/cases/{name}") >= 0)\n'
+        source += 'began = ticks() verify(viewer_decode() == 0) putnum(ticks() - began) puts(" guest ms\\n")\n'
         source += f'verify(pic_width == {width} && pic_height == {height})\n'
         points = [(0, 0), (width // 2, height // 2), (width - 1, height - 1)]
         if width * height <= 100:
@@ -130,6 +135,7 @@ func main() {
     }
     verify(out_base[13] == 1 && out_base[14] == 7 && out_base[15] == 31)
     free(png_row) free(png_above) free(pic_pixels) free(out_base)
+    check_matches()
 '''
     source += 'puts("PNG decode checks passed\\n") exit(0)\n}\n'
     sources.append(('png-check.t27', source))
