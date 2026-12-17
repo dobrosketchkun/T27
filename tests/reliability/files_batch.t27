@@ -112,13 +112,27 @@ func check_limited_listing() {
     if filter_rows() != 1 || row_size[0] != 270 { exit(26) }
 }
 
+// Wait for a queued window event without consuming it. Only the first
+// gather is armed. The retry must finish with ordinary nonblocking polls.
+var wait_for_sort = 0
+var scan_armed = 0
+func wait_for_scan_input() {
+    if scan_armed == 0 || (scan_read < 0) != wait_for_sort { return }
+    var interest[2]
+    interest[0] = WAIT_WINDOW
+    if wait_set(interest, 1, 3000) != 1 { exit(45) }
+}
+
 func main() {
     files_setup()
     let count = wid_count
     wid_focus = search_field
     ui_copy(here, "/fixture/large")
     var scan[3]
+    wait_for_sort = stat("/fixture/sorting", entry) == 1
+    scan_armed = 1
     let interrupted = gather()
+    scan_armed = 0
     scan[0] = scan_read
     if interrupted != 0 || scan_stopped == 0 || found != 0 || snapshot_count >= 0 { scan[0] = -41 }
     if wid_focus != search_field || wid_count != count || ui_modal_first >= 0 { scan[0] = -42 }

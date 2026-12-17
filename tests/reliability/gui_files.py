@@ -10,6 +10,12 @@ def batches():
     _, paths = do.program_sources("sw/app/files")
     sources = [(p.as_posix(), p.read_text(encoding="utf-8").replace("func main()", "func original_main()"))
                for p in paths if p.suffix == ".t27"]
+    # Synchronize the test with a real scan poll. Leave event consumption,
+    # Escape handling, cleanup and the retry in the production code.
+    poll = "let what = ui_event_within(0)"
+    assert sum(text.count(poll) for name, text in sources if name.endswith("/browse.t27")) == 1
+    sources = [(name, text.replace(poll, "wait_for_scan_input()\n    " + poll)
+                if name.endswith("/browse.t27") else text) for name, text in sources]
     fixture = Path(__file__).with_name("files_batch.t27")
     sources.append((fixture.as_posix(), fixture.read_text(encoding="utf-8")))
     assembly = do.tcomp_module().compile_sources(sources)
@@ -27,17 +33,18 @@ def batches():
     wide["folder"] = ("dir", {})
     large = {f"file-{i:04}": ("file", b"", False) for i in range(2187)}
     # Keep the scan workload out of the root sidebar's copy benchmark.
-    tree = mkimage._system_tree(programs, do.system_files(),
-                                {"wide": ("dir", wide), "fixture": ("dir", {"large": ("dir", large)})})
-    disk.write_bytes(mkimage.build_tree((do.BUILD / "kernel.texe").read_bytes(), tree))
-    # Escape during the read, then on a fresh disk during sorting. The
-    # guest reports -1 while sorting and distinct errors for lost focus,
-    # incomplete cancellation or a failed retry.
     rom = do.build_rom()
-    for delay, phase in ((30, "reading"), (38, "sorting")):
+    for phase in ("reading", "sorting"):
+        folders = {"large": ("dir", large)}
+        if phase == "sorting":
+            folders["sorting"] = ("file", b"", False)
+        tree = mkimage._system_tree(programs, do.system_files(),
+                                    {"wide": ("dir", wide), "fixture": ("dir", folders)})
+        disk.write_bytes(mkimage.build_tree((do.BUILD / "kernel.texe").read_bytes(), tree))
+        # Allow ample time to reach either phase before delivering Escape.
         subprocess.run([str(do.FAST_GUI), "--rom", str(rom), "--disk", str(disk),
                         "--disk-out", str(after), "--frames", "1100", "--mouse", ""],
-                       input=b"\0" * delay + b"\x1b", check=True, timeout=180)
+                       input=b"\0" * 70 + b"\x1b", check=True, timeout=180)
         tree = mkimage.read_tree(after.read_bytes())
         scan = tree["scan-results"][1]
         interrupted, loaded, probing = (mkimage._word_at(scan, i) for i in range(3))
