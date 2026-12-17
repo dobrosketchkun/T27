@@ -37,9 +37,57 @@ def cases(seed=2701, count=48):
     return [expression(3) for _ in range(count)]
 
 
+def flow_cases():
+    """Exercise all signs, skipped arms, early returns and loop exits."""
+    for value in range(-7, 8):
+        total = 0
+        for i in range(value, 5):
+            if i < 0:
+                continue
+            if i == 3:
+                break
+            total += i + 1
+        yield f"flow({value})", total + (10 if value < 0 else 20 if value == 0 else 30)
+
+
+FAULT = """func divide(x) -> word {
+    if x { return 1 }
+    return 42 / x
+}
+func main() { let result = divide(0) }
+"""
+
+
+def check_fault(tas, asm, output, tree):
+    import mkimage
+    fault, = (item for item in asm.items if item.mnemonic == "DIV")
+    assert fault.where == "/apps/fault.t27:3", fault
+    names = re.findall(r"^crash \d+ pid \d+ (\S+)$", output, re.M)
+    assert names == ["host-fault", "guest-fault"], names
+    reports = re.findall(r"^cause (-?\d+) value -?\d+ pc (-?\d+)$", output, re.M)
+    assert reports == [(str(tas.generated.isa.CAUSE_DIVIDE_BY_ZERO), str(fault.address))] * 2, reports
+
+    # Guest asm --map v2 stores address ranges followed by path and symbol text.
+    raw = tree["fault.map"][1]
+    words = [mkimage._word_at(raw, i) for i in range(len(raw) // 6)]
+    assert words[0] == 2
+    i = 1
+    locations = []
+    while i < len(words):
+        start, end, line, path_len, symbol_len = words[i:i+5]
+        i += 5
+        assert 0 <= path_len <= 242 and 0 <= symbol_len <= 242
+        if start <= fault.address < end:
+            path = "".join(map(chr, words[i:i+path_len]))
+            symbol = "".join(map(chr, words[i+path_len:i+path_len+symbol_len]))
+            locations.append((path, line, symbol))
+        i += path_len + symbol_len
+    assert i == len(words) and locations == [("/apps/fault.t27", 3, "divide")], locations
+
+
 def run():
     do.require_conda_env()
-    expressions = cases()
+    expressions = cases() + list(flow_cases())
     source = '''record Pair { left, right }
 record Single { value }
 var global_record:Single
@@ -52,6 +100,21 @@ func indexed(p) -> word {
     p[stamp(1)] = stamp(2)
     @p = stamp(3)
     return p[0] * 10 + p[1]
+}
+func flow(x) -> word {
+    var i = x
+    var total = 0
+    while i < 5 {
+        let current = i
+        i = i + 1
+        branch current { neg: continue }
+        if current == 3 { break } else { total = total + i }
+    }
+    branch x {
+        neg: return total + 10
+        zero: return total + 20
+        pos: if total { return total + 30 } else { return 30 }
+    }
 }
 func signs(x) -> word {
     return (x < 0) + (x <= 0) * 2 + (x == 0) * 4 + (x != 0) * 8 + (x >= 0) * 16 + (x > 0) * 32
@@ -171,8 +234,8 @@ func sum(n) -> word { return n + other::BASE }
     ]
     invalid.append("func main() {} func unused() { missing() }")
     callback = 'func main() { asm "call helper" } func helper() {}'
-    image = do._guest_disk(["sh", "comp", "asm"],
-                           [("oracle.t27", source), ("rt.t27", runtime), ("rt.tasm", storage),
+    image = do._guest_disk(["sh", "comp", "asm", "crashes"],
+                           [("fault.t27", FAULT), ("oracle.t27", source), ("rt.t27", runtime), ("rt.tasm", storage),
                             ("callback.t27", callback)]
                            + [(name[6:], text) for name, text in modules]
                            + [(f"bad{i}.t27", text) for i, text in enumerate(invalid)])
@@ -182,13 +245,22 @@ func sum(n) -> word { return n + other::BASE }
         origin=tas.generated.isa.PROGRAM_BASE)
     import mkimage
     image = mkimage.install(image, "host-oracle", tas.to_texe(memory, asm.entry()), True)
+    fault_code = do.tcomp_module().compile_sources([("/apps/fault.t27", FAULT)])
+    fault_asm, fault_memory = tas.assemble_sources(
+        [("fault.tasm", fault_code), ("rt.tasm", storage)], origin=tas.generated.isa.PROGRAM_BASE)
+    image = mkimage.install(image, "host-fault", tas.to_texe(fault_memory, fault_asm.entry()), True)
     script = "".join(f"comp --prune /apps/bad{i}.t27 bad{i}.tasm\n" for i in range(len(invalid)))
     script += "comp --prune /apps/callback.t27 callback.tasm\n"
     script += ("comp /apps/calc.t27 /apps/other.t27 /apps/oracle.t27 /apps/rt.t27 oracle.tasm\n"
               "comp --prune /apps/calc.t27 /apps/other.t27 /apps/oracle.t27 /apps/rt.t27 small.tasm\n"
               "asm small.tasm /apps/rt.tasm guest-oracle\n"
-              "host-oracle\nguest-oracle\nexit\n")
+              "host-oracle\nguest-oracle\n"
+              "comp /apps/fault.t27 fault.tasm\n"
+              "asm --map fault.map fault.tasm /apps/rt.tasm guest-fault\n"
+              "host-fault\ncrashes\nguest-fault\ncrashes\nexit\n")
     output, tree = do._guest_run(image, script, "semantic-oracle")
+    assert do._guest_text(tree, "fault.tasm") == fault_code
+    check_fault(tas, fault_asm, output, tree)
     for i in range(len(invalid)):
         if f"comp: /apps/bad{i}.t27:" not in output:
             print(f"FAIL guest compiler did not reject invalid program {i}")
@@ -214,7 +286,7 @@ func sum(n) -> word { return n + other::BASE }
         print(output[-2000:])
         return 1
     print(f"ok: {len(expected)} independent results on both compilers (seed 2701), "
-          f"{len(invalid)} guest rejection cases")
+          f"{len(invalid)} guest rejection cases, matching trap PCs and source locations")
     return 0
 
 
