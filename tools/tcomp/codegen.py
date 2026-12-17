@@ -545,6 +545,18 @@ class Generator:
                 raise CompileError(
                     self.where(node), f"{target.name} is an array; assign to an element"
                 )
+            # Commit the update in one instruction. This is safe only for
+            # mutable register locals, never for address-taken values.
+            value = node.value
+            if (target.name in self.mutable and target.name in self.in_register
+                    and isinstance(value, ast.Binary) and value.op in ("+", "-")):
+                step = self.small_constant(value.right)
+                if step:
+                    self.at(value)
+                    base = self.operand(value.left, "a0")
+                    amount = step if value.op == "+" else -step
+                    self.emit(f"addi  {self.in_register[target.name]}, {base}, {amount}")
+                    return
             self.expression(node.value)
             if target.name in self.locals:
                 if target.name not in self.mutable:
@@ -564,36 +576,46 @@ class Generator:
             return
 
         if isinstance(target, (ast.Index, ast.Deref)):
-            address = target.base if isinstance(target, ast.Index) else target.address
-            self.expression(address)
-            if isinstance(target, ast.Index):
-                fixed = self.small_constant(target.offset)
-                if fixed is not None and abs(fixed * 3) <= 265_720:
-                    if fixed:
-                        self.emit(f"addi  a0, a0, {fixed * 3}")
-                elif self.is_simple(target.offset):
-                    self.into(target.offset, "t0")
-                    self.emit("shfi  t0, t0, 1")
-                    self.emit("add   a0, a0, t0")
-                else:
-                    self.push()
-                    self.expression(target.offset)
-                    self.emit("shfi  a0, a0, 1")
-                    self.pop("t0")
-                    self.emit("add   a0, t0, a0")
-            # The address is in a0; the value can join it in t0 without the
-            # stack whenever it is something simple, which most of them are.
+            address = (self.index_address(target) if isinstance(target, ast.Index)
+                       else self.operand(target.address, "a0"))
             if self.is_simple(node.value):
                 value = self.operand(node.value, "t0")
-                self.emit(f"stw   {value}, a0, 0")
+                self.emit(f"stw   {value}, {address}, 0")
                 return
-            self.push()
+            # A saved pointer survives a call on the right hand side.
+            if address == "a0":
+                self.push()
             self.expression(node.value)
-            self.pop("t0")
-            self.emit("stw   a0, t0, 0")
+            if address == "a0":
+                self.pop("t0")
+                address = "t0"
+            self.emit(f"stw   a0, {address}, 0")
             return
 
         raise CompileError(self.where(node), "cannot assign to that")
+
+    def index_address(self, node: ast.Index) -> str:
+        """Evaluate base before index. Return a0 or a read-only saved base."""
+        base = self.operand(node.base, "a0")
+        fixed = self.small_constant(node.offset)
+        if fixed == 0:
+            return base
+        if fixed is not None and abs(fixed * 3) <= 265_720:
+            self.emit(f"addi  a0, {base}, {fixed * 3}")
+        elif self.is_simple(node.offset):
+            index = self.operand(node.offset, "t0")
+            self.emit(f"shfi  t0, {index}, 1")
+            self.emit(f"add   a0, {base}, t0")
+        else:
+            if base == "a0":
+                self.push()
+            self.expression(node.offset)
+            self.emit("shfi  a0, a0, 1")
+            if base == "a0":
+                self.pop("t0")
+                base = "t0"
+            self.emit(f"add   a0, {base}, a0")
+        return "a0"
 
     def if_statement(self, node: ast.If) -> None:
         otherwise = self.label("else")
@@ -751,28 +773,8 @@ class Generator:
                 self.call(node)
 
             case ast.Index():
-                # `a[i]` is `a + i*3` and then a load. A constant index needs
-                # no arithmetic at all, and a simple one needs no stack.
-                fixed = self.small_constant(node.offset)
-                if fixed is not None and abs(fixed * 3) <= 265_720:
-                    self.expression(node.base)
-                    if not fixed:
-                        self.emit("ldw   a0, a0, 0")
-                        return
-                    self.emit(f"addi  t0, a0, {fixed * 3}")
-                elif self.is_simple(node.offset):
-                    self.expression(node.base)
-                    self.into(node.offset, "t0")
-                    self.emit("shfi  t0, t0, 1")
-                    self.emit("add   t0, a0, t0")
-                else:
-                    self.expression(node.base)
-                    self.push()
-                    self.expression(node.offset)
-                    self.emit("shfi  a0, a0, 1")
-                    self.pop("t0")
-                    self.emit("add   t0, t0, a0")
-                self.emit("ldw   a0, t0, 0")
+                address = self.index_address(node)
+                self.emit(f"ldw   a0, {address}, 0")
 
             case ast.Deref():
                 address = self.operand(node.address, "a0")

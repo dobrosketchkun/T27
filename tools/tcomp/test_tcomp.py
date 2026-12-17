@@ -218,6 +218,31 @@ def test_later_register_local_does_not_hide_its_initializer():
     assert "add   a0, s0, s0" in assembly
 
 
+def test_indexing_preserves_saved_base_and_updates_loop_counter_in_place():
+    assembly = compile_ok("""func f(p, i) -> word {
+        var j = i
+        while j < i { j = j + 1 p[j] = p[i] }
+        return p[i] + p[j]
+    }""")
+    assert "addi  s0, s0, 1" in assembly
+    assert "shfi  t0, s0, 1" in assembly
+    assert "shfi  t0, s2, 1" in assembly
+    assert assembly.count("add   a0, s1, t0") == 4
+
+
+def test_saved_pointer_survives_a_call_in_index_or_value():
+    assembly = compile_ok("""func g() -> word { return 1 }
+    func f(p) -> word {
+        p[0] = g()
+        @p = g()
+        return p[g()] + p[0]
+    }""")
+    body = assembly[assembly.index("f:") :]
+    assert body.count("stw   a0, s0, 0") == 2
+    assert "add   a0, s0, a0" in body
+    assert "ldw   a0, s0, 0" in body
+
+
 def test_a_right_shift_is_a_left_shift_by_a_negated_amount():
     # One shift instruction exists; the sign of the amount picks the direction.
     assembly = compile_ok("func main() { let a = 9\n let b = 2\n let x = a >> b }")

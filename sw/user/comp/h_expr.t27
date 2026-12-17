@@ -333,6 +333,20 @@ func gen_assignment(n) {
                 }
             }
         }
+        // Only mutable register locals can take the result directly.
+        if which >= 0 && local_mutable[which] && local_reg[which] >= 0 {
+            let rhs = slot(n, 1)
+            if kind(rhs) == N_BINARY && (slot(rhs, 0) == OP_PLUS || slot(rhs, 0) == OP_MINUS) {
+                var step = small_constant(slot(rhs, 2))
+                if small_ok && step != 0 {
+                    at_node(rhs)
+                    let source = operand(slot(rhs, 1), R_A0)
+                    if slot(rhs, 0) == OP_MINUS { step = 0 - step }
+                    emit_offset("addi", local_reg[which], source, step)
+                    return
+                }
+            }
+        }
         gen_expression(slot(n, 1))
         if which >= 0 {
             if local_mutable[which] == 0 {
@@ -360,54 +374,51 @@ func gen_assignment(n) {
         return
     }
     if kind(target) == N_INDEX {
-        gen_expression(slot(target, 0))
-        gen_index_offset(slot(target, 1))
-        gen_store_through(n)
+        gen_store_through(n, gen_index_address(target))
         return
     }
     if kind(target) == N_DEREF {
-        gen_expression(slot(target, 0))
-        gen_store_through(n)
+        gen_store_through(n, operand(slot(target, 0), R_A0))
         return
     }
     gen_error(n, "cannot assign to that")
 }
 
-// The address is in a0 and the index has to join it: `a[i] = v` is a store to
-// `a + i * 3`.
-func gen_index_offset(offset) {
+// Evaluate base before index. A saved base survives a call in the index
+// and must never be overwritten while forming the address.
+func gen_index_address(n) -> word {
+    var base = operand(slot(n, 0), R_A0)
+    let offset = slot(n, 1)
     let fixed = small_constant(offset)
-    if small_ok != 0 {
-        if within(fixed * 3, IMM_REACH) != 0 {
-            if fixed != 0 { emit_offset("addi", R_A0, R_A0, fixed * 3) }
-            return
-        }
+    if small_ok && within(fixed * 3, IMM_REACH) {
+        if fixed == 0 { return base }
+        emit_offset("addi", R_A0, base, fixed * 3)
+        return R_A0
     }
-    if is_simple(offset) != 0 {
-        into(offset, R_T0)
-        emit_offset("shfi", R_T0, R_T0, 1)
-        emit_three("add", R_A0, R_A0, R_T0)
-        return
+    if is_simple(offset) {
+        let index = operand(offset, R_T0)
+        emit_offset("shfi", R_T0, index, 1)
+        emit_three("add", R_A0, base, R_T0)
+        return R_A0
     }
-    push_a0()
+    if base == R_A0 { push_a0() }
     gen_expression(offset)
     emit_offset("shfi", R_A0, R_A0, 1)
-    pop_into(R_T0)
-    emit_three("add", R_A0, R_T0, R_A0)
+    if base == R_A0 { pop_into(R_T0) base = R_T0 }
+    emit_three("add", R_A0, base, R_A0)
+    return R_A0
 }
 
-// The address is in a0; the value can join it in t0 without the stack
-// whenever it is something simple, which most of them are.
-func gen_store_through(n) {
-    if is_simple(slot(n, 1)) != 0 {
+func gen_store_through(n, address) {
+    if is_simple(slot(n, 1)) {
         let value = operand(slot(n, 1), R_T0)
-        emit_offset("stw", value, R_A0, 0)
+        emit_offset("stw", value, address, 0)
         return
     }
-    push_a0()
+    if address == R_A0 { push_a0() }
     gen_expression(slot(n, 1))
-    pop_into(R_T0)
-    emit_offset("stw", R_A0, R_T0, 0)
+    if address == R_A0 { pop_into(R_T0) address = R_T0 }
+    emit_offset("stw", R_A0, address, 0)
 }
 
 func gen_if(n) {
@@ -660,36 +671,8 @@ func gen_expression(n) {
         return
     }
     if what == N_INDEX {
-        // `a[i]` is `a + i * 3` and then a load. A constant index needs no
-        // arithmetic at all, and a simple one needs no stack.
-        let fixed = small_constant(slot(n, 1))
-        if small_ok != 0 {
-            if within(fixed * 3, IMM_REACH) != 0 {
-                gen_expression(slot(n, 0))
-                if fixed == 0 {
-                    emit_offset("ldw", R_A0, R_A0, 0)
-                    return
-                }
-                emit_offset("addi", R_T0, R_A0, fixed * 3)
-                emit_offset("ldw", R_A0, R_T0, 0)
-                return
-            }
-        }
-        if is_simple(slot(n, 1)) != 0 {
-            gen_expression(slot(n, 0))
-            into(slot(n, 1), R_T0)
-            emit_offset("shfi", R_T0, R_T0, 1)
-            emit_three("add", R_T0, R_A0, R_T0)
-            emit_offset("ldw", R_A0, R_T0, 0)
-            return
-        }
-        gen_expression(slot(n, 0))
-        push_a0()
-        gen_expression(slot(n, 1))
-        emit_offset("shfi", R_A0, R_A0, 1)
-        pop_into(R_T0)
-        emit_three("add", R_T0, R_T0, R_A0)
-        emit_offset("ldw", R_A0, R_T0, 0)
+        let indexed = gen_index_address(n)
+        emit_offset("ldw", R_A0, indexed, 0)
         return
     }
     if what == N_DEREF {
