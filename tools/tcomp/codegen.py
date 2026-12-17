@@ -1056,10 +1056,22 @@ class Generator:
             arguments = node.args[1:]
             if len(arguments) > 6:
                 raise CompileError(self.where(node), "at most six arguments (spec/abi.toml)")
-            for argument in arguments:
-                self.expression(argument)
-                self.push()
-            for index in reversed(range(len(arguments))):
+            # Keep syscall argument order, including reads before a call.
+            # Only the prefix before the last complex value needs saving.
+            last = len(arguments) - 1
+            while last >= 0 and self.is_simple(arguments[last]):
+                last -= 1
+            for index, argument in enumerate(arguments):
+                if index > last:
+                    self.at(argument)
+                    self.into(argument, f"a{index}")
+                else:
+                    self.expression(argument)
+                    if index < last:
+                        self.push()
+                    elif index:
+                        self.emit(f"mov   a{index}, a0")
+            for index in reversed(range(last)):
                 self.pop(f"a{index}")
             self.emit(f"trap  {number}")
             return True
@@ -1094,10 +1106,15 @@ class Generator:
         # work, though -- a variable, a constant or a literal can be loaded
         # last, into its own register, and most arguments are one of those.
         involved = [(i, a) for i, a in enumerate(node.args) if not self.is_simple(a)]
-        for _, arg in involved:
+        # Nothing can clobber the last result once moved to its final
+        # register. Restore earlier arguments only after that move.
+        for index, arg in involved:
             self.expression(arg)
-            self.push()
-        for index, _ in reversed(involved):
+            if index != involved[-1][0]:
+                self.push()
+            elif index:
+                self.emit(f"mov   a{index}, a0")
+        for index, _ in reversed(involved[:-1]):
             self.pop(f"a{index}")
         for index, arg in enumerate(node.args):
             if self.is_simple(arg):

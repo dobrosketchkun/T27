@@ -200,13 +200,24 @@ func intrinsic(n) -> word {
             gen_error(n, "at most six arguments (spec/abi.toml)")
             return 1
         }
+        // Preserve syscall argument order. Simple trailing arguments can
+        // load their own registers without disturbing earlier results.
+        var last = count - 1
+        while last >= 1 && is_simple(item(slot(n, 2), last)) { last = last - 1 }
         var i = 1
         while i < count {
-            gen_expression(item(slot(n, 2), i))
-            push_a0()
+            let arg = item(slot(n, 2), i)
+            if i > last {
+                at_node(arg)
+                into(arg, i - 1)
+            } else {
+                gen_expression(arg)
+                if i < last { push_a0() }
+                else { if i > 1 { emit_two("mov", i - 1, R_A0) } }
+            }
             i = i + 1
         }
-        i = count - 1
+        i = last - 1
         while i >= 1 {
             pop_into(i - 1)
             i = i - 1
@@ -259,15 +270,19 @@ func gen_call(n) {
     // out a later one might call something and destroy it. That is only true
     // of arguments that take work, though -- a variable, a constant or a
     // literal can be loaded last, into its own register, and most are.
+    // Spill only when the next complex argument actually needs a0.
+    var last = -1
     var i = 0
     while i < count {
         if is_simple(item(slot(n, 2), i)) == 0 {
+            if last >= 0 { push_a0() }
             gen_expression(item(slot(n, 2), i))
-            push_a0()
+            last = i
         }
         i = i + 1
     }
-    i = count - 1
+    if last > 0 { emit_two("mov", last, R_A0) }
+    i = last - 1
     while i >= 0 {
         if is_simple(item(slot(n, 2), i)) == 0 {
             pop_into(i)

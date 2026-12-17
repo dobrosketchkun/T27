@@ -272,16 +272,28 @@ def test_a_wide_constant_comes_from_memory():
 
 
 def test_arguments_survive_a_nested_call():
-    # Evaluating a later argument can call something, which would destroy an
-    # earlier one left in a0..a5. Arguments that take work therefore go via
-    # the stack; the ones that do not are loaded afterwards, into their own
-    # register, where nothing can reach them.
     assembly = compile_ok("func f(a, b) -> word { return a }\nfunc main() { f(1, f(2, 3)) }")
     body = assembly[assembly.index("main:") :]
-    assert "stw   a0, sp, 0" in body, "the nested result is stashed"
-    assert body.rindex("li    a0, 1") > body.index("call  f"), (
-        "the plain argument is loaded after the inner call has returned"
-    )
+    assert "stw   a0, sp, 0" not in body
+    assert body.index("call  f") < body.index("mov   a1, a0") < body.rindex("li    a0, 1")
+
+
+def test_nested_results_spill_only_before_another_call():
+    assembly = compile_ok("func f(a, b) -> word { return a }\nfunc main() { f(f(1,2), f(3,4)) }")
+    body = assembly[assembly.index("main:") :]
+    assert body.count("stw   a0, sp, 0") == 1
+    assert body.index("mov   a1, a0") < body.index("ldw   a0, sp, 0") < body.rindex("call  f")
+
+
+def test_syscall_keeps_early_reads_and_loads_plain_suffix_in_place():
+    assembly = compile_ok("""var x = 1
+    func change() -> word { x = 2 return x }
+    func main() { syscall(SYS_WRITE, x, change(), 3) }""")
+    body = assembly[assembly.index("main:") :]
+    assert body.count("stw   a0, sp, 0") == 1
+    assert body.index("stw   a0, sp, 0") < body.index("call  change") < body.index("mov   a1, a0")
+    assert body.index("li    a2, 3") < body.index("trap  ")
+    assert "ldw   a2, sp" not in body
 
 
 def test_a_plain_argument_needs_no_stack():
