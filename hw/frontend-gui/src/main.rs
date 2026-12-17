@@ -433,6 +433,19 @@ impl App {
         // window doing too much per event, and the only way to tell which is
         // to count.
         if self.stats {
+            #[cfg(feature = "profile")]
+            {
+                // Keep page tables separate. Two user programs can execute
+                // entirely different instructions at the same virtual PC.
+                let profile = &self.machine.profile;
+                eprintln!("profile fetches={} dropped={}", profile.fetches, profile.dropped);
+                for (&(root, pc), count) in &profile.samples {
+                    match root {
+                        Some(table) => eprintln!("sample count={count} pc={pc} user root={table}"),
+                        None => eprintln!("sample count={count} pc={pc} kernel"),
+                    }
+                }
+            }
             let counts = isa::INSNS.iter()
                 .map(|def| format!("{}={}", def.mnemonic, self.machine.executed[def.index]))
                 .collect::<Vec<_>>();

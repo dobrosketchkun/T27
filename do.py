@@ -1032,6 +1032,8 @@ def screen_cases(rom, image, cases, metrics=None):
             continue
         if metrics is not None:
             trace = result.stderr.decode(errors="replace")
+            if re.search(r"^profile fetches=", trace, re.M):
+                shot.with_suffix(".profile").write_text(trace, encoding="utf-8")
             values = {}
             for pattern, keys in [
                 (r"first guest frame in (\d+) us", ("first_guest_frame_us",)),

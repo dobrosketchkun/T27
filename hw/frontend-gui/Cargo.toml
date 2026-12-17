@@ -9,6 +9,9 @@ description = "T27 in a window: the framebuffer on screen, keyboard and mouse in
 name = "t27-gui"
 path = "src/main.rs"
 
+[features]
+profile = ["t27-emu/profile"]
+
 [dependencies]
 t27-core.workspace = true
 t27-emu.workspace = true
