@@ -19,12 +19,86 @@ sys.path.insert(0, str(ROOT))
 import do
 
 
-def runtime_references(asm, sources):
+def compare_bodies(asm, executable, bodies, templates):
+    """Try the first emitted copy of each function at later link addresses.
+
+    This is a measurement after assembly. The existing assembler supplies
+    placement and all symbol values. No production output is changed.
+    """
+    from tas import image, ternary
+    from tas.generated import isa
+
+    field = next(f for f in isa.FORMATS["L"] if f["name"] == "imm")
+    if field["lo"] or field["width"] % isa.TRITS_PER_TRYTE:
+        raise ValueError("expected a low, whole-tryte address field")
+    width = 2 * (field["width"] // isa.TRITS_PER_TRYTE)
+    header = executable[:2 * isa.TEXE_HEADER_TRYTES]
+    base = image.read_texe_header(header)["LOAD"]
+    data = {item.address: tuple(item.data) for item in asm.items if item.data}
+    counts = Counter()
+    for key, items in bodies.items():
+        start = items[0].address
+        end = start + len(items) * isa.TRYTES_PER_WORD
+        offset = len(header) + 2 * (start - base)
+        raw = executable[offset:offset + 2 * (end - start)]
+        targets = {}
+        addresses = {}
+        for i, item in enumerate(items):
+            if item.address != start + i * isa.TRYTES_PER_WORD:
+                raise ValueError(f"non-contiguous function {key}")
+            # A relative branch inside the body is invariant under placement.
+            if item.mnemonic == "BR3":
+                if any(not start <= asm.labels.get(label, -1) < end for label in item.operands[1:]):
+                    raise ValueError(f"non-local branch in {key}")
+            if isa.INSNS[item.mnemonic]["format"] != "L":
+                continue
+            label = item.operands[-1]
+            if label not in asm.labels:
+                continue
+            address = asm.labels[label]
+            if start <= address < end:
+                target = ("local", address - start)
+            elif label.startswith((".str", ".word")):
+                # Pool ordinals vary with the other files in the program.
+                target = ("string" if label.startswith(".str") else "word", data[address])
+            else:
+                target = ("symbol", label)
+            at = 2 * (item.address - start)
+            targets[at] = (item.mnemonic, target)
+            addresses[at] = address
+
+        if key not in templates:
+            templates[key] = raw, targets
+            counts["first"] += len(items)
+            continue
+        original, symbols = templates[key]
+        if symbols != targets or len(original) != len(raw):
+            counts["different"] += len(items)
+            continue
+        trial = bytearray(original)
+        patches = Counter()
+        for at, address in addresses.items():
+            if abs(address) > ternary.max_magnitude(field["width"]):
+                raise ValueError(f"address out of range in {key}")
+            encoded = image._pack(image._word_trytes(address))[:width]
+            if trial[at:at + width] != encoded:
+                trial[at:at + width] = encoded
+                patches[targets[at][0]] += 1
+        if trial != raw:
+            counts["different"] += len(items)
+        else:
+            counts["relocated" if patches else "identical"] += len(items)
+            counts.update(patches)
+    return counts
+
+
+def runtime_references(asm, sources, executable, templates):
     """Estimate library code outside the direct symbol graph, without removing any."""
     # tcomp marks each generated function with its name and name.return.
     starts = {pc: name for name, pc in asm.labels.items() if name + ".return" in asm.labels}
     edges = defaultdict(set)
     sizes = Counter()
+    bodies = defaultdict(list)
     owner = None
     for item in asm.items:
         if item.address in starts:
@@ -34,6 +108,7 @@ def runtime_references(asm, sources):
             owner = None
         if owner:
             sizes[owner] += 1
+            bodies[source, owner].append(item)
         # Include all application code, assembly and data as roots. Operand
         # names cover both calls and directly named addresses. Computed
         # targets and arithmetic expressions make this a diagnostic only.
@@ -45,7 +120,8 @@ def runtime_references(asm, sources):
         if name in sizes and name not in seen:
             seen.add(name)
             pending.extend(edges[name])
-    return {"functions": len(sizes), "instructions": sizes.total(),
+    return {"linkage": compare_bodies(asm, executable, bodies, templates),
+            "functions": len(sizes), "instructions": sizes.total(),
             "unreferenced_functions": len(sizes) - len(seen),
             "unreferenced_instructions": sum(n for k, n in sizes.items() if k not in seen)}
 
@@ -96,7 +172,7 @@ def generated_data(asm):
     return sizes
 
 
-def measure(directory):
+def measure(directory, templates):
     name, paths = do.program_sources(str(directory))
     sources = {p.as_posix(): p.relative_to(ROOT).as_posix() for p in paths}
     counts = Counter()
@@ -121,7 +197,7 @@ def measure(directory):
         "temporary_pushes": spills,
         "source_instructions": instructions,
         "data": generated_data(asm),
-        "runtime": runtime_references(asm, sources),
+        "runtime": runtime_references(asm, sources, executable, templates),
         **timings,
     }
 
@@ -148,9 +224,10 @@ def main():
     output = do.BUILD / "codegen.json"
     print(output, flush=True)
     programs = {}
+    templates = {}
     print("target            texe bytes  instructions  pushes   LDW   STW   JAL   BR3")
     for directory in directories:
-        name, result = measure(directory)
+        name, result = measure(directory, templates)
         if name in programs:
             raise SystemExit(f"duplicate target {name}")
         programs[name] = result
@@ -165,6 +242,10 @@ def main():
     runtime = sum(p["runtime"]["instructions"] for p in programs.values())
     unused = sum(p["runtime"]["unreferenced_instructions"] for p in programs.values())
     print(f"{unused:,} of {runtime:,} runtime instructions outside the direct symbol graph")
+    linkage = sum((p["runtime"]["linkage"] for p in programs.values()), Counter())
+    print(f"Runtime instructions: {linkage['first']:,} first, {linkage['identical']:,} identical, "
+          f"{linkage['relocated']:,} relocated, {linkage['different']:,} different")
+    print("Patched addresses:", {op: linkage[op] for op in ("LDI", "JAL", "JMP")})
     for kind in ("globals", "literals"):
         data = sum((p["data"][kind] for p in programs.values()), Counter())
         print(f"{kind}: {data['unreferenced_trytes']:,} of {data['trytes']:,} trytes without direct references")
@@ -176,8 +257,8 @@ def main():
         total = sum(sum(samples) for samples in costs.values())
         repeated = sum(sum(samples[1:]) for samples in costs.values())
         print(f"{phase}: {repeated:.3f} of {total:.3f} seconds on repeat visits to a source")
-    output.write_text(json.dumps({"programs": programs, "shared_sources": shared},
-                                 indent=2, sort_keys=True), encoding="utf-8")
+    report = {"programs": programs, "shared_sources": shared, "linkage": linkage}
+    output.write_text(json.dumps(report, indent=2, sort_keys=True), encoding="utf-8")
 
 
 if __name__ == "__main__":

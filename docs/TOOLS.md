@@ -130,7 +130,10 @@ and `sw/app/view` to measure just those targets. Each run creates an isolated
 times, instruction counts by opcode and source, and temporary pushes
 (`stw a0, sp, 0` in generated code). The repeated source count sums the
 instructions attributed to each file beyond its largest single copy.
-Relocation, data and alignment affect how much space a linker could save.
+The [static linking study](STATIC_LINKING.md) explains the `linkage`
+comparison, including which repeated functions match after relocation.
+These counts describe potential build reuse. A static executable still
+contains the runtime functions it calls.
 Each host compiler worker keeps up to 16 parsed files of at most 65,536
 characters each. A hit requires identical text and filename and the same
 results for every lookup of an incoming constant, record or type binding.
