@@ -1078,12 +1078,21 @@ impl Machine {
 
     // ─── execution ─────────────────────────────────────────────────────────
 
+    /// Keep the normal run loop free of trace snapshots. Both paths use
+    /// exactly the same instruction, interrupt and trap handling.
+    #[inline(always)]
     pub fn step(&mut self) -> Result<(), Fault> {
         if self.history.is_some() {
-            let now = self.now_ns();
-            let recorder = self.history.as_mut().expect("just checked");
-            recorder.begin(self.pc, self.steps, self.halted, now, self.regs, self.sys);
+            return self.record_step();
         }
+        self.step_inner()
+    }
+
+    #[inline(never)]
+    fn record_step(&mut self) -> Result<(), Fault> {
+        let now = self.now_ns();
+        let recorder = self.history.as_mut().expect("recording is enabled");
+        recorder.begin(self.pc, self.steps, self.halted, now, self.regs, self.sys);
         let outcome = self.step_inner();
         if let Some(recorder) = &mut self.history {
             recorder.commit();
@@ -1091,6 +1100,7 @@ impl Machine {
         outcome
     }
 
+    #[inline(always)]
     fn step_inner(&mut self) -> Result<(), Fault> {
         // Time advances by a fixed amount per instruction rather than tracking
         // the host clock: determinism matters more than realism here, or the
@@ -1170,6 +1180,7 @@ impl Machine {
     }
 
     /// Execute one instruction, returning the next PC.
+    #[inline(always)]
     fn execute(&mut self) -> Result<i64, Trap> {
         let word = self.fetch_word(self.pc)?;
         #[cfg(feature = "profile")]

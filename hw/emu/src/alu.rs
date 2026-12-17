@@ -9,12 +9,23 @@
 
 use t27_core::{POW3, WORD_TRITS, from_trits, sign, to_trits, wrap, wrap_word};
 
+// Most arithmetic is on pointers, counters and small offsets. Leave
+// already representable values alone, including both word boundaries.
+#[inline]
+fn narrow(value: i64) -> i64 {
+    if (t27_core::WORD_MIN..=t27_core::WORD_MAX).contains(&value) {
+        value
+    } else {
+        wrap_word(value)
+    }
+}
+
 pub fn add(a: i64, b: i64) -> i64 {
-    wrap_word(a + b)
+    narrow(a + b)
 }
 
 pub fn sub(a: i64, b: i64) -> i64 {
-    wrap_word(a - b)
+    narrow(a - b)
 }
 
 pub fn neg(a: i64) -> i64 {
@@ -44,7 +55,9 @@ pub fn div_rem(a: i64, b: i64) -> Option<(i64, i64)> {
     if b == 0 {
         return None;
     }
-    let (n, d) = (a as i128, b as i128);
+    // Both operands are signed 27-trit words. Even after rounding,
+    // |q * d| <= |n| + |d| / 2 and 2 * |r| fits easily in i64.
+    let (n, d) = (a, b);
     let mut q = n / d; // truncating, so |r| < |d|
     let mut r = n - q * d;
     if 2 * r.abs() >= d.abs() {
@@ -53,7 +66,7 @@ pub fn div_rem(a: i64, b: i64) -> Option<(i64, i64)> {
         q += if (r > 0) == (d > 0) { 1 } else { -1 };
         r = n - q * d;
     }
-    Some((q as i64, r as i64))
+    Some((q, r))
 }
 
 /// The sign of `a - b`, computed so that no subtraction can wrap.
@@ -73,7 +86,11 @@ pub fn shift(a: i64, amount: i64) -> i64 {
         return 0;
     }
     if amount >= 0 {
-        let scaled = a as i128 * POW3[amount as usize] as i128;
+        let factor = POW3[amount as usize];
+        if let Some(value) = a.checked_mul(factor) {
+            return narrow(value);
+        }
+        let scaled = a as i128 * factor as i128;
         let modulus = POW3[WORD_TRITS] as i128;
         let half = (modulus - 1) / 2;
         let mut low = scaled % modulus;

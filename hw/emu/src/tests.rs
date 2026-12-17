@@ -634,6 +634,41 @@ fn an_empty_slot_faults() {
 // ─── reverse execution ────────────────────────────────────────────────────
 
 #[test]
+fn running_and_recording_agree_at_every_step_and_fault() {
+    let program = [
+        ("LDI", Operands { rd: reg(1), imm: 5, ..Default::default() }),
+        ("STW", Operands { rs1: reg(0), rs2: reg(1), imm: 300, ..Default::default() }),
+        ("ADDI", Operands { rd: reg(1), rs1: reg(1), imm: -1, ..Default::default() }),
+        ("BR3", Operands { rs1: reg(1), off_pos: -3, ..Default::default() }),
+        ("DIV", Operands { rd: reg(2), rs1: reg(1), rs2: reg(0), ..Default::default() }),
+    ];
+    let (mut fast, _) = machine(&program);
+    let (mut recorded, _) = machine(&program);
+    recorded.record_history(32);
+    for limit in 1..=17 {
+        let outcome = fast.run(limit);
+        let step = recorded.step();
+        if limit < 17 {
+            assert_eq!(outcome, Err(Fault::StepLimit { steps: limit }));
+            assert_eq!(step, Ok(()));
+        } else {
+            assert!(matches!(outcome, Err(Fault::Unhandled { cause: cause::DIVIDE_BY_ZERO, .. })));
+            assert_eq!(outcome, step);
+        }
+        assert_eq!(fast.steps, recorded.steps);
+        assert_eq!(fast.pc, recorded.pc);
+        assert_eq!(fast.regs, recorded.regs);
+        assert_eq!(fast.sys, recorded.sys);
+        assert_eq!(fast.ram, recorded.ram);
+        assert_eq!(fast.executed, recorded.executed);
+    }
+    assert_eq!(recorded.history().unwrap().len(), 17);
+    recorded.step_back().expect("the fault was recorded too");
+    assert_eq!(recorded.steps, 16);
+    assert_eq!(recorded.step(), fast.run(18));
+}
+
+#[test]
 fn stepping_back_restores_registers_and_memory() {
     let mut m = Machine::standard(4096, Box::new(NullConsole), Block::empty());
     m.record_history(1000);
