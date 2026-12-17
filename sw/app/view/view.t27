@@ -183,46 +183,21 @@ func viewer_pixel(x, y) -> word {
     if px < 0 || py < 0 || px >= pic_width || py >= pic_height { return ui_face }
     return @(pic_pixels + (py * pic_width + px) * 3)
 }
-func viewer_draw() {
-    viewer_geometry()
-    fill(0, 42, win_w, win_h - 80, ui_face)
-    var width = display_width - left var height = display_height - top
-    if width > win_w { width = win_w } if height > win_h - 80 { height = win_h - 80 }
-    var x0 = 0 var y0 = 42
-    if display_width < win_w { x0 = divide(win_w - display_width, 2) }
-    if display_height < win_h - 80 { y0 = 42 + divide(win_h - 80 - display_height, 2) }
-    var drawn = 0
-    if zoom_percent == 100 && rotation == 0 {
-        draw_image(x0 - left, y0, pic_width, height, pic_pixels + top * pic_width * 3)
-        drawn = 1
-    } else {
-        let pixels = try_alloc(width * height * 3) let columns = try_alloc(width * 3)
-        if pixels != 0 && columns != 0 {
-            var x = 0
-            while x < width {
-                let sx = divide((x + left) * 100, zoom_percent)
-                if rotation == 0 { columns[x] = sx }
-                if rotation == 1 { columns[x] = (pic_height - 1 - sx) * pic_width }
-                if rotation == 2 { columns[x] = pic_width - 1 - sx }
-                if rotation == 3 { columns[x] = sx * pic_width }
-                x = x + 1
-            }
-            var y = 0
-            while y < height {
-                let sy = divide((y + top) * 100, zoom_percent)
-                var base = sy * pic_width
-                if rotation == 1 { base = sy }
-                if rotation == 2 { base = (pic_height - 1 - sy) * pic_width }
-                if rotation == 3 { base = pic_width - 1 - sy }
-                let source = pic_pixels + base * 3 let target = pixels + y * width * 3
-                x = 0 while x < width { target[x] = source[columns[x]] x = x + 1 }
-                y = y + 1
-            }
-            draw_image(x0, y0, width, height, pixels) drawn = 1
-        }
-        free(pixels) free(columns)
-    }
-    if drawn == 0 { ui_copy(viewer_message, "Not enough memory to draw at this window size") }
+// A new zoom, rotation, pan or resize replaces any unfinished pass. Poll
+// between strips, and leave the window alone once the last strip is ready.
+const VIEW_ROWS = 12
+var view_active = 0
+var view_x = 0 var view_y = 0 var view_width = 0 var view_height = 0
+var view_row = 0 var view_columns = 0 var view_pixels = 0
+
+func viewer_stop() {
+    free(view_pixels) free(view_columns)
+    view_pixels = 0 view_columns = 0 view_active = 0
+}
+
+func viewer_finish(drawn) {
+    viewer_stop()
+    if drawn == 0 { ui_copy(viewer_message, "Could not render this picture at the current size") }
     else {
         ui_copy(viewer_message, "") ui_number(viewer_message, 0, pic_width)
         ui_append(viewer_message, " x ") ui_number(viewer_message, length_of(viewer_message), pic_height)
@@ -234,6 +209,93 @@ func viewer_draw() {
     wid_y[viewer_status] = win_h - 30 wid_w[viewer_status] = win_w - 16
     wid_label[viewer_status] = viewer_message ui_show(viewer_status)
 }
+
+func viewer_columns(columns, width) {
+    var x = 0
+    while x < width {
+        let sx = divide((x + left) * 100, zoom_percent)
+        var offset = sx
+        if rotation == 1 { offset = (pic_height - 1 - sx) * pic_width }
+        if rotation == 2 { offset = pic_width - 1 - sx }
+        if rotation == 3 { offset = sx * pic_width }
+        columns[x] = offset * 3
+        x = x + 1
+    }
+}
+
+func viewer_sample_row(target, columns, width, sy) {
+    var base = sy * pic_width
+    if rotation == 1 { base = sy }
+    if rotation == 2 { base = (pic_height - 1 - sy) * pic_width }
+    if rotation == 3 { base = pic_width - 1 - sy }
+    let source = pic_pixels + base * 3
+    let stop = columns + width * 3
+    while columns < stop {
+        @target = @(source + @columns)
+        target = target + 3 columns = columns + 3
+    }
+}
+
+func viewer_draw() {
+    viewer_stop()
+    viewer_geometry()
+    view_width = display_width - left view_height = display_height - top
+    if view_width > win_w { view_width = win_w }
+    if view_height > win_h - 80 { view_height = win_h - 80 }
+    view_x = divide(win_w - view_width, 2)
+    view_y = 42 + divide(win_h - 80 - view_height, 2)
+    view_row = 0
+    if zoom_percent != 100 || rotation != 0 {
+        var rows = VIEW_ROWS
+        if zoom_percent >= 200 { rows = 1 }
+        view_pixels = try_alloc(view_width * rows * 3)
+        view_columns = try_alloc(view_width * 3)
+        if view_pixels == 0 || view_columns == 0 { viewer_finish(0) return }
+        viewer_columns(view_columns, view_width)
+    }
+    view_active = 1
+}
+
+func viewer_strip() {
+    if view_row == 0 {
+        if view_width < win_w || view_height < win_h - 80 {
+            fill(0, 42, win_w, win_h - 80, ui_face)
+        }
+    }
+    var rows = view_height - view_row
+    if rows > VIEW_ROWS { rows = VIEW_ROWS }
+    let y = view_y + view_row
+    if view_pixels == 0 {
+        if draw_image(view_x - left, y, pic_width, rows, pic_pixels + (top + view_row) * pic_width * 3) < 0 {
+            viewer_finish(0) return
+        }
+    } else {
+        if zoom_percent >= 200 {
+            // Magnified scanlines repeat. Sample once and duplicate the
+            // packed pixels already on the surface with the guest blitter.
+            let sy = divide((view_row + top) * 100, zoom_percent)
+            viewer_sample_row(view_pixels, view_columns, view_width, sy)
+            if draw_image(view_x, y, view_width, 1, view_pixels) < 0 { viewer_finish(0) return }
+            var repeat = 1
+            while repeat < rows && divide((view_row + top + repeat) * 100, zoom_percent) == sy {
+                copy_rect(view_x, y, view_x, y + repeat, view_width, 1)
+                repeat = repeat + 1
+            }
+            rows = repeat
+        } else {
+            var i = 0
+            while i < rows {
+                let source_y = divide((view_row + i + top) * 100, zoom_percent)
+                viewer_sample_row(view_pixels + i * view_width * 3, view_columns, view_width, source_y)
+                i = i + 1
+            }
+            if draw_image(view_x, y, view_width, rows, view_pixels) < 0 { viewer_finish(0) return }
+        }
+    }
+    view_row = view_row + rows
+    if view_row >= view_height { viewer_finish(1) }
+}
+
 func viewer_decode() -> word {
     if is_jpeg(file, file_length) { return jpeg_read(file, file_length) }
     return png_read(file, file_length)
@@ -273,6 +335,7 @@ func viewer_neighbor(direction, next_path) -> word {
 }
 
 func viewer_adjacent(direction) {
+    viewer_stop()
     if delegated { ui_confirm("Selected file only", "Folder navigation requires opening View directly on a folder's image.", "Close") viewer_draw() return }
     var next_path[243]
     viewer_begin()
@@ -321,7 +384,9 @@ func main() {
     viewer_loading = 0
     viewer_draw()
     while 1 {
-        let what = ui_event_within(250)
+        var delay = 250
+        if view_active { delay = 0 }
+        let what = ui_event_within(delay)
         if painter >= 0 { var child[16] if proc(painter, child) == 0 || child[0] == 4 { wait(painter) painter = -1 } }
         if what == UI_CLOSED || ui_key == KEY_ESCAPE { exit(0) }
         var redraw = what == UI_RESIZED
@@ -340,5 +405,6 @@ func main() {
         if ui_key == KEY_DOWN { top = top + 48 redraw = 1 }
         if ui_what == UI_SCROLLED { top = top - ui_wheel * 48 redraw = 1 }
         if redraw { viewer_draw() }
+        if view_active { viewer_strip() }
     }
 }

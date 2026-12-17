@@ -8,6 +8,18 @@ func main() {
     rotation = 2 verify(viewer_pixel(0, 0) == 6)
     rotation = 3 verify(viewer_pixel(0, 0) == 2)
     rotation = 0 zoom_percent = 200 verify(viewer_pixel(2, 4) == 6)
+    // Non-integer scaling and a scrolled origin use the same mapping as
+    // the reference sampler, including the reversed axes.
+    var columns[3] var row[3]
+    zoom_percent = 175 left = 1 top = 1
+    rotation = 0
+    while rotation < 4 {
+        viewer_columns(columns, 2)
+        viewer_sample_row(row, columns, 2, divide(top * 100, zoom_percent))
+        verify(row[0] == viewer_pixel(left, top) && row[1] == viewer_pixel(left + 1, top))
+        rotation = rotation + 1
+    }
+    rotation = 0
     win_w = 900 win_h = 600 pic_width = 1800 pic_height = 1040 fitting = 1
     viewer_geometry() verify(zoom_percent == 50 && display_width == 900 && display_height == 520)
     fitting = 0 zoom_percent = 100 top = 5000 left = 5000 viewer_geometry()

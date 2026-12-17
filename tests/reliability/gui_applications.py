@@ -92,6 +92,17 @@ def run(image=None):
     pixels = Image.open(shot)
     assert max(abs(a-b) for a,b in zip(pixels.getpixel((570, 350)), (200, 40, 40))) <= 12
     print("ok: native image fit and clockwise rotation", flush=True)
+    # Supersede several unfinished passes, ending at 200% rotated left.
+    # Check the whole crop so a stale strip or a skipped final row fails.
+    shot, _ = launch("gui-view-burst", "view /system/testcard.png\n" + pause + "+++rr--r", 710)
+    assert locate(shot, "160 x 120 pixels | 200% | testcard.png")
+    from PIL import ImageChops
+    with Image.open(ROOT / "sw/pictures/testcard.png") as card:
+        expected = card.convert("RGB").transpose(Image.Transpose.ROTATE_90)
+        expected = expected.resize((240, 320), Image.Resampling.NEAREST)
+    actual = Image.open(shot).crop((410, 250, 650, 570))
+    assert all(hi <= 2 for lo, hi in ImageChops.difference(actual, expected).getextrema())
+    print("ok: rapid zoom and rotation replace pending strips", flush=True)
     # Page Down wraps to the much larger tall.png. Check the in-progress
     # label before cancelling, then navigate the other way to exercise JPEG.
     delay = "\0" * 120
