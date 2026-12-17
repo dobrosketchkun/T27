@@ -301,3 +301,33 @@ def test_timg_puts_the_header_alone_in_sector_zero():
 def test_org_accepts_a_spec_symbol():
     _, memory = assemble_sources([("a.tasm", ".org PROGRAM_BASE\nhalt\n")])
     assert min(memory) == isa.PROGRAM_BASE
+
+
+def test_repeated_relative_branches_use_their_own_pc():
+    memory = assemble("br3 a0, done, done, done\nbr3 a0, done, done, done\ndone: halt")
+    field = next(f for f in isa.FORMATS["B"] if f["name"] == "off_pos")
+    offsets = [t.field(word_at(memory, addr), field["lo"], field["width"])
+               for addr in (0, isa.TRYTES_PER_WORD)]
+    assert offsets == [1, 0]
+
+
+def test_instruction_cache_expires_with_symbol_table():
+    for pad in (1, 5):
+        memory = assemble(f"li a0, data\nli a0, data\n.space {pad}\ndata: .word 0")
+        field = next(f for f in isa.FORMATS["L"] if f["name"] == "imm")
+        for address in (0, isa.TRYTES_PER_WORD):
+            assert t.field(word_at(memory, address), field["lo"], field["width"]) == (
+                (2 + pad) * isa.TRYTES_PER_WORD
+            )
+    with pytest.raises(AsmError, match="undefined symbol data"):
+        assemble("li a0, data")
+
+
+def test_quoted_delimiters_and_empty_operands():
+    from .assembler import split_operands, strip_comment
+
+    assert split_operands("a0, , 7, ") == ["a0", "", "7"]
+    assert split_operands(" ") == []
+    assert split_operands("a0, ','") == ["a0", "','"]
+    assert strip_comment("   halt # a ; b") == "halt"
+    assert strip_comment(' .string "x;#y" ; end') == '.string "x;#y"'

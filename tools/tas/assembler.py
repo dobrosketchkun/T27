@@ -79,6 +79,11 @@ class Item:
 
 def split_operands(text: str) -> list[str]:
     """Split on commas, but not inside a string or character literal."""
+    if '"' not in text and "'" not in text:
+        parts = text.split(",")
+        if not parts[-1].strip():
+            parts.pop()
+        return [part.strip() for part in parts]
     out, current, quote = [], "", None
     i = 0
     while i < len(text):
@@ -104,6 +109,8 @@ def split_operands(text: str) -> list[str]:
 
 
 def strip_comment(line: str) -> str:
+    if '"' not in line and "'" not in line:
+        return line.partition(";")[0].partition("#")[0].strip()
     out, quote = "", None
     i = 0
     while i < len(line):
@@ -143,6 +150,20 @@ def unquote(text: str, where: str) -> str:
 
 
 # ─── passes ────────────────────────────────────────────────────────────────
+
+
+def _encoding(definition):
+    """Resolve invariant field positions and bounds once per ISA instruction."""
+    fields = {f["name"]: f for f in isa.FORMATS[definition["format"]]}
+    opcode = definition["opcode"] * t.POW3[fields["opcode"]["lo"]]
+    operands = tuple((fields[name], t.max_magnitude(fields[name]["width"]), t.POW3[fields[name]["lo"]])
+                     for name in definition["operands"])
+    return opcode, operands
+
+
+_ENCODINGS = {name: _encoding(definition) for name, definition in isa.INSNS.items()}
+_RELATIVE = {name for name, (_, operands) in _ENCODINGS.items()
+             if any(field["kind"] == "reloff" for field, _, _ in operands)}
 
 
 class Assembler:
@@ -286,9 +307,21 @@ class Assembler:
 
     def _emit(self) -> dict[int, int]:
         memory: dict[int, int] = {}
+        # All labels are fixed for this pass. Only relative operands depend
+        # on the instruction's own address. Never share values across images.
+        encoded = {}
         for item in self.items:
             if item.mnemonic is not None:
-                self._write_word(memory, item.address, self._encode(item))
+                if item.mnemonic in _RELATIVE:
+                    word = self._encode(item)
+                else:
+                    key = (item.mnemonic, *item.operands)
+                    word = encoded.get(key)
+                    if word is None:
+                        word = self._encode(item)
+                        if len(encoded) < 4096:
+                            encoded[key] = word
+                self._write_word(memory, item.address, word)
             elif not item.data:
                 # .space must also clear earlier data when .org moves back.
                 for address in range(item.address, item.address + item.trytes):
@@ -307,34 +340,23 @@ class Assembler:
             memory[address + i] = digit - TRYTE_BIAS
 
     def _encode(self, item: Item) -> int:
-        definition = isa.INSNS[item.mnemonic]
-        expected = definition["operands"]
-        if len(item.operands) != len(expected):
+        word, operands = _ENCODINGS[item.mnemonic]
+        if len(item.operands) != len(operands):
+            expected = isa.INSNS[item.mnemonic]["operands"]
             raise AsmError(
                 item.where,
                 f"{item.mnemonic.lower()} takes {len(expected)} operand(s) "
                 f"({', '.join(expected) or 'none'}), got {len(item.operands)}",
             )
 
-        fields = {f["name"]: f for f in isa.FORMATS[definition["format"]]}
-        # Fields are disjoint and the operands below are range checked.
-        # A signed field contributes its value times its place, without
-        # converting the whole instruction to and from individual trits.
-        word = 0
-        for f in fields.values():
-            if f["kind"] == "opcode":
-                word += definition["opcode"] * t.POW3[f["lo"]]
-
-        for name, text in zip(expected, item.operands):
-            f = fields[name]
-            value = self._operand(item, f, text)
-            limit = t.max_magnitude(f["width"])
+        for (field, limit, place), text in zip(operands, item.operands):
+            value = self._operand(item, field, text)
             if abs(value) > limit:
                 raise AsmError(
                     item.where,
-                    f"{name} = {value} does not fit in {f['width']} trits (±{limit})",
+                    f"{field['name']} = {value} does not fit in {field['width']} trits (±{limit})",
                 )
-            word += value * t.POW3[f["lo"]]
+            word += value * place
         return word
 
     def _operand(self, item: Item, f: dict, text: str) -> int:
