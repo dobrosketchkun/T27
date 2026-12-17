@@ -55,6 +55,7 @@ func collect_declarations(start, count) {
             var size = slot(n, 2)
             if slot(n, 5) != 0 { size = 0 - size }
             sym_add(slot(n, 0), slot(n, 1), SYM_GLOBAL, size)
+            if prune != 0 { set_slot(n, 7, sym_find(slot(n, 0), slot(n, 1))) }
         }
         if what == N_EXTERN {
             sym_add(slot(n, 0), slot(n, 1), SYM_EXTERN, slot(n, 2))
@@ -87,60 +88,70 @@ func has_main(start, count) -> word {
 // own entry point or call back into an ordinary, unpruned unit.
 var prune = 0
 var inline_asm = 0
-var first_call = 0
+var first_ref = 0
 var live = 0
+var str_lines = 0
+var word_lines = 0
 var body_end = 0
 var body_start = 0
 
 func begin_pruning() {
-    first_call = alloc(sym_count * 3)
-    live = alloc(sym_count * 3)
+    first_ref = alloc(sym_count * 3)
+    // Map each pooled label to its line in the interleaved data table.
+    str_lines = alloc((str_total + 1) * 3)
+    word_lines = alloc(WORD_POOL_LIMIT * 3)
     body_end = alloc(sym_count * 3)
     body_start = line_count
     var i = 0
     while i < sym_count {
-        @(first_call + i * 3) = 0
-        @(live + i * 3) = -2
+        @(first_ref + i * 3) = 0
         i = i + 1
     }
 }
 
-// Calls have already passed name and arity checks. Use two spare slots
-// in each call node to thread the caller's list without allocating edges.
-func note_call(n, callee) {
-    let head = first_call + slot(this_func, 7) * 3
-    set_slot(n, 4, callee)
+// Each call, name or literal expression emits at most one reference.
+// Slots 4 and 5 are spare in those nodes. Targets below sym_count are
+// symbols, the rest are literal label line numbers biased by sym_count.
+func note_reference(n, target) {
+    let head = first_ref + slot(this_func, 7) * 3
+    set_slot(n, 4, target)
     set_slot(n, 5, @head)
     @head = n
 }
 
 func keep_reachable(start, count) {
+    free(str_lines)
+    free(word_lines)
     if inline_asm != 0 {
         // Any label can be named by hand-written instructions.
-        free(first_call)
-        free(live)
+        free(first_ref)
         free(body_end)
         return
     }
     // The live table also holds the work list. -2 means unseen, -1
     // terminates the list. Mark on insertion so recursion visits once.
+    live = alloc((sym_count + dline_count) * 3)
+    var index = 0
+    while index < sym_count + dline_count {
+        @(live + index * 3) = -2
+        index = index + 1
+    }
     var pending = sym_find("main", 4)
     @(live + pending * 3) = -1
     while pending >= 0 {
-        var edge = @(first_call + pending * 3)
+        var edge = @(first_ref + pending * 3)
         pending = @(live + pending * 3)
         while edge != 0 {
             let target = slot(edge, 4)
             if @(live + target * 3) == -2 {
                 @(live + target * 3) = pending
-                pending = target
+                if target < sym_count { pending = target }
             }
             edge = slot(edge, 5)
         }
     }
 
-    // Retain declaration order. Only compact the line descriptors, leaving
-    // all literal pools intact. Relax branches after the final layout.
+    // Retain declaration order and relax branches after the final layout.
     var from = body_start
     var to = from
     var i = 0
@@ -166,8 +177,7 @@ func keep_reachable(start, count) {
         i = i + 1
     }
     line_count = to
-    free(first_call)
-    free(live)
+    free(first_ref)
     free(body_end)
 }
 
@@ -221,11 +231,14 @@ func generate(start, count) {
     while i < count {
         let global_node = item(start, i)
         if kind(global_node) == N_GLOBAL {
-            emit_global(global_node)
+            if live == 0 || @(live + slot(global_node, 7) * 3) != -2 {
+                emit_global(global_node)
+            }
         }
         i = i + 1
     }
     flush_data()
+    if live != 0 { free(live) live = 0 }
 }
 
 func emit_global(n) {

@@ -341,10 +341,18 @@ func flush_data() {
     line_room_for(dline_count)
     var i = 0
     while i < dline_count {
-        @(line_start + line_count * 3) = @(dline_start + i * 3)
-        @(line_len + line_count * 3) = @(dline_len + i * 3)
-        line_count = line_count + 1
-        i = i + 1
+        // Each literal is a label followed by its directive.
+        if live != 0 && @(live + (sym_count + i) * 3) == -2 {
+            i = i + 2
+            continue
+        }
+        var end = i + 2
+        while i < end {
+            @(line_start + line_count * 3) = @(dline_start + i * 3)
+            @(line_len + line_count * 3) = @(dline_len + i * 3)
+            line_count = line_count + 1
+            i = i + 1
+        }
     }
 }
 

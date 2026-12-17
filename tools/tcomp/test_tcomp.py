@@ -379,13 +379,39 @@ func main() { use(first(5)) }
         assert f"{name}.return" not in code
 
 
-def test_prune_preserves_debug_locations_pools_and_library_exports():
+def test_prune_preserves_debug_locations_and_library_exports():
     library = [("lib", 'func unused() { let s = "saved" } func kept() {}')]
     assert compile_sources(library, prune=True) == compile_sources(library)
     code = compile_sources(library + [("app", "func main() { kept() }")], prune=True)
     assert '        .line "lib", 1\nkept:' in code
     assert "unused:" not in code
-    assert ".str0:" in code
+    assert ".str0:" not in code
+
+
+def test_prune_keeps_data_used_by_later_functions():
+    source = """
+var unused[81]
+var written
+var addressed
+var read = 7
+func removed() {
+    unused[0] = 999999999
+    let a = "drop"
+    let b = "share"
+    let c = 888888888
+}
+func main() {
+    written = 888888888
+    let p = &addressed
+    @p = read
+    let s = "share"
+}
+"""
+    code = compile_sources([("data", source)], prune=True)
+    for label in ("written", "addressed", "read"):
+        assert f"\n{label}:\n" in code
+    assert "unused:" not in code and "999999999" not in code and "drop" not in code
+    assert code.count('.string "share"') == code.count(".word 888888888") == 1
 
 
 def test_prune_still_checks_unreachable_bodies():
@@ -394,9 +420,9 @@ def test_prune_still_checks_unreachable_bodies():
 
 
 def test_prune_keeps_possible_inline_assembly_targets():
-    code = compile_sources([("app", 'func main() { asm "call helper" } func helper() {}')],
+    code = compile_sources([("app", 'var indirect func main() { asm "call helper" } func helper() {}')],
                            prune=True)
-    assert "\nhelper:\n" in code
+    assert "\nhelper:\n" in code and "\nindirect:\n" in code
 
 
 def test_prune_cli_combines_multiple_sources(tmp_path):

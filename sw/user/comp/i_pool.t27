@@ -256,7 +256,7 @@ func gen_call(n) {
     let count = slot(n, 3)
     if sort == SYM_FUNC {
         let symbol = sym_find(p, len)
-        if prune != 0 { note_call(n, symbol) }
+        if prune != 0 { note_reference(n, symbol) }
         if @sym_field(symbol, SYM_VALUE) != count {
             gen_error(n, "that function takes a different number of arguments")
             return
@@ -313,7 +313,8 @@ func put_word_label(which) {
     put_number(which)
 }
 
-func emit_load_str(register, which) {
+func emit_load_str(register, which, node) {
+    if prune != 0 { note_reference(node, sym_count + @(str_lines + which * 3)) }
     op_line("li")
     put_text(reg_text(register))
     put_text(", ")
@@ -321,7 +322,8 @@ func emit_load_str(register, which) {
     end_line()
 }
 
-func emit_load_word(register, which) {
+func emit_load_word(register, which, node) {
+    if prune != 0 { note_reference(node, sym_count + @(word_lines + which * 3)) }
     op_line("li")
     put_text(reg_text(register))
     put_text(", ")
@@ -345,6 +347,7 @@ func string_label(which) -> word {
         return 0
     }
     let name = pooled_count
+    if prune != 0 { @(str_lines + name * 3) = dline_count }
     pooled_str[name] = which
     pooled_count = pooled_count + 1
 
@@ -405,11 +408,12 @@ func word_label(value) -> word {
         }
         i = i + 1
     }
-    if pooled_word_count >= 512 {
+    if pooled_word_count >= WORD_POOL_LIMIT {
         gen_error(0, "more wide constants than this compiler will hold")
         return 0
     }
     let name = pooled_word_count
+    if prune != 0 { @(word_lines + name * 3) = dline_count }
     pooled_word[name] = value
     pooled_word_count = pooled_word_count + 1
 

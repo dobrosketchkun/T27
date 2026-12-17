@@ -72,7 +72,7 @@ func into(n, register) {
         return
     }
     if what == N_STRING {
-        emit_load_str(register, string_label(slot(n, 0)))
+        emit_load_str(register, string_label(slot(n, 0)), n)
         return
     }
     if what == N_NAME {
@@ -94,13 +94,13 @@ func into(n, register) {
             return
         }
         if sort == SYM_GLOBAL {
-            emit_load_name(register, slot(n, 0), slot(n, 1))
+            emit_load_name(register, n)
             if sym_value(slot(n, 0), slot(n, 1)) == 1 {
                 emit_offset("ldw", register, register, 0)
             }
             return
         }
-        emit_load_name(register, slot(n, 0), slot(n, 1))
+        emit_load_name(register, n)
         return
     }
     gen_error(n, "that is not a simple operand")
@@ -160,12 +160,12 @@ func power_of_three(value) -> word {
     return -1
 }
 
-func load_constant(value) {
+func load_constant(value, node) {
     if within(value, LDI_REACH) != 0 {
         emit_number_op("li", R_A0, value)
         return
     }
-    emit_load_word(R_A0, word_label(value))
+    emit_load_word(R_A0, word_label(value), node)
     emit_offset("ldw", R_A0, R_A0, 0)
 }
 
@@ -362,12 +362,12 @@ func gen_assignment(n) {
             return
         }
         if sort == SYM_GLOBAL {
-            emit_load_name(R_T0, slot(target, 0), slot(target, 1))
+            emit_load_name(R_T0, target)
             emit_offset("stw", R_A0, R_T0, 0)
             return
         }
         if sort == SYM_EXTERN {
-            emit_load_name(R_T0, slot(target, 0), slot(target, 1))
+            emit_load_name(R_T0, target)
             emit_offset("stw", R_A0, R_T0, 0)
             return
         }
@@ -628,11 +628,11 @@ func gen_expression(n) {
     at_node(n)
     let what = kind(n)
     if what == N_NUMBER {
-        load_constant(slot(n, 0))
+        load_constant(slot(n, 0), n)
         return
     }
     if what == N_STRING {
-        emit_load_str(R_A0, string_label(slot(n, 0)))
+        emit_load_str(R_A0, string_label(slot(n, 0)), n)
         return
     }
     if what == N_NAME {
@@ -703,22 +703,22 @@ func gen_name(n) {
     }
     let sort = sym_kind(slot(n, 0), slot(n, 1))
     if sort == SYM_CONST {
-        load_constant(sym_value(slot(n, 0), slot(n, 1)))
+        load_constant(sym_value(slot(n, 0), slot(n, 1)), n)
         return
     }
     if sort == SYM_GLOBAL {
         // An array names its address, not its first element. A scalar names
         // its value. The same rule C settled on, for the same reason.
         if sym_value(slot(n, 0), slot(n, 1)) != 1 {
-            emit_load_name(R_A0, slot(n, 0), slot(n, 1))
+            emit_load_name(R_A0, n)
         } else {
-            emit_load_name(R_T0, slot(n, 0), slot(n, 1))
+            emit_load_name(R_T0, n)
             emit_offset("ldw", R_A0, R_T0, 0)
         }
         return
     }
     if sort == SYM_EXTERN {
-        emit_load_name(R_A0, slot(n, 0), slot(n, 1))
+        emit_load_name(R_A0, n)
         return
     }
     gen_error(n, "that name is not defined")
@@ -734,11 +734,11 @@ func gen_address_of(n) {
         }
         let sort = sym_kind(slot(target, 0), slot(target, 1))
         if sort == SYM_GLOBAL {
-            emit_load_name(R_A0, slot(target, 0), slot(target, 1))
+            emit_load_name(R_A0, target)
             return
         }
         if sort == SYM_EXTERN {
-            emit_load_name(R_A0, slot(target, 0), slot(target, 1))
+            emit_load_name(R_A0, target)
             return
         }
         gen_error(n, "that name is not defined")

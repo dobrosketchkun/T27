@@ -68,7 +68,7 @@ class Generator:
     def __init__(self, filename: str) -> None:
         self.filename = filename
         self.lines: list[str] = []
-        self.data: list[str] = []
+        self.data: dict[str, str] = {}
         self.consts: dict[str, int] = dict(BUILTIN_CONSTANTS)
         self.globals: dict[str, int] = {}  # name -> size in words
         self.externs: set[str] = set()
@@ -151,30 +151,32 @@ class Generator:
             self.emit("halt")
             self.lines.append("")
 
-        # Check every body, even if unused. Keep literal pools and globals
-        # intact. Only the code and its local debug records are removable.
-        self.calls = {} if prune and "main" in self.functions else None
+        # Check every body, even if unused. Record direct calls and
+        # data references while emitting code, before branch relaxation.
+        self.references = {} if prune and "main" in self.functions else None
         self.inline_asm = False
         prefix = len(self.lines)
         bodies = {}
         for declaration in program.declarations:
             if isinstance(declaration, ast.Func):
-                if self.calls is not None:
-                    self.calls[declaration.name] = set()
+                if self.references is not None:
+                    self.references[declaration.name] = set()
                     self.last_line = None  # a preceding .line may disappear
                     first = len(self.lines)
                 self.function(declaration)
-                if self.calls is not None:
+                if self.references is not None:
                     bodies[declaration.name] = (first, len(self.lines))
 
-        if self.calls is not None and not self.inline_asm:
+        live = None
+        if self.references is not None and not self.inline_asm:
             live = {"main"}
             pending = ["main"]
             while pending:
-                for callee in self.calls[pending.pop()]:
-                    if callee not in live:
-                        live.add(callee)
-                        pending.append(callee)
+                for name in self.references[pending.pop()]:
+                    if name not in live:
+                        live.add(name)
+                        if name in self.functions:
+                            pending.append(name)
             kept = self.lines[:prefix]
             for name, (first, end) in bodies.items():
                 if name in live:
@@ -188,6 +190,8 @@ class Generator:
         self.lines.append("        .line")
         for declaration in program.declarations:
             if isinstance(declaration, ast.Global):
+                if live is not None and declaration.name not in live:
+                    continue
                 self.emit_label(declaration.name)
                 if declaration.initial:
                     values = ", ".join(str(v) for v in declaration.initial)
@@ -197,7 +201,10 @@ class Generator:
                         self.emit(f".space {padding}")
                 else:
                     self.emit(f".space {declaration.size}")
-        self.lines.extend(self.data)
+        for label, directive in self.data.items():
+            if live is None or label in live:
+                self.emit_label(label)
+                self.emit(directive)
         return "\n".join(self.lines) + "\n"
 
     # ─── branches that cannot reach ────────────────────────────────────────
@@ -596,7 +603,7 @@ class Generator:
                 else:
                     self.emit(f"stw   a0, fp, {self.locals[target.name]}")
             elif target.name in self.globals or target.name in self.externs:
-                self.emit(f"li    t0, {target.name}")
+                self.load_address("t0", target.name)
                 self.emit("stw   a0, t0, 0")
             else:
                 raise CompileError(self.where(node), f"{target.name} is not defined")
@@ -772,7 +779,7 @@ class Generator:
                 self.load_constant(node.value)
 
             case ast.StringLit():
-                self.emit(f"li    a0, {self.string_label(node.value)}")
+                self.load_address("a0", self.string_label(node.value))
 
             case ast.Name():
                 self.name(node)
@@ -862,7 +869,7 @@ class Generator:
             case ast.Number():
                 self.emit(f"li    {register}, {node.value}")
             case ast.StringLit():
-                self.emit(f"li    {register}, {self.string_label(node.value)}")
+                self.load_address(register, self.string_label(node.value))
             case ast.Name():
                 if node.name in self.locals and node.name in self.in_register:
                     self.emit(f"mov   {register}, {self.in_register[node.name]}")
@@ -873,12 +880,12 @@ class Generator:
                     self.emit(f"li    {register}, {self.consts[node.name]}")
                 elif node.name in self.globals:
                     if self.globals[node.name] != 1:
-                        self.emit(f"li    {register}, {node.name}")
+                        self.load_address(register, node.name)
                     else:
-                        self.emit(f"li    {register}, {node.name}")
+                        self.load_address(register, node.name)
                         self.emit(f"ldw   {register}, {register}, 0")
                 else:
-                    self.emit(f"li    {register}, {node.name}")
+                    self.load_address(register, node.name)
             case _:
                 raise CompileError(self.where(node), "not a simple operand")
 
@@ -917,7 +924,7 @@ class Generator:
         if abs(value) <= 193_710_244:
             self.emit(f"li    a0, {value}")
         else:
-            self.emit(f"li    a0, {self.word_label(value)}")
+            self.load_address("a0", self.word_label(value))
             self.emit("ldw   a0, a0, 0")
 
     def name(self, node: ast.Name) -> None:
@@ -933,12 +940,12 @@ class Generator:
                 # An array names its address, not its first element. A scalar
                 # names its value. The same rule C settled on, for the same
                 # reason: an array is never worth copying by accident.
-                self.emit(f"li    a0, {node.name}")
+                self.load_address("a0", node.name)
             else:
-                self.emit(f"li    t0, {node.name}")
+                self.load_address("t0", node.name)
                 self.emit("ldw   a0, t0, 0")
         elif node.name in self.externs:
-            self.emit(f"li    a0, {node.name}")
+            self.load_address("a0", node.name)
         else:
             raise CompileError(self.where(node), f"{node.name} is not defined")
 
@@ -948,7 +955,7 @@ class Generator:
             if target.name in self.locals:
                 self.emit(f"addi  a0, fp, {self.locals[target.name]}")
             elif target.name in self.globals or target.name in self.externs:
-                self.emit(f"li    a0, {target.name}")
+                self.load_address("a0", target.name)
             else:
                 raise CompileError(self.where(node), f"{target.name} is not defined")
             return
@@ -1148,11 +1155,16 @@ class Generator:
         for index, arg in enumerate(node.args):
             if self.is_simple(arg):
                 self.into(arg, f"a{index}")
-        if self.calls is not None and node.callee in self.functions:
-            self.calls[self.current.name].add(node.callee)
+        if self.references is not None and node.callee in self.functions:
+            self.references[self.current.name].add(node.callee)
         self.emit(f"call  {node.callee}")
 
     # ─── literal pools ─────────────────────────────────────────────────────
+
+    def load_address(self, register: str, label: str) -> None:
+        if self.references is not None:
+            self.references[self.current.name].add(label)
+        self.emit(f"li    {register}, {label}")
 
     def string_label(self, text: str) -> str:
         if text not in self.strings:
@@ -1161,8 +1173,7 @@ class Generator:
             escaped = (
                 text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\t", "\\t")
             )
-            self.data.append(f"{name}:")
-            self.data.append(f'        .string "{escaped}"')
+            self.data[name] = f'.string "{escaped}"'
         return self.strings[text]
 
     def word_label(self, value: int) -> str:
@@ -1175,8 +1186,7 @@ class Generator:
         """
         if value not in self.words:
             self.words[value] = f".word{len(self.words)}"
-            self.data.append(f"{self.words[value]}:")
-            self.data.append(f"        .word {value}")
+            self.data[self.words[value]] = f".word {value}"
         return self.words[value]
 
 
@@ -1185,7 +1195,7 @@ def compile_sources(sources: list[tuple[str, str]], *, prune: bool = False) -> s
 
     Names are visible across all of them, so a program and the runtime it uses
     need no forward declarations of each other. Use prune only for a program
-    entered at main with no assembly references to language functions.
+    entered at main with no external references to its code or data.
     """
     from .parser import parse
     from .builtins import BUILTIN_CONSTANTS as builtin

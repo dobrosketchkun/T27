@@ -164,7 +164,8 @@ var reg_count = 0
 var data_start = 0                      // first line of the data section
 var pooled_str[2048]                    // string literal -> which .strN
 var pooled_count = 0
-var pooled_word[512]                    // wide constants already given a label
+const WORD_POOL_LIMIT = 512
+var pooled_word[WORD_POOL_LIMIT]                    // wide constants already given a label
 var pooled_word_count = 0
 
 var failed = 0

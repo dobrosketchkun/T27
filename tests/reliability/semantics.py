@@ -74,6 +74,14 @@ func recursive(n) -> word {
     let child = recursive(n - 1)
     return before + after + a[0] + a[1] + a[2] + child
 }
+var unused_words[99]
+var addressed_only
+func dead_data() {
+    unused_words[0] = 777777777
+    let discarded = "unreferenced text"
+    let shared = "result "
+    let wide = 888888888
+}
 func main() {
 '''
     for expression, _ in expressions:
@@ -121,6 +129,9 @@ let nested = six(stamp(1), 2, stamp(3), combine(stamp(4), stamp(5)), 6, stamp(7)
 puts("result ") putnum(nested) puts("\\n")
 if sequence == 0 && stamp(8) { exit(8) }
 if sequence != 0 || stamp(9) { puts("result ") putnum(sequence) puts("\\n") }
+let only_pointer = &addressed_only
+@only_pointer = 888888888
+puts("result ") putnum(@only_pointer) puts("\\n")
 let largest = 3812798742493
 puts("result ") putnum(signs(0 - largest)) puts("\\n")
 puts("result ") putnum(signs(0)) puts("\\n")
@@ -131,7 +142,7 @@ exit(0)
 '''
     expected = [str(value) for _, value in expressions] + ["26", "6", "42", "21", "0", "225", "42", "0", "187"]
     expected += ["32", "123", str(1 + 4 + 9 + 4 * (3 * 4 + 5) + 30 + 42), "13457",
-                 "11", "22", "56", str((3**27 - 1) // 2)]
+                 "888888888", "11", "22", "56", str((3**27 - 1) // 2)]
     runtime = (ROOT / "sw/ulib/urt.t27").read_text(encoding="utf-8")
     storage = (ROOT / "sw/ulib/urt.tasm").read_text(encoding="utf-8")
     modules = [("/apps/calc.t27", '''module calc
@@ -192,7 +203,8 @@ func sum(n) -> word { return n + other::BASE }
         print("FAIL inline assembly callback lost")
         return 1
     small = do._guest_text(tree, "small.tasm")
-    if "dead_a:" in small or small != do.tcomp_module().compile_sources(pairs, prune=True):
+    removed = ("dead_a:", "unused_words:", "unreferenced text", "777777777")
+    if any(value in small for value in removed) or small != do.tcomp_module().compile_sources(pairs, prune=True):
         print("FAIL pruned host/guest assembly or unused recursion")
         return 1
     (do.BUILD / "semantic-oracle.out").write_text(output, encoding="utf-8")

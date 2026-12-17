@@ -210,7 +210,10 @@ func emit_load_label(a, label) {
     end_line()
 }
 
-func emit_load_name(a, p, n) {
+func emit_load_name(a, node) {
+    let p = slot(node, 0)
+    let n = slot(node, 1)
+    if prune != 0 { note_reference(node, sym_find(p, n)) }
     op_line("li")
     put_text(reg_text(a))
     put_text(", ")
