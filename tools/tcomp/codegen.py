@@ -417,8 +417,7 @@ class Generator:
             else:
                 self.emit(f"stw   a{index}, fp, {offset}")
 
-        for statement in node.body:
-            self.statement(statement)
+        self.statements(node.body, tail=True)
 
         self.emit_label(f"{node.name}.return")
         for register, where in self.saved_registers:
@@ -457,7 +456,16 @@ class Generator:
 
     # ─── statements ────────────────────────────────────────────────────────
 
-    def statement(self, node) -> None:
+    def statements(self, body, tail=False) -> None:
+        # Only pass tail through when the next instruction is the epilogue.
+        for statement in body:
+            self.statement(statement, tail and statement is body[-1])
+
+    @staticmethod
+    def falls_through(body) -> bool:
+        return not body or not isinstance(body[-1], (ast.Return, ast.Break, ast.Continue))
+
+    def statement(self, node, tail) -> None:
         self.at(node)
         match node:
             case ast.Let():
@@ -492,16 +500,17 @@ class Generator:
                     raise CompileError(self.where(node), "return does not match function result")
                 if node.value is not None:
                     self.expression(node.value)
-                self.emit(f"j     {self.current.name}.return")
+                if not tail:
+                    self.emit(f"j     {self.current.name}.return")
 
             case ast.If():
-                self.if_statement(node)
+                self.if_statement(node, tail)
 
             case ast.While():
                 self.while_statement(node)
 
             case ast.Branch():
-                self.branch_statement(node)
+                self.branch_statement(node, tail)
 
             case ast.Break():
                 if not self.loops:
@@ -514,8 +523,7 @@ class Generator:
                 self.emit(f"j     {self.loops[-1][0]}")
 
             case ast.Block():
-                for statement in node.body:
-                    self.statement(statement)
+                self.statements(node.body, tail)
 
             case ast.ExprStatement():
                 self.discarded_call = node.value
@@ -616,17 +624,15 @@ class Generator:
             self.emit(f"add   a0, {base}, a0")
         return "a0"
 
-    def if_statement(self, node: ast.If) -> None:
+    def if_statement(self, node: ast.If, tail) -> None:
         otherwise = self.label("else")
         end = self.label("endif")
         self.condition(node.condition, false_label=otherwise)
-        for statement in node.then:
-            self.statement(statement)
-        if node.otherwise:
+        self.statements(node.then, tail and not node.otherwise)
+        if node.otherwise and self.falls_through(node.then):
             self.emit(f"j     {end}")
         self.emit_label(otherwise)
-        for statement in node.otherwise:
-            self.statement(statement)
+        self.statements(node.otherwise, tail)
         if node.otherwise:
             self.emit_label(end)
 
@@ -636,28 +642,28 @@ class Generator:
         self.emit_label(top)
         self.condition(node.condition, false_label=end)
         self.loops.append((top, end))
-        for statement in node.body:
-            self.statement(statement)
+        self.statements(node.body)
         self.loops.pop()
-        self.emit(f"j     {top}")
+        if self.falls_through(node.body):
+            self.emit(f"j     {top}")
         self.emit_label(end)
 
-    def branch_statement(self, node: ast.Branch) -> None:
+    def branch_statement(self, node: ast.Branch, tail) -> None:
         """The one construct that exists because of the radix: one BR3, three
         destinations, no comparison and no flags."""
-        self.expression(node.value)
+        value = self.operand(node.value, "a0")
         negative, zero, positive = self.label("neg"), self.label("zero"), self.label("pos")
         end = self.label("endbranch")
-        self.emit(f"br3   a0, {negative}, {zero}, {positive}")
+        self.emit(f"br3   {value}, {negative}, {zero}, {positive}")
         for label, body in (
             (negative, node.negative),
             (zero, node.zero),
             (positive, node.positive),
         ):
             self.emit_label(label)
-            for statement in body:
-                self.statement(statement)
-            self.emit(f"j     {end}")
+            self.statements(body, tail and label == positive)
+            if label != positive and self.falls_through(body):
+                self.emit(f"j     {end}")
         self.emit_label(end)
 
     # ─── conditions ────────────────────────────────────────────────────────
@@ -707,9 +713,9 @@ class Generator:
             return
 
         # Anything else: true when non-zero.
-        self.expression(node)
+        value = self.operand(node, "a0")
         keep = self.label("true")
-        self.emit(f"br3   a0, {keep}, {false_label}, {keep}")
+        self.emit(f"br3   {value}, {keep}, {false_label}, {keep}")
         self.emit_label(keep)
 
     def compare(self, node: ast.Binary) -> None:

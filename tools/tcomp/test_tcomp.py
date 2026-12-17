@@ -190,6 +190,28 @@ def test_a_branch_becomes_one_three_way_instruction():
     assert assembly.count("br3") == 1, "one BR3, not a chain of comparisons"
 
 
+def test_only_final_return_falls_into_epilogue():
+    code = compile_ok("func main() { var x = 1 x = x + 1 if x { return } else { "
+                      "branch x { neg: return zero: return pos: return } } }")
+    assert code.count("j     main.return") == 3
+    assert code.count("br3   s0,") == 2
+    assert "j     .endif" not in code
+    assert "j     .endbranch" not in code
+
+
+def test_loop_exits_skip_redundant_jumps():
+    code = compile_ok("func main() { while 1 { if 1 { continue } else { return } break } }")
+    assert code.count("j     .while") == 1
+    assert code.count("j     .endwhile") == 1
+    assert "j     .endif" not in code
+    assert "j     main.return" in code
+
+
+def test_return_before_unreachable_statement_still_validates_it():
+    with pytest.raises(CompileError, match="break"):
+        compile_ok("func main() { return; break }")
+
+
 def test_a_comparison_in_a_condition_uses_cmp_and_br3():
     assembly = compile_ok("func main() { let a = 1\n let b = 2\n if a < b { } }")
     assert "cmp" in assembly and "br3" in assembly

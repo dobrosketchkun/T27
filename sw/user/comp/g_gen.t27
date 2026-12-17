@@ -382,13 +382,9 @@ func gen_function(n) {
         i = i + 1
     }
 
-    i = 0
-    while i < slot(n, 5) {
-        gen_statement(item(slot(n, 4), i))
-        if failed != 0 {
-            return
-        }
-        i = i + 1
+    gen_list(slot(n, 4), slot(n, 5), 1)
+    if failed != 0 {
+        return
     }
 
     begin_line()

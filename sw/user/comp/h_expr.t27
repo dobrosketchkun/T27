@@ -171,7 +171,7 @@ func load_constant(value, node) {
 
 // ── statements ───────────────────────────────────────────────────────────
 
-func gen_statement(n) {
+func gen_statement(n, tail) {
     if failed != 0 {
         return
     }
@@ -220,11 +220,13 @@ func gen_statement(n) {
         if slot(n, 0) != 0 {
             gen_expression(slot(n, 0))
         }
-        emit_jump_text(slot(this_func, 0), slot(this_func, 1), ".return")
+        if tail == 0 {
+            emit_jump_text(slot(this_func, 0), slot(this_func, 1), ".return")
+        }
         return
     }
     if what == N_IF {
-        gen_if(n)
+        gen_if(n, tail)
         return
     }
     if what == N_WHILE {
@@ -232,7 +234,7 @@ func gen_statement(n) {
         return
     }
     if what == N_BRANCH {
-        gen_branch(n)
+        gen_branch(n, tail)
         return
     }
     if what == N_BREAK {
@@ -252,7 +254,7 @@ func gen_statement(n) {
         return
     }
     if what == N_BLOCK {
-        gen_list(slot(n, 0), slot(n, 1))
+        gen_list(slot(n, 0), slot(n, 1), tail)
         return
     }
     if what == N_EXPR {
@@ -270,10 +272,17 @@ func gen_statement(n) {
     gen_error(n, "cannot generate that")
 }
 
-func gen_list(start, count) {
+func falls_through(start, count) -> word {
+    if count == 0 { return 1 }
+    let last = kind(item(start, count - 1))
+    return last != N_RETURN && last != N_BREAK && last != N_CONTINUE
+}
+
+// Only the final statement can lead straight into the epilogue.
+func gen_list(start, count, tail) {
     var i = 0
     while i < count {
-        gen_statement(item(start, i))
+        gen_statement(item(start, i), tail && i + 1 == count)
         if failed != 0 {
             return
         }
@@ -423,16 +432,16 @@ func gen_store_through(n, address) {
     emit_offset("stw", R_A0, address, 0)
 }
 
-func gen_if(n) {
+func gen_if(n, tail) {
     let otherwise = new_label(H_ELSE)
     let end = new_label(H_ENDIF)
     gen_condition(slot(n, 0), otherwise)
-    gen_list(slot(n, 1), slot(n, 2))
-    if slot(n, 4) != 0 {
+    gen_list(slot(n, 1), slot(n, 2), tail && slot(n, 4) == 0)
+    if slot(n, 4) != 0 && falls_through(slot(n, 1), slot(n, 2)) {
         emit_jump(end)
     }
     emit_label(otherwise)
-    gen_list(slot(n, 3), slot(n, 4))
+    gen_list(slot(n, 3), slot(n, 4), tail)
     if slot(n, 4) != 0 {
         emit_label(end)
     }
@@ -450,37 +459,43 @@ func gen_while(n) {
     loop_top[loop_depth] = top
     loop_end[loop_depth] = end
     loop_depth = loop_depth + 1
-    gen_list(slot(n, 1), slot(n, 2))
+    gen_list(slot(n, 1), slot(n, 2), 0)
     loop_depth = loop_depth - 1
-    emit_jump(top)
+    if falls_through(slot(n, 1), slot(n, 2)) {
+        emit_jump(top)
+    }
     emit_label(end)
 }
 
 // The one construct that exists because of the radix: one BR3, three
 // destinations, no comparison and no flags.
-func gen_branch(n) {
-    gen_expression(slot(n, 0))
+func gen_branch(n, tail) {
+    let value = operand(slot(n, 0), R_A0)
     // `zero` is a keyword, so the middle arm is spelled out.
     let negative = new_label(H_NEG)
     let middle = new_label(H_ZERO)
     let positive = new_label(H_POS)
     let end = new_label(H_ENDBRANCH)
-    emit_br3(negative, middle, positive)
+    emit_br3(value, negative, middle, positive)
     emit_label(negative)
-    gen_list(slot(n, 1), slot(n, 2))
-    emit_jump(end)
+    gen_list(slot(n, 1), slot(n, 2), 0)
+    if falls_through(slot(n, 1), slot(n, 2)) {
+        emit_jump(end)
+    }
     emit_label(middle)
-    gen_list(slot(n, 3), slot(n, 4))
-    emit_jump(end)
+    gen_list(slot(n, 3), slot(n, 4), 0)
+    if falls_through(slot(n, 3), slot(n, 4)) {
+        emit_jump(end)
+    }
     emit_label(positive)
-    gen_list(slot(n, 5), slot(n, 6))
-    emit_jump(end)
+    gen_list(slot(n, 5), slot(n, 6), tail)
     emit_label(end)
 }
 
-func emit_br3(a, b, c) {
+func emit_br3(register, a, b, c) {
     op_line("br3")
-    put_text("a0, ")
+    put_text(reg_text(register))
+    put_text(", ")
     put_label(a)
     put_text(", ")
     put_label(b)
@@ -555,7 +570,7 @@ func gen_condition(n, false_label) {
         if is_comparison(op) != 0 {
             gen_compare(n)
             let keep = new_label(H_TRUE)
-            emit_br3(arm_target(op, 0, keep, false_label),
+            emit_br3(R_A0, arm_target(op, 0, keep, false_label),
                      arm_target(op, 1, keep, false_label),
                      arm_target(op, 2, keep, false_label))
             emit_label(keep)
@@ -587,9 +602,9 @@ func gen_condition(n, false_label) {
         }
     }
     // Anything else: true when it is not zero.
-    gen_expression(n)
+    let value = operand(n, R_A0)
     let kept = new_label(H_TRUE)
-    emit_br3(kept, false_label, kept)
+    emit_br3(value, kept, false_label, kept)
     emit_label(kept)
 }
 
@@ -649,7 +664,7 @@ func gen_expression(n) {
         // `!` as a value: 1 when zero, else 0.
         let true_label = new_label(H_NZ)
         let end = new_label(H_NZEND)
-        emit_br3(true_label, true_label, true_label)
+        emit_br3(R_A0, true_label, true_label, true_label)
         emit_label(true_label)
         emit_two("sign", R_A0, R_A0)
         emit_three("tmul", R_A0, R_A0, R_A0)

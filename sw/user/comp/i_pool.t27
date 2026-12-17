@@ -39,7 +39,7 @@ func gen_binary(n) {
         let is_true = new_label(H_T)
         let is_false = new_label(H_F)
         let end = new_label(H_CMPEND)
-        emit_br3(value_arm(op, 0, is_true, is_false),
+        emit_br3(R_A0, value_arm(op, 0, is_true, is_false),
                  value_arm(op, 1, is_true, is_false),
                  value_arm(op, 2, is_true, is_false))
         emit_label(is_true)
