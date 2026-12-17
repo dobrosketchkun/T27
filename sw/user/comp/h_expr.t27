@@ -49,6 +49,21 @@ func within(value, limit) -> word {
     return 1
 }
 
+// Return a read-only source register. A0 accepts any expression, T0 only
+// simple second operands that leave the first value alone.
+func operand(n, scratch) -> word {
+    if kind(n) == N_NAME {
+        let saved = held_in(slot(n, 0), slot(n, 1))
+        if saved >= 0 {
+            if scratch == R_A0 { at_node(n) }
+            return saved
+        }
+    }
+    if scratch == R_A0 { gen_expression(n) }
+    else { into(n, scratch) }
+    return scratch
+}
+
 // Load a simple operand into a register. Ask `is_simple` first.
 func into(n, register) {
     let what = kind(n)
@@ -385,8 +400,8 @@ func gen_index_offset(offset) {
 // whenever it is something simple, which most of them are.
 func gen_store_through(n) {
     if is_simple(slot(n, 1)) != 0 {
-        into(slot(n, 1), R_T0)
-        emit_offset("stw", R_T0, R_A0, 0)
+        let value = operand(slot(n, 1), R_T0)
+        emit_offset("stw", value, R_A0, 0)
         return
     }
     push_a0()
@@ -580,9 +595,9 @@ func gen_compare(n) {
         return
     }
     if is_simple(slot(n, 2)) != 0 {
-        gen_expression(slot(n, 1))
-        into(slot(n, 2), R_T0)
-        emit_three("cmp", R_A0, R_A0, R_T0)
+        let left = operand(slot(n, 1), R_A0)
+        let right = operand(slot(n, 2), R_T0)
+        emit_three("cmp", R_A0, left, right)
         return
     }
     gen_expression(slot(n, 1))
@@ -678,8 +693,8 @@ func gen_expression(n) {
         return
     }
     if what == N_DEREF {
-        gen_expression(slot(n, 0))
-        emit_offset("ldw", R_A0, R_A0, 0)
+        let address = operand(slot(n, 0), R_A0)
+        emit_offset("ldw", R_A0, address, 0)
         return
     }
     if what == N_ADDR {

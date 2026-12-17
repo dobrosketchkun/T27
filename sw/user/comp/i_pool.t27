@@ -92,31 +92,29 @@ func gen_binary(n) {
         if op == OP_STAR {
             let power = power_of_three(fixed)
             if power >= 0 {
-                gen_expression(slot(n, 1))
                 if power != 0 {
-                    emit_offset("shfi", R_A0, R_A0, power)
-                }
+                    let shifted = operand(slot(n, 1), R_A0)
+                    emit_offset("shfi", R_A0, shifted, power)
+                } else { gen_expression(slot(n, 1)) }
                 return
             }
         }
         // Adding or subtracting a literal is one instruction with the number
         // inside it. Addressing is made of these: `x + 3`, `at - 1`.
-        if op == OP_PLUS {
-            gen_expression(slot(n, 1))
-            if fixed != 0 { emit_offset("addi", R_A0, R_A0, fixed) }
-            return
-        }
-        if op == OP_MINUS {
-            gen_expression(slot(n, 1))
-            if fixed != 0 { emit_offset("addi", R_A0, R_A0, 0 - fixed) }
+        if op == OP_PLUS || op == OP_MINUS {
+            if fixed == 0 { gen_expression(slot(n, 1)) return }
+            let base = operand(slot(n, 1), R_A0)
+            var amount = fixed
+            if op == OP_MINUS { amount = 0 - fixed }
+            emit_offset("addi", R_A0, base, amount)
             return
         }
     }
 
     if is_simple(slot(n, 2)) != 0 {
-        gen_expression(slot(n, 1))
-        into(slot(n, 2), R_T0)
-        emit_three(instruction, R_A0, R_A0, R_T0)
+        let left = operand(slot(n, 1), R_A0)
+        let right = operand(slot(n, 2), R_T0)
+        emit_three(instruction, R_A0, left, right)
         return
     }
 
@@ -126,8 +124,8 @@ func gen_binary(n) {
     if is_commutative(op) != 0 {
         if is_simple(slot(n, 1)) != 0 {
             gen_expression(slot(n, 2))
-            into(slot(n, 1), R_T0)
-            emit_three(instruction, R_A0, R_T0, R_A0)
+            let first = operand(slot(n, 1), R_T0)
+            emit_three(instruction, R_A0, first, R_A0)
             return
         }
     }

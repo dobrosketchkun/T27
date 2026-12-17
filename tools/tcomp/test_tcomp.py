@@ -196,6 +196,28 @@ def test_zero_offsets_keep_the_load_and_store():
     assert "ldw   a0, a0, 0" in assembly
 
 
+def test_saved_operands_are_read_directly_and_keep_source_locations():
+    assembly = compile_ok("""func f(x, y) -> word {
+        if x < y { return x + y }
+        return x - y + x - y
+    }""")
+    assert "cmp   a0, s0, s1" in assembly
+    assert "add   a0, s0, s1" in assembly
+    assert "sub   a0, s0, s1" in assembly
+    assert '.line "<test>", 3' in assembly
+    assert "mov   t0, s" not in assembly
+
+
+def test_later_register_local_does_not_hide_its_initializer():
+    assembly = compile_ok("""const BASE = 42
+    func f(x) -> word {
+        let BASE = BASE + x
+        return BASE + BASE + BASE + BASE
+    }""")
+    assert "li    a0, 42" in assembly
+    assert "add   a0, s0, s0" in assembly
+
+
 def test_a_right_shift_is_a_left_shift_by_a_negated_amount():
     # One shift instruction exists; the sign of the amount picks the direction.
     assembly = compile_ok("func main() { let a = 9\n let b = 2\n let x = a >> b }")

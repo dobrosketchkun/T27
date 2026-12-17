@@ -584,8 +584,8 @@ class Generator:
             # The address is in a0; the value can join it in t0 without the
             # stack whenever it is something simple, which most of them are.
             if self.is_simple(node.value):
-                self.into(node.value, "t0")
-                self.emit("stw   t0, a0, 0")
+                value = self.operand(node.value, "t0")
+                self.emit(f"stw   {value}, a0, 0")
                 return
             self.push()
             self.expression(node.value)
@@ -709,9 +709,9 @@ class Generator:
         """The same comparison without the stack, when the right side allows."""
         if not self.is_simple(node.right):
             return False
-        self.expression(node.left)
-        self.into(node.right, "t0")
-        self.emit("cmp   a0, a0, t0")
+        left = self.operand(node.left, "a0")
+        right = self.operand(node.right, "t0")
+        self.emit(f"cmp   a0, {left}, {right}")
         return True
 
     # ─── expressions ───────────────────────────────────────────────────────
@@ -775,8 +775,8 @@ class Generator:
                 self.emit("ldw   a0, t0, 0")
 
             case ast.Deref():
-                self.expression(node.address)
-                self.emit("ldw   a0, a0, 0")
+                address = self.operand(node.address, "a0")
+                self.emit(f"ldw   a0, {address}, 0")
 
             case ast.AddressOf():
                 self.address_of(node)
@@ -811,6 +811,22 @@ class Generator:
             case _:
                 return False
 
+    def operand(self, node, scratch: str) -> str:
+        """Use an existing saved register when an instruction only reads it.
+
+        a0 accepts any expression. t0 is for a simple second operand after
+        the first has been evaluated, so it must never clobber a0.
+        """
+        if isinstance(node, ast.Name) and node.name in self.locals and node.name in self.in_register:
+            if scratch == "a0":
+                self.at(node)
+            return self.in_register[node.name]
+        if scratch == "a0":
+            self.expression(node)
+        else:
+            self.into(node, scratch)
+        return scratch
+
     def into(self, node, register: str) -> None:
         """Load a simple operand into `register`. Ask `is_simple` first."""
         match node:
@@ -819,7 +835,7 @@ class Generator:
             case ast.StringLit():
                 self.emit(f"li    {register}, {self.string_label(node.value)}")
             case ast.Name():
-                if node.name in self.in_register:
+                if node.name in self.locals and node.name in self.in_register:
                     self.emit(f"mov   {register}, {self.in_register[node.name]}")
                 elif node.name in self.locals:
                     op = "addi " if node.name in self.local_arrays else "ldw  "
@@ -876,7 +892,7 @@ class Generator:
             self.emit("ldw   a0, a0, 0")
 
     def name(self, node: ast.Name) -> None:
-        if node.name in self.in_register:
+        if node.name in self.locals and node.name in self.in_register:
             self.emit(f"mov   a0, {self.in_register[node.name]}")
         elif node.name in self.locals:
             op = "addi " if node.name in self.local_arrays else "ldw  "
@@ -972,24 +988,28 @@ class Generator:
         # access there has ever been.
         power = self.power_of_three(self.small_constant(node.right))
         if power is not None and node.op == "*":
-            self.expression(node.left)
-            if power != 0:
-                self.emit(f"shfi  a0, a0, {power}")
+            if power:
+                left = self.operand(node.left, "a0")
+                self.emit(f"shfi  a0, {left}, {power}")
+            else:
+                self.expression(node.left)
             return
 
         # Adding or subtracting a literal is one instruction with the number
         # inside it. Addressing is made of these: `x + 3`, `at - 1`, `p + PAD`.
         small = self.small_constant(node.right)
         if small is not None and node.op in ("+", "-"):
-            self.expression(node.left)
             if small:
-                self.emit(f"addi  a0, a0, {small if node.op == '+' else -small}")
+                left = self.operand(node.left, "a0")
+                self.emit(f"addi  a0, {left}, {small if node.op == '+' else -small}")
+            else:
+                self.expression(node.left)
             return
 
         if self.is_simple(node.right):
-            self.expression(node.left)
-            self.into(node.right, "t0")
-            self.emit(f"{instruction:<5} a0, a0, t0")
+            left = self.operand(node.left, "a0")
+            right = self.operand(node.right, "t0")
+            self.emit(f"{instruction:<5} a0, {left}, {right}")
             return
 
         # The other way round, when the operator does not mind which side is
@@ -997,8 +1017,8 @@ class Generator:
         # and the simple half joins it.
         if node.op in COMMUTATIVE and self.is_simple(node.left):
             self.expression(node.right)
-            self.into(node.left, "t0")
-            self.emit(f"{instruction:<5} a0, t0, a0")
+            left = self.operand(node.left, "t0")
+            self.emit(f"{instruction:<5} a0, {left}, a0")
             return
 
         self.expression(node.left)
