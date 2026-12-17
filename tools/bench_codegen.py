@@ -17,6 +17,37 @@ sys.path.insert(0, str(ROOT))
 import do
 
 
+def runtime_references(asm, sources):
+    """Estimate library code outside the direct symbol graph, without removing any."""
+    # tcomp marks each generated function with its name and name.return.
+    starts = {pc: name for name, pc in asm.labels.items() if name + ".return" in asm.labels}
+    edges = defaultdict(set)
+    sizes = Counter()
+    owner = None
+    for item in asm.items:
+        if item.address in starts:
+            source = sources.get(item.where.rsplit(":", 1)[0], "")
+            owner = starts[item.address] if source.startswith(("sw/ulib/", "sw/wlib/")) else None
+        if not item.mnemonic or not item.where.rsplit(":", 1)[0].endswith(".t27"):
+            owner = None
+        if owner:
+            sizes[owner] += 1
+        # Include all application code, assembly and data as roots. Operand
+        # names cover both calls and directly named addresses. Computed
+        # targets and arithmetic expressions make this a diagnostic only.
+        edges[owner].update(item.operands if item.mnemonic else item.data)
+    pending = list(edges[None])
+    seen = set()
+    while pending:
+        name = pending.pop()
+        if name in sizes and name not in seen:
+            seen.add(name)
+            pending.extend(edges[name])
+    return {"functions": len(sizes), "instructions": sizes.total(),
+            "unreferenced_functions": len(sizes) - len(seen),
+            "unreferenced_instructions": sum(n for k, n in sizes.items() if k not in seen)}
+
+
 def measure(directory):
     name, paths = do.program_sources(str(directory))
     sources = {p.as_posix(): p.relative_to(ROOT).as_posix() for p in paths}
@@ -41,6 +72,7 @@ def measure(directory):
         "opcodes": counts,
         "temporary_pushes": spills,
         "source_instructions": instructions,
+        "runtime": runtime_references(asm, sources),
         **timings,
     }
 
@@ -81,6 +113,9 @@ def main():
     total = sum(p["instructions"] for p in programs.values())
     repeated = sum(s["repeated"] for s in shared.values())
     print(f"{repeated:,} of {total:,} instructions attributed to repeated sources")
+    runtime = sum(p["runtime"]["instructions"] for p in programs.values())
+    unused = sum(p["runtime"]["unreferenced_instructions"] for p in programs.values())
+    print(f"{unused:,} of {runtime:,} runtime instructions outside the direct symbol graph")
     output.write_text(json.dumps({"programs": programs, "shared_sources": shared},
                                  indent=2, sort_keys=True), encoding="utf-8")
 

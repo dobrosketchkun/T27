@@ -131,6 +131,13 @@ times, instruction counts by opcode and source, and temporary pushes
 (`stw a0, sp, 0` in generated code). The repeated source count sums the
 instructions attributed to each file beyond its largest single copy.
 Relocation, data and alignment affect how much space a linker could save.
+The `runtime` section counts functions in `sw/ulib` and `sw/wlib`. Starting
+from all non-library code and data, it follows operands that name library
+functions, including transitively referenced helpers. The unreferenced count
+is an estimate. Computed targets and expressions can hide references, and
+even an unreachable application routine contributes its references. No code
+is removed by this analysis.
+
 Use `--coverage` on a guest workload to count instructions actually executed.
 
 For an instrumented terminal build, run
