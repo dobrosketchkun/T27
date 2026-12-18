@@ -96,6 +96,10 @@ var view_button = -1
 var menu = -1
 
 var status_text[81]
+var column_at = 0
+var column_digits = 0
+var column_left = 0
+var column_width = 0
 var heading[PATH_MAX_WORDS]
 
 const MENU_MOST = 9
@@ -144,6 +148,7 @@ func line_at(index) -> word {
 }
 
 func say(what) {
+    column_at = 0
     ui_copy(status_text, what)
     wid_label[status] = status_text
     ui_paint(status)
