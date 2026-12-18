@@ -601,8 +601,10 @@ func draw_text_glyph(c, x, y, ink_colour, paper_colour) -> word {
     if y + cell_h > draw_h {
         return cell_w
     }
+    // Only -1 requests transparency. Dark, balanced RGB colours can
+    // also be negative and still require an opaque background.
     if ufont != 0 {
-        if paper_colour < 0 {
+        if paper_colour == -1 {
             ui_transparent_glyph(3, glyph + font_first, x, y, ink_colour)
             return cell_w
         }
@@ -610,7 +612,7 @@ func draw_text_glyph(c, x, y, ink_colour, paper_colour) -> word {
         blit_copy(source, UFONT_CELL * PIXEL_TRYTES, draw_at(x, y), draw_stride, cell_w, cell_h)
         return cell_w
     }
-    if paper_colour >= 0 {
+    if paper_colour != -1 {
         blit_fill(draw_at(x, y), cell_w, cell_h, draw_stride, paper_colour)
     }
     var row = 0
@@ -690,7 +692,7 @@ func draw_atlas_glyph(c, x, y, top) {
 
 // The paper for a whole run, in one fill, clipped to what is being drawn on.
 func fill_text_paper(x, y, count, paper_colour) {
-    if paper_colour < 0 {
+    if paper_colour == -1 {
         return
     }
     if y < 0 {

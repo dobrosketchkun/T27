@@ -101,6 +101,13 @@ func main() {
     fill(6, 0, 6, 20, ui_choice)
     draw_text(0, 0, "A", ui_ink, -1)
     verify(pixel(0, 0) == ui_well && pixel(6, 0) == ui_choice)
+    // Dark selection paper is negative too. Only -1 is transparent.
+    let dark = ui_rgb(54, 74, 111)
+    verify(dark < -1)
+    fill(0, 0, cell_w, cell_h, ui_well)
+    draw_text(0, 0, " ", ui_ink, dark)
+    verify(pixel(0, 0) == dark && pixel(cell_w - 1, cell_h - 1) == dark)
+    check_cell(ui_ink, dark, "W")
     var normal[13] var state[13]
     verify(window_control(win_id, 0, normal) == 0)
     verify(window_control(win_id, 2, 0) == 0)
