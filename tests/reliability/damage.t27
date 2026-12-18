@@ -1,0 +1,49 @@
+// Exercise both queues for every legal window ID, independently of how
+// many full-size surfaces the test machine can allocate.
+var win_w[WIN_WINDOWS]
+var win_h[WIN_WINDOWS]
+var screen_dirty = 0
+
+func check_damage(ok, id) {
+    if ok == 0 {
+        puts("FAIL damage for window ") putnum(id) newline() exit(1)
+    }
+}
+
+func main() {
+    var id = 0
+    while id < WIN_WINDOWS {
+        win_w[id] = 100 + id
+        win_h[id] = 80 + id
+        let pending = id + WIN_WINDOWS
+        let first = id * DAMAGE_LIMIT
+        screen_dirty = 0
+        win_damage_pending(id, -4, -1, 12, 6)
+        win_damage_pending(id, 8, 0, 4, 5)
+        win_damage_pending(id, 2, 0, 3, 5)
+        check_damage(damage_count[pending] == 1 && damage_count[id] == 0 && screen_dirty == 0, id)
+        win_finished(id)
+        check_damage(damage_count[pending] == 0 && damage_count[id] == 1 && screen_dirty, id)
+        check_damage(damage_left[first] == 0 && damage_top[first] == 0, id)
+        check_damage(damage_right[first] == 12 && damage_bottom[first] == 5, id)
+        // Extend left and clip right without losing the earlier rectangle.
+        win_damage_rect(id, 90, 40, 60, 50 + id)
+        win_damage_pending(id, 80, 40, 10, 40 + id)
+        win_finished(id)
+        check_damage(damage_count[id] == 2 && damage_left[first + 1] == 80, id)
+        check_damage(damage_right[first + 1] == win_w[id] && damage_bottom[first + 1] == win_h[id], id)
+        // Overflow must repaint this window in full.
+        var n = 0
+        while n < DAMAGE_LIMIT {
+            win_damage_pending(id, 15 + n * 10, 20, 2, 2)
+            n = n + 1
+        }
+        win_finished(id)
+        check_damage(damage_count[id] == 1 && damage_count[pending] == 0, id)
+        check_damage(damage_left[first] == 0 && damage_top[first] == 0, id)
+        check_damage(damage_right[first] == win_w[id] && damage_bottom[first] == win_h[id], id)
+        id = id + 1
+    }
+    puts("damage checks passed\n")
+    exit(0)
+}

@@ -1,0 +1,87 @@
+// The first bank is ready to paint. Program drawing accumulates in the
+// second bank until present, without blocking earlier finished work.
+// Bounds are local to the window and exclusive on the right and bottom.
+const DAMAGE_LIMIT = 4
+var damage_count[WIN_WINDOWS * 2]
+var damage_left[WIN_WINDOWS * 2 * DAMAGE_LIMIT]
+var damage_top[WIN_WINDOWS * 2 * DAMAGE_LIMIT]
+var damage_right[WIN_WINDOWS * 2 * DAMAGE_LIMIT]
+var damage_bottom[WIN_WINDOWS * 2 * DAMAGE_LIMIT]
+
+func damage_add(bank, x, y, right, bottom) {
+    // Remainders are centred, so bank % WIN_WINDOWS can be negative.
+    var id = bank
+    if id >= WIN_WINDOWS { id = id - WIN_WINDOWS }
+    if x < 0 { x = 0 }
+    if y < 0 { y = 0 }
+    let width = win_w[id] let height = win_h[id]
+    if right > width { right = width }
+    if bottom > height { bottom = height }
+    if right <= x || bottom <= y { return }
+
+    let first = bank * DAMAGE_LIMIT
+    if x == 0 && y == 0 && right == width && bottom == height {
+        damage_count[bank] = 0
+    }
+    let end = first + damage_count[bank]
+    var i = first
+    while i < end {
+        let l = damage_left[i] let t = damage_top[i]
+        let r = damage_right[i] let b = damage_bottom[i]
+        if x >= l && y >= t && right <= r && bottom <= b { return }
+        // Join adjacent text cells and rows. Avoid turning a thin L into
+        // a page-sized copy just because the two strips touch.
+        if x <= r && y <= b && right >= l && bottom >= t {
+            // Overlapping or adjacent spans of the same row merge exactly.
+            if y == t && bottom == b {
+                if x < l { damage_left[i] = x }
+                if right > r { damage_right[i] = right }
+                return
+            }
+            var left = l var top = t var rx = r var by = b
+            if x < l { left = x }
+            if y < t { top = y }
+            if right > r { rx = right }
+            if bottom > b { by = bottom }
+            if (rx - left) * (by - top) <= (r - l) * (b - t) + (right - x) * (bottom - y) {
+                damage_left[i] = left damage_top[i] = top
+                damage_right[i] = rx damage_bottom[i] = by
+                return
+            }
+        }
+        i = i + 1
+    }
+    if damage_count[bank] == DAMAGE_LIMIT {
+        i = first
+        damage_count[bank] = 0
+        x = 0 y = 0 right = win_w[id] bottom = win_h[id]
+    }
+    damage_left[i] = x damage_top[i] = y
+    damage_right[i] = right damage_bottom[i] = bottom
+    damage_count[bank] = damage_count[bank] + 1
+}
+
+func win_damage_rect(id, x, y, w, h) {
+    if id < 0 { return }
+    damage_add(id, x, y, x + w, y + h)
+    screen_dirty = 1
+}
+
+func win_damage_pending(id, x, y, w, h) {
+    if id < 0 { return }
+    damage_add(id + WIN_WINDOWS, x, y, x + w, y + h)
+}
+
+func win_finished(id) {
+    if id < 0 { return }
+    let bank = id + WIN_WINDOWS
+    if damage_count[bank] == 0 { return }
+    var i = bank * DAMAGE_LIMIT
+    let end = i + damage_count[bank]
+    while i < end {
+        damage_add(id, damage_left[i], damage_top[i], damage_right[i], damage_bottom[i])
+        screen_dirty = 1
+        i = i + 1
+    }
+    damage_count[bank] = 0
+}

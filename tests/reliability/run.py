@@ -94,6 +94,8 @@ if __name__ == "__main__":
         or guest_test("sw/user/cp", "cp.t27", "diskquota", "disk reserve checks passed")
         or guest_test("sw/user/grow", "grow.t27", "memory", "memory checks passed",
                       assembly_files=(do.KERNEL / "clear.tasm",))
+        or guest_test("sw/user/grow", "grow.t27", "damage", "damage checks passed",
+                      extra=(do.KERNEL / "damage.t27").read_text(encoding="utf-8"))
         or guest_test("sw/user/grow", "grow.t27", "translate", "translation checks passed",
                       extra=(do.KERNEL / "user_read.t27").read_text(encoding="utf-8"),
                       assembly_files=(do.KERNEL / "translate.tasm", do.KERNEL / "clear.tasm"))
