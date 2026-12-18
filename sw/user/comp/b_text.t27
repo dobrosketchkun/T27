@@ -164,12 +164,12 @@ func read_source(path) -> word {
 // ── the assembly being written ───────────────────────────────────────────
 //
 // Lines, because the pass that fixes up branches too far to reach has to
-// count them and put more between them. Characters go in one pool and a line
-// is a place in it and a length.
-
-var out_chars = 0
-var out_used = 0
-var out_room = 0
+// count them and put more between them. Finished lines keep stable
+// pointers into blocks owned for the lifetime of this compilation.
+const OUTPUT_BLOCK = 65536
+var out_block = 0
+var out_cursor = 0
+var out_end = 0
 
 var line_start = 0                      // one entry a line
 var line_len = 0
@@ -178,26 +178,23 @@ var line_room = 0
 
 var building = 0                        // where the line being written began
 
-func out_room_for(more) {
-    if out_used + more <= out_room {
-        return
-    }
-    var bigger = out_room + divide(out_room, 2)
-    if bigger < out_used + more {
-        bigger = out_used + more
-    }
-    if bigger < 65536 {
-        bigger = 65536
-    }
-    let fresh = alloc(bigger * 3)
+// Move only the unfinished line. If a single line fills its own
+// block, grow it geometrically and return the superseded block.
+func extend_output() {
+    let used = out_cursor - building
+    var room = OUTPUT_BLOCK * 3
+    if used * 2 > room { room = used * 2 }
+    let fresh = alloc(room)
     var i = 0
-    while i < out_used {
-        @(fresh + i * 3) = @(out_chars + i * 3)
-        i = i + 1
+    while i < used {
+        @(fresh + i) = @(building + i)
+        i = i + 3
     }
-    free(out_chars)
-    out_chars = fresh
-    out_room = bigger
+    if building == out_block { free(out_block) }
+    out_block = fresh
+    building = fresh
+    out_cursor = fresh + used
+    out_end = fresh + room
 }
 
 func line_room_for(more) {
@@ -226,9 +223,9 @@ func line_room_for(more) {
 }
 
 func put_char(c) {
-    out_room_for(1)
-    @(out_chars + out_used * 3) = c
-    out_used = out_used + 1
+    if out_cursor == out_end { extend_output() }
+    @out_cursor = c
+    out_cursor = out_cursor + 3
 }
 
 func put_text(s) {
@@ -282,7 +279,7 @@ func put_number(n) {
 
 // String and word literals are collected as they are met and written out
 // after everything else, so a line can be sent to either list. The characters
-// share one pool either way; only the order of the lines differs.
+// share the same blocks; only the order of the lines differs.
 var to_data = 0
 
 var dline_start = 0
@@ -317,20 +314,23 @@ func dline_room_for(more) {
 
 // A line begins, and ends when the next one does.
 func begin_line() {
-    building = out_used
+    building = out_cursor
 }
 
 func end_line() {
+    // Keep the newline adjacent for output, outside the length inspected
+    // by branch relaxation. put_char may relocate this unfinished line.
+    put_char(10)
     if to_data != 0 {
         dline_room_for(1)
         @(dline_start + dline_count * 3) = building
-        @(dline_len + dline_count * 3) = out_used - building
+        @(dline_len + dline_count * 3) = (out_cursor - building) / 3 - 1
         dline_count = dline_count + 1
         return
     }
     line_room_for(1)
     @(line_start + line_count * 3) = building
-    @(line_len + line_count * 3) = out_used - building
+    @(line_len + line_count * 3) = (out_cursor - building) / 3 - 1
     line_count = line_count + 1
 }
 
@@ -355,7 +355,7 @@ func flush_data() {
 }
 
 func line_text(i) -> word {
-    return out_chars + @(line_start + i * 3) * 3
+    return @(line_start + i * 3)
 }
 
 func line_size(i) -> word {

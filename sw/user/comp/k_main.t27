@@ -11,12 +11,6 @@ extern var spec_symbols                 // the names spec/ defines, and their
 extern var spec_symbol_name             // values: device addresses, system
 extern var spec_symbol_value            // call numbers, key codes, sizes
 
-const WRITE_CHUNK = 486
-
-var flush_buffer[WRITE_CHUNK]
-var flush_used = 0
-var out_fd = 0
-
 func usage() {
     warn("usage: comp [--prune] <source.t27>... <output.tasm>")
     newline()
@@ -274,47 +268,28 @@ func emit_global(n) {
 
 // ── writing it out ───────────────────────────────────────────────────────
 
-func flush_out() {
-    if flush_used > 0 {
-        if write(out_fd, flush_buffer, flush_used) != flush_used {
-            warn("comp: cannot write the output -- is there room on the disk?")
-            newline()
-            failed = 1
-        }
-        flush_used = 0
-    }
-}
-
-func write_char(c) {
-    flush_buffer[flush_used] = c
-    flush_used = flush_used + 1
-    if flush_used >= WRITE_CHUNK {
-        flush_out()
-    }
-}
-
+// Adjacent lines can go straight to write, which handles short sector
+// writes. Pruning, data and relaxed branches can change their order.
 func write_output(path) -> word {
-    out_fd = open(path, OPEN_WRITE)
-    if out_fd < 0 {
-        return -1
-    }
+    let fd = open(path, OPEN_WRITE)
+    if fd < 0 { return -1 }
     var i = 0
     while i < line_count {
-        let p = line_text(i)
-        let n = line_size(i)
-        var k = 0
-        while k < n {
-            write_char(@(p + k * 3))
-            k = k + 1
-        }
-        write_char(10)
+        let start = line_text(i)
+        var count = line_size(i) + 1
         i = i + 1
+        while i < line_count && line_text(i) == start + count * 3 {
+            count = count + line_size(i) + 1
+            i = i + 1
+        }
+        if write(fd, start, count) != count {
+            close(fd)
+            warn("comp: cannot write the output -- is there room on the disk?")
+            newline()
+            return -1
+        }
     }
-    flush_out()
-    close(out_fd)
-    if failed != 0 {
-        return -1
-    }
+    close(fd)
     return 0
 }
 

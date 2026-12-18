@@ -236,10 +236,14 @@ func sum(n) -> word { return n + other::BASE }
         "func f() {} func main() { let x = f() }",
     ]
     invalid.append("func main() {} func unused() { missing() }")
+    # An inline assembly line larger than two output blocks, followed by
+    # enough instructions to force the enclosing branch out of range.
+    body = ";" + "abcdefgh" * 17000 + r"\nnop" * 400
+    wide = 'func main() { var flag = 0 if flag { asm "' + body + '" } }'
     callback = 'func main() { asm "call helper" } func helper() {}'
     image = do._guest_disk(["sh", "comp", "asm", "crashes"],
                            [("fault.t27", FAULT), ("oracle.t27", source), ("rt.t27", runtime), ("rt.tasm", storage),
-                            ("callback.t27", callback)]
+                            ("callback.t27", callback), ("wide.t27", wide)]
                            + [(name[6:], text) for name, text in modules]
                            + [(f"bad{i}.t27", text) for i, text in enumerate(invalid)])
     tas = do.tas_module()
@@ -254,6 +258,7 @@ func sum(n) -> word { return n + other::BASE }
     image = mkimage.install(image, "host-fault", tas.to_texe(fault_memory, fault_asm.entry()), True)
     script = "".join(f"comp --prune /apps/bad{i}.t27 bad{i}.tasm\n" for i in range(len(invalid)))
     script += "comp --prune /apps/callback.t27 callback.tasm\n"
+    script += "comp /apps/wide.t27 wide.tasm\n"
     inputs = " ".join(path for path, _ in pairs)
     script += (f"comp {inputs} oracle.tasm\n"
               f"comp --prune {inputs} small.tasm\n"
@@ -273,6 +278,8 @@ func sum(n) -> word { return n + other::BASE }
     if do._guest_text(tree, "oracle.tasm") != do.tcomp_module().compile_sources(pairs):
         print("FAIL host/guest assembly differs for semantic oracle")
         return 1
+    wide_code = do.tcomp_module().compile_sources([("/apps/wide.t27", wide)])
+    assert ".far" in wide_code and do._guest_text(tree, "wide.tasm") == wide_code
     callback_code = do._guest_text(tree, "callback.tasm")
     if "helper:" not in callback_code or callback_code != do.tcomp_module().compile_sources(
             [("/apps/callback.t27", callback)], prune=True):
