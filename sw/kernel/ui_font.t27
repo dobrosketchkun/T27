@@ -4,9 +4,10 @@ var ui_appearance = 0
 var ufont = 0
 var ufont_words = 0
 var ufont_cache = 0
-var ufont_next = 0
+var ufont_next[UFONT_CACHE]     // indexed by the first slot of a bucket
+var ufont_tables[UFONT_STYLES]
+var ufont_heights[UFONT_STYLES]
 var ufont_keys[UFONT_CACHE * 4]
-var ufont_valid[UFONT_CACHE]
 var ufont_text[243]
 
 func load_ui_font() -> word {
@@ -28,6 +29,9 @@ func load_ui_font() -> word {
         let style_data = storage + (UFONT_HEADER_WORDS + style * UFONT_STYLE_WORDS) * 3
         let height = @style_data let table = @(style_data + 3)
         if height <= 0 || height > UFONT_CELL || table < 0 || table + UFONT_COUNT * UFONT_ENTRY_WORDS > size { return -1 }
+        // Bounds are checked before forming the absolute pointers.
+        ufont_tables[style] = storage + (table - UFONT_FIRST * UFONT_ENTRY_WORDS) * 3
+        ufont_heights[style] = height
         var glyph = 0
         while glyph < UFONT_COUNT {
             let entry = storage + (table + glyph * UFONT_ENTRY_WORDS) * 3
@@ -61,12 +65,11 @@ func load_ui_font() -> word {
     return 0
 }
 
-func ui_font_height(style) -> word { return @(ufont + (UFONT_HEADER_WORDS + style * UFONT_STYLE_WORDS) * 3) }
+func ui_font_height(style) -> word { return ufont_heights[style] }
 func ui_font_entry(style, character) -> word {
     var c = character
     if c < UFONT_FIRST || c >= UFONT_FIRST + UFONT_COUNT { c = 63 }
-    let table = @(ufont + (UFONT_HEADER_WORDS + style * UFONT_STYLE_WORDS + 1) * 3)
-    return ufont + (table + (c - UFONT_FIRST) * UFONT_ENTRY_WORDS) * 3
+    return ufont_tables[style] + c * UFONT_ENTRY_WORDS * 3
 }
 
 func ui_blend(ink_colour, paper_colour, coverage) -> word {
@@ -76,16 +79,55 @@ func ui_blend(ink_colour, paper_colour, coverage) -> word {
     return rgb(r, g, b)
 }
 
-func ui_cached_glyph(style, character, ink_colour, paper_colour) -> word {
-    let entry = ui_font_entry(style, character)
-    let first = floor_rem(entry / 3 + ink_colour + paper_colour + style, UFONT_CACHE / 4) * 4
+// Four recent ink/paper pairs also cover the console's alternating
+// normal and reverse-video atlas builds. Only opaque draws use this table.
+var shade_inks[4]
+var shade_papers[4]
+const SHADE_LEVELS = UFONT_ALPHA + 1
+var shade_values[4 * SHADE_LEVELS]
+var shade_count = 0
+var shade_next = 0
+
+func ui_shades(ink_colour, paper_colour) -> word {
+    var i = 0
+    while i < shade_count {
+        if shade_inks[i] == ink_colour && shade_papers[i] == paper_colour {
+            return shade_values + i * SHADE_LEVELS * 3
+        }
+        i = i + 1
+    }
+    i = shade_next
+    shade_next = shade_next + 1
+    if shade_next == 4 { shade_next = 0 }
+    if shade_count < 4 { shade_count = shade_count + 1 }
+    shade_inks[i] = ink_colour shade_papers[i] = paper_colour
+    let shades = shade_values + i * SHADE_LEVELS * 3
+    var alpha = 0
+    while alpha <= UFONT_ALPHA {
+        shades[alpha] = ui_blend(ink_colour, paper_colour, alpha)
+        alpha = alpha + 1
+    }
+    return shades
+}
+
+func ui_cached_glyph(style, entry, ink_colour, paper_colour) -> word {
+    let bucket = floor_rem(entry / 3 + ink_colour + paper_colour + style, UFONT_CACHE / 4)
+    let first = bucket * 4
     var index = first
-    while index < first + 4 {
-        let probe = ufont_keys + index * 12
-        if ufont_valid[index] && @probe == entry && @(probe + 3) == style && @(probe + 6) == ink_colour && @(probe + 9) == paper_colour { return ufont_cache + index * UFONT_CELL * UFONT_CELL * PIXEL_TRYTES }
+    let end = first + 4
+    var probe = ufont_keys + first * 12
+    // A validated font entry is never address zero, the unused key.
+    while index < end {
+        if @probe == entry && @(probe + 3) == style && @(probe + 6) == ink_colour && @(probe + 9) == paper_colour {
+            return ufont_cache + index * UFONT_CELL * UFONT_CELL * PIXEL_TRYTES
+        }
+        probe = probe + 12
         index = index + 1
     }
-    index = first + floor_rem(ufont_next, 4) ufont_next = floor_rem(ufont_next + 1, UFONT_CACHE)
+    // A miss in one bucket must not advance the victim in another.
+    let victim = ufont_next[first]
+    index = first + victim
+    if victim == 3 { ufont_next[first] = 0 } else { ufont_next[first] = victim + 1 }
     let key = ufont_keys + index * 12
     @key = entry @(key + 3) = style @(key + 6) = ink_colour @(key + 9) = paper_colour
     let base = ufont_cache + index * UFONT_CELL * UFONT_CELL * PIXEL_TRYTES
@@ -93,9 +135,7 @@ func ui_cached_glyph(style, character, ink_colour, paper_colour) -> word {
     let height = ui_font_height(style)
     blit_fill(base, UFONT_CELL, height, stride, paper_colour)
     var row = 0 var next = ufont + @(entry + 6) * 3
-    var shades[27]
-    var alpha = 0
-    while alpha <= UFONT_ALPHA { shades[alpha] = ui_blend(ink_colour, paper_colour, alpha) alpha = alpha + 1 }
+    let shades = ui_shades(ink_colour, paper_colour)
     while row < height {
         var x = 0
         while 1 {
@@ -107,7 +147,6 @@ func ui_cached_glyph(style, character, ink_colour, paper_colour) -> word {
         }
         row = row + 1
     }
-    ufont_valid[index] = 1
     return base
 }
 
@@ -127,7 +166,7 @@ func ui_font_run(operation, params) -> word {
         let advance = @entry
         if width + advance > limit { break }
         if operation == 1 {
-            let source = ui_cached_glyph(style, character, ink_colour, paper_value)
+            let source = ui_cached_glyph(style, entry, ink_colour, paper_value)
             if clip(x + width, y, advance, height) == 0 {
                 blit_copy(source + (clip_y - y) * UFONT_CELL * PIXEL_TRYTES + (clip_x - x - width) * PIXEL_TRYTES,
                     UFONT_CELL * PIXEL_TRYTES, draw_at(clip_x, clip_y), draw_stride, clip_w, clip_h)

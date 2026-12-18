@@ -141,9 +141,10 @@ func render_atlas() {
 func ensure_glyph(glyph) {
     if glyph_ready[glyph] { return }
     if ufont != 0 {
-        var source = ui_cached_glyph(3, glyph + font_first, ink, paper)
+        let entry = ui_font_entry(3, glyph + font_first)
+        var source = ui_cached_glyph(3, entry, ink, paper)
         blit_copy(source, UFONT_CELL * PIXEL_TRYTES, atlas_at(glyph * cell_w, 0), atlas_stride, cell_w, cell_h)
-        source = ui_cached_glyph(3, glyph + font_first, paper, ink)
+        source = ui_cached_glyph(3, entry, paper, ink)
         blit_copy(source, UFONT_CELL * PIXEL_TRYTES, atlas_at(glyph * cell_w, cell_h), atlas_stride, cell_w, cell_h)
         glyph_ready[glyph] = 1
         return
@@ -605,7 +606,7 @@ func draw_text_glyph(c, x, y, ink_colour, paper_colour) -> word {
             ui_transparent_glyph(3, glyph + font_first, x, y, ink_colour)
             return cell_w
         }
-        let source = ui_cached_glyph(3, glyph + font_first, ink_colour, paper_colour)
+        let source = ui_cached_glyph(3, ui_font_entry(3, glyph + font_first), ink_colour, paper_colour)
         blit_copy(source, UFONT_CELL * PIXEL_TRYTES, draw_at(x, y), draw_stride, cell_w, cell_h)
         return cell_w
     }
