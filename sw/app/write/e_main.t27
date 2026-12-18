@@ -58,6 +58,49 @@ func redraw_all() {
     present()
 }
 
+// A one-character edit in a paragraph that stays on one visible row
+// with wrapping enabled leaves all other rows and both bars unchanged.
+// A line split or join invalidates the entire layout in remember().
+func redraw_character(before) -> word {
+    if wrapping == 0 || selection_shown || layout_dirty != caret_line { return 0 }
+    if document_error || shown_count >= SHOWN_MAX { return 0 }
+    if layout_width != page_cols || layout_wrap != wrapping { return 0 }
+    let size = row_len[caret_line]
+    if before > page_cols || size > page_cols || left_col != 0 { return 0 }
+    if size != before + 1 && size != before - 1 { return 0 }
+    let row = layout_first[caret_line]
+    if row != caret_drawn_row || row < top_shown || row >= top_shown + page_rows { return 0 }
+    if row >= shown_count || shown_line[row] != caret_line || shown_from[row] != 0 { return 0 }
+    if update_paragraph(caret_line) == 0 { return 0 }
+    layout_dirty = -1
+    let x = page_x + caret_col * cell_w
+    let y = page_y + (row - top_shown) * cell_h
+    let remaining = size - caret_col
+    draw_on(win_id)
+    run_line = caret_line
+    // The caret can obscure the first displaced glyph. Move the cells
+    // beyond it and repaint that glyph from the updated document.
+    if size > before {
+        if remaining > 1 {
+            copy_rect(x, y, x + cell_w, y, (remaining - 1) * cell_w, cell_h)
+        }
+        var count = 1
+        if remaining > 0 { count = 2 }
+        put_run(x - cell_w, y, caret_col - 1, count, ui_ink, ui_well)
+    } else {
+        if remaining > 1 {
+            copy_rect(x + 2 * cell_w, y, x + cell_w, y, (remaining - 1) * cell_w, cell_h)
+        }
+        if remaining > 0 { put_run(x, y, caret_col, 1, ui_ink, ui_well) }
+        // Include the old end-of-line caret when backspacing at the end.
+        fill(page_x + size * cell_w, y, cell_w + 2, cell_h, ui_well)
+    }
+    draw_caret()
+    show_where()
+    present()
+    return 1
+}
+
 // After an edit. The expensive thing an editor does is drawing, so this works
 // out how little of the page has to be drawn again: usually the one display
 // line the caret is on, and the one it came from.

@@ -92,6 +92,22 @@ def run(image=None):
     assert max(abs(a-b) for a,b in zip(Image.open(shot).getpixel((383, 19)), (232, 238, 247))) <= 2
     shot, _, tree, _ = launch("desktop-dark-reboot", settings, source=dark_disk, frames=600)
     assert locate(shot, "Interface text", style=1, ink=(232, 238, 247))
+
+    # Insert and delete in the middle across column 9. Force a full repaint
+    # by selecting everything and returning to exactly the same position.
+    left = key(isa.KEY_LEFT)
+    edited = start + "old" + "\x01" + "abcdefXYZ" + left * 3 + "ghijk"
+    edited += "q\x08" + key(isa.KEY_DELETE)
+    quick, _, _, _ = launch("write-edit", edited, source=dark_disk, frames=700)
+    selected, _, _, _ = launch("write-selection", edited + "\x01", source=dark_disk, frames=700)
+    full, _, _, _ = launch("write-repaint", edited + "\x01" + key(isa.KEY_RIGHT) + left * 2,
+                           source=dark_disk, frames=700)
+    assert locate(quick, "Native | line 1, column 12", style=1, ink=(232, 238, 247))
+    # The first cell of the selection uses opaque dark blue paper.
+    origin = locate(selected, "abcdefghijkYZ", style=3, ink=(232, 238, 247))
+    assert origin and Image.open(selected).getpixel(origin) == (54, 74, 111)
+    assert Image.open(quick).tobytes() == Image.open(full).tobytes()
+
     workspace_keys = settings + controls + "\0" * 80 + spaced.join(["\t", "\t", "\r"])
     shot, _, tree, _ = launch("desktop-workspace", workspace_keys, frames=1100)
     assert "settings" in do._guest_text(tree["settings"][1], "workspace")

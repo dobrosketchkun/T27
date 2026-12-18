@@ -141,10 +141,13 @@ func a_key_arrived() {
         return
     }
     let was = changed
+    let single = (ui_key >= 32 || ui_key == 8 || ui_key == KEY_DELETE) && has_selection() == 0
+    let before = row_len[caret_line]
     if typed(ui_key) != 0 {
         if was == 0 {
             set_title()
         }
+        if single && redraw_character(before) { return }
     }
     after_change()
 }
