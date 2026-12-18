@@ -56,10 +56,34 @@ func check_image_rows() {
     verify(draw_image(win_w - 1, 2, 5, 1, source) == 0)
     verify(pixel(win_w - 1, 2) == source[0] % 387420489 && pixel(0, 3) == 765432)
 }
+// Compare the cached cell with per-pixel blending over uniform paper.
+// Alternate both colours and revisit the same glyph after other misses.
+func check_cell(ink, paper, letter) {
+    var params[7]
+    params[2] = letter params[3] = ink params[4] = paper
+    params[5] = 3 params[6] = cell_w
+    verify(interface_text(1, params) == cell_w)
+    fill(cell_w, 0, cell_w, cell_h, paper)
+    draw_text(cell_w, 0, letter, ink, -1)
+    var y = 0
+    while y < cell_h {
+        var x = 0
+        while x < cell_w {
+            verify(pixel(x, y) == pixel(x + cell_w, y))
+            x = x + 1
+        }
+        y = y + 1
+    }
+}
+
 func main() {
     verify(ui_open("Desktop contract verification", 500, 300) >= 0)
     check_dialogs()
     check_image_rows()
+    check_cell(ui_ink, ui_well, "W")
+    check_cell(ui_ink, ui_choice, "A")
+    check_cell(ui_dim, ui_choice, "W")
+    check_cell(ui_ink, ui_well, "W")
     var params[7]
     params[2] = "iii" params[6] = 1000
     let narrow = interface_text(0, params)

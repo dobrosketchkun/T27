@@ -42,7 +42,10 @@ func load_ui_font() -> word {
                     let run = @(storage + next * 3) next = next + 1
                     if run == 0 { break }
                     if run < 27 { return -1 }
-                    used = used + floor_div(run, 27)
+                    // Runs encode 27 * length + coverage (0..26). Center
+                    // coverage on zero before T27 rounds to the nearest
+                    // quotient. This also holds at both coverage extremes.
+                    used = used + (run - 13) / 27
                     if used > width { return -1 }
                 }
                 if used != width { return -1 }
@@ -89,16 +92,16 @@ func ui_cached_glyph(style, character, ink_colour, paper_colour) -> word {
     let stride = UFONT_CELL * PIXEL_TRYTES
     let height = ui_font_height(style)
     blit_fill(base, UFONT_CELL, height, stride, paper_colour)
-    var row = 0 var next = @(entry + 6)
+    var row = 0 var next = ufont + @(entry + 6) * 3
     var shades[27]
     var alpha = 0
     while alpha <= UFONT_ALPHA { shades[alpha] = ui_blend(ink_colour, paper_colour, alpha) alpha = alpha + 1 }
     while row < height {
         var x = 0
         while 1 {
-            let run = @(ufont + next * 3) next = next + 1
+            let run = @next next = next + 3
             if run == 0 { break }
-            let count = floor_div(run, 27) let coverage = floor_rem(run, 27)
+            let count = (run - 13) / 27 let coverage = run - count * 27
             if coverage > 0 { blit_fill(base + row * stride + x * PIXEL_TRYTES, count, 1, stride, shades[coverage]) }
             x = x + count
         }
@@ -164,13 +167,14 @@ func sys_ui_text(slot, operation, address) -> word {
 // Opaque runs use the glyph cache; applications should supply their known paper.
 func ui_transparent_glyph(style, character, x, y, ink_colour) {
     let entry = ui_font_entry(style, character)
-    var offset = @(entry + 6) var row = 0
-    while row < ui_font_height(style) {
+    var next = ufont + @(entry + 6) * 3 var row = 0
+    let height = ui_font_height(style)
+    while row < height {
         var column = 0
         while 1 {
-            let run = @(ufont + offset * 3) offset = offset + 1
+            let run = @next next = next + 3
             if run == 0 { break }
-            let count = floor_div(run, 27) let coverage = floor_rem(run, 27)
+            let count = (run - 13) / 27 let coverage = run - count * 27
             if coverage == UFONT_ALPHA {
                 blit_fill(draw_at(x + column, y + row), count, 1, draw_stride, ink_colour)
             } else {
