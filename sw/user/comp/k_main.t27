@@ -337,6 +337,13 @@ func main() {
         prune = 1
         i = 2
     }
+    // One slot per input, excluding the options and output path.
+    // read_source initializes all four entries for each file.
+    let stride = (count - 1 - i) * 3
+    file_start = alloc(4 * stride)
+    file_name = file_start + stride
+    file_namespace = file_name + stride
+    file_started = file_namespace + stride
     while i < count - 1 {
         arg(i, scratch, PATH_WORDS)
         if read_source(lasting_copy(scratch)) < 0 {

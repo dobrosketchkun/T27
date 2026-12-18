@@ -132,10 +132,8 @@ func read_source(path) -> word {
     if fd < 0 {
         return -1
     }
-    if file_count >= MAX_FILES {
-        close(fd)
-        return -1
-    }
+    file_namespace[file_count] = 0
+    file_started[file_count] = 0
     file_start[file_count] = text_length
     file_name[file_count] = path
     file_count = file_count + 1

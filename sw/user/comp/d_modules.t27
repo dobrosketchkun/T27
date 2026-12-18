@@ -1,7 +1,7 @@
 // Namespace declarations are file-scoped. Qualified references are explicit,
 // including inside the defining module; assembly labels use a dot separator.
-var file_namespace[MAX_FILES]
-var file_started[MAX_FILES]
+var file_namespace = 0
+var file_started = 0
 
 func qualify_token(name, prefix) {
     let size = length_of_token(prefix) + 1 + length_of_token(name)

@@ -218,6 +218,9 @@ const BASE = 7
 func sum(n) -> word { return n + other::BASE }
 ''')]
     source += "\nfunc dead_a() { dead_b() } func dead_b() { dead_a() }\n"
+    # Exercise module state and source locations beyond the old 32-file
+    # limit on both compilers, independently of the kernel's file count.
+    modules = [(f"/apps/m{i}", f"module m{i}\nconst BASE = {i}\n") for i in range(32)] + modules
     pairs = modules + [("/apps/oracle.t27", source), ("/apps/rt.t27", runtime)]
     invalid = [
         "func main() { var a[0] }",
@@ -251,8 +254,9 @@ func sum(n) -> word { return n + other::BASE }
     image = mkimage.install(image, "host-fault", tas.to_texe(fault_memory, fault_asm.entry()), True)
     script = "".join(f"comp --prune /apps/bad{i}.t27 bad{i}.tasm\n" for i in range(len(invalid)))
     script += "comp --prune /apps/callback.t27 callback.tasm\n"
-    script += ("comp /apps/calc.t27 /apps/other.t27 /apps/oracle.t27 /apps/rt.t27 oracle.tasm\n"
-              "comp --prune /apps/calc.t27 /apps/other.t27 /apps/oracle.t27 /apps/rt.t27 small.tasm\n"
+    inputs = " ".join(path for path, _ in pairs)
+    script += (f"comp {inputs} oracle.tasm\n"
+              f"comp --prune {inputs} small.tasm\n"
               "asm small.tasm /apps/rt.tasm guest-oracle\n"
               "host-oracle\nguest-oracle\n"
               "comp /apps/fault.t27 fault.tasm\n"

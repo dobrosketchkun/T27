@@ -52,7 +52,6 @@ var init_room = 0
 // Every file in one run of words, as in the assembler: a name is an address
 // into it and a length, and nothing is copied out.
 
-const MAX_FILES = 32
 const PATH_WORDS = 240
 
 var text = 0
@@ -60,8 +59,8 @@ var text_length = 0
 var text_room = 0
 
 var file_count = 0
-var file_start[MAX_FILES]
-var file_name[MAX_FILES]                // a lasting copy of the path
+var file_start = 0
+var file_name = 0                // a lasting copy of the path
 
 // ── tokens ───────────────────────────────────────────────────────────────
 
