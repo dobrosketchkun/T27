@@ -201,6 +201,11 @@ push sequence. They exclude frame allocation and register saves.
 Small sample differences can be noise. The script requires exactly one
 user page table with samples in both buffer initialization functions.
 
+Use `tools/bench_write.py --repaint` to measure 12 Select All and Right
+Arrow cycles after warming the selection and normal glyphs. Both runs
+end with the same caret position. The benchmark compares the complete
+screenshots and reports the extra instructions for all 12 cycles.
+
 Native runs use operating-system randomness by default. The raw WASM interface
 has no system entropy source and refuses entropy reads unless explicitly seeded.
 Snapshot format 2 records this mode; older snapshots are rejected. ISA 2.1 also
