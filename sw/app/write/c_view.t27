@@ -214,7 +214,7 @@ func draw_shown(which, y) {
         var number[12]
         ui_number(number, 0, l + 1)
         fill(wid_x[page] + LIST_EDGE, y, cell_w * gutter_cells, cell_h, ui_face)
-        if shown_from[which] == 0 { draw_text(page_x - cell_w - length_of(number) * cell_w, y, number, ui_dim, -1) }
+        if shown_from[which] == 0 { draw_text(page_x - cell_w - length_of(number) * cell_w, y, number, ui_dim, ui_face) }
     }
     let start = shown_from[which] + left_col
     var run = shown_length(which)
