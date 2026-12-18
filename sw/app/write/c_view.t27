@@ -279,12 +279,16 @@ func draw_shown(which, y) {
 var run_line = 0
 
 func put_run(x, y, at, count, ink, paper) {
+    let source = line_at(run_line) + at * 3
+    // A complete suffix already has its terminating zero. Never modify
+    // shared document storage to terminate a selected or wrapped slice.
+    if at + count == row_len[run_line] && source[count] == 0 {
+        draw_text(x, y, source, ink, paper)
+        return
+    }
     var i = 0
-    while i < count {
-        if i >= COLUMNS - 1 {
-            break
-        }
-        piece[i] = @(line_at(run_line) + (at + i) * 3)
+    while i < count && i < COLUMNS - 1 {
+        piece[i] = source[i]
         i = i + 1
     }
     piece[i] = 0

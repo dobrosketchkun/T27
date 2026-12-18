@@ -96,19 +96,15 @@ func show_where() {
         say("cannot fit or read text; document kept")
         return
     }
-    ui_copy(status_text, "Native | line ")
-    ui_number(status_text, ui_append(status_text, ""), caret_line + 1)
-    ui_append(status_text, ", column ")
-    ui_number(status_text, ui_append(status_text, ""), caret_col + 1)
-    ui_append(status_text, "   of ")
-    ui_number(status_text, ui_append(status_text, ""), line_count)
-    ui_append(status_text, " lines")
-    if wrapping != 0 {
-        ui_append(status_text, "   wrapped")
-    }
-    if changed != 0 {
-        ui_append(status_text, "   not saved")
-    }
+    var at = ui_copy(status_text, "Native | line ")
+    at = ui_number(status_text, at, caret_line + 1)
+    at = at + ui_copy(status_text + at * 3, ", column ")
+    at = ui_number(status_text, at, caret_col + 1)
+    at = at + ui_copy(status_text + at * 3, "   of ")
+    at = ui_number(status_text, at, line_count)
+    at = at + ui_copy(status_text + at * 3, " lines")
+    if wrapping { at = at + ui_copy(status_text + at * 3, "   wrapped") }
+    if changed { ui_copy(status_text + at * 3, "   not saved") }
     wid_label[status] = status_text
     ui_paint(status)
 }
