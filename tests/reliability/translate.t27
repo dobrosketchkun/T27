@@ -1,6 +1,56 @@
 // Link the kernel walker into a guest test with synthetic page tables.
 // Only the table addresses are dereferenced. No privileged access is needed.
-extern func user_translate
+func check_read(ok) {
+    if ok == 0 { puts("FAIL user string read\n") exit(1) }
+}
+
+func check_strings(first, second, third) {
+    let bias = (PAGE_ENTRIES - 1) / 2
+    let edge = (PAGE_TRYTES - 1) / 2
+    var d = 0
+    while d < PAGE_TRYTES {
+        check_read(words_left_in_page(edge - d) == divide(d + 1, TRYTES_PER_WORD))
+        d = d + 1
+    }
+    // The final address plus two would overflow a machine word.
+    check_read(words_left_in_page(3812798742493) == 0)
+    check_read(words_left_in_page(3812798742492) == 0)
+
+    // Two adjacent virtual pages backed by disjoint frames. Poison the
+    // physical continuation so a linear read cannot accidentally pass.
+    let left = first + 4 * PAGE_TRYTES
+    let right = left + 2 * PAGE_TRYTES
+    first[bias] = ((second / PAGE_TRYTES) << PTE_PPN) - 1
+    second[bias] = ((third / PAGE_TRYTES) << PTE_PPN) - 1
+    third[bias] = ((left / PAGE_TRYTES) << PTE_PPN) + 121
+    let value = 1 + (2 << TRITS_PER_TRYTE) + (3 << (2 * TRITS_PER_TRYTE))
+    var out[6]
+    var offset = 0
+    while offset < TRYTES_PER_WORD {
+        third[bias + 1] = ((right / PAGE_TRYTES) << PTE_PPN) + 121
+        let start = edge - offset - 3
+        @(left + start) = 65
+        // Three distinct trytes, with either one, two or all on the left.
+        @(left + start + 3) = value
+        @(left + edge + 1) = -1
+        // Mirror the seam word across the start of the second frame.
+        @(right - edge - 1 - offset) = value
+        @(right - edge + 2 - offset) = 66
+        @(right - edge + 5 - offset) = 0
+        out[4] = 99
+        check_read(copy_in(first, start, out, 5) == 0)
+        check_read(out[0] == 65 && out[1] == value)
+        check_read(out[2] == 66 && out[3] == 0 && out[4] == 99)
+        check_read(copy_in(first, start, out, 4) == 0)
+        check_read(copy_in(first, start, out, 3) == -1 && out[2] == 0)
+        check_read(copy_in(first, start, out, 1) == -1 && out[0] == 0)
+        third[bias + 1] = 0
+        check_read(copy_in(first, start, out, 5) == 0)
+        if offset < 2 { check_read(out[1] == 0) }
+        else { check_read(out[2] == 0) }
+        offset = offset + 1
+    }
+}
 
 func expect_translation(root, address, expected) {
     if user_translate(root, address) != expected {
@@ -9,7 +59,7 @@ func expect_translation(root, address, expected) {
 }
 
 func main() {
-    let buffer = alloc(4 * PAGE_TRYTES)
+    let buffer = alloc(9 * PAGE_TRYTES)
     let first = (buffer / PAGE_TRYTES + 1) * PAGE_TRYTES
     let second = first + PAGE_TRYTES
     let third = second + PAGE_TRYTES
@@ -37,6 +87,7 @@ func main() {
         expect_translation(first, address, 23 * PAGE_TRYTES)
         high = high + 1
     }
+    check_strings(first, second, third)
     free(buffer)
     puts("translation checks passed\n")
     exit(0)

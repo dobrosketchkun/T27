@@ -129,7 +129,6 @@ func free_page(page) {
 extern func clear_words
 extern func copy_words
 extern func pack_pixels
-extern func load_tryte
 extern func store_tryte
 
 // Zero a whole page, so a fresh page table has no stale entries and no process
@@ -178,7 +177,7 @@ func page_bottom(page) -> word {
 }
 
 func page_of(address) -> word {
-    return (address - address % PAGE_TRYTES) / PAGE_TRYTES
+    return address / PAGE_TRYTES
 }
 
 // ── page tables ──────────────────────────────────────────────────────────
@@ -445,40 +444,6 @@ func console_write(s) {
     }
 }
 
-// ── across the boundary ──────────────────────────────────────────────────
-//
-// The hardware will not translate for the kernel -- kernel mode is physical --
-// so reaching into a user buffer means walking the user's tables in software,
-// exactly as the MMU does. Once per page, not once per word: the difference is
-// about a thousand instructions a word, which is what made E6's first attempt
-// at loading a program through the tables unusable.
-
-extern func user_translate
-
-// One word out of a process. A word on a page seam has its trytes in two
-// frames, so it is read the way the hardware reads every word: a tryte at a
-// time, each translated on its own. See words_left_in_page.
-func user_word(root, address) -> word {
-    if words_left_in_page(address) == 0 {
-        var value = 0
-        var i = TRYTES_PER_WORD - 1
-        while i >= 0 {
-            let seam = user_translate(root, address + i)
-            if seam == 0 {
-                return 0
-            }
-            value = (value << TRITS_PER_TRYTE) + load_tryte(seam)
-            i = i - 1
-        }
-        return value
-    }
-    let p = user_translate(root, address)
-    if p == 0 {
-        return 0
-    }
-    return @p
-}
-
 func user_write(root, address, value) {
     if words_left_in_page(address) == 0 {
         var left = value
@@ -499,29 +464,6 @@ func user_write(root, address, value) {
         return
     }
     @p = value
-}
-
-// How many whole words fit between `address` and the top of its page.
-//
-// Whole ones only, and that word matters more than it looks. A page is centred
-// on its address, so it starts at a multiple of 19,683 less 9,841 -- which is
-// not a multiple of three. Word boundaries and page boundaries therefore never
-// line up, and in every page there is one word whose last tryte belongs to the
-// next page. The hardware handles it, because it translates each tryte of a
-// word separately; a bulk copy through a single translation cannot, and must
-// be told to stop short and deal with that word on its own.
-//
-// This returning one too many is the bug that made guest code behave
-// differently depending on where it landed in the image. A `stw` on the seam
-// was loaded as a zero word -- a NOP -- and the parameter it should have saved
-// stayed whatever the stack happened to hold. It survived nine epochs because
-// it only bites when something lands on that one word.
-func words_left_in_page(address) -> word {
-    let top = page_of(address) * PAGE_TRYTES + (PAGE_TRYTES - 1) / 2
-    if address + 2 > top {
-        return 0
-    }
-    return floor_div(top - 2 - address, 3) + 1
 }
 
 // The seam word: three trytes, translated one at a time, which is what the
@@ -612,22 +554,6 @@ func copy_from_user(root, into, address, count) -> word {
         }
     }
     return done
-}
-
-// A user string, copied somewhere the kernel can look at it directly.
-func copy_in(root, address, into, limit) -> word {
-    var i = 0
-    while i < limit - 1 {
-        let c = user_word(root, address + i * 3)
-        @(into + i * 3) = c
-        if c == 0 {
-            return 0
-        }
-        i = i + 1
-    }
-    @(into + (limit - 1) * 3) = 0
-    if user_word(root, address + (limit - 1) * 3) != 0 { return -1 }
-    return 0
 }
 
 func copy_out(root, address, from, limit) {
