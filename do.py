@@ -593,7 +593,16 @@ def _replace(path: Path, data: bytes) -> None:
         try:
             staging.write(data)
             staging.close()
-            tmp.replace(path)
+            # On Windows a reader without delete sharing can briefly
+            # block an atomic replacement. Never remove the old disk.
+            for attempt in range(6):
+                try:
+                    tmp.replace(path)
+                    break
+                except PermissionError as exc:
+                    if getattr(exc, "winerror", None) not in (5, 32) or attempt == 5:
+                        raise
+                    time.sleep(0.01 * 2**attempt)
         finally:
             tmp.unlink(missing_ok=True)
 

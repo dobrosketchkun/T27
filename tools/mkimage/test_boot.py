@@ -68,6 +68,37 @@ def test_panel_times():
         panel_times(lines[:1])
 
 
+@pytest.mark.parametrize("code,blocked", [(5, 2), (32, 1), (5, 100), (1314, 1)])
+def test_boot_replace(tmp_path, monkeypatch, code, blocked):
+    disk = tmp_path / "disk.timg"
+    disk.write_bytes(b"old")
+    replace = Path.replace
+    attempts = []
+
+    def busy(staging, target):
+        assert target == disk and disk.read_bytes() == b"old"
+        assert staging.read_bytes() == b"new"
+        attempts.append(staging)
+        if len(attempts) <= blocked:
+            error = PermissionError("denied")
+            error.winerror = code
+            raise error
+        return replace(staging, target)
+
+    monkeypatch.setattr(Path, "replace", busy)
+    monkeypatch.setattr(do.time, "sleep", lambda delay: None)
+    if blocked == 100 or code == 1314:
+        with pytest.raises(PermissionError, match="denied"):
+            do._replace(disk, b"new")
+        assert len(attempts) == (6 if blocked == 100 else 1)
+        assert disk.read_bytes() == b"old"
+    else:
+        do._replace(disk, b"new")
+        assert len(attempts) == blocked + 1
+        assert disk.read_bytes() == b"new"
+    assert list(tmp_path.iterdir()) == [disk]
+
+
 def test_incremental_boot(tmp_path, monkeypatch):
     monkeypatch.setenv("T27_JOBS", "1")
     monkeypatch.setattr(do, "BUILD", tmp_path)
