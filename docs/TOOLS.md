@@ -191,6 +191,16 @@ frames. The control omits wheel events. The difference in total guest
 instructions estimates the extra work of scrolling, including scheduling
 and repainting. Each screenshot checks the expected image boundary.
 
+Run `tools/bench_write.py` to compare opening the same document with
+and without typing 54 characters. Both sessions run for the same frame
+count and check the visible text. `build/write_*/write.json` records
+instruction totals and per-function samples for the kernel and Write.
+The difference includes editing, repainting and any extra scheduling.
+The push counts sample the store in the compiler's temporary stack
+push sequence. They exclude frame allocation and register saves.
+Small sample differences can be noise. The script requires exactly one
+user page table with samples in both buffer initialization functions.
+
 Native runs use operating-system randomness by default. The raw WASM interface
 has no system entropy source and refuses entropy reads unless explicitly seeded.
 Snapshot format 2 records this mode; older snapshots are rejected. ISA 2.1 also

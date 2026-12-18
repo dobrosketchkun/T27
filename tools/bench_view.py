@@ -70,22 +70,26 @@ def without_wheel(case):
     return dict(case, name="a picture before scrolling", mouse=stationary, pixel=pixels)
 
 
-def main():
+def prepare_profile(prefix):
     do.require_conda_env()
-    do.BUILD = ROOT / "build" / ("view_" + uuid.uuid4().hex[:12])
+    do.BUILD = ROOT / "build" / (prefix + "_" + uuid.uuid4().hex[:12])
     os.environ["T27_BUILD_TAG"] = do.BUILD.name  # parallel build workers
     print(do.BUILD, flush=True)
     do.prepare_boot(True, {})
-    _, _, asm = do.build_texe("sw/app/view")
-    case, = (c for c in do.load_toml(ROOT / "tests/screen/cases.toml")["case"]
-             if c["name"] == "a picture under the wheel")
-    metrics = {}
     # Leave the regular release GUI untouched during concurrent runs.
     target = ROOT / "build" / "rust-view-profile"
     do.FAST_GUI = target / "release" / do.GUI_EXE
     if do.cargo("build", "--release", "-p", "t27-gui", "--features", "profile",
                 "--target-dir", str(target)):
         sys.exit("cannot build profiling GUI")
+
+
+def main():
+    prepare_profile("view")
+    _, _, asm = do.build_texe("sw/app/view")
+    case, = (c for c in do.load_toml(ROOT / "tests/screen/cases.toml")["case"]
+             if c["name"] == "a picture under the wheel")
+    metrics = {}
     control = without_wheel(case)
     if do.screen_cases(do.BUILD / "rom.bin", do.BUILD / "disk.timg", [case, control], metrics):
         sys.exit("wheel screen check failed")
