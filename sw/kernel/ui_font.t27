@@ -4,7 +4,9 @@ var ui_appearance = 0
 var ufont = 0
 var ufont_words = 0
 var ufont_cache = 0
-var ufont_next[UFONT_CACHE]     // indexed by the first slot of a bucket
+const GLYPH_STRIDE = UFONT_CELL * PIXEL_TRYTES
+const GLYPH_SIZE = UFONT_CELL * GLYPH_STRIDE
+var ufont_next[UFONT_CACHE]
 var ufont_tables[UFONT_STYLES]
 var ufont_heights[UFONT_STYLES]
 var ufont_keys[UFONT_CACHE * 4]
@@ -59,7 +61,7 @@ func load_ui_font() -> word {
         }
         style = style + 1
     }
-    ufont_cache = reserve_trytes(UFONT_CACHE * UFONT_CELL * UFONT_CELL * PIXEL_TRYTES)
+    ufont_cache = reserve_trytes(UFONT_CACHE * GLYPH_SIZE)
     if ufont_cache < 0 { return -1 }
     ufont = storage ufont_words = size
     return 0
@@ -111,7 +113,9 @@ func ui_shades(ink_colour, paper_colour) -> word {
 }
 
 func ui_cached_glyph(style, entry, ink_colour, paper_colour) -> word {
-    let bucket = floor_rem(entry / 3 + ink_colour + paper_colour + style, UFONT_CACHE / 4)
+    let buckets = UFONT_CACHE / 4
+    var bucket = (entry / 3 + ink_colour + paper_colour + style) % buckets
+    if bucket < 0 { bucket = bucket + buckets }
     let first = bucket * 4
     var index = first
     let end = first + 4
@@ -119,19 +123,23 @@ func ui_cached_glyph(style, entry, ink_colour, paper_colour) -> word {
     // A validated font entry is never address zero, the unused key.
     while index < end {
         if @probe == entry && @(probe + 3) == style && @(probe + 6) == ink_colour && @(probe + 9) == paper_colour {
-            return ufont_cache + index * UFONT_CELL * UFONT_CELL * PIXEL_TRYTES
+            return ufont_cache + index * GLYPH_SIZE
         }
         probe = probe + 12
         index = index + 1
     }
+    return ui_build_glyph(bucket, style, entry, ink_colour, paper_colour)
+}
+
+func ui_build_glyph(bucket, style, entry, ink_colour, paper_colour) -> word {
     // A miss in one bucket must not advance the victim in another.
-    let victim = ufont_next[first]
-    index = first + victim
-    if victim == 3 { ufont_next[first] = 0 } else { ufont_next[first] = victim + 1 }
+    let victim = ufont_next[bucket]
+    let index = bucket * 4 + victim
+    if victim == 3 { ufont_next[bucket] = 0 } else { ufont_next[bucket] = victim + 1 }
     let key = ufont_keys + index * 12
     @key = entry @(key + 3) = style @(key + 6) = ink_colour @(key + 9) = paper_colour
-    let base = ufont_cache + index * UFONT_CELL * UFONT_CELL * PIXEL_TRYTES
-    let stride = UFONT_CELL * PIXEL_TRYTES
+    let base = ufont_cache + index * GLYPH_SIZE
+    let stride = GLYPH_STRIDE
     let height = ui_font_height(style)
     blit_fill(base, UFONT_CELL, height, stride, paper_colour)
     var row = 0 var next = ufont + @(entry + 6) * 3
@@ -160,16 +168,28 @@ func ui_font_run(operation, params) -> word {
     if operation == 1 && paper_value == -1 { paper_value = sys_pixel(x, y) }
     var width = 0 var count = 0
     let height = ui_font_height(style)
-    while count < 242 && @(text + count * 3) != 0 {
-        let character = @(text + count * 3)
-        let entry = ui_font_entry(style, character)
+    let table = ufont_tables[style]
+    var cursor = text
+    while count < 242 {
+        var character = @cursor
+        if character == 0 { break }
+        if character < UFONT_FIRST || character >= UFONT_FIRST + UFONT_COUNT { character = 63 }
+        let entry = table + character * UFONT_ENTRY_WORDS * 3
+        cursor = cursor + 3
         let advance = @entry
         if width + advance > limit { break }
         if operation == 1 {
+            let left = x + width
             let source = ui_cached_glyph(style, entry, ink_colour, paper_value)
-            if clip(x + width, y, advance, height) == 0 {
-                blit_copy(source + (clip_y - y) * UFONT_CELL * PIXEL_TRYTES + (clip_x - x - width) * PIXEL_TRYTES,
-                    UFONT_CELL * PIXEL_TRYTES, draw_at(clip_x, clip_y), draw_stride, clip_w, clip_h)
+            if left >= 0 && y >= 0 && left <= draw_w - advance && y <= draw_h - height {
+                blit_copy(source, GLYPH_STRIDE, draw_base + y * draw_stride + left * PIXEL_TRYTES,
+                    draw_stride, advance, height)
+            } else {
+                // Reject distant coordinates before clip adds the cell size.
+                if left < draw_w && y < draw_h && clip(left, y, advance, height) == 0 {
+                    blit_copy(source + (clip_y - y) * GLYPH_STRIDE + (clip_x - left) * PIXEL_TRYTES,
+                        GLYPH_STRIDE, draw_at(clip_x, clip_y), draw_stride, clip_w, clip_h)
+                }
             }
         }
         width = width + advance count = count + 1

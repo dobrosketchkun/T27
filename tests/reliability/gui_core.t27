@@ -76,10 +76,50 @@ func check_cell(ink, paper, letter) {
     }
 }
 
+func check_text_edges() {
+    // Skip the partial first cell. The following unsupported character
+    // should be exactly the same glyph as an explicit question mark.
+    var text[3]
+    text[0] = 87 text[1] = 99999 text[2] = 0
+    fill(0, 0, cell_w * 4, cell_h, ui_choice)
+    verify(draw_text(1 - cell_w, 0, text, ui_ink, ui_well) == 2 * cell_w)
+    verify(pixel(0, 0) == ui_choice)
+    draw_text(cell_w * 2, 0, "?", ui_ink, ui_well)
+    var y = 0
+    while y < cell_h {
+        var x = 0
+        while x < cell_w {
+            verify(pixel(1 + x, y) == pixel(cell_w * 2 + x, y))
+            x = x + 1
+        }
+        y = y + 1
+    }
+    // Fixed cells stay whole on the right. Interface text clips instead.
+    fill(win_w - 2, 0, 2, cell_h, ui_choice)
+    verify(draw_text(win_w - 2, 0, " ", ui_ink, ui_well) == cell_w)
+    verify(pixel(win_w - 1, 0) == ui_choice)
+    var params[7]
+    params[0] = win_w - 2 params[1] = 0 params[2] = " "
+    params[3] = ui_ink params[4] = ui_well params[5] = 0 params[6] = 100
+    verify(interface_text(1, params) > 2)
+    verify(pixel(win_w - 1, 0) == ui_well)
+    // Force multiple replacements in one four-way bucket.
+    var i = 0
+    while i < 6 {
+        let paper = 1000 + i * (UFONT_CACHE / 4)
+        draw_text(0, 0, " ", ui_ink, paper)
+        verify(pixel(0, 0) == paper)
+        i = i + 1
+    }
+    draw_text(0, 0, " ", ui_ink, 1000)
+    verify(pixel(0, 0) == 1000)
+}
+
 func main() {
     verify(ui_open("Desktop contract verification", 500, 300) >= 0)
     check_dialogs()
     check_image_rows()
+    check_text_edges()
     check_cell(ui_ink, ui_well, "W")
     check_cell(ui_ink, ui_choice, "A")
     check_cell(ui_dim, ui_choice, "W")

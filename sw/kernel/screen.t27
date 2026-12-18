@@ -576,59 +576,32 @@ func atlas_row_for(ink_colour) -> word {
 
 var text_buffer[243]
 
-// One character. Returns how far to move along, which is the cell width
-// whether or not anything was drawn.
-func draw_text_glyph(c, x, y, ink_colour, paper_colour) -> word {
-    var glyph = c - font_first
-    if glyph < 0 {
-        glyph = 63 - font_first
+// Smooth document text uses whole cells, even at a clipped edge.
+// The bitmap fallback uses draw_atlas_glyph instead.
+func draw_smooth_text(x, y, count, ink_colour, paper_colour) {
+    if y < 0 || y > draw_h - cell_h { return }
+    var i = 0
+    while i < count && x < 0 {
+        i = i + 1
+        x = x + cell_w
     }
-    if glyph >= font_count {
-        glyph = 63 - font_first
-    }
-    // A cell that does not fit is not drawn at all, rather than half drawn:
-    // half a letter is worse than no letter, and a caller that cares can ask
-    // how wide the cell is.
-    if x < 0 {
-        return cell_w
-    }
-    if y < 0 {
-        return cell_w
-    }
-    if x + cell_w > draw_w {
-        return cell_w
-    }
-    if y + cell_h > draw_h {
-        return cell_w
-    }
-    // Only -1 requests transparency. Dark, balanced RGB colours can
-    // also be negative and still require an opaque background.
-    if ufont != 0 {
+    if i == count || x > draw_w - cell_w { return }
+    let step = cell_w * PIXEL_TRYTES
+    var dest = draw_at(x, y)
+    while i < count && x <= draw_w - cell_w {
+        var c = text_buffer[i]
+        if c < font_first || c >= font_first + font_count { c = 63 }
+        // Only -1 requests transparency. Dark RGB paper can be negative.
         if paper_colour == -1 {
-            ui_transparent_glyph(3, glyph + font_first, x, y, ink_colour)
-            return cell_w
+            ui_transparent_glyph(3, c, x, y, ink_colour)
+        } else {
+            let source = ui_cached_glyph(3, ui_font_entry(3, c), ink_colour, paper_colour)
+            blit_copy(source, GLYPH_STRIDE, dest, draw_stride, cell_w, cell_h)
         }
-        let source = ui_cached_glyph(3, ui_font_entry(3, glyph + font_first), ink_colour, paper_colour)
-        blit_copy(source, UFONT_CELL * PIXEL_TRYTES, draw_at(x, y), draw_stride, cell_w, cell_h)
-        return cell_w
+        dest = dest + step
+        x = x + cell_w
+        i = i + 1
     }
-    if paper_colour != -1 {
-        blit_fill(draw_at(x, y), cell_w, cell_h, draw_stride, paper_colour)
-    }
-    var row = 0
-    while row < font_height {
-        let bits = font_row(glyph, row)
-        var col = 0
-        while col < font_width {
-            if (bits >> col) % 3 > 0 {
-                blit_fill(draw_at(x + col * CELL_SCALE, y + row * CELL_SCALE),
-                          CELL_SCALE, CELL_SCALE, draw_stride, ink_colour)
-            }
-            col = col + 1
-        }
-        row = row + 1
-    }
-    return cell_w
 }
 
 // Transparent lettering for title surfaces when the UI font is unavailable.
@@ -734,11 +707,7 @@ func sys_text(slot, x, y, string, ink_colour, paper_colour) -> word {
         return 0
     }
     if ufont != 0 {
-        var smooth_index = 0
-        while smooth_index < count {
-            draw_text_glyph(text_buffer[smooth_index], x + smooth_index * cell_w, y, ink_colour, paper_colour)
-            smooth_index = smooth_index + 1
-        }
+        draw_smooth_text(x, y, count, ink_colour, paper_colour)
         win_touch(x, y, count * cell_w, cell_h)
         return count * cell_w
     }
