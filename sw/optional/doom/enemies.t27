@@ -107,7 +107,9 @@ func enemy_turn() -> word {
         attacker = -1
         let kind = thing_kind[source]
         if enemy_sight(source) && (melee(kind) == 0 || distance_squared(source) <= 72 * 72) {
-            damage_player(attack_damage(kind))
+            if throws_bolt(kind) && distance_squared(source) > 72 * 72 {
+                if bolt_kind == 0 { launch_bolt(source) }
+            } else { damage_player(attack_damage(kind)) }
         }
         return 1
     }

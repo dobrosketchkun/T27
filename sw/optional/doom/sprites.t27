@@ -82,6 +82,7 @@ func draw_patch_at(thing, side, z, entry) {
     // The projectile is composited at its actual depth and absolute
     // height. It has no map record and uses the brightest palette row.
     var anchor = missile_z
+    if thing == -2 { anchor = bolt_z }
     var shade = 0 var cycling = 0
     if thing >= 0 {
         if thing_sector[thing] < 0 { thing_sector[thing] = sector_at(thing_x[thing], thing_y[thing]) }
@@ -177,15 +178,25 @@ func paint_sprites() {
         shot_z = (x * fx + y * fy) / 1024
         shot_side = (x * fy - y * fx) / 1024
     }
+    var depth = 0 var offset = 0
+    if bolt_kind {
+        let bx = bolt_x - camera_x let by = bolt_y - camera_y
+        let bfx = cosine[heading] let bfy = cosine[modulo(heading - 4, 16)]
+        depth = (bx * bfx + by * bfy) / 1024
+        offset = (bx * bfy - by * bfx) / 1024
+    }
     var i = 0
-    while i < visible_count {
-        if shot_z >= 8 && shot_z > visible_z[i] {
+    while i < visible_count || shot_z >= 8 || depth >= 8 {
+        if i < visible_count && visible_z[i] >= shot_z && visible_z[i] >= depth {
+            draw_thing(visible_id[i], visible_side[i], visible_z[i])
+            i = i + 1
+        } else if depth > shot_z {
+            draw_patch_at(-2, offset, depth, bolt_patch())
+            depth = 0
+        } else {
             draw_patch_at(-1, shot_side, shot_z, projectile_patch())
             shot_z = 0
         }
-        draw_thing(visible_id[i], visible_side[i], visible_z[i])
-        i = i + 1
     }
-    if shot_z >= 8 { draw_patch_at(-1, shot_side, shot_z, projectile_patch()) }
     if health > 0 { draw_weapon() }
 }

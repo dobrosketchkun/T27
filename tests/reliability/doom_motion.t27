@@ -435,6 +435,33 @@ func check_locks() {
     edge_action[0] = 1
 }
 
+func check_bolts() {
+    reset_inventory()
+    camera_x = -64 camera_y = 0
+    thing_count = 1 thing_x[0] = 100 thing_y[0] = 0 thing_sector[0] = 1
+    thing_kind[0] = 3001 monster_hp[0] = 60
+    alert_monster(0)
+    enemy_turn() enemy_turn()
+    if bolt_kind != 3001 || health != 100 { fail("instant fireball") }
+    advance_bolt()
+    if bolt_x != 36 || bolt_impact { fail("bolt flight") }
+    ceiling_z[1] = 0
+    advance_bolt()
+    if bolt_impact == 0 || bolt_x <= 0 || health != 100 { fail("bolt cover") }
+    ceiling_z[1] = 92
+    advance_bolt()
+    launch_bolt(0)
+    camera_y = 48
+    while bolt_kind { advance_bolt() }
+    if health != 100 { fail("dodge") }
+    camera_y = 0
+    thing_kind[0] = 16
+    launch_bolt(0)
+    monster_hp[0] = -1
+    advance_bolt() advance_bolt() advance_bolt()
+    if health != 65 || bolt_kind { fail("rocket impact") }
+}
+
 func check_enemies() {
     reset_inventory()
     camera_x = -64 camera_y = 0 heading = 0
@@ -1005,6 +1032,7 @@ func main() {
     check_drops()
     check_burst_and_melee()
     check_launchers()
+    check_bolts()
     check_enemies()
     check_alert_limit()
     check_locks()

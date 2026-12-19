@@ -35,6 +35,7 @@ func main() {
         let running = enemies_enabled() && animated
         if running { delay = animation_delay(ticks()) }
         if enemies_enabled() && alert_count { delay = clipped(enemy_due - ticks(), 1, delay) }
+        if enemies_enabled() && bolt_kind { delay = clipped(bolt_due - ticks(), 1, delay) }
         if weapon_stage && view_mode == 3 && textured { delay = clipped(weapon_due - ticks(), 1, delay) }
         if power_due { delay = clipped(power_due - ticks(), 1, delay) }
         if hazard_due { delay = clipped(hazard_due - ticks(), 1, delay) }
@@ -72,6 +73,11 @@ func main() {
         var weapon_change = fired
         if fired == 0 && view_mode == 3 && textured { weapon_change = advance_weapon(stamp) }
         if shot_changed_map { changed = 1 shot_changed_map = 0 }
+        var bolt_change = 0
+        if enemies_enabled() && bolt_kind && stamp >= bolt_due {
+            advance_bolt()
+            bolt_change = 1
+        }
         var enemy_change = 0
         if enemies_enabled() == 0 { reset_enemies() }
         else if alert_count && stamp >= enemy_due { enemy_change = enemy_turn() }
@@ -83,9 +89,9 @@ func main() {
             refresh_after = 0
             paint_view()
             acquire_enemies()
-        } else if enemy_change || (weapon_change && view_mode == 3 && textured) ||
+        } else if bolt_change || enemy_change || (weapon_change && view_mode == 3 && textured) ||
                   (running && stamp >= refresh_after && next != animation_phase) {
-            if fired || enemy_change || (weapon_change && (equipped == 4 || heavy_weapon())) { paint_footer() }
+            if fired || bolt_change || enemy_change || (weapon_change && (equipped == 4 || heavy_weapon())) { paint_footer() }
             animation_phase = next
             animate_scene()
             let done = ticks()
@@ -95,6 +101,7 @@ func main() {
         schedule_powers(ticks())
         if enemy_change || enemy_due == 0 { schedule_enemies(ticks()) }
         // Start each interval once its picture has reached the window.
+        if bolt_kind && (bolt_change || bolt_due == 0) { bolt_due = ticks() + 120 }
         if weapon_change && weapon_stage { weapon_due = ticks() + 120 }
     }
     close(wad_fd)
