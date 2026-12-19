@@ -80,7 +80,7 @@ def screenshot(rom, disk, palette, name, keys="", label=None, frames=650, *, fre
                "--frames", str(frames), "--screenshot", str(shot), "--stats"]
     sequence = f"doom {name}\n" + "\0" * 200 + ("f" if freeze else "") + keys
     result = subprocess.run(command, input=sequence.encode(),
-                            capture_output=True, timeout=180, check=True)
+                            capture_output=True, timeout=max(180, frames // 20), check=True)
     (shot.with_suffix(".log")).write_bytes(result.stderr)
     font = ROOT / "sw/font/screen.tfont"
     assert read(shot, font, at=(60, 90), size=(4, 1)) == [destination or name], shot
@@ -120,6 +120,50 @@ def check_teleport(rom, disk, palette, raw):
     # the player during the initial wait for the window to open.
     expected = screenshot(rom, fixture, palette, "E2M1", "[]", "destination", frames=1100)
     assert landed == expected, "wrong landing"
+
+
+def refinery_keys(secret):
+    """Repeat a key by its count. A space uses a switch and a dot waits."""
+    west = ("4w 4w4a14w4d15w4d2w4a2j4aw4d2w "
+            "5w4dw4a9w4dw4a6j4a2w4d")
+    if secret:
+        # Open the northwest passage and run over the timed platform.
+        approach = ("3w4a8w4a5w4a6w4a2w 2s4d6s4d5s4d8s4a12w4d7w"
+                    "2d16w2d7w4d3w4a5w4dw4a4w2a4w2a2w2d3w2aw2d10w")
+        # Raise the bridge, ride the lift, then circle back to the start.
+        bridge = ("2d5w4d3j7ws4d4w4aw4dw4a8w4a4w 4s4d 9w4d12w.."
+                  "7w4d2w4a11w4a10w4d12w4d1w4a6w4d1w4a15w4a13w4a")
+        exit_room = "40w3j5w4d5w4a3w4a3w4d6j4w4d8w4dw4a2w 4w4d2w "
+        path = west + approach + bridge + exit_room
+    else:
+        # Raise the island, collect the blue card and retrace the west hall.
+        card = ("14w 4w4d2w4a23w4d14w .16w3j8w4a4w4d5w4a3j4dw4a2j9w4d8w4d15w"
+                "15s4a8s4a9s4d6s4a4s4d38s4a23s4d2s4a15s4dw4a12s4aw4d7s4aw4d15s")
+        # Unlock the east door and wait for the ten stairs to rise.
+        stairs = ("4d26w4a18w4a3w4d3w 7w4d15w4a6j10w3j5w4d4w4a2w4d7w4a2w3dwd"
+                  "8w.11w6j12w 5w4d4w ")
+        path = west + card + stairs
+    path = re.sub(r"(\d+)([wasdj])", lambda m: m[2] * int(m[1]), path)
+    # Give the desktop time to drain its key queue between batches.
+    # Keep the run across the northwest platform uninterrupted.
+    cuts = ([0, 48, 96, 144, 192, 220, 310, 360, 404, 452, 500, 548, 596]
+            if secret else list(range(0, len(path), 48)))
+    keys = ("\0" * 120).join(path[a:b] for a, b in zip(cuts, cuts[1:] + [len(path)]))
+    return keys.replace("j", "\0" * 45 + "j" + "\0" * 120).replace(".", "\0" * 360)
+
+
+def check_refinery(rom, disk, palette):
+    from tfont.reader import read
+
+    for secret, label, destination, frames, stats in [
+        (False, "stairs", "E1M4", 11200, "HP102 AR004 B029 S004"),
+        (True, "bridge", "E1M9", 8600, "HP107 AR001 B080 S032"),
+    ]:
+        screenshot(rom, disk, palette, "E1M3", refinery_keys(secret), label,
+                   frames=frames, destination=destination)
+        status, = read(do.BUILD / f"{label}.ppm", ROOT / "sw/font/screen.tfont",
+                       at=(60, 520), size=(51, 1))
+        assert status.rstrip() == stats + " R000 C000 ------ -3----", status
 
 
 def check_nuclear_plant(rom, disk, palette):
@@ -269,6 +313,7 @@ def main():
     parser.add_argument("--progression", action="store_true", help="walk E1M1 and exit into E1M2")
     parser.add_argument("--plant", action="store_true", help="walk E1M2 and exit into E1M3")
     parser.add_argument("--teleport", action="store_true", help="compare E2M1 teleport with its destination")
+    parser.add_argument("--refinery", action="store_true", help="walk both E1M3 exits")
     args = parser.parse_args()
     do.require_conda_env()
     if not do.build_tag:
@@ -283,7 +328,8 @@ def main():
     assert doom.check_ok(output) and rows == [" ".join(map(str, row)) for row in expected], output
     print("ok", len(rows), "maps and starting sectors", flush=True)
     check_errors(rom, disk, raw)
-    if args.screens or args.pistol or args.enemies or args.weapons or args.progression or args.plant or args.teleport:
+    if any((args.screens, args.pistol, args.enemies, args.weapons, args.progression,
+            args.plant, args.teleport, args.refinery)):
         _, count, offset = struct.unpack_from("<4sII", raw)
         lumps = {n.rstrip(b"\0"): p for p, _, n in struct.iter_unpack(
             "<II8s", raw[offset:offset + count * 16])}
@@ -291,6 +337,8 @@ def main():
         palette = set(struct.iter_unpack("BBB", raw[p:p + 768]))
         if args.teleport:
             check_teleport(rom, disk, palette, raw)
+        if args.refinery:
+            check_refinery(rom, disk, palette)
         if args.plant:
             check_nuclear_plant(rom, disk, palette)
         if args.progression:

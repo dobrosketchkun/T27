@@ -141,7 +141,9 @@ zigzag walkway and continue south through the two doors. Turn west in
 the final room and use the exit switch. E1M2 starts immediately. Health,
 armour, weapons, selected weapon, ammunition and backpack carry over.
 Keys, active attacks and enemy alerts reset. F pauses enemies on both
-sides of a transition. Lift timers keep running.
+sides of a transition. Lift timers keep running. The three-second lift
+wait counts time spent waiting for input plus 28 ms per key. Drawing
+the scene and processing the input do not use up the wait.
 
 | Action | Switch types | Walk-over types |
 | --- | --- | --- |
@@ -150,6 +152,11 @@ sides of a transition. Lift timers keep running.
 | Lower floors to highest neighbour | 45, 102 | 19, 83 |
 | Leave an eight-unit lip | 70, 71 | 36, 98 |
 | Lower lifts and return after three seconds | 21, 62, 122, 123 | 10, 88, 120, 121 |
+| Build eight-unit stairs | 7 | 8 |
+| Build sixteen-unit stairs | 127 | |
+| Raise to next higher floor | 18 | |
+| Raise and copy the switch-side floor texture | 20 | 22 |
+| Dim tagged sectors | | 35 |
 | Lower pillar and raise ring to match surrounding floor | 9 | |
 | Player teleport, once / repeat | | 39 / 97 |
 | Exit / secret exit | 11 / 51 | 52 / 124 |
@@ -159,6 +166,19 @@ locked door. Take the north lift down, clear the room and press the
 switch on the north wall. Follow the narrow passage east to the exit.
 Two optional mechanisms are the shootable door in the southwest and
 the switch that levels a pillar and its surrounding ring in the west.
+
+In E1M3, the west passage leads to both routes. For the normal exit,
+take the north door and raise the island at the pool. Collect the blue
+card, return through the west passage and unlock the east door. Walk
+toward the stairs to trigger them and let them finish rising before
+climbing. The exit leads to E1M4.
+
+For the secret exit, use the recessed switch west of the passage to
+open the northwest route. Cross the timed platform and follow the
+narrow passage to the switch that raises the bridge near the start.
+Ride the lift back up, return to the starting room and cross the bridge.
+Fight through the room at its far end and open the concealed east door
+to find the E1M9 switch.
 
 Teleporters work from the front side. You arrive facing the direction
 of the destination marker. An occupied or low landing leaves you on
@@ -183,9 +203,11 @@ This is a playable combat preview. Movement is discrete. A 16-unit radius,
 56-unit height and 24-unit step limit approximate a player. Monsters,
 barrels and selected decorations block movement using approximate radii
 and a common 56-unit height. Pickups require a clear path and at most
-24 units of horizontal and vertical separation. Height changes are
-instant. Doors stay open until reload. Permanent changes show a pressed
-switch when a matching SW2 texture exists. Monster teleportation, stairs, crushers,
+24 units of horizontal and vertical separation. Stairs and next-higher
+floor actions rise in increments of up to 16 units per redraw, at least
+100 ms apart. Other floor changes and doors still move instantly.
+Doors stay open until reload. Permanent changes show a pressed
+switch when a matching SW2 texture exists. Monster teleportation, crushers,
 boss triggers, intermissions, sound and saves remain unsupported.
 Some later maps cannot yet be completed.
 Lighting, sky projection and texture alignment are
@@ -319,4 +341,12 @@ disk where the player starts at the destination.
 
 ```powershell
 & $python tests/reliability/doom_viewer.py --plant --teleport
+```
+
+The longer E1M3 replay tests both routes from a fresh start. It leaves
+enemies frozen and lets the lift and stair timers run. The test checks
+the destination map, ammunition, armour, health and key reset.
+
+```powershell
+& $python tests/reliability/doom_viewer.py --refinery
 ```
