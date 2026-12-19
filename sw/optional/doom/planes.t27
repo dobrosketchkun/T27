@@ -1,3 +1,4 @@
+extern func flat_span
 // Floor and ceiling samples share the direction of a screen column.
 // A flat is a 64 by 64 tile, without a patch header.
 const FLAT_CACHE = 24
@@ -57,20 +58,7 @@ func plane(x, top, bottom, sector, upper, ink) {
     if upper { height = ceiling_z[sector] }
     let numerator = (eye - height) * 640
     let base_light = (255 - light[sector]) / 8
-    var out = canvas + (top * VIEW_W + x * 2) * 3
-    var y = top
-    while y < bottom {
-        // Sample the middle of the pixel, avoiding a division at the horizon.
-        let distance = numerator / (2 * y - 399)
-        let u = modulo(camera_x + ray_x * distance / 1024, 64)
-        let v = modulo(0 - camera_y - ray_y * distance / 1024, 64)
-        let pixel = @(tile + (v * 64 + u) * 3)
-        let row = clipped(base_light + distance / 84, 0, 31)
-        let c = palette[@(shade_table + (row * 256 + pixel) * 3)]
-        @out = c @(out + 3) = c
-        if y + 1 < bottom {
-            @(out + VIEW_W * 3) = c @(out + VIEW_W * 3 + 3) = c
-        }
-        y = y + 2 out = out + VIEW_W * 6
-    }
+    let out = canvas + (top * VIEW_W + x * 2) * 3
+    // Sample pixel centres. An odd denominator never vanishes at the horizon.
+    flat_span(out, bottom - top, 2 * top - 399, tile, numerator, base_light)
 }

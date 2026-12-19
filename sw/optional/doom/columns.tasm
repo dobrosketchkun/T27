@@ -1,0 +1,114 @@
+; Guest raster loops for the 640 x 400 preview. Every sample covers two
+; horizontal pixels. A packed display word lives in a three-tryte slot,
+; so the row stride in canvas is 1920 trytes.
+
+; flat_span(out, row_count, first_denominator, tile, numerator, light)
+; Process two rows per sample, except at a portal ending on an odd row.
+flat_span:
+        addi sp, sp, -15
+        stw s0, sp, 0
+        stw s1, sp, 3
+        stw s2, sp, 6
+        stw s3, sp, 9
+        stw s4, sp, 12
+        li t0, camera_x
+        ldw t0, t0, 0
+        li t1, camera_y
+        ldw t1, t1, 0
+        li t2, ray_x
+        ldw t2, t2, 0
+        li t3, ray_y
+        ldw t3, t3, 0
+        li t4, shade_table
+        ldw t4, t4, 0
+        li t5, 1024
+        li t6, 64
+        li t7, 84
+        li s4, 256
+flat_loop:
+        div s0, a4, a2
+        mul s1, t2, s0
+        div s1, s1, t5
+        add s1, s1, t0
+        rem s1, s1, t6
+        br3 s1, flat_u_wrap, flat_v, flat_v
+flat_u_wrap:
+        addi s1, s1, 64
+flat_v:
+        mul s2, t3, s0
+        div s2, s2, t5
+        add s2, s2, t1
+        neg s2, s2
+        rem s2, s2, t6
+        br3 s2, flat_v_wrap, flat_read, flat_read
+flat_v_wrap:
+        addi s2, s2, 64
+flat_read:
+        mul s2, s2, t6
+        add s2, s2, s1
+        shfi s2, s2, 1
+        add s2, s2, a3
+        ldw s2, s2, 0
+        div s0, s0, t7
+        add s0, s0, a5
+        br3 s0, flat_dark_min, flat_colour, flat_limit
+flat_dark_min:
+        li s0, 0
+        j flat_colour
+flat_limit:
+        addi s3, s0, -31
+        br3 s3, flat_colour, flat_colour, flat_dark_max
+flat_dark_max:
+        li s0, 31
+flat_colour:
+        mul s0, s0, s4
+        add s0, s0, s2
+        shfi s0, s0, 1
+        add s0, s0, t4
+        ldw s0, s0, 0
+        stw s0, a0, 0
+        stw s0, a0, 3
+        addi a1, a1, -2
+        br3 a1, flat_done, flat_second, flat_second
+flat_second:
+        stw s0, a0, 1920
+        stw s0, a0, 1923
+        addi a0, a0, 3840
+        addi a2, a2, 4
+        br3 a1, flat_done, flat_done, flat_loop
+flat_done:
+        ldw s0, sp, 0
+        ldw s1, sp, 3
+        ldw s2, sp, 6
+        ldw s3, sp, 9
+        ldw s4, sp, 12
+        addi sp, sp, 15
+        jr ra, 0
+
+; wall_span(out, row_count, first_v, step, column, height)
+; wall_light points to the selected 256-colour row.
+wall_span:
+        li t0, wall_light
+        ldw t0, t0, 0
+        li t1, 320
+wall_loop:
+        div t2, a2, t1
+        rem t2, t2, a5
+        br3 t2, wall_wrap, wall_read, wall_read
+wall_wrap:
+        add t2, t2, a5
+wall_read:
+        shfi t2, t2, 1
+        add t2, t2, a4
+        ldw t2, t2, 0
+        shfi t2, t2, 1
+        add t2, t2, t0
+        ldw t2, t2, 0
+        stw t2, a0, 0
+        stw t2, a0, 3
+        addi a0, a0, 1920
+        add a2, a2, a3
+        addi a1, a1, -1
+        br3 a1, wall_done, wall_done, wall_loop
+wall_done:
+        jr ra, 0

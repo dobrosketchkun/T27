@@ -1,3 +1,5 @@
+extern func wall_span
+var wall_light = 0
 // A texture is a list of patches, sometimes with negative origins.
 // Cache composites by definition, in column order for wall sampling.
 const CACHE_SIZE = 16
@@ -48,6 +50,12 @@ func prepare_textures() {
     let colours = find_lump("COLORMAP")
     if lump_size(colours) < 8192 { fail("short colour table") }
     shade_table = keep_resource(colours)
+    // Resolve palette indices once for the two raster loops.
+    var at = shade_table
+    while at < shade_table + 8192 * 3 {
+        @at = palette[@at]
+        at = at + 3
+    }
     let names = find_lump("PNAMES")
     patch_names = keep_resource(names)
     patch_count = u32(patch_names)
@@ -148,17 +156,8 @@ func wall(x, top, bottom, part, distance, ink) {
     if part == 1 && modulo(divide(flags, 16), 2) == 0 { anchor = floor_z[seg_back[active_segment]] }
     if part == 2 && modulo(divide(flags, 16), 2) { anchor = floor_z[front] + height }
     let shade = clipped((255 - light[front]) / 8 + distance / 84, 0, 31)
-    let lookup = shade_table + shade * 768
+    wall_light = shade_table + shade * 768
     var v = (anchor - eye + vertical_offset) * 320 + (top - 200) * distance
     var out = canvas + (top * VIEW_W + x * 2) * 3
-    var y = top
-    while y < bottom {
-        let pixel = @(tex + modulo(v / 320, height) * 3)
-        let colour_word = palette[@(lookup + pixel * 3)]
-        @out = colour_word
-        @(out + 3) = colour_word
-        out = out + VIEW_W * 3
-        v = v + distance
-        y = y + 1
-    }
+    wall_span(out, bottom - top, v, distance, tex, height)
 }
