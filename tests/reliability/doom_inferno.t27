@@ -1,0 +1,21 @@
+func inferno(fresh) {
+    play_map("E3M1", path_E3M1(), "E3M2", fresh)
+    play_map("E3M2", path_E3M2(), "E3M3", fresh)
+    play_map("E3M3", path_E3M3(), "E3M4", fresh)
+    play_map("E3M4", path_E3M4(), "E3M5", fresh)
+    play_map("E3M5", path_E3M5(), "E3M6", fresh)
+    play_map("E3M6", path_E3M6(), "E3M9", fresh)
+    play_map("E3M9", path_E3M9(), "E3M7", fresh)
+    play_map("E3M7", path_E3M7(), "E3M8", fresh)
+    play_map("E3M8", path_E3M8(), "E3M8", fresh)
+}
+
+func main() {
+    open_wad() index_maps() load_palette()
+    inferno(1)
+    pistol_start("E3M1")
+    inferno(0)
+    close(wad_fd)
+    puts("inferno passed\n")
+    exit(0)
+}

@@ -34,3 +34,23 @@ func replay_keys(path) {
     }
     puts(level_name) space() putnum(camera_x) space() putnum(camera_y) newline()
 }
+
+func play_map(name, path, dest, fresh) {
+    if fresh { pistol_start(name) }
+    if named(maps[current_map], name) == 0 { fail("campaign start") }
+    dispatch_key(50)
+    puts(name) space()
+    replay_keys(path)
+    if named(maps[current_map], dest) == 0 || health <= 0 { fail("campaign destination") }
+    if fresh == 0 && named(maps[current_map], "E2M2") && ammo[0] != 38 { fail("campaign ammo") }
+    if named(maps[current_map], name) {
+        if episode_done == 0 { fail("campaign ending") }
+    } else {
+        if episode_done { fail("early ending") }
+        var i = 0
+        while i < 6 {
+            if keys_held[i] { fail("carried key") }
+            i = i + 1
+        }
+    }
+}

@@ -1,33 +1,13 @@
-func shores_map(name, path, dest, fresh) {
-    if fresh { pistol_start(name) }
-    if named(maps[current_map], name) == 0 { fail("shores start") }
-    dispatch_key(50)
-    puts(name) space()
-    replay_keys(path)
-    if named(maps[current_map], dest) == 0 || health <= 0 { fail("shores destination") }
-    if fresh == 0 && named(maps[current_map], "E2M2") && ammo[0] != 38 { fail("shores ammo") }
-    if named(maps[current_map], name) {
-        if episode_done == 0 { fail("shores ending") }
-    } else {
-        if episode_done { fail("early ending") }
-        var i = 0
-        while i < 6 {
-            if keys_held[i] { fail("carried key") }
-            i = i + 1
-        }
-    }
-}
-
 func shores(fresh) {
-    shores_map("E2M1", path_E2M1(), "E2M2", fresh)
-    shores_map("E2M2", path_E2M2(), "E2M3", fresh)
-    shores_map("E2M3", path_E2M3(), "E2M4", fresh)
-    shores_map("E2M4", path_E2M4(), "E2M5", fresh)
-    shores_map("E2M5", path_E2M5(), "E2M9", fresh)
-    shores_map("E2M9", path_E2M9(), "E2M6", fresh)
-    shores_map("E2M6", path_E2M6(), "E2M7", fresh)
-    shores_map("E2M7", path_E2M7(), "E2M8", fresh)
-    shores_map("E2M8", path_E2M8(), "E2M8", fresh)
+    play_map("E2M1", path_E2M1(), "E2M2", fresh)
+    play_map("E2M2", path_E2M2(), "E2M3", fresh)
+    play_map("E2M3", path_E2M3(), "E2M4", fresh)
+    play_map("E2M4", path_E2M4(), "E2M5", fresh)
+    play_map("E2M5", path_E2M5(), "E2M9", fresh)
+    play_map("E2M9", path_E2M9(), "E2M6", fresh)
+    play_map("E2M6", path_E2M6(), "E2M7", fresh)
+    play_map("E2M7", path_E2M7(), "E2M8", fresh)
+    play_map("E2M8", path_E2M8(), "E2M8", fresh)
 }
 
 func main() {

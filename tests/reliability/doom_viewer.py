@@ -331,7 +331,7 @@ def check_anomaly(rom, disk, palette):
 def run_fixture(rom, disk, label, extra=()):
     from doom_motion import compile_fixture
 
-    if label in ("campaign", "finales", "shores"):
+    if label in ("campaign", "finales", "shores", "inferno"):
         replay = Path(__file__).with_name("doom_replay.t27").read_text()
         extra = [*extra, ("replay.t27", replay)]
     program = compile_fixture(Path(__file__).with_name(f"doom_{label}.t27"), extra)
@@ -451,6 +451,71 @@ SHORES = {
         "3w4dw .2w .3s4dw4w4d4w4a9w 3w "
     ),
     "E2M8": FINALES["E2M8"],
+}
+
+
+INFERNO = {
+    # Hell Keep, use the east lift and follow the outer passage
+    "E3M1": (
+        " .16w2dw2a5w2a10w2d5w 4dw4a2w2a 6dw2aw2a6w2d12w2a 2w4w2d11w2d3w 3w2aw2a8w15j2w"
+        "2a4w2a24w15j8w2d6w2a14w2dw2a[1]15j6w4d 18w 18w4aw4d13w4dw4aw [2]12j8w 2w.5w"
+    ),
+    # Slough of Despair, blue skull and lowering switch
+    "E3M2": (
+        "7w2d5w2a16w2d3w2a9w2d14w2d7w2a10w2d7w2a5w2d6w2a4w2a10w2d14w2d4ww6d2w2d5w2a12w"
+        "2a14w4a10w2a12w2d8w4d 2w .3s4a4a[1]10jw4d12w"
+    ),
+    # Pandemonium, ride the lift back with blue
+    "E3M3": (
+        "9w2a6w2d12w2d3w2a11w2dw2d10w4d3w2aw2a12w2dw2d6w2d3w2d4w2a8w2d3w2aw2a5w2d3w2dws"
+        "2a3s2a5s2ds2d3s2a8s2d4s2a3s2a2s.8a3w2aw2a13w2dw2d3w4a9w2a8w2a21w2d4w2d13w2d11w"
+        "2d6w2d7w2a9w2a2w2aw2dw2d14w2d9w2d16w2a2w2d6w2aw2a8w2d5w2d4w2a3w2d 4w2aw2a2w2aw"
+        "2d4w2dw2a 5w"
+    ),
+    # House of Pain, blue then yellow then red
+    "E3M4": (
+        "28w2a2w2a4w2d2w2dw2d2w2d 4w2aw2a13w2d3w2a4w2d3w2a 2dw2d2w2aw2d2w2d8w2a10w2a8w"
+        "2a28w2a16w2d12w4a27w2dw6d18w2dw2a9w4d8w2dw2d23w2a5w2d 6w2a[1]6j2d2w6j2w2d6j2a"
+        "3w 5w4a11w4d5w4a3w4a4w4d19w4d8w2aw2aw2a5w2a3w4d8w2a3w2d2w2d3w2a2w2a3w2d2w4d2w "
+        "4a2s4d2w4a 4d6s4a 4d2s4a2w4d 4a2w2a2w2d8w2d4w2d5w2d3w6aw2aw2a7w2a3w2a8w2aw2a"
+        "10w2a4w2a8w2d3w2d12w 3w8d12w2a3w2a2w2a2w2a6w2d2w2d 5ww2aw2a9w2aw2a21w2d4w2d2w"
+        "2dw2d 3w4a5w4a12w 9w"
+    ),
+    # Unholy Cathedral, western bars and teleporter, yellow skull, north switches
+    "E3M5": (
+        "4w2a7w2d13w2a2w2d 10w4a4w2d6w2d8w 2w2a4w2a3w2aw2d16w2d3w4w[1]15j3w15j4w3a15j3d"
+        "5ww2d3w 4w2dw2d6w2a6w2a8w2a3w2d12w2a3w4d2aw4a6w2d2w2d 4w2d5w2a2w2d2w2a3w2a3w."
+        "2d10w4d20w6a2w2dw2d6w2d9w2d3w6d16w16s6a2a4w2a3w2aw2d16w2d3w12w2d8w4d5w2dw4a7w"
+        "2a9w4dw3w.10w2w4d8w4d 15s8a .4a11w2d6w2a5w5s2d6s2a3s4a30ww2a9w3a2jd9w4d9w4a6w"
+        "4d2w 5w2a16w2d2w2a8w2aww 5w4a12w 2w"
+    ),
+    # Mt. Erebus, collect rockets and blast back across the moat to the secret exit
+    "E3M6": (
+        "2a28w2a2w2d30w2d21w2a3w2d7w2d6w3w2d34w2d36w2a4w2a11w2aww 4w7w4a5w 3w2d2s2d6s4a"
+        "[5]j8a "
+    ),
+    # Warrens, trigger the false exit and return with both skulls
+    "E3M9": (
+        " .16w2dw2a5w2a10w2d5w 4dw4a2w2a 6dw2aw2a6w2d12w2a 2w4w2d11w2d3w 3w2aw2a8w15j2w"
+        "2a4w2a24w15j8w2d6w2a14w2dw2a[1]15j6w4d 18w 18w4aw4d13w4dw4aw [2]12j8w 2w.5w."
+        "22w4a2w4d29w2d4ww5s2a29s4a2s4d13s15s8a 11w4a36w3s4a8w4a[1]3w10j2w10j5w4dw4d3wj"
+        "2wj5w4d8w2d7w10j13w2d4w2a4w2aw2a2w2d2w4a46w2d10w2d11w4d 15w4a11w 16w4d8w4a7wa"
+        "4jd14w2a16w2a16w2d3w4w4j2w4j2a48w6dw2d36w2a20w2a26w2d3w2d12w2aw4d30w2aw4d 3w2d"
+        "w2aww"
+    ),
+    # Limbo, raise the bridges via the red teleport rooms
+    "E3M7": (
+        "19w2a37w2a14w2d2w2a3w4a5w2a31w2a3w2d13w2d13w2a5w2dw6d16w2d14w2a32w2a3w2d2w2d3w"
+        "2d2w2d12w2d2w2a63w2a3w2a8w 4w2w2d8w2aw2d5w2d2w4a4w2a8w2a5w4d18ww2a2w2a13w2a6w"
+        "2dw2d4w2aw2dw2d2w2aw2a8w2a2w2d3w2dw2d2w2aw2a4w2a2w2a2w2dw2d9w2a7w2a2w4a2w4d 3w"
+        " 4s8a3j9w2d2w2d4ww3w2d4w2d4w2d6w2d23w2d14w2d7w2a3w2a2w4a 4w14w4d2w 2s4d13w4w4d"
+        "2w2d3w2d7w2a14w2a23w2a6w2a4w2a4w2a3ww4dw6dw2a4w2a2w2a9w2a32w2a3w4d5w4d13w2d2w"
+        "2a10w2a28w2a[3]3j3w7w2a14w2d10w2aw2a3w4a 3w2a2w4a 4a2w3w4d2w2d10w2dw2a2w2a15w"
+        "4d 3w2d9w2jww4a3w2dj2w2s2a3s4a9w3w4a2w2a13w2a12w19w2a2w2d 3w4w2d2w2a2w2a6w2dw"
+        "4a 3w4d3w 3s4a3s4ds2a6s2d2s2d2s2a3s4w4a39w2d10w2d3w2d5w2d8w2a4w2a11w2d2w2d2w4d"
+        " 4w4w 7w2j13w 4w"
+    ),
+    "E3M8": FINALES["E3M8"],
 }
 
 
@@ -675,6 +740,7 @@ def main():
     parser.add_argument("--weapons", action="store_true", help="test drops and weapon selection on E2M5")
     parser.add_argument("--teleport", action="store_true", help="compare E2M1 teleport with its destination")
     parser.add_argument("--render-bench", action="store_true", help="measure 36 Episode 1 first-person views")
+    parser.add_argument("--inferno", action="store_true", help="play all nine episode three maps on the headless guest")
     parser.add_argument("--shores", action="store_true", help="play all nine episode two maps on the headless guest")
     parser.add_argument("--finales", action="store_true", help="play E2M8, E3M8 and E4M8 on the headless guest")
     parser.add_argument("--finale-screen", choices=FINALES, help="replay one finale on the desktop")
@@ -713,6 +779,8 @@ def main():
         benchmark_views(rom, disk)
     if args.finales:
         check_routes(rom, disk, "finales", FINALES)
+    if args.inferno:
+        check_routes(rom, disk, "inferno", INFERNO)
     if args.shores:
         check_routes(rom, disk, "shores", SHORES)
     if args.episodes:
