@@ -1379,16 +1379,20 @@ impl Machine {
     /// asked to be left alone until something arrives, and how long to wait is
     /// the front end's decision, not the machine's.
     pub fn run(&mut self, max_steps: u64) -> Result<(), Fault> {
-        self.run_slice::<false>(max_steps)
+        self.run_observed::<false>(max_steps, |_| {})
     }
 
     /// Yield immediately after a guest display flush. The caller can present
     /// before subsequent work (such as disk sync) and resume the same budget.
     pub fn run_until_display(&mut self, max_steps: u64) -> Result<(), Fault> {
-        self.run_slice::<true>(max_steps)
+        self.run_observed::<true>(max_steps, |_| {})
     }
 
-    fn run_slice<const DISPLAY: bool>(&mut self, max_steps: u64) -> Result<(), Fault> {
+    /// Observe the machine after each successful step, including the step
+    /// that yields for display or idle. An empty observer compiles away.
+    pub fn run_observed<const DISPLAY: bool>(
+        &mut self, max_steps: u64, mut observe: impl FnMut(&Self),
+    ) -> Result<(), Fault> {
         self.idle = false;
         self.display_flushed = false;
         while !self.halted {
@@ -1396,6 +1400,7 @@ impl Machine {
                 return Err(Fault::StepLimit { steps: self.steps });
             }
             self.step()?;
+            observe(self);
             if self.idle || (DISPLAY && self.display_flushed) {
                 return Ok(());
             }

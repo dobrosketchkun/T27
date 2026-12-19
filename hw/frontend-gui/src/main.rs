@@ -40,6 +40,7 @@ usage: t27-gui [options]
     --steps <n>           instructions per turn (100000 live, 500000 scripted)
     --stats               instructions by opcode, frames and framebuffer work on exit
     --input-trace         report scripted keys, guest PCs and native disk flush intervals
+    --trace-user-pc <pc>  report guest time whenever user mode reaches this address
     --trace-cells <grid>  hash a row of guest cells after each successful present
                           (x,y,cell_width,cell_height,count in guest pixels)
     --frames <n>          quit after this many turns of the loop
@@ -74,6 +75,7 @@ struct Options {
     steps: Option<u64>,
     stats: bool,
     input_trace: bool,
+    trace_user_pc: Option<i64>,
     trace_cells: Option<String>,
     frames: Option<u64>,
     screenshot: Option<String>,
@@ -102,6 +104,7 @@ fn parse_options() -> Result<Options, String> {
             "--disk" => options.disk = Some(value("--disk")?),
             "--disk-out" => options.disk_out = Some(value("--disk-out")?),
             "--rescue" => options.rescue = true,
+            "--trace-user-pc" => options.trace_user_pc = Some(parse(value("--trace-user-pc")?, "--trace-user-pc")?),
             "--input-trace" => options.input_trace = true,
             "--trace-cells" => options.trace_cells = Some(value("--trace-cells")?),
             "--mouse" => options.mouse = Some(value("--mouse")?),
@@ -255,6 +258,7 @@ struct App {
     steps_per_frame: u64,
     stats: bool,
     input_trace: bool,
+    trace_user_pc: Option<i64>,
     frames: u64,
     frame_limit: Option<u64>,
     screenshot: Option<String>,
@@ -285,6 +289,21 @@ struct App {
 }
 
 impl App {
+    fn run_guest<const DISPLAY: bool>(&mut self, budget: u64) -> Result<(), t27_emu::Fault> {
+        if let Some(pc) = self.trace_user_pc {
+            self.machine.run_observed::<DISPLAY>(budget, |m| {
+                if m.pc == pc && m.mode() == isa::mmu::USER {
+                    let root = m.sys[isa::sysreg::PTROOT as usize];
+                    eprintln!("user pc={pc} ns={} root={root}", m.now_ns());
+                }
+            })
+        } else if DISPLAY {
+            self.machine.run_until_display(budget)
+        } else {
+            self.machine.run(budget)
+        }
+    }
+
     /// Copy what the guest painted into the host's buffer.
     ///
     /// Returns false if the guest has not turned the screen on, so a blank
@@ -655,13 +674,13 @@ impl ApplicationHandler for App {
             // Present the first completed guest repaint before another job
             // can block on disk I/O. Coalesce later flushes until this turn
             // ends. Scripted input and time still advance once per turn.
-            let mut result = self.machine.run_until_display(budget);
+            let mut result = self.run_guest::<true>(budget);
             if result.is_ok() && !self.machine.idle && !self.machine.halted {
                 if self.capture() {
                     self.present();
                 }
                 if self.machine.steps < budget {
-                    result = self.machine.run(budget);
+                    result = self.run_guest::<false>(budget);
                 }
             }
             if let Err(fault) = result {
@@ -904,6 +923,7 @@ fn main() -> Result<(), String> {
         steps_per_frame: options.steps.unwrap_or(if options.frames.is_some() { 500_000 } else { 100_000 }),
         stats: options.stats,
         input_trace: options.input_trace,
+        trace_user_pc: options.trace_user_pc,
         frames: 0,
         frame_limit: options.frames,
         screenshot: options.screenshot,

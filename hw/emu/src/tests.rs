@@ -1183,6 +1183,17 @@ fn display_yield_preserves_budget_and_guest_state() {
     assert_eq!(split.steps, 3);
     split.run_until_display(4).unwrap();
     whole.run(4).unwrap();
+    let mut traced = screen_machine();
+    traced.load(&program, 0).unwrap();
+    let mut observed = Vec::new();
+    traced.run_observed::<true>(4, |m| observed.push(m.steps)).unwrap();
+    assert_eq!(observed, [1]);
+    traced.run_observed::<false>(4, |m| observed.push(m.steps)).unwrap();
+    assert_eq!(observed, [1, 2, 3, 4]);
+    assert!(traced.halted);
+    assert_eq!(traced.pc, whole.pc);
+    assert_eq!(traced.regs, whole.regs);
+    assert_eq!(traced.now_ns(), whole.now_ns());
     assert!(split.halted && whole.halted);
     assert_eq!(split.steps, whole.steps);
     assert_eq!(split.pc, whole.pc);
