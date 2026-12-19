@@ -100,6 +100,28 @@ def replay(route):
     return keys.replace("j", "j" + "\0" * 120)
 
 
+def check_teleport(rom, disk, palette, raw):
+    """Compare the first E2M1 jump with spawning at its destination."""
+    landed = screenshot(rom, disk, palette, "E2M1", replay("w" * 17 + "aaaaww"),
+                        "landed", frames=1100)
+    _, count, directory = struct.unpack_from("<4sII", raw)
+    entries = list(struct.iter_unpack("<II8s", raw[directory:directory + count * 16]))
+    base = next(i for i, (_, _, n) in enumerate(entries) if n.rstrip(b"\0") == b"E2M1")
+    p, size, name = entries[base + 1]
+    assert name.rstrip(b"\0") == b"THINGS"
+    starts = range(p, p + size, 10)
+    player = next(i for i in starts if struct.unpack_from("<H", raw, i + 6)[0] == 1)
+    assert any(struct.unpack_from("<hhhH", raw, i) == (1696, 352, 315, 14) for i in starts)
+    data = bytearray(raw)
+    struct.pack_into("<hhh", data, player, 1696, 352, 315)
+    fixture = disk.with_name("teleport.timg")
+    fixture.write_bytes(mkimage.install(disk.read_bytes(), "doom.wad", doom.pack(data), False))
+    # Reload after F so enemies facing the new start cannot turn toward
+    # the player during the initial wait for the window to open.
+    expected = screenshot(rom, fixture, palette, "E2M1", "[]", "destination", frames=1100)
+    assert landed == expected, "wrong landing"
+
+
 def check_nuclear_plant(rom, disk, palette):
     """Collect the red card, use the lock and fight through both ambushes."""
     from tfont.reader import read
@@ -246,6 +268,7 @@ def main():
     parser.add_argument("--weapons", action="store_true", help="test drops and weapon selection on E2M5")
     parser.add_argument("--progression", action="store_true", help="walk E1M1 and exit into E1M2")
     parser.add_argument("--plant", action="store_true", help="walk E1M2 and exit into E1M3")
+    parser.add_argument("--teleport", action="store_true", help="compare E2M1 teleport with its destination")
     args = parser.parse_args()
     do.require_conda_env()
     if not do.build_tag:
@@ -260,12 +283,14 @@ def main():
     assert doom.check_ok(output) and rows == [" ".join(map(str, row)) for row in expected], output
     print("ok", len(rows), "maps and starting sectors", flush=True)
     check_errors(rom, disk, raw)
-    if args.screens or args.pistol or args.enemies or args.weapons or args.progression or args.plant:
+    if args.screens or args.pistol or args.enemies or args.weapons or args.progression or args.plant or args.teleport:
         _, count, offset = struct.unpack_from("<4sII", raw)
         lumps = {n.rstrip(b"\0"): p for p, _, n in struct.iter_unpack(
             "<II8s", raw[offset:offset + count * 16])}
         p = lumps[b"PLAYPAL"]
         palette = set(struct.iter_unpack("BBB", raw[p:p + 768]))
+        if args.teleport:
+            check_teleport(rom, disk, palette, raw)
         if args.plant:
             check_nuclear_plant(rom, disk, palette)
         if args.progression:

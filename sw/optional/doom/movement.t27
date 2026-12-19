@@ -72,6 +72,43 @@ func clearing_drop(i, x, y, foot) -> word {
     return 0
 }
 
+var teleported = 0
+
+func teleport_player(edge) -> word {
+    let tag = edge_tag[edge]
+    let a = edge_a[edge] let b = edge_b[edge]
+    // Only the right (front) side can enter a teleport line.
+    if tag == 0 || (vx[b] - vx[a]) * (camera_y - vy[a]) >=
+                   (vy[b] - vy[a]) * (camera_x - vx[a]) { return 0 }
+    var i = 8192
+    while i > marker_start {
+        i = i - 1
+        let x = thing_x[i] let y = thing_y[i]
+        if thing_sector[i] < 0 { thing_sector[i] = sector_at(x, y) }
+        let sector = thing_sector[i]
+        if sector_tag[sector] == tag {
+            let foot = floor_z[sector]
+            if ceiling_z[sector] - foot < PLAYER_HEIGHT { return 0 }
+            // Rebuild local candidates at the destination. If occupied,
+            // restore the source lists before continuing the current walk.
+            let old_x = camera_x let old_y = camera_y
+            camera_x = x camera_y = y
+            nearby_things()
+            if object_blocks(x, y, foot) {
+                camera_x = old_x camera_y = old_y
+                nearby_things()
+                return 0
+            }
+            nearby_edges()
+            heading = modulo(thing_angle[i] * 2, 16)
+            collect_nearby(foot)
+            teleported = 1
+            return 1
+        }
+    }
+    return 0
+}
+
 func try_position(x, y) -> word {
     if x < -32768 || x > 32767 || y < -32768 || y > 32767 { return 0 }
     let foot = floor_z[sector_at(camera_x, camera_y)]
@@ -92,6 +129,10 @@ func try_position(x, y) -> word {
         let edge = nearby[j]
         let action = edge_action[edge]
         if action && ray_distance(edge, camera_x, camera_y, x - camera_x, y - camera_y) > 0 {
+            if (action == 39 || action == 97) && teleport_player(edge) {
+                if action == 39 { edge_action[edge] = 0 }
+                return 1
+            }
             cross_line(edge, action)
             if pending_exit { break }
         }
@@ -103,20 +144,21 @@ func try_position(x, y) -> word {
 }
 
 func walk(step) -> word {
+    teleported = 0
     let old_x = camera_x let old_y = camera_y
     nearby_edges()
     nearby_things()
     let dx = step * cosine[heading] / 4096
     let dy = step * cosine[modulo(heading - 4, 16)] / 4096
     var i = 0
-    while i < 4 && pending_exit == 0 {
+    while i < 4 && teleported == 0 && pending_exit == 0 {
         if try_position(camera_x + dx, camera_y + dy) == 0 {
             if dx != 0 { try_position(camera_x + dx, camera_y) }
-            if dy != 0 && pending_exit == 0 { try_position(camera_x, camera_y + dy) }
+            if dy != 0 && teleported == 0 && pending_exit == 0 { try_position(camera_x, camera_y + dy) }
         }
         i = i + 1
     }
-    return camera_x != old_x || camera_y != old_y
+    return teleported || camera_x != old_x || camera_y != old_y
 }
 
 

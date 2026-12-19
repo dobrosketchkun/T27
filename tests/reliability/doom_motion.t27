@@ -501,6 +501,41 @@ func check_gun_switch() {
     if weapon_target() != 0 || shot_changed_map { fail("shot through open door") }
 }
 
+func check_teleports() {
+    reset_inventory()
+    camera_x = -16 camera_y = 0 heading = 0
+    let saved = bytes_at
+    var records_data[20]
+    var j = 0
+    while j < 20 { records_data[j] = 0 j = j + 1 }
+    // A destination at (256, 16) facing 135 degrees, then a barrel.
+    records_data[1] = 1 records_data[2] = 16 records_data[4] = 135
+    records_data[6] = 14 records_data[8] = 7
+    records_data[11] = 1 records_data[12] = 16
+    records_data[16] = 243 records_data[17] = 7 records_data[18] = 7
+    bytes_at = records_data
+    collect_things(2)
+    bytes_at = saved
+    if marker_start != 8191 || thing_count != 1 || thing_kind[0] != 2035 { fail("teleport marker") }
+    edge_action[0] = 39 edge_tag[0] = 27
+    walk(32)
+    if teleported || camera_x != 16 || edge_action[0] != 39 { fail("missing teleport") }
+    sector_tag[1] = 27
+    walk(-32)
+    if teleported || camera_x != -16 { fail("back of teleport") }
+    walk(32)
+    if teleported || camera_x != 16 || edge_action[0] != 39 { fail("occupied teleport") }
+    walk(-32)
+    thing_kind[0] = 2007
+    walk(32)
+    if teleported == 0 || camera_x != 256 || camera_y != 16 || heading != 6 ||
+       edge_action[0] || ammo[0] != 60 { fail("teleport landing") }
+    camera_x = -16 camera_y = 0 heading = 0
+    edge_action[0] = 97
+    walk(32)
+    if teleported == 0 || edge_action[0] != 97 { fail("repeat teleport") }
+}
+
 func check_specials() {
     pending_exit = 0
     camera_x = -32 camera_y = 0 heading = 0
@@ -645,6 +680,7 @@ func main() {
     check_specials()
     check_donut()
     check_gun_switch()
+    check_teleports()
     check_switch_texture()
     puts("motion passed\n")
     exit(0)

@@ -67,7 +67,9 @@ The guest traces shots horizontally at eye height up to 1,024 map units.
 Walls and closed doors block them. All pellets in a blast select targets
 before damage is applied, so a lethal pellet cannot open a path for
 others in the same blast. A burst or spread can drop several monsters.
-The footer reports MISS, HIT, KILL or EMPTY.
+The footer reports MISS, HIT, KILL, EMPTY or OPEN. A pistol, shotgun
+or chaingun round can activate a type 46 gun switch. A nearer enemy
+or solid wall blocks it. The opening round stops at a closed door.
 
 Launchers support one projectile in flight at a time. A projectile
 keeps its original trajectory if you turn or move. Splash damage falls
@@ -148,7 +150,21 @@ sides of a transition. Lift timers keep running.
 | Lower floors to highest neighbour | 45, 102 | 19, 83 |
 | Leave an eight-unit lip | 70, 71 | 36, 98 |
 | Lower lifts and return after three seconds | 21, 62, 122, 123 | 10, 88, 120, 121 |
+| Lower pillar and raise ring to match surrounding floor | 9 | |
+| Player teleport, once / repeat | | 39 / 97 |
 | Exit / secret exit | 11 / 51 | 52 / 124 |
+
+On E1M2, head east for the red card, then return west through the
+locked door. Take the north lift down, clear the room and press the
+switch on the north wall. Follow the narrow passage east to the exit.
+Two optional mechanisms are the shootable door in the southwest and
+the switch that levels a pillar and its surrounding ring in the west.
+
+Teleporters work from the front side. You arrive facing the direction
+of the destination marker. An occupied or low landing leaves you on
+the source map at the crossing and keeps a one-shot trigger available.
+Some landing pads must be lowered first. To try the first E2M1 jump,
+press W 17 times, A four times, then W twice.
 
 Exits look up the next map by name. Secret exits lead to M9, which
 returns to M4, M6, M7 or M3 in episodes 1 through 4 respectively.
@@ -169,7 +185,7 @@ barrels and selected decorations block movement using approximate radii
 and a common 56-unit height. Pickups require a clear path and at most
 24 units of horizontal and vertical separation. Height changes are
 instant. Doors stay open until reload. Permanent changes show a pressed
-switch when a matching SW2 texture exists. Teleports, stairs, crushers,
+switch when a matching SW2 texture exists. Monster teleportation, stairs, crushers,
 boss triggers, intermissions, sound and saves remain unsupported.
 Some later maps cannot yet be completed.
 Lighting, sky projection and texture alignment are
@@ -293,4 +309,14 @@ before and after use.
 
 ```powershell
 & $python tests/reliability/doom_viewer.py --progression
+```
+
+The E1M2 test collects the red card and fires 14 pistol shots with
+enemy movement paused. It checks that E1M3 matches a fresh spawn
+with health and ammunition carried over and the card cleared.
+The E2M1 test compares the view after teleporting with a separate
+disk where the player starts at the destination.
+
+```powershell
+& $python tests/reliability/doom_viewer.py --plant --teleport
 ```

@@ -4,6 +4,9 @@ var frame_name[3007]
 var sprite_head[257]
 var sprite_next[8192]
 var thing_count = 0
+// Invisible teleport destinations share the placement budget, growing
+// down from the end. Only [0, thing_count) participates in rendering.
+var marker_start = 8192
 var thing_x[8192]
 var thing_y[8192]
 var thing_kind[8192]
@@ -119,21 +122,26 @@ func index_sprites() {
 
 func collect_things(count) {
     index_sprites()
-    thing_count = 0
+    thing_count = 0 marker_start = 8192
     var p = bytes_at
     while p < bytes_at + count * 30 {
         let kind = u16(p + 18)
         let flags = u16(p + 24)
-        // Medium difficulty, single player. Skip starts and invisible markers.
-        if kind <= 3006 && frame_name[kind] && modulo(divide(flags, 2), 2) && modulo(divide(flags, 16), 2) == 0 {
-            thing_x[thing_count] = s16(p)
-            thing_y[thing_count] = s16(p + 6)
-            thing_angle[thing_count] = s16(p + 12) / 45
-            thing_kind[thing_count] = kind
-            dropped[thing_count] = 0
-            monster_hp[thing_count] = spawn_health(kind)
-            thing_sector[thing_count] = -1
-            thing_count = thing_count + 1
+        // Medium difficulty, single player.
+        if (kind == 14 || (kind <= 3006 && frame_name[kind])) &&
+           modulo(divide(flags, 2), 2) && modulo(divide(flags, 16), 2) == 0 {
+            var slot = thing_count
+            if kind == 14 {
+                marker_start = marker_start - 1
+                slot = marker_start
+            } else { thing_count = thing_count + 1 }
+            thing_x[slot] = s16(p)
+            thing_y[slot] = s16(p + 6)
+            thing_angle[slot] = s16(p + 12) / 45
+            thing_kind[slot] = kind
+            dropped[slot] = 0
+            monster_hp[slot] = spawn_health(kind)
+            thing_sector[slot] = -1
         }
         p = p + 30
     }
