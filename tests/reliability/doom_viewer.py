@@ -328,26 +328,41 @@ def check_anomaly(rom, disk, palette):
     check_ending("anomaly", "B050 S038")
 
 
-def check_campaign_cli(rom, disk):
-    """Skip presentation delays and let the guest verify each transition."""
+def run_fixture(rom, disk, label, extra=()):
     from doom_motion import compile_fixture
 
+    program = compile_fixture(Path(__file__).with_name(f"doom_{label}.t27"), extra)
+    fixture = disk.with_name(f"{label}.timg")
+    fixture.write_bytes(mkimage.install(disk.read_bytes(), label, program, True))
+    result = subprocess.run([str(do.FAST_CLI), "--rom", str(rom), "--disk", str(fixture),
+                             "--max-steps", "1000000000", "--stats"], capture_output=True,
+                            input=f" {label}\n exit\n".encode(), timeout=300, check=True)
+    (do.BUILD / f"{label}-cli.log").write_bytes(result.stdout + result.stderr)
+    assert f"{label} passed".encode() in result.stdout.splitlines(), result.stdout
+    assert b"died:" not in result.stdout and b"bye" in result.stdout.splitlines(), result.stdout
+    steps = re.search(rb"(\d+) instructions", result.stderr)
+    assert steps, result.stderr
+    print(f"ok {label} guest, {int(steps[1]):,} instructions", flush=True)
+    return result.stdout
+
+
+def check_campaign_cli(rom, disk):
+    """Skip presentation delays and let the guest verify each transition."""
     # Retain deliberate platform waits. Shorter gaps only drain the GUI
     # queue or space out shots, which the fixture advances to completion.
     route = re.sub(r"\x00{350,}", ".", campaign_keys()).replace("\0", "")
     assert re.fullmatch(r"[wasdjf3. ]+", route)
     source = f'func campaign_input() -> word {{ return "{route}" }}'
-    program = compile_fixture(Path(__file__).with_name("doom_campaign.t27"), [("route.t27", source)])
-    fixture = disk.with_name("campaign.timg")
-    fixture.write_bytes(mkimage.install(disk.read_bytes(), "campaign", program, True))
-    result = subprocess.run([str(do.FAST_CLI), "--rom", str(rom), "--disk", str(fixture),
-                             "--max-steps", "1000000000", "--stats"], capture_output=True,
-                            input=b" campaign\n exit\n", timeout=300, check=True)
-    (do.BUILD / "campaign-cli.log").write_bytes(result.stdout + result.stderr)
-    assert b"campaign passed" in result.stdout.splitlines() and b"died:" not in result.stdout, result.stdout
-    steps = re.search(rb"(\d+) instructions", result.stderr)
-    assert steps, result.stderr
-    print(f"ok continuous Episode 1 campaign and restart, {int(steps[1]):,} instructions", flush=True)
+    run_fixture(rom, disk, "campaign", [("route.t27", source)])
+
+
+def benchmark_views(rom, disk):
+    output = run_fixture(rom, disk, "render")
+    rows = re.findall(rb"^E1M[1-9](?: \d+){4}$", output, re.MULTILINE)
+    assert len(rows) == 9, output
+    print("Map and guest milliseconds at start, +90, +180, +270 degrees")
+    for row in rows:
+        print(row.decode())
 
 
 def check_campaign(rom, disk, palette):
@@ -536,6 +551,7 @@ def main():
     parser.add_argument("--enemies", action="store_true", help="test E2M5 damage, death and restart")
     parser.add_argument("--weapons", action="store_true", help="test drops and weapon selection on E2M5")
     parser.add_argument("--teleport", action="store_true", help="compare E2M1 teleport with its destination")
+    parser.add_argument("--render-bench", action="store_true", help="measure 36 Episode 1 first-person views")
     parser.add_argument("--campaign-cli", action="store_true", help="run the campaign without rendering")
     parser.add_argument("--campaign", action="store_true", help="play all nine maps in one session")
     parser.add_argument("--episode", action="store_true", help="run every Episode 1 route from a fresh start")
@@ -566,6 +582,8 @@ def main():
     assert doom.check_ok(output) and rows == [" ".join(map(str, row)) for row in expected], output
     print("ok", len(rows), "maps and starting sectors", flush=True)
     check_errors(rom, disk, raw)
+    if args.render_bench:
+        benchmark_views(rom, disk)
     if args.campaign_cli:
         check_campaign_cli(rom, disk)
     selected = [check for flag, (_, check) in routes.items() if args.episode or getattr(args, flag)]

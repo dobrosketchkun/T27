@@ -1,0 +1,33 @@
+// Rotate through four views at each Episode 1 player start. Textures
+// stay cached between turns and maps as they do in the desktop guest.
+func main() {
+    open_wad()
+    index_maps()
+    load_palette()
+    canvas = alloc(VIEW_W * VIEW_H * 3)
+    frozen = 1
+    var name[5]
+    copy_line(name, "E1M1", 5)
+    while name[3] <= 57 {
+        var i = 0
+        while i < map_count && named(maps[i], name) == 0 { i = i + 1 }
+        if i == map_count { fail("missing Episode 1 map") }
+        load_map(i)
+        reset_camera()
+        puts(level_name)
+        var turn = 0
+        while turn < 4 {
+            let before = ticks()
+            draw_preview()
+            let elapsed = ticks() - before
+            space() putnum(elapsed)
+            heading = modulo(heading + 4, 16)
+            turn = turn + 1
+        }
+        newline()
+        name[3] = name[3] + 1
+    }
+    close(wad_fd)
+    puts("render passed\n")
+    exit(0)
+}

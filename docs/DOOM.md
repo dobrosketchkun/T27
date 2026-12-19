@@ -339,7 +339,14 @@ milliseconds each, measured from the presentation of their frames.
 
 The T27 assembly loops in `columns.tasm` assume a
 640 by 400 canvas, 320 column pairs and three trytes per word. Keep those
-strides synchronized with `display.t27`.
+strides synchronized with `display.t27`. Close walls reuse the last
+shaded pixel while the rounded texture row stays the same. Sky columns
+sample the full-height viewport without distance shading.
+
+Movement keeps nearby line and thing indices in map order. The per-step
+query filters those lists again for reach. A moving actor invalidates
+the thing list. Moving floors and doors change heights, so collision
+always checks the live opening. A map load invalidates both lists.
 
 ## Verification
 
@@ -470,3 +477,16 @@ checks the map sequence and inventory, and restarts after the ending.
 See `campaign-cli.log` for guest instructions including boot and map loads.
 The second command runs a single desktop session and reads the completion
 message, health and remaining ammunition from the final screenshot.
+
+### Rendering benchmark
+
+```powershell
+& $python tests/reliability/doom_viewer.py --render-bench
+```
+
+This draws the start of each Episode 1 map at four headings with
+the real guest renderer. The table reports guest milliseconds spent
+drawing each view, including texture cache misses. The total instruction
+count also includes startup and loading the maps. The benchmark skips
+desktop composition and writes `render-cli.log` in the test directory.
+Use the same IWAD for comparisons.
