@@ -10,6 +10,30 @@ var missile_left = 0
 
 func heavy_weapon() -> word { return equipped >= 5 && equipped <= 7 }
 
+// A burst can reuse the same corridor even while the world changes.
+// A full flight has at most seven steps. Pad for integer rounding in
+// each step, including the last partial step. Check live cover on impact.
+var flight_edges[MAX_EDGES]
+var flight_count = 0
+var flight_map = -1
+var flight_x = 0
+var flight_y = 0
+var flight_heading = 0
+
+func prepare_flight() {
+    if flight_map == edge_count && flight_x == missile_x &&
+       flight_y == missile_y && flight_heading == missile_heading { return }
+    flight_x = missile_x flight_y = missile_y flight_heading = missile_heading
+    flight_map = edge_count
+    var west = flight_x - 8 var east = flight_x + 8
+    var south = flight_y - 8 var north = flight_y + 8
+    if missile_fx < 0 { west = west + missile_fx }
+    else { east = east + missile_fx }
+    if missile_fy < 0 { south = south + missile_fy }
+    else { north = north + missile_fy }
+    flight_count = collect_edges(flight_edges, west, east, south, north)
+}
+
 func launch_projectile() -> word {
     var slot = 3 var cost = 1
     if equipped == 5 { slot = 2 }
@@ -21,6 +45,7 @@ func launch_projectile() -> word {
     missile_heading = heading
     missile_fx = cosine[heading] missile_fy = cosine[modulo(heading - 4, 16)]
     missile_left = 1024
+    prepare_flight()
     weapon_stage = 1 weapon_result = 0
     return 1
 }
@@ -73,9 +98,10 @@ func advance_projectile() -> word {
     if impact { step = shot_depth }
     var wall = -1
     var i = 0
-    while i < edge_count {
-        let d = ray_distance(i, missile_x, missile_y, missile_fx, missile_fy)
-        if d >= 0 && d <= step && stops_bullet(i, missile_z) {
+    while i < flight_count {
+        let edge = flight_edges[i]
+        let d = ray_distance(edge, missile_x, missile_y, missile_fx, missile_fy)
+        if d >= 0 && d <= step && stops_bullet(edge, missile_z) {
             wall = d step = d target = -1 impact = 1
         }
         i = i + 1
