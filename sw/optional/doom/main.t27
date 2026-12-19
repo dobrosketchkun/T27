@@ -108,6 +108,7 @@ func main() {
         if next_lift && stamp >= next_lift && return_lifts(stamp) { changed = 1 }
         var weapon_change = fired
         if fired == 0 && view_mode == 3 && textured { weapon_change = advance_weapon(stamp) }
+        if shot_changed_map { changed = 1 shot_changed_map = 0 }
         var enemy_change = 0
         if enemies_enabled() == 0 { reset_enemies() }
         else if alert_count && stamp >= enemy_due { enemy_change = enemy_turn() }

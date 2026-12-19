@@ -94,28 +94,54 @@ func trace_actor(sx, sy, fx, fy, z, reach) -> word {
     return target
 }
 
-func trace_shot(fx, fy, reach) -> word {
+// A miss normally needs no wall scan. Only test cover if a bullet
+// could hit an actor or a gun switch. Melee cannot activate switches.
+var shot_changed_map = 0
+func trace_shot(fx, fy, reach, bullet) -> word {
     let z = floor_z[sector_at(camera_x, camera_y)] + 41
     let target = trace_actor(camera_x, camera_y, fx, fy, z, reach)
-    if target < 0 { return -1 }
+    var trigger = -1
+    var limit = shot_depth
     var i = 0
+    if bullet {
+        while i < gun_count {
+            let edge = gun_lines[i]
+            let d = use_distance(edge, fx, fy)
+            if d >= 0 && d < limit { trigger = edge limit = d }
+            i = i + 1
+        }
+    }
+    if target < 0 && trigger < 0 { return -1 }
+    // Resolve cover against the original geometry. The round that
+    // opens a closed door must stop there even if it exposes a target.
+    var blocked = 0
+    i = 0
     while i < edge_count {
         let distance = use_distance(i, fx, fy)
-        if distance >= 0 && distance <= shot_depth && stops_bullet(i, z) { return -1 }
+        if distance >= 0 && distance <= shot_depth && stops_bullet(i, z) {
+            if i != trigger && distance <= limit { return -1 }
+            blocked = 1
+        }
         i = i + 1
     }
+    if trigger >= 0 && change_sectors(edge_tag[trigger], -1, OPEN_DOOR) {
+        press_switch(trigger)
+        shot_changed_map = 1
+        if weapon_result == 1 { weapon_result = 5 }
+    }
+    if blocked { return -1 }
     return target
 }
 
 func weapon_target() -> word {
-    return trace_shot(cosine[heading], cosine[modulo(heading - 4, 16)], 1024)
+    return trace_shot(cosine[heading], cosine[modulo(heading - 4, 16)], 1024, 1)
 }
 
 func hit_monster(target, damage) {
     if target < 0 || monster_hp[target] <= 0 { return }
     if enemies_enabled() { alert_monster(target) }
     monster_hp[target] = monster_hp[target] - damage
-    if weapon_result < 2 { weapon_result = 2 }
+    if weapon_result != 3 { weapon_result = 2 }
     if monster_hp[target] <= 0 {
         monster_hp[target] = -1
         if thing_kind[target] == 9 { dropped[target] = 2001 }
@@ -138,7 +164,7 @@ func shotgun_blast() {
         let scale = segment_length(1024, spread)
         let dx = (fx * 1024 - fy * spread) / scale
         let dy = (fy * 1024 + fx * spread) / scale
-        hits[i] = trace_shot(dx, dy, 1024)
+        hits[i] = trace_shot(dx, dy, 1024, 1)
         i = i + 1
     }
     i = 0
@@ -152,7 +178,7 @@ func fire_weapon() -> word {
     if equipped == 1 || equipped == 8 {
         weapon_stage = 1
         weapon_result = 1
-        let target = trace_shot(cosine[heading], cosine[modulo(heading - 4, 16)], 72)
+        let target = trace_shot(cosine[heading], cosine[modulo(heading - 4, 16)], 72, 0)
         var power = 10
         if equipped == 8 { power = 30 }
         hit_monster(target, power)

@@ -179,6 +179,7 @@ func paint_footer() {
         else if weapon_result == 2 { copy_line(status + 135, " HIT", 7) }
         else if weapon_result == 3 { copy_line(status + 135, " KILL", 7) }
         else if weapon_result == 4 { copy_line(status + 135, " EMPTY", 7) }
+        else if weapon_result == 5 { copy_line(status + 135, " OPEN", 7) }
         var ink = accent
         if attacker >= 0 || hurt { ink = colour(255, 92, 68) }
         draw_text(origin_x + 8, origin_y + VIEW_H + 6, status, ink, paper)
