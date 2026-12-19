@@ -146,6 +146,7 @@ func teleport_player(edge) -> word {
     nearby_edges()
     heading = modulo(thing_angle[i] * 2, 16)
     collect_nearby(foot)
+    sound("DSTELEPT")
     teleported = 1
     return 1
 }

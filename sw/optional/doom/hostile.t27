@@ -16,6 +16,8 @@ func throws_bolt(kind) -> word {
 
 func launch_bolt(i) {
     bolt_kind = thing_kind[i]
+    if bolt_kind == 16 { sound("DSRLAUNC") }
+    else { sound("DSFIRSHT") }
     bolt_x = thing_x[i] bolt_y = thing_y[i]
     bolt_z = floor_z[sector_at(camera_x, camera_y)] + 41
     let dx = camera_x - bolt_x let dy = camera_y - bolt_y

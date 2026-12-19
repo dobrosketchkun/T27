@@ -1,6 +1,7 @@
 """Build and run the optional T27 WAD viewer on a separate disk."""
 
 import argparse
+from contextlib import nullcontext
 import hashlib
 from pathlib import Path
 import re
@@ -65,6 +66,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("wad", nargs="?", type=Path, default=ROOT / "_local/DOOM.WAD")
     parser.add_argument("--map", default="E1M1", type=str.upper, help="initial episode map (default E1M1)")
+    parser.add_argument("--sound", action="store_true", help="play WAD effects via Windows loopback audio")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--build-only", action="store_true")
     mode.add_argument("--check", action="store_true", help="inspect all maps in the guest")
@@ -100,7 +102,13 @@ def main():
     print("W/S move, A/D turn, Space uses doors, switches and exits, 1-7 weapons, J fire, I inventory, "
           "F pause enemies, K save, L restore, R restart after death, M map, V first person, Esc exits.", flush=True)
     flags.extend(["--disk-out", str(previous)])
-    return subprocess.run([str(do.FAST_GUI), *flags], input=f"doom {args.map} persist\n".encode()).returncode
+    import doom_sound
+    try:
+        with doom_sound.player(wad) if args.sound else nullcontext(0) as port:
+            command = f"doom {args.map} persist {port}\n"
+            return subprocess.run([str(do.FAST_GUI), *flags], input=command.encode()).returncode
+    except (ImportError, OSError, ValueError) as exc:
+        parser.error(str(exc))
 
 
 if __name__ == "__main__":

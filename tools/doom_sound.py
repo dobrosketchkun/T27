@@ -1,0 +1,86 @@
+"""Optional loopback audio sink for the local WAD launcher."""
+from contextlib import contextmanager
+from io import BytesIO
+import socket
+import struct
+import threading
+import wave
+
+
+def effects(wad):
+    """Convert bounded DMX format 3 samples to in-memory unsigned PCM WAVs."""
+    if len(wad) < 12 or wad[:4] != b"IWAD":
+        return {}
+    count, offset = struct.unpack_from("<II", wad, 4)
+    if count > 8192 or offset + 16 * count > len(wad):
+        return {}
+    sounds = {}
+    for pos, size, name in struct.iter_unpack("<II8s", wad[offset:offset + 16 * count]):
+        if not name.startswith(b"DS") or size < 8 or pos + size > len(wad):
+            continue
+        fmt, rate, n = struct.unpack_from("<HHI", wad, pos)
+        if fmt != 3 or not 4000 <= rate <= 48000 or not 32 < n <= min(size - 8, rate * 5):
+            continue
+        out = BytesIO()
+        with wave.open(out, "wb") as writer:
+            writer.setparams((1, 1, rate, 0, "NONE", ""))
+            writer.writeframes(wad[pos + 24:pos + 8 + n - 16])
+        sounds[name.rstrip(b"\0")] = out.getvalue()
+    return sounds
+
+
+def serve(listener, sounds, play, stop):
+    # Only one guest per launch. Unknown names never reach the audio API.
+    listener.settimeout(0.2)
+    while not stop.is_set():
+        try:
+            connection, _ = listener.accept()
+        except TimeoutError:
+            continue
+        except OSError:
+            return
+        with connection:
+            connection.settimeout(0.2)
+            pending = b""
+            while not stop.is_set():
+                try:
+                    data = connection.recv(1024)
+                except TimeoutError:
+                    continue
+                except OSError:
+                    return
+                if not data:
+                    return
+                pending += data
+                # Single channel. Discard stale events during long effects.
+                end = len(pending) // 8 * 8
+                if end:
+                    sound = sounds.get(pending[end - 8:end].rstrip(b"\0"))
+                    pending = pending[end:]
+                    if sound:
+                        play(sound)
+        return
+
+
+@contextmanager
+def player(wad, play=None):
+    if play is None:
+        import winsound
+
+        def play(data):
+            winsound.PlaySound(data, winsound.SND_MEMORY | winsound.SND_NODEFAULT)
+
+    sounds = effects(wad)
+    if not sounds:
+        raise ValueError("no supported WAD sound effects")
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        stop = threading.Event()
+        worker = threading.Thread(target=serve, args=(listener, sounds, play, stop), daemon=True)
+        worker.start()
+        try:
+            yield listener.getsockname()[1]
+        finally:
+            stop.set()
+            worker.join(0.5)

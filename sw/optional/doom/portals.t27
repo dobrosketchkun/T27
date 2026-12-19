@@ -8,6 +8,7 @@ var door_due = 0
 
 func start_door(i, goal, gap) -> word {
     if opening[i] || goal <= ceiling_z[i] || goal - floor_z[i] < PLAYER_HEIGHT { return 0 }
+    if door_count == 0 { sound("DSDOROPN") }
     ceiling_z[i] = ceiling_z[i] + gap
     if ceiling_z[i] >= goal {
         ceiling_z[i] = goal

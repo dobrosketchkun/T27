@@ -232,6 +232,7 @@ func advance_weapon(stamp) -> word {
     // into a menu, after death or from an empty inventory.
     if equipped == 4 && weapon_stage == 1 && ammo[0] > 0 && health > 0 && view_mode == 3 && textured {
         burst_flash = 1
+        sound("DSPISTOL")
         ammo[0] = ammo[0] - 1
         hit_monster(weapon_target(), 10)
     }

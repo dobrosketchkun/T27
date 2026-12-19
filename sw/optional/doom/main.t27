@@ -18,6 +18,8 @@ func main() {
     arg(2, mode, 16)
     var slot = 0
     if same_line(mode, "persist") { slot = open_slot() }
+    arg(3, mode, 16)
+    start_sound(number_of(mode))
     load_map(which)
     if slot < 0 { exit_message = "Invalid save ignored" }
     if slot > 0 { exit_message = "L Restore saved game" }
@@ -110,6 +112,7 @@ func main() {
         if bolt_kind && (bolt_change || bolt_due == 0) { bolt_due = ticks() + 120 }
         if weapon_change && weapon_stage { weapon_due = ticks() + 120 }
     }
+    if sound_link { modem_hangup_raw() }
     close(wad_fd)
     exit(0)
 }

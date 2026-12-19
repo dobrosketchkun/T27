@@ -38,6 +38,7 @@ func blast_damage(x, y, foot, radius, power) -> word {
 }
 
 func detonate(target) {
+    if equipped == 5 { sound("DSRXPLOD") }
     weapon_result = 1
     if equipped == 6 { hit_monster(target, 25) return }
     var radius = 128 var power = 80

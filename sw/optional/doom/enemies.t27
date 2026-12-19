@@ -95,7 +95,8 @@ func damage_player(amount) {
     show_inventory = 1
     if health == 0 {
         attacker = -1 weapon_stage = 0 fall_count = 0
-    }
+        sound("DSPLDETH")
+    } else { sound("DSPLPAIN") }
 }
 
 // The event loop starts the next interval after presenting the warning.

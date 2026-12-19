@@ -1,0 +1,34 @@
+// Optional local player. Send one padded lump name per effect over
+// the guest modem. Never wait for the host or send WAD data.
+var sound_link = 0
+
+func start_sound(port) {
+    if port > 0 && port <= 65535 {
+        sound_link = modem_dial_raw(2130706433, port) >= 0
+    }
+}
+
+func sound(name) {
+    if sound_link == 0 || modem_state_raw() != 1 { return }
+    var packet[8]
+    var i = 0
+    while i < 8 && @(name + i * 3) {
+        packet[i] = @(name + i * 3)
+        i = i + 1
+    }
+    while i < 8 { packet[i] = 0 i = i + 1 }
+    if modem_send_raw(packet, 8) != 8 {
+        sound_link = 0
+        modem_hangup_raw()
+    }
+}
+
+func weapon_sound() {
+    if equipped == 1 { sound("DSPUNCH") }
+    else if equipped == 3 { sound("DSSHOTGN") }
+    else if equipped == 5 { sound("DSRLAUNC") }
+    else if equipped == 6 { sound("DSPLASMA") }
+    else if equipped == 7 { sound("DSBFG") }
+    else if equipped == 8 { sound("DSSAWFUL") }
+    else { sound("DSPISTOL") }
+}
