@@ -216,7 +216,7 @@ impl CellTrace {
         Ok(Self { x, y, w, h, count })
     }
 
-    fn record(&self, pixels: &[u32], stride: usize, us: u128) {
+    fn record(&self, pixels: &[u32], stride: usize, us: u128, ns: i128) {
         use std::hash::{DefaultHasher, Hasher};
         use std::fmt::Write;
         let mut line = format!("present us={us} cells=");
@@ -230,7 +230,7 @@ impl CellTrace {
             }
             write!(line, "{:016x}", hash.finish()).unwrap();
         }
-        eprintln!("{line}");
+        eprintln!("{line} ns={ns}");
     }
 }
 
@@ -367,7 +367,8 @@ impl App {
             }
             if buffer.present().is_ok() && !self.previous.is_empty() {
                 if let Some(grid) = &self.trace_cells {
-                    grid.record(&self.pixels, self.width as usize, self.started.elapsed().as_micros());
+                    grid.record(&self.pixels, self.width as usize,
+                                self.started.elapsed().as_micros(), self.machine.now_ns());
                 }
                 if let Some(started) = self.first_present.take() {
                     eprintln!("t27-gui: first guest frame in {} us", started.elapsed().as_micros());

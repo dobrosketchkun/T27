@@ -198,6 +198,14 @@ program counter at key injection. Kernel samples also include a symbol.
 This identifies work in progress when the key arrived. It does not attribute
 the whole delay to that symbol.
 
+Each key has two emulated timings from injection. `present_ms` ends at the
+first successful native presentation matching the final character cell.
+`delay_ms` ends when Write samples the millisecond clock after handling the
+key. A deferred checkpoint can finish between these events. Tick rounding
+can make completion appear slightly earlier. `sustained_ms` summarizes both
+for C through Z, excluding worker launch and the first key after launch.
+`host_present_ms` measures real elapsed time, including host disk waits.
+
 Run `tools/bench_write.py` to compare opening the same document with
 and without typing 54 characters. Both sessions run for the same frame
 count and check the visible text. `build/write_*/write.json` records

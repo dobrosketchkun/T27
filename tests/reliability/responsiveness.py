@@ -21,15 +21,15 @@ def presented_delays(trace, screenshot):
     """Identify each rendered character by its entire final cell, including paper."""
     from ui_reader import locate
     assert locate(screenshot, TEXT, style=3) == ORIGIN, "unexpected final text or position"
-    presses = {int(k): int(us) for k, us in re.findall(
-        r"input key=(\d+) frame=\d+ ns=\d+ us=(\d+)", trace)}
-    frames = [(int(us), re.findall(r".{16}", cells)) for us, cells in re.findall(
-        r"present us=(\d+) cells=([a-f0-9]+)", trace)]
+    presses = {int(k): (int(us), int(ns)) for k, ns, us in re.findall(
+        r"input key=(\d+) frame=\d+ ns=(\d+) us=(\d+)", trace)}
+    frames = [(int(us), int(ns), re.findall(r".{16}", cells)) for us, cells, ns in re.findall(
+        r"present us=(\d+) cells=([a-f0-9]+) ns=(\d+)", trace)]
     assert frames, "no successful native presentations"
-    last_us, final = frames[-1]
+    last_us, _, final = frames[-1]
     assert len(final) == len(set(final)) == len(TEXT), (
         f"incomplete native presentation at {last_us} us, "
-        f"{len(set(final))} distinct cells, final key at {presses[ord(TEXT[-1])]} us")
+        f"{len(set(final))} distinct cells, final key at {presses[ord(TEXT[-1])][0]} us")
     flushes = [(int(a), int(b)) for a, b in re.findall(
         r"flush start_us=(\d+) end_us=(\d+)", trace)]
     assert flushes, "disk flush tracing missing"
@@ -46,13 +46,14 @@ def presented_delays(trace, screenshot):
               "sync_ms": sum(done - sync for _, _, sync, done in phases) / 1000}
     intervals = {"flush": flushes, "write": [(w, s) for _, w, s, _ in phases],
                  "sync": [(s, d) for _, _, s, d in phases]}
-    delays = []
+    delays, visible = [], []
     blocked = {phase: [] for phase in intervals}
     for i, letter in enumerate(TEXT):
-        start = presses[ord(letter)]
-        expected = frames[-1][1][i]
-        assert not any(row[i] == expected for us, row in frames if us < start), letter
-        end = next(us for us, row in frames if us >= start and row[i] == expected)
+        start, injected_ns = presses[ord(letter)]
+        expected = final[i]
+        end, presented_ns = next((us, ns) for us, ns, row in frames if row[i] == expected)
+        assert end >= start and presented_ns >= injected_ns, letter
+        visible.append((presented_ns - injected_ns) / 1_000_000)
         if any(ack <= start and end <= commit for ack, commit in replay):
             totals["keys_during_replay"] += 1
         delays.append((end - start) / 1000)
@@ -61,7 +62,12 @@ def presented_delays(trace, screenshot):
         for phase, spans in intervals.items():
             overlap = sum(max(0, min(end, b) - max(start, a)) for a, b in spans)
             blocked[phase].append(overlap / 1000)
-    return delays, blocked, totals
+    return delays, blocked, totals, visible
+
+
+def summary(samples):
+    return {"median": statistics.median(samples), "p95": sorted(samples)[(95 * len(samples) - 1) // 100],
+            "worst": max(samples)}
 
 
 def run(runs=1, varying=False, sectors=0, stagger=False, require_replay=False):
@@ -106,12 +112,13 @@ def run(runs=1, varying=False, sectors=0, stagger=False, require_replay=False):
     blocked = {"flush": [], "write": [], "sync": []}
     injections = []
     for trial in range(runs):
-        timings, delays, words, overlaps, charges, sites = measure(disk, after, grid, trial, varying, stagger)
+        timings, delays, words, overlaps, charges, sites, visible = measure(disk, after, grid, trial, varying, stagger)
         # The PC identifies what was executing at injection, not where
         # the entire delay was spent. User addresses vary by process.
-        for key, delay in zip(TEXT, delays):
+        for key, delay, present in zip(TEXT, delays, visible):
             pc, mode = sites[ord(key)]
-            injections.append(dict(trial=trial, key=key, delay_ms=delay, pc=pc, mode=mode,
+            injections.append(dict(trial=trial, key=key, delay_ms=delay, present_ms=present,
+                                   pc=pc, mode=mode,
                                    kernel_site=kernel_sites.get(pc) if mode == "kernel" else None))
         if sectors:
             assert words == sectors * 243, f"trial {trial}: expected {sectors} sectors, wrote {words // 243}"
@@ -121,6 +128,9 @@ def run(runs=1, varying=False, sectors=0, stagger=False, require_replay=False):
         totals.append(charges)
         guest.extend(delays)
         written.append(words)
+    # A launches the workers and B may catch the first restricted write.
+    sustained = [row for row in injections if row["key"] >= "C"]
+    visible_stats = summary([row["present_ms"] for row in sustained])
     rank = (95 * len(host) - 1) // 100
     host_p95 = sorted(host)[rank]
     guest_p95 = sorted(guest)[rank]
@@ -128,6 +138,8 @@ def run(runs=1, varying=False, sectors=0, stagger=False, require_replay=False):
     (do.BUILD / "latency-result.json").write_text(json.dumps({
         "clock": "emulated milliseconds", "samples": guest, "worst_ms": max(guest),
         "median_ms": statistics.median(guest), "p95_ms": guest_p95,
+        "sustained_ms": {"present": visible_stats,
+                         "completion": summary([row["delay_ms"] for row in sustained])},
         "filler_words_per_run": written,
         "injections": injections, "sector_limit": sectors, "stagger": stagger,
         "keys_overlapping_flush": sum(delay > 0 for delay in blocked["flush"]),
@@ -140,7 +152,8 @@ def run(runs=1, varying=False, sectors=0, stagger=False, require_replay=False):
     }, indent=2), encoding="utf-8")
     if require_replay:
         assert during_replay, "no key was injected and presented between the header and home barriers"
-    print(f"ok: {len(host)} keys, {during_replay} during replay, guest redraw p95 {guest_p95:.3f}, worst {max(guest):.3f} emulated ms, "
+    print(f"ok: {len(host)} keys, {during_replay} during replay, guest completion p95 {guest_p95:.3f}, worst {max(guest):.3f} emulated ms, "
+          f"sustained guest presentation p95 {visible_stats['p95']:.3f} emulated ms, "
           f"host presentation median {statistics.median(host):.3f}, p95 {host_p95:.3f}, "
           f"worst {max(host):.3f} ms ({blocked['flush'][host.index(max(host))]:.3f} ms flushing), "
           f"filler wrote at least {min(written)} words per run")
@@ -182,10 +195,10 @@ def measure(disk, after, grid, trial, varying, stagger=False):
     # Guest timestamps have millisecond granularity; a negative sub-ms result
     # is rounding, not a clock mismatch. Measure completion of actual redraw.
     assert min(delays) > -1 and max(delays) <= 250, delays
-    timings, overlaps, charges = presented_delays(trace, shot)
+    timings, overlaps, charges, visible = presented_delays(trace, shot)
     sites = {int(key): (int(pc), mode) for key, pc, mode in re.findall(
         r"input key=(\d+) frame=\d+ ns=\d+ us=\d+ pc=(-?\d+) mode=(\w+)", trace)}
-    return timings, delays, words, overlaps, charges, sites
+    return timings, delays, words, overlaps, charges, sites, visible
 
 
 if __name__ == "__main__":

@@ -60,12 +60,35 @@ def test_panel_times():
 
     lines = [(0.1, b"t27-gui: first guest frame in 10 us\n"),
              (0.2, b"present us=100 cells=0000000000000000\n"),
-             (0.3, b"present us=200 cells=abcdef0123456789\r\n"),
+             (0.3, b"present us=200 cells=abcdef0123456789 ns=50000\r\n"),
              (0.4, b"present us=300 cells=abcdef0123456789\n"),
              (0.5, b"present us=400 cells=incomplete")]
     assert panel_times(lines) == (0.3, 200)
     with pytest.raises(RuntimeError, match="missing desktop"):
         panel_times(lines[:1])
+
+
+def test_presented_delays(monkeypatch):
+    monkeypatch.syspath_prepend(str(do.ROOT / "tests/reliability"))
+    import responsiveness as latency
+    import ui_reader
+
+    monkeypatch.setattr(latency, "TEXT", "AB")
+    monkeypatch.setattr(ui_reader, "locate", lambda *args, **kwargs: latency.ORIGIN)
+    trace = """flush start_us=0 end_us=1
+flush start_us=2 end_us=3 bytes=1 write_start_us=2 sync_start_us=2 sync_end_us=3
+flush start_us=4 end_us=5 bytes=1 write_start_us=4 sync_start_us=4 sync_end_us=5
+input key=65 frame=1 ns=1000000 us=6
+present us=106 cells=aaaaaaaaaaaaaaaa0000000000000000 ns=2250000
+input key=66 frame=2 ns=3000000 us=120
+flush start_us=130 end_us=150 bytes=1 write_start_us=130 sync_start_us=140 sync_end_us=150
+flush start_us=151 end_us=152 bytes=1 write_start_us=151 sync_start_us=151 sync_end_us=152
+present us=320 cells=aaaaaaaaaaaaaaaabbbbbbbbbbbbbbbb ns=3500000"""
+    host, blocked, totals, visible = latency.presented_delays(trace, None)
+    assert host == [0.1, 0.2]
+    assert visible == [1.25, 0.5]
+    assert totals["keys_during_replay"] == 1
+    assert blocked["flush"] == [0, 0.021]
 
 
 @pytest.mark.parametrize("code,blocked", [(5, 2), (32, 1), (5, 100), (1314, 1)])

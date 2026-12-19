@@ -24,7 +24,7 @@ def panel_times(lines):
     """Match the verified final panel against successful native presents."""
     frames = []
     for elapsed, line in lines:
-        match = re.fullmatch(rb"present us=(\d+) cells=([0-9a-f]{16})", line.strip())
+        match = re.fullmatch(rb"present us=(\d+) cells=([0-9a-f]{16})(?: ns=\d+)?", line.strip())
         if match:
             frames.append((elapsed, int(match[1]), match[2]))
     if not frames:
