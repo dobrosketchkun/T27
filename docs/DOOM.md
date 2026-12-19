@@ -27,7 +27,7 @@ shell, type `doom E1M1` to start again.
 | A / D or left / right | Turn by 22.5 degrees |
 | 1 through 7 | Select an owned weapon in textured first person |
 | J | Attack with the selected weapon |
-| Space | Open a nearby manual door, including colour locks |
+| Space | Use a nearby door, lift, switch or exit |
 | 0 | Return to the player start or fit the overhead map |
 | [ / ] | Load previous / next map in directory order |
 | M | Overhead map with position and direction |
@@ -126,6 +126,35 @@ can take you above 100. Timed power-ups remain scenery. Returning to
 the start with 0 keeps the inventory, removed items and opened doors.
 Loading a map with the bracket keys starts a fresh inventory.
 
+## Level progression
+
+Face a switch within 64 units and press Space. A solid wall in front
+of the switch blocks use. Other actions fire when you walk across a
+line. A switch can affect several distant sectors with the same tag.
+On E1M1, try the back of the pillar in the west room, then head back
+to the east side of the starting area to find the new outdoor passage.
+
+To finish E1M1, go north and east through the first door, cross the
+zigzag walkway and continue south through the two doors. Turn west in
+the final room and use the exit switch. E1M2 starts immediately. Health,
+armour, weapons, selected weapon, ammunition and backpack carry over.
+Keys, active attacks and enemy alerts reset. F pauses enemies on both
+sides of a transition. Lift timers keep running.
+
+| Action | Switch types | Walk-over types |
+| --- | --- | --- |
+| Open tagged doors | 29, 61, 63, 103, 112, 114, 115 | 2, 4, 86, 90, 105, 106, 108, 109 |
+| Lower floors to lowest neighbour | 23, 60 | 38, 82 |
+| Lower floors to highest neighbour | 45, 102 | 19, 83 |
+| Leave an eight-unit lip | 70, 71 | 36, 98 |
+| Lower lifts and return after three seconds | 21, 62, 122, 123 | 10, 88, 120, 121 |
+| Exit / secret exit | 11 / 51 | 52 / 124 |
+
+Exits look up the next map by name. Secret exits lead to M9, which
+returns to M4, M6, M7 or M3 in episodes 1 through 4 respectively.
+An ordinary exit on M8 displays an episode completion message.
+An unavailable destination leaves you on the current map.
+
 ## Scope and limits
 
 The textured view shows monsters, pickups and decorations using the
@@ -138,9 +167,11 @@ This is a playable combat preview. Movement is discrete. A 16-unit radius,
 56-unit height and 24-unit step limit approximate a player. Monsters,
 barrels and selected decorations block movement using approximate radii
 and a common 56-unit height. Pickups require a clear path and at most
-24 units of horizontal and vertical separation. Manual doors
-open immediately and stay open until the map is reloaded. The viewer
-doesn't simulate lifts, switches, level completion, sound or saves.
+24 units of horizontal and vertical separation. Height changes are
+instant. Doors stay open until reload. Permanent changes show a pressed
+switch when a matching SW2 texture exists. Teleports, stairs, crushers,
+boss triggers, intermissions, sound and saves remain unsupported.
+Some later maps cannot yet be completed.
 Lighting, sky projection and texture alignment are
 approximations. Masked middle textures are omitted.
 
@@ -251,4 +282,15 @@ to exercise the remaining weapons without changing the original IWAD.
 
 ```powershell
 & $python tests/reliability/doom_viewer.py --weapons
+```
+
+### Progression check
+
+On the supplied IWAD, the desktop test walks E1M1 with enemies paused,
+uses the exit and checks HP101 and B050. It compares the resulting scene
+pixel for pixel with a fresh E1M2 start and checks the E1M1 pillar switch
+before and after use.
+
+```powershell
+& $python tests/reliability/doom_viewer.py --progression
 ```
