@@ -618,6 +618,9 @@ func check_specials() {
     if return_lifts(next_lift) || floor_z[1] || next_lift == 0 { fail("unsafe lift") }
     ceiling_z[1] = 96
     if return_lifts(next_lift) == 0 || floor_z[sector_at(camera_x, camera_y)] != 40 { fail("ride lift") }
+    edge_action[0] = 88
+    walk(-32)
+    if camera_x != 0 || next_lift || floor_z[1] != 40 { fail("leave lift") }
 }
 
 func main() {

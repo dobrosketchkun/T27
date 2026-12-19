@@ -108,6 +108,9 @@ func cross_line(edge, k) {
     if k == 38 || k == 82 { effect = LOWER_LOW }
     if k == 19 || k == 83 { effect = LOWER_HIGH }
     if k == 36 || k == 98 { effect = LOWER_LIP }
+    // A platform can have a call line along the upper landing. Let a
+    // rider step off before accepting another call from that side.
+    if effect == LIFT && sector_tag[sector_at(camera_x, camera_y)] == edge_tag[edge] { return }
     if effect && change_sectors(edge_tag[edge], -1, effect) {
         if k == 2 || k == 4 || k == 10 || k == 19 || k == 36 || k == 38 || k == 108 || k == 109 || k == 121 {
             edge_action[edge] = 0
