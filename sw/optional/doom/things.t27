@@ -1,0 +1,168 @@
+// Each supported placement selects a four-letter sprite and a frame.
+// Rotation 0 faces all directions, 1..8 select relative viewing angles.
+var frame_name[3007]
+var sprite_head[257]
+var sprite_next[8192]
+var thing_count = 0
+var thing_x[8192]
+var thing_y[8192]
+var thing_kind[8192]
+var thing_angle[8192]
+var thing_sector[8192]
+
+func index_sprites() {
+    if frame_name[5] != 0 { return }
+    frame_name[5] = "BKEYA"
+    frame_name[6] = "YKEYA"
+    frame_name[7] = "SPIDA"
+    frame_name[8] = "BPAKA"
+    frame_name[9] = "SPOSA"
+    frame_name[10] = "PLAYW"
+    frame_name[12] = "PLAYW"
+    frame_name[13] = "RKEYA"
+    frame_name[15] = "PLAYN"
+    frame_name[16] = "CYBRA"
+    frame_name[17] = "CELPA"
+    frame_name[18] = "POSSL"
+    frame_name[19] = "SPOSL"
+    frame_name[20] = "TROOM"
+    frame_name[21] = "SARGN"
+    frame_name[22] = "HEADL"
+    frame_name[23] = "SKULK"
+    frame_name[24] = "POL5A"
+    frame_name[25] = "POL1A"
+    frame_name[26] = "POL6A"
+    frame_name[27] = "POL4A"
+    frame_name[28] = "POL2A"
+    frame_name[29] = "POL3A"
+    frame_name[30] = "COL1A"
+    frame_name[31] = "COL2A"
+    frame_name[32] = "COL3A"
+    frame_name[33] = "COL4A"
+    frame_name[34] = "CANDA"
+    frame_name[35] = "CBRAA"
+    frame_name[36] = "COL5A"
+    frame_name[37] = "COL6A"
+    frame_name[38] = "RSKUA"
+    frame_name[39] = "YSKUA"
+    frame_name[40] = "BSKUA"
+    frame_name[41] = "CEYEA"
+    frame_name[42] = "FSKUA"
+    frame_name[43] = "TRE1A"
+    frame_name[44] = "TBLUA"
+    frame_name[45] = "TGRNA"
+    frame_name[46] = "TREDA"
+    frame_name[47] = "SMITA"
+    frame_name[48] = "ELECA"
+    frame_name[49] = "GOR1A"
+    frame_name[50] = "GOR2A"
+    frame_name[51] = "GOR3A"
+    frame_name[52] = "GOR4A"
+    frame_name[53] = "GOR5A"
+    frame_name[54] = "TRE2A"
+    frame_name[55] = "SMBTA"
+    frame_name[56] = "SMGTA"
+    frame_name[57] = "SMRTA"
+    frame_name[58] = "SARGA"
+    frame_name[59] = "GOR2A"
+    frame_name[60] = "GOR4A"
+    frame_name[61] = "GOR3A"
+    frame_name[62] = "GOR5A"
+    frame_name[63] = "GOR1A"
+    frame_name[2001] = "SHOTA"
+    frame_name[2002] = "MGUNA"
+    frame_name[2003] = "LAUNA"
+    frame_name[2004] = "PLASA"
+    frame_name[2005] = "CSAWA"
+    frame_name[2006] = "BFUGA"
+    frame_name[2007] = "CLIPA"
+    frame_name[2008] = "SHELA"
+    frame_name[2010] = "ROCKA"
+    frame_name[2011] = "STIMA"
+    frame_name[2012] = "MEDIA"
+    frame_name[2013] = "SOULA"
+    frame_name[2014] = "BON1A"
+    frame_name[2015] = "BON2A"
+    frame_name[2018] = "ARM1A"
+    frame_name[2019] = "ARM2A"
+    frame_name[2022] = "PINVA"
+    frame_name[2023] = "PSTRA"
+    frame_name[2024] = "PINSA"
+    frame_name[2025] = "SUITA"
+    frame_name[2026] = "PMAPA"
+    frame_name[2028] = "COLUA"
+    frame_name[2035] = "BAR1A"
+    frame_name[2045] = "PVISA"
+    frame_name[2046] = "BROKA"
+    frame_name[2047] = "CELLA"
+    frame_name[2048] = "AMMOA"
+    frame_name[2049] = "SBOXA"
+    frame_name[3001] = "TROOA"
+    frame_name[3002] = "SARGA"
+    frame_name[3003] = "BOSSA"
+    frame_name[3004] = "POSSA"
+    frame_name[3005] = "HEADA"
+    frame_name[3006] = "SKULA"
+    // Directory index zero is the empty link. Sprite entries follow S_START.
+    var i = 0
+    while i < lump_count && named(i, "S_START") == 0 { i = i + 1 }
+    i = i + 1
+    while i < lump_count && named(i, "S_END") == 0 {
+        let bucket = modulo(u32(lump_name(i)), 257)
+        sprite_next[i] = sprite_head[bucket]
+        sprite_head[bucket] = i
+        i = i + 1
+    }
+}
+
+func collect_things(count) {
+    index_sprites()
+    thing_count = 0
+    var p = bytes_at
+    while p < bytes_at + count * 30 {
+        let kind = u16(p + 18)
+        let flags = u16(p + 24)
+        // Medium difficulty, single player. Skip starts and invisible markers.
+        if kind <= 3006 && frame_name[kind] && modulo(divide(flags, 2), 2) && modulo(divide(flags, 16), 2) == 0 {
+            thing_x[thing_count] = s16(p)
+            thing_y[thing_count] = s16(p + 6)
+            thing_angle[thing_count] = s16(p + 12) / 45
+            thing_kind[thing_count] = kind
+            thing_sector[thing_count] = -1
+            thing_count = thing_count + 1
+        }
+        p = p + 30
+    }
+}
+
+// Nearest octant counterclockwise from east. tan(22.5 degrees) ~ 0.414.
+func bearing(dx, dy) -> word {
+    var x = dx var y = dy
+    if x < 0 { x = 0 - x }
+    if y < 0 { y = 0 - y }
+    var octant = 1
+    if y * 1000 <= x * 414 { octant = 0 }
+    if x * 1000 < y * 414 { octant = 2 }
+    if dx < 0 { octant = 4 - octant }
+    if dy < 0 { octant = 8 - octant }
+    return modulo(octant, 8)
+}
+
+// A negative index selects the mirrored second frame in a paired lump.
+func sprite_index(thing) -> word {
+    let name = frame_name[thing_kind[thing]]
+    let key = u32(name)
+    let frame = @(name + 12)
+    let view = bearing(camera_x - thing_x[thing], camera_y - thing_y[thing])
+    let rotation = 49 + modulo(view - thing_angle[thing], 8)
+    var i = sprite_head[modulo(key, 257)]
+    while i > 0 {
+        let p = lump_name(i)
+        if u32(p) == key {
+            if @(p + 12) == frame && (@(p + 15) == 48 || @(p + 15) == rotation) { return i }
+            if @(p + 18) == frame && @(p + 21) == rotation { return 0 - i }
+        }
+        i = sprite_next[i]
+    }
+    return 0
+}

@@ -1,0 +1,152 @@
+extern func sprite_span
+// Retain only changes to the aperture, ordered from near to far.
+// On overflow close the column at the last retained depth.
+var opening_count[320]
+var opening_depth[5120]
+var opening_top[5120]
+var opening_bottom[5120]
+
+func record_opening(x, z, top, bottom) {
+    let count = opening_count[x]
+    let slot = x * 16 + count
+    if count == 16 { opening_bottom[slot - 1] = opening_top[slot - 1] return }
+    opening_depth[slot] = z
+    opening_top[slot] = top
+    opening_bottom[slot] = bottom
+    opening_count[x] = count + 1
+}
+
+func aperture(x, z) -> word {
+    let first = x * 16
+    var slot = first + opening_count[x]
+    while slot > first {
+        slot = slot - 1
+        if opening_depth[slot] <= z { return slot }
+    }
+    return -1
+}
+
+const SPRITE_CACHE = 24
+var sprite_lump[SPRITE_CACHE]
+var sprite_pixels[SPRITE_CACHE]
+var sprite_width[SPRITE_CACHE]
+var sprite_height[SPRITE_CACHE]
+var sprite_left[SPRITE_CACHE]
+var sprite_top[SPRITE_CACHE]
+var sprite_next_slot = 0
+var sprite_light = 0
+
+func sprite_slot(index) -> word {
+    var i = 0
+    while i < SPRITE_CACHE {
+        if sprite_lump[i] == index { return i }
+        i = i + 1
+    }
+    let size = load_lump(index)
+    if size < 8 { fail("short sprite") }
+    let width = u16(bytes_at) let height = u16(bytes_at + 6)
+    if width < 1 || height < 1 || width * height > 32768 { fail("unsupported sprite") }
+    let slot = sprite_next_slot
+    sprite_next_slot = modulo(slot + 1, SPRITE_CACHE)
+    sprite_lump[slot] = index
+    sprite_width[slot] = width sprite_height[slot] = height
+    sprite_left[slot] = s16(bytes_at + 12) sprite_top[slot] = s16(bytes_at + 18)
+    if sprite_pixels[slot] == 0 { sprite_pixels[slot] = alloc(32768 * 3) }
+    let pixels = sprite_pixels[slot]
+    // All 256 palette entries can be opaque.
+    clear_patch(pixels, width * height, -1)
+    paint_patch(pixels, width, height, 0, 0, size)
+    return slot
+}
+
+func draw_thing(thing, side, z) {
+    var index = sprite_index(thing)
+    if index == 0 { return }
+    let flip = index < 0
+    if flip { index = 0 - index }
+    let slot = sprite_slot(index)
+    let width = sprite_width[slot] let height = sprite_height[slot]
+    var left = sprite_left[slot]
+    if flip { left = width - left }
+    let start = 160 + (side - left) * 160 / z
+    let end = 160 + (side - left + width) * 160 / z
+    if end <= start || end <= 0 || start >= 320 { return }
+
+    if thing_sector[thing] < 0 { thing_sector[thing] = sector_at(thing_x[thing], thing_y[thing]) }
+    let sector = thing_sector[thing]
+    let kind = thing_kind[thing]
+    var anchor = floor_z[sector]
+    if (kind >= 49 && kind <= 53) || (kind >= 59 && kind <= 63) { anchor = ceiling_z[sector] - height }
+    let top = 200 + (eye - anchor - sprite_top[slot]) * 320 / z
+    let bottom = top + height * 320 / z
+    if bottom <= top || bottom <= 0 || top >= 400 { return }
+    let shade = clipped((255 - light[sector]) / 8 + z / 84, 0, 31)
+    sprite_light = shade_table + shade * 768
+    var x = clipped(start, 0, 320)
+    while x < end && x < 320 {
+        let opening = aperture(x, z)
+        var low = 0 var high = 400
+        if opening >= 0 { low = opening_top[opening] high = opening_bottom[opening] }
+        if top > low { low = top }
+        if bottom < high { high = bottom }
+        if high > low {
+            let u = divide((x - start) * width, end - start)
+            var source = u
+            if flip { source = width - 1 - u }
+            let pixels = sprite_pixels[slot] + source * height * 3
+            let out = canvas + (low * VIEW_W + x * 2) * 3
+            sprite_span(out, high - low, (low - top) * height, height, bottom - top, pixels)
+        }
+        x = x + 1
+    }
+}
+
+var visible_id[8192]
+var visible_side[8192]
+var visible_z[8192]
+
+// Conservative bounds for the supported standing frames. Reject hidden
+// objects before looking up their rotation or reading a patch from disk.
+func in_view(side, z, kind) -> word {
+    var radius = 64
+    if kind == 7 || kind == 16 { radius = 160 }
+    if side + radius < 0 - z || side - radius > z { return 0 }
+    var x = clipped(160 + (side - radius) * 160 / z, 0, 320)
+    let end = clipped(160 + (side + radius) * 160 / z, 0, 320)
+    while x < end {
+        let last = x * 16 + opening_count[x] - 1
+        if opening_count[x] == 0 || opening_depth[last] > z || opening_top[last] < opening_bottom[last] { return 1 }
+        x = x + 1
+    }
+    return 0
+}
+
+func draw_sprites(forward, right) {
+    var count = 0
+    var i = 0
+    while i < thing_count {
+        let x = thing_x[i] - camera_x let y = thing_y[i] - camera_y
+        let z = (x * forward + y * right) / 1024
+        if z >= 8 {
+            let side = (x * right - y * forward) / 1024
+            if in_view(side, z, thing_kind[i]) {
+                // Stable painter order leaves transparent holes intact.
+                var j = count
+                while j > 0 && visible_z[j - 1] < z {
+                    visible_z[j] = visible_z[j - 1]
+                    visible_side[j] = visible_side[j - 1]
+                    visible_id[j] = visible_id[j - 1]
+                    j = j - 1
+                }
+                visible_z[j] = z visible_side[j] = side visible_id[j] = i
+                count = count + 1
+            }
+        }
+        i = i + 1
+    }
+    i = 0
+    while i < count {
+        draw_thing(visible_id[i], visible_side[i], visible_z[i])
+        i = i + 1
+    }
+}

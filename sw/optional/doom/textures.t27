@@ -1,3 +1,5 @@
+extern func clear_patch
+extern func copy_post
 extern func wall_span
 var wall_light = 0
 // A texture is a list of patches, sometimes with negative origins.
@@ -83,6 +85,10 @@ func patch_index(number) -> word {
 func composite(pixels, width, height, part) {
     let dx = s16(part) let dy = s16(part + 6)
     let size = load_lump(patch_index(u16(part + 12)))
+    paint_patch(pixels, width, height, dx, dy, size)
+}
+
+func paint_patch(pixels, width, height, dx, dy, size) {
     if size < 8 { fail("short patch") }
     let columns = u16(bytes_at)
     let header = 8 + columns * 4
@@ -93,19 +99,17 @@ func composite(pixels, width, height, part) {
         var at = u32(bytes_at + 24 + x * 12)
         let out = pixels + (x + dx) * height * 3
         while 1 {
-            if at < header || at >= size { fail("bad wall column") }
+            if at < header || at >= size { fail("bad patch column") }
             let p = bytes_at + at * 3
             if @p == 255 { break }
-            if at + 4 > size { fail("missing wall post") }
+            if at + 4 > size { fail("missing patch post") }
             let n = @(p + 3)
-            if at + n + 4 > size { fail("short wall post") }
+            if at + n + 4 > size { fail("short patch post") }
             let y = @p + dy
             var j = 0
             if y < 0 { j = 0 - y }
-            while j < n && y + j < height {
-                @(out + (y + j) * 3) = @(p + 9 + j * 3)
-                j = j + 1
-            }
+            let end = clipped(n, 0, height - y)
+            if j < end { copy_post(out + (y + j) * 3, p + 9 + j * 3, end - j) }
             at = at + n + 4
         }
         x = x + 1
@@ -131,8 +135,7 @@ func texture_slot(name) -> word {
     cache_def[slot] = entry
     if cache_pixels[slot] == 0 { cache_pixels[slot] = alloc(32768 * 3) }
     let pixels = cache_pixels[slot]
-    i = 0
-    while i < width * height { @(pixels + i * 3) = 0 i = i + 1 }
+    clear_patch(pixels, width * height, 0)
     i = 0
     while i < count {
         composite(pixels, width, height, entry + 66 + i * 30)

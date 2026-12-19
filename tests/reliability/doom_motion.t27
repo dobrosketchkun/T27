@@ -1,5 +1,100 @@
+// Verify complete packed groups, including ties at octet 128.
+func check_groups() {
+    var input[2] var output[11]
+    input[0] = 1099511627775
+    input[1] = 128 + 256 * 127 + 4294967296
+    output[10] = 23
+    if unpack_words(input, output, 2) { fail("valid group") }
+    if output[0] != 255 || output[4] != 255 || output[5] != 128 || output[6] != 127 ||
+       output[7] != 0 || output[8] != 0 || output[9] != 1 || output[10] != 23 { fail("octet order") }
+    input[0] = -1
+    if unpack_words(input, output, 1) == 0 { fail("negative group") }
+    input[0] = 1099511627776
+    if unpack_words(input, output, 1) == 0 { fail("oversized group") }
+}
+
+func check_placements() {
+    var things[40]
+    bytes_at = things
+    var i = 0
+    while i < 40 { things[i] = 0 i = i + 1 }
+    things[3] = 255 things[6] = 5 things[8] = 2
+    things[16] = 6 things[18] = 1
+    things[26] = 7 things[28] = 18
+    things[36] = 255 things[37] = 255 things[38] = 2
+    collect_things(4)
+    if thing_count != 1 || thing_kind[0] != 5 || thing_y[0] != -256 { fail("spawn flags") }
+}
+
+func check_patch() {
+    var data[24] var pixels[4]
+    bytes_at = data
+    clear_patch(data, 24, 0)
+    // Two columns share a single post, cropped one row above the patch.
+    data[0] = 2 data[2] = 2 data[8] = 16 data[12] = 16
+    data[16] = 255
+    clear_patch(pixels, 4, -1)
+    paint_patch(pixels, 2, 2, 0, 0, 17)
+    if pixels[0] != -1 || pixels[3] != -1 { fail("empty columns") }
+    data[16] = 0 data[17] = 2 data[19] = 44 data[20] = 0 data[22] = 255
+    paint_patch(pixels, 2, 2, 0, -1, 23)
+    if pixels[0] != 0 || pixels[1] != -1 || pixels[2] != 0 || pixels[3] != -1 { fail("cropped post") }
+}
+
+func check_sprites() {
+    record_opening(2, 16, 40, 360)
+    record_opening(2, 32, 90, 310)
+    record_opening(2, 48, 180, 180)
+    if aperture(2, 15) != -1 || aperture(1, 60) != -1 { fail("near object") }
+    let a = aperture(2, 28)
+    let b = aperture(2, 44)
+    if a < 0 || opening_top[a] != 40 || opening_bottom[a] != 360 { fail("first portal") }
+    if b < 0 || opening_top[b] != 90 || opening_bottom[b] != 310 { fail("second portal") }
+    let c = aperture(2, 48)
+    if c < 0 || opening_top[c] != opening_bottom[c] { fail("solid wall") }
+    if bearing(100, 40) != 0 || bearing(100, 42) != 1 || bearing(-1, -1) != 5 { fail("octant") }
+
+    // A two-column synthetic patch paired across opposite view angles.
+    // At z=160 it spans two screen columns and four rows.
+    var entries[32] var pixels[4] var colours[515]
+    directory = entries
+    copy_line(lump_name(1), "TESTA2A8", 9)
+    sprite_head[modulo(u32("TEST"), 257)] = 1
+    frame_name[5] = "TESTA"
+    thing_kind[0] = 5
+    thing_sector[0] = 0
+    thing_x[0] = -1 thing_y[0] = -1
+    if sprite_index(0) != 1 { fail("primary rotation") }
+    thing_y[0] = 1
+    if sprite_index(0) != -1 { fail("mirror rotation") }
+    sprite_lump[0] = 1
+    sprite_width[0] = 2 sprite_height[0] = 2
+    sprite_left[0] = 1 sprite_top[0] = 100
+    sprite_pixels[0] = pixels
+    pixels[0] = -1 pixels[1] = 1 pixels[2] = 2 pixels[3] = 0
+    colours[512] = 10 colours[513] = 11 colours[514] = 12
+    light[0] = 255
+    shade_table = colours
+    canvas = alloc(5 * 1920)
+    clear_patch(canvas, 5 * 640, 42)
+    record_opening(159, 80, 1, 3)
+    record_opening(160, 200, 0, 0)
+    draw_thing(0, 0, 160)
+    let p = canvas + 159 * 6
+    if @p != 42 || @(p + 1920) != 12 || @(p + 3840) != 10 || @(p + 5760) != 42 { fail("vertical clip") }
+    if @(p + 6) != 42 || @(p + 1926) != 42 || @(p + 3846) != 11 || @(p + 5769) != 11 { fail("transparent pair") }
+    record_opening(159, 100, 0, 0)
+    clear_patch(canvas, 5 * 640, 42)
+    draw_thing(0, 0, 160)
+    if @(p + 1920) != 42 || @(p + 3840) != 42 { fail("closed portal") }
+}
+
 // Two rectangular half-spaces, separated by a vertical manual door.
 func main() {
+    check_groups()
+    check_placements()
+    check_patch()
+    check_sprites()
     root_node = 0
     node_dx[0] = 0 node_dy[0] = 256
     left_node[0] = -1 right_node[0] = -2

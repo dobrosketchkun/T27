@@ -112,3 +112,53 @@ wall_read:
         br3 a1, wall_done, wall_done, wall_loop
 wall_done:
         jr ra, 0
+
+; sprite_span(out, count, first_v, height, projected_height, column)
+; Round down positive texture coordinates by subtracting the bias
+; before nearest division. A negative palette index is transparent.
+sprite_span:
+        li t0, sprite_light
+        ldw t0, t0, 0
+        ; (2*v + 1 - d) / (2*d) avoids ties for even divisors.
+        add a2, a2, a2
+        addi a2, a2, 1
+        sub a2, a2, a4
+        add a4, a4, a4
+        add a3, a3, a3
+sprite_loop:
+        div t1, a2, a4
+        shfi t1, t1, 1
+        add t1, t1, a5
+        ldw t1, t1, 0
+        br3 t1, sprite_skip, sprite_opaque, sprite_opaque
+sprite_opaque:
+        shfi t1, t1, 1
+        add t1, t1, t0
+        ldw t1, t1, 0
+        stw t1, a0, 0
+        stw t1, a0, 3
+sprite_skip:
+        addi a0, a0, 1920
+        add a2, a2, a3
+        addi a1, a1, -1
+        br3 a1, sprite_done, sprite_done, sprite_loop
+sprite_done:
+        jr ra, 0
+
+; Patch preprocessing. The caller bounds both spans and skips empty ones.
+; clear_patch(pixels, count, background)
+clear_patch:
+        stw a2, a0, 0
+        addi a0, a0, 3
+        addi a1, a1, -1
+        br3 a1, patch_done, patch_done, clear_patch
+; copy_post(destination, source, count)
+copy_post:
+        ldw t0, a1, 0
+        stw t0, a0, 0
+        addi a1, a1, 3
+        addi a0, a0, 3
+        addi a2, a2, -1
+        br3 a2, patch_done, patch_done, copy_post
+patch_done:
+        jr ra, 0

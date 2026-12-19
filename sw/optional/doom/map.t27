@@ -61,6 +61,7 @@ func load_map(which) {
     }
     if i == things { fail("missing player start") }
 
+    collect_things(things)
     vertex_count = records(base + 4, "VERTEXES", 4, MAX_EDGES)
     i = 0
     while i < vertex_count {

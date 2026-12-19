@@ -79,6 +79,7 @@ func column(x, distance, front, back, shade) {
         else { wall(x, upper, top, 0, distance, shade + dim) }
         wall(x, bottom, lower, 1, distance, shade + dim)
     }
+    if textured && (top != begin || bottom != end) { record_opening(x, distance, top, bottom) }
     clip_top[x] = top
     clip_bottom[x] = bottom
     if top >= bottom { remaining = remaining - 1 }
@@ -156,7 +157,7 @@ func draw_preview() {
         i = i + 1
     }
     i = 0
-    while i < 320 { clip_top[i] = 0 clip_bottom[i] = VIEW_H i = i + 1 }
+    while i < 320 { opening_count[i] = 0 clip_top[i] = 0 clip_bottom[i] = VIEW_H i = i + 1 }
     remaining = 320
     var count = 1
     pending[0] = root_node
@@ -189,4 +190,5 @@ func draw_preview() {
             i = i + 1
         }
     }
+    if textured { draw_sprites(forward, side) }
 }
