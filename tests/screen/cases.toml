@@ -310,6 +310,14 @@ offset = [38, 92]
 size = [8, 1]
 screen = "BORROWED\n"
 start_terminal = true
+[[case.ui_text]]
+text = "* note"
+area = [0, 0, 1280, 48]
+ink = [255, 255, 255]
+[[case.ui_text]]
+text = "* note"
+area = [0, 48, 720, 200]
+ink = [255, 255, 255]
 
 [[case]]
 name = "a window at rest"

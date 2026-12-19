@@ -13,7 +13,10 @@ func choose_file(how, suggestion) -> word {
     return ui_choose_file(how, suggestion, scratch)
 }
 
+var title_dirty = 0
+
 func set_title() {
+    title_dirty = changed
     ui_copy(heading, "")
     if changed != 0 {
         ui_append(heading, "* ")
@@ -132,9 +135,16 @@ func draw_change() {
     show_where()
 }
 
+func present_change() {
+    // Renaming requests a screen flush on the next timer tick. Finish
+    // drawing the edit and tabs first, including edits from the clipboard.
+    if changed != title_dirty { set_title() }
+    present()
+}
+
 func after_change() {
     draw_change()
-    present()
+    present_change()
 }
 
 // After a single edit on the same dirty line only the column
@@ -252,7 +262,6 @@ func do_undo() {
         present()
         return
     }
-    set_title()
     after_change()
 }
 
@@ -475,7 +484,6 @@ func answered() {
     if what == ASK_REPLACE_WITH {
         ui_copy(replacement_text, scratch)
         let result = replace_all_text(find_text, replacement_text)
-        set_title()
         after_change()
         if result < 0 { say("replacement exceeds a line limit or find text is empty") }
         else { if result == 0 { say("not found") } else { say("replaced all") } }

@@ -140,15 +140,11 @@ func a_key_arrived() {
         do_undo()
         return
     }
-    let was = changed
     let single = (ui_key >= 32 || ui_key == 8 || ui_key == KEY_DELETE) && has_selection() == 0
     let before = row_len[caret_line]
     let edited = typed(ui_key)
     if edited == 0 || single == 0 || redraw_character(before) == 0 { draw_change() }
-    // Renaming requests a screen flush on the next timer tick. Finish
-    // the document and tab damage first so that flush includes the edit.
-    if edited && was == 0 { set_title() }
-    present()
+    present_change()
 }
 
 func held_control() {
