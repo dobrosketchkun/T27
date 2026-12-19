@@ -103,7 +103,9 @@ var fs_root = 0                        // first sector of the root directory
 var fs_total = 0
 var fs_hint = 0                        // where to start looking for a free one
 var fs_was = 0                         // how the disk was left last time
-var fs_available = -1
+// Count only the prefix [fs_data, fs_counted) until an exact total is requested.
+var fs_counted = 0
+var fs_available = 0
 
 var super_buffer[243]
 var table_buffer[243]
@@ -139,7 +141,7 @@ func table_set(sector, value) {
     fs_revision = fs_revision + 1
     table_page(sector)
     let index = floor_rem(sector, SECTOR_WORDS)
-    if fs_available >= 0 && sector >= fs_data {
+    if sector >= fs_data && sector < fs_counted {
         if table_buffer[index] == TABLE_FREE && value != TABLE_FREE { fs_available = fs_available - 1 }
         if table_buffer[index] != TABLE_FREE && value == TABLE_FREE { fs_available = fs_available + 1 }
     }
@@ -147,11 +149,18 @@ func table_set(sector, value) {
     table_dirty = 1
 }
 
+// Leave one maximum-size editor document plus directory headroom for the
+// trusted session to save or repair even after an application fills its disk.
+const DISK_RESERVE = 2214
+
 // A free sector, marked as the end of a chain. Returns -1 if the disk is full.
 func alloc_sector() -> word {
-    // Leave one maximum-size editor document plus directory headroom for the
-    // trusted session to save or repair even after an application fills its disk.
-    if domain[current] > 0 && free_sectors() <= 2214 { policy_error[current] = ERROR_QUOTA return -1 }
+    if domain[current] > 0 && fs_available <= DISK_RESERVE {
+        if count_free_until(DISK_RESERVE + 1) <= DISK_RESERVE {
+            policy_error[current] = ERROR_QUOTA
+            return -1
+        }
+    }
     var tries = 0
     var sector = fs_hint
     while tries < fs_total {
@@ -253,7 +262,8 @@ func mount() -> word {
     if fs_total > SECTORS || fs_total > @BLOCK_SECTOR_COUNT || fs_total <= fs_data || fs_table <= SUPERBLOCK_SECTOR || fs_data < fs_table + floor_div(fs_total + SECTOR_WORDS - 1, SECTOR_WORDS) || fs_root < fs_data || fs_root >= fs_total { return -1 }
     fs_hint = fs_data
     table_at = -1
-    fs_available = -1
+    fs_counted = fs_data
+    fs_available = 0
 
     // How it was left goes in a variable rather than the return value:
     // STATE_DIRTY is -1 and so was "this is not our disk", so a disk that
@@ -346,6 +356,7 @@ func check_free() -> word {
         }
     }
     fs_available = free
+    fs_counted = fs_total
     return lost
 }
 
@@ -368,12 +379,16 @@ func reclaim_lost() -> word {
 extern func count_free_entries
 
 func free_sectors() -> word {
-    if fs_available >= 0 { return fs_available }
-    // Count lazily, then table_set maintains the total. Scan each cached table
-    // page directly instead of resolving its address once for every sector.
-    var sector = fs_data
-    var free = 0
-    while sector < fs_total {
+    return count_free_until(fs_total)
+}
+
+// A restricted allocation only needs proof that one sector above the
+// reserve is available. Continue scanning on demand. table_set updates
+// the counted prefix and the unchecked suffix is read when needed.
+func count_free_until(needed) -> word {
+    var sector = fs_counted
+    var free = fs_available
+    while sector < fs_total && free < needed {
         table_page(sector)
         let index = floor_rem(sector, SECTOR_WORDS)
         var count = SECTOR_WORDS - index
@@ -381,6 +396,7 @@ func free_sectors() -> word {
         free = free + count_free_entries(table_buffer + index * 3, count)
         sector = sector + count
     }
+    fs_counted = sector
     fs_available = free
     return free
 }

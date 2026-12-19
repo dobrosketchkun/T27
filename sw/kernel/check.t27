@@ -52,7 +52,7 @@ func check_work_step() {
             index = index + 1 check_cursor = check_cursor + 1
         }
         if check_repair != 0 { table_flush() }
-        if check_cursor == fs_total { check_phase = 0 fs_available = check_unused }
+        if check_cursor == fs_total { check_phase = 0 fs_available = check_unused fs_counted = fs_total }
         return
     }
     // A chain link, a directory entry, or a directory sector per call. This

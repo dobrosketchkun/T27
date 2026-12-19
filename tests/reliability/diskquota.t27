@@ -9,6 +9,16 @@ func verify(ok) {
 }
 func main() {
     arg(1, role, 24)
+    if role[0] == 112 {
+        verify(syscall(SYS_AUTHORITY, 1, AUTH_SANDBOX, "/scope") == 0)
+        let start = ticks()
+        let fd = open("/scope/probe", OPEN_WRITE)
+        verify(fd >= 0 && write(fd, reserve_buffer, 243) == 243)
+        let elapsed = ticks() - start
+        verify(close(fd) == 0)
+        puts("first restricted write ms ") putnum(elapsed) newline()
+        exit(0)
+    }
     if role[0] == 102 {
         verify(syscall(SYS_AUTHORITY, 1, AUTH_SANDBOX, "/scope") == 0)
         let flood = open("/scope/full", OPEN_WRITE)
@@ -28,6 +38,23 @@ func main() {
     verify(slot >= 0 && close(slot) == 0 && delete("/saved") == 0)
     let scoped = open("/scope/full", OPEN_WRITE)
     verify(scoped >= 0 && close(scoped) == 0 && delete("/scope/full") == 0)
+    // Exercise the cold reserve check before asking for a full count.
+    // A trusted write advances past the counted prefix. Remove the probe
+    // inside it and compare the resulting total with an independent check.
+    let probe = spawn("guest-check", "guest-check probe", -1, -1, -1)
+    verify(probe >= 0 && wait(probe) == 0)
+    let bulk = open("/saved", OPEN_WRITE)
+    verify(bulk >= 0)
+    var i = 0
+    while i < 2700 {
+        verify(write(bulk, reserve_buffer, 243) == 243)
+        i = i + 1
+    }
+    verify(close(bulk) == 0 && delete("/scope/probe") == 0)
+    var snapshot[2] var checked[4]
+    verify(disk_space(snapshot) == 0 && check_disk(checked, 0) == 0)
+    verify(snapshot[1] == checked[3])
+    verify(delete("/saved") == 0)
     disk_space(before)
     let child = spawn("guest-check", "guest-check flood", -1, -1, -1)
     verify(child >= 0 && wait(child) == 0)
