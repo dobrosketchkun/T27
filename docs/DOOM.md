@@ -25,6 +25,7 @@ shell, type `doom E1M1` to start again.
 | --- | --- |
 | W / S or up / down | Walk forward / backward |
 | A / D or left / right | Turn by 22.5 degrees |
+| J | Fire the pistol in the textured first-person view |
 | Space | Open a nearby type 1 manual door |
 | 0 | Return to the player start or fit the overhead map |
 | [ / ] | Load previous / next map in directory order |
@@ -33,7 +34,7 @@ shell, type `doom E1M1` to start again.
 | V | Return to the first-person view |
 | X | Toggle textured scenery with sprites and flat geometry |
 | I | Switch the first-person footer between inventory and controls |
-| F | Freeze sprites on their first frame or resume animation |
+| F | Freeze or resume idle animation |
 | P / T | Palette / title picture |
 | Esc or Q | Exit the viewer |
 
@@ -43,6 +44,22 @@ there. Rebuilding replaces that disposable image. The image contains the
 supplied data. Keep it and screenshots local. Neither the optional program
 nor its data is installed on the normal desktop disk.
 
+## Pistol
+
+Press J once per shot. Wait for the pistol to return to its ready pose
+before firing again. Each shot uses one bullet. The inventory footer
+shows the remaining count after B and the last result (MISS, HIT, KILL
+or EMPTY). F freezes idle animation only. Firing, recoil and falling
+still work.
+
+The pistol traces a horizontal ray from eye level up to 1,024 map units.
+It selects the nearest living monster by centre depth within its radius
+and checks the intervening walls and openings at the height of the shot.
+A hit deals a fixed 10 damage. Dead monsters stop blocking movement and
+shots immediately. Their sprites fall during the flash and recoil and
+remain on the floor until the map reloads. The player cannot yet aim
+vertically, shoot barrels or take damage. There is no enemy AI yet.
+
 ## Inventory
 
 Walk up to an item to collect it. The first successful pickup displays
@@ -51,7 +68,8 @@ health, armour, bullets, shells, rockets and cells, in that order.
 The next six positions show blue, yellow and red cards in uppercase
 and skull keys in lowercase. The last six mark the shotgun, chaingun,
 rocket launcher, plasma rifle, chainsaw and BFG in pickup type order.
-These are ownership indicators. Firing and locked doors are pending.
+These are ownership indicators. Only the starting pistol fires. Keys
+do not yet unlock doors.
 
 Backpacks double ammunition capacity once. Health and armour bonuses
 can take you above 100. Timed power-ups remain scenery. Returning to
@@ -72,8 +90,8 @@ barrels and selected decorations block movement using approximate radii
 and a common 56-unit height. Pickups require a clear path and at most
 24 units of horizontal and vertical separation. Manual doors
 open immediately and stay open until the map is reloaded. The viewer
-doesn't simulate enemy AI, attacks, damage, lifts, switches, level completion,
-sound or saves. Lighting, sky projection and texture alignment are
+doesn't simulate lifts, switches, level completion, sound or saves.
+Lighting, sky projection and texture alignment are
 approximations. Masked middle textures are omitted.
 
 The loader targets classic `E#M#` IWADs with a bottom-up BSP, contiguous
@@ -110,7 +128,9 @@ repaints the visible list in depth order and uploads the changed column
 groups. After a redraw, idle animation waits for twice the measured
 render time before it can update again. Input wakes the guest immediately.
 Views without animated objects sleep until input or a timeout.
-Up to 16 queued events share one redraw.
+Up to 16 queued events share one redraw. A shot ends the batch so the
+flash appears before the next action. Both flash and recoil get at least
+120 guest milliseconds after their respective frames are presented.
 
 The T27 assembly loops in `columns.tasm` assume a
 640 by 400 canvas, 320 column pairs and three trytes per word. Keep those
@@ -127,17 +147,32 @@ strides synchronized with `display.t27`.
 
 The first two commands need no IWAD. The guest fixture covers movement,
 packed octets, spawn flags, patch cropping, rotation, transparency, portal
-clipping, animation timing, object collisions and inventory limits.
+clipping, animation timing, object collisions, inventory limits,
+pistol timing, line of sight, ammunition and monster death.
 The third command reads every episode map in the guest. The last
 compares map counts, player positions and sectors
 against independent host parsing, checks damaged copies and captures each
 start. Omit `--screens` for the headless checks alone. The screen tests
 freeze animation for repeatable comparisons and assume the default display
-and font. They check the map label, palette membership, movement of the view on rotation, and reset. They don't
-establish pixel parity with the original engine.
+and font. They check the map label, palette membership, movement of the
+view on rotation, and reset. They don't establish pixel parity with the
+original engine.
 
 For a manual pickup check with the classic episode maps, start E1M1.
 Press D three times, then W nine times. The health bonus on the right
 should bring up the inventory with HP101. For a collision check, start
 E2M5, press W twice, then Space. Walk straight ahead until the monster
 blocks further progress. Press S to back away.
+
+For the pistol check, start E2M5 and press J before opening the door.
+Expect MISS. Then press W twice and Space. Fire three times, letting the
+pistol recover between shots. Expect HIT, HIT and KILL with 46 bullets
+left. Walk forward through the spot the monster occupied.
+
+Run the automated check with the classic E2M5 layout and medium
+difficulty placements. It uses separate starts for the closed door and
+open door cases, so the three-shot case ends with 47 bullets.
+
+```powershell
+& $python tests/reliability/doom_viewer.py --pistol
+```

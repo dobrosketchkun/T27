@@ -72,12 +72,12 @@ def check_errors(rom, disk, raw):
         print("ok", error.decode(), flush=True)
 
 
-def screenshot(rom, disk, palette, name, keys="", label=None):
+def screenshot(rom, disk, palette, name, keys="", label=None, frames=650):
     from PIL import Image
     from tfont.reader import read
     shot = do.BUILD / f"{label or name}.ppm"
     command = [str(do.FAST_GUI), "--rom", str(rom), "--disk", str(disk), "--mouse", "",
-               "--frames", "650", "--screenshot", str(shot), "--stats"]
+               "--frames", str(frames), "--screenshot", str(shot), "--stats"]
     result = subprocess.run(command, input=(f"doom {name}\n" + "\0" * 200 + "f" + keys).encode(),
                             capture_output=True, timeout=180, check=True)
     (shot.with_suffix(".log")).write_bytes(result.stderr)
@@ -93,10 +93,33 @@ def screenshot(rom, disk, palette, name, keys="", label=None):
         return scene.tobytes()
 
 
+def check_pistol(rom, disk, palette):
+    """Classic E2M5 starts facing a manual door and a shotgunner."""
+    from tfont.reader import read
+
+    def fire(label, keys, bullets, result):
+        scene = screenshot(rom, disk, palette, "E2M5", keys, label, frames=1300)
+        status, = read(do.BUILD / f"{label}.ppm", ROOT / "sw/font/screen.tfont",
+                       at=(60, 520), size=(51, 1))
+        assert f"B{bullets:03}" in status and status.rstrip().endswith(result), status
+        return scene
+
+    # Frozen scenery and a recovered weapon should reproduce the exact
+    # same pixels after a nonlethal shot, including any occluded areas.
+    closed = screenshot(rom, disk, palette, "E2M5", label="closed")
+    assert fire("blocked", "j", 49, "MISS") == closed
+    opened = screenshot(rom, disk, palette, "E2M5", "ww ", "open")
+    assert fire("hit", "ww j", 49, "HIT") == opened
+    shots = ("\0" * 250).join(["j"] * 3)
+    assert fire("kill", "ww " + shots, 47, "KILL") != opened
+    print("ok E2M5 blocked shot, hit, recovery, ammo and death", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("wad", type=Path, nargs="?", default=ROOT / "_local/DOOM.WAD")
     parser.add_argument("--screens", action="store_true")
+    parser.add_argument("--pistol", action="store_true", help="test the classic E2M5 doorway encounter")
     args = parser.parse_args()
     do.require_conda_env()
     if not do.build_tag:
@@ -111,12 +134,15 @@ def main():
     assert doom.check_ok(output) and rows == [" ".join(map(str, row)) for row in expected], output
     print("ok", len(rows), "maps and starting sectors", flush=True)
     check_errors(rom, disk, raw)
-    if args.screens:
+    if args.screens or args.pistol:
         _, count, offset = struct.unpack_from("<4sII", raw)
         lumps = {n.rstrip(b"\0"): p for p, _, n in struct.iter_unpack(
             "<II8s", raw[offset:offset + count * 16])}
         p = lumps[b"PLAYPAL"]
         palette = set(struct.iter_unpack("BBB", raw[p:p + 768]))
+        if args.pistol:
+            check_pistol(rom, disk, palette)
+    if args.screens:
         start = expected[0][0]
         original = screenshot(rom, disk, palette, start)
         for name, *_ in expected[1:]:
