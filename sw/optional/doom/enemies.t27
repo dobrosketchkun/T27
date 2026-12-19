@@ -84,7 +84,7 @@ func attack_damage(kind) -> word {
 }
 
 func damage_player(amount) {
-    if powers[INVULNERABLE] || health <= 0 || amount <= 0 { return }
+    if episode_done || powers[INVULNERABLE] || health <= 0 || amount <= 0 { return }
     var absorb = divide(amount, 3)
     if blue_armour { absorb = divide(amount, 2) }
     if absorb > armour { absorb = armour }

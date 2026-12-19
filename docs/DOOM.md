@@ -279,8 +279,11 @@ Walk-triggered doors start with player clearance so the crossing
 that triggers them can finish.
 The pillar and ring action still changes both heights immediately.
 Doors stay open until reload. Permanent changes show a pressed
-switch when a matching SW2 texture exists. Monster teleportation, crushers,
-other boss triggers, intermissions, sound and saves remain unsupported.
+switch when a matching SW2 texture exists. In E2M8 and E3M8, defeating the last cyberdemon or spider mastermind
+respectively ends the episode. In E4M6, the last cyberdemon opens
+the tagged doors. In E4M8, the last spider mastermind lowers the exit
+floor. Monster teleportation, crushers, intermissions, sound and saves
+remain unsupported.
 Some later maps cannot yet be completed.
 Lighting, sky projection and texture alignment are
 approximations. Masked middle textures are omitted.

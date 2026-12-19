@@ -685,7 +685,7 @@ func check_door_group() {
     if door_count || ceiling_z[1] != 128 || door_due { fail("last moving door") }
 }
 
-func check_barons() {
+func check_bosses() {
     copy_line(level_name, "E1M8", 5)
     frozen = 1 health = 100
     thing_count = 2 fall_count = 0 shot_changed_map = 0
@@ -702,6 +702,32 @@ func check_barons() {
     hit_monster(1, 10)
     while floor_due { advance_floors(floor_due) }
     if floor_z[1] != -64 || shot_changed_map == 0 { fail("last baron") }
+
+    copy_line(level_name, "E4M6", 5)
+    floor_z[1] = 0 ceiling_z[1] = 0 ceiling_z[0] = 96 ceiling_z[2] = 128
+    thing_kind[0] = 16 monster_hp[0] = 10
+    hit_monster(0, 10)
+    while door_count { advance_doors(door_due, 0) }
+    if ceiling_z[1] != 92 || episode_done { fail("E4M6 boss doors") }
+    copy_line(level_name, "E4M8", 5)
+    thing_kind[0] = 7 monster_hp[0] = 10
+    hit_monster(0, 10)
+    while floor_due { advance_floors(floor_due) }
+    if floor_z[1] != -64 || episode_done { fail("E4M8 boss floor") }
+
+    copy_line(level_name, "E2M8", 5)
+    thing_kind[0] = 16 monster_hp[0] = 10
+    thing_kind[1] = 16 monster_hp[1] = 10
+    hit_monster(1, 10)
+    if episode_done { fail("other cyberdemon alive") }
+    hit_monster(0, 10)
+    if episode_done == 0 { fail("cyberdemon ending") }
+    episode_done = 0 exit_message = 0
+    copy_line(level_name, "E3M8", 5)
+    thing_kind[0] = 7 monster_hp[0] = 10
+    hit_monster(0, 10)
+    if episode_done == 0 { fail("spider ending") }
+    episode_done = 0 exit_message = 0
 }
 
 func check_powers() {
@@ -882,7 +908,7 @@ func main() {
     check_stairs()
     check_platform()
     check_door_group()
-    check_barons()
+    check_bosses()
     check_powers()
     check_hazards()
     puts("motion passed\n")
