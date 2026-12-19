@@ -156,10 +156,10 @@ def route_keys(path, secret=False):
     return keys.replace("j", "\0" * 45 + "j" + "\0" * 120).replace(".", "\0" * 360)
 
 
-def check_route(rom, disk, palette, start, path, label, frames, destination, stats):
+def check_route(rom, disk, palette, start, keys, label, frames, destination, stats):
     from tfont.reader import read
 
-    screenshot(rom, disk, palette, start, route_keys(path), label,
+    screenshot(rom, disk, palette, start, keys, label,
                frames=frames, destination=destination)
     status, = read(do.BUILD / f"{label}.ppm", ROOT / "sw/font/screen.tfont",
                    at=(60, 520), size=(51, 1))
@@ -180,7 +180,7 @@ def check_refinery(rom, disk, palette):
         assert status.rstrip() == stats + " R000 C000 ------ -3----", status
 
 
-def check_command(rom, disk, palette):
+def command_keys():
     path = (
         # Open the first door and pick up blue.
         "4w 15w2d10w2d4w2a12w2a18w2a9w2a8w2dw2a13w2a3w"
@@ -189,11 +189,15 @@ def check_command(rom, disk, palette):
         # Raise the crossing, unlock the yellow door and use the exit.
         "4a6w4d3w2d7w4a 4dw2aw w2aw2d8w2d5w4a2w4a18w2d2w2a3w 5w "
     )
-    check_route(rom, disk, palette, "E1M4", path, "command", 3200, "E1M5",
+    return route_keys(path)
+
+
+def check_command(rom, disk, palette):
+    check_route(rom, disk, palette, "E1M4", command_keys(), "command", 3200, "E1M5",
                 "HP104 AR000 B060 S004 R000 C000 ------ ------")
 
 
-def check_military(rom, disk, palette):
+def military_keys():
     path = (
         # Get yellow in the west and red behind the east lock.
         "8w4a9w2a4w2a17w2d4w2a6w4a9w4a10w2a8w2d12w2d14w"
@@ -208,11 +212,15 @@ def check_military(rom, disk, palette):
         # Call the lift, ride back up and cross to the exit.
         "6jw 6d2w4a9w2a9w2aw2a2w 3w..w w2a2w2d6w4a7w2a5w2a "
     )
-    check_route(rom, disk, palette, "E1M9", path, "military", 11500, "E1M4",
+    return route_keys(path)
+
+
+def check_military(rom, disk, palette):
+    check_route(rom, disk, palette, "E1M9", military_keys(), "military", 11500, "E1M4",
                 "HP100 AR001 B014 S000 R000 C000 ------ ------")
 
 
-def check_lab(rom, disk, palette):
+def lab_keys():
     path = (
         # Trigger the eastern bridge and clear the yellow card room.
         "18w2d7w2d15w2a3w2d11w2a2w2aws2d8a4w2d11w2aw2d5w2d3w"
@@ -228,11 +236,15 @@ def check_lab(rom, disk, palette):
         # Use the switch behind the guard and take the north exit.
         "2j3w 8a5w2a4w2d7w2a4w2d 5w2d3w4a3w2d5w 6w2a7w2a 4w4d3w "
     )
-    check_route(rom, disk, palette, "E1M5", path, "lab", 9400, "E1M6",
+    return route_keys(path)
+
+
+def check_lab(rom, disk, palette):
+    check_route(rom, disk, palette, "E1M5", lab_keys(), "lab", 9400, "E1M6",
                 "HP101 AR002 B038 S012 R000 C000 ------ -3----")
 
 
-def check_central(rom, disk, palette):
+def central_keys():
     path = (
         # Go east for red, then southwest through the red door for blue.
         "2a2w2d15w4d11w2d21w2a26w8a29w2d22w2a22w2a16w w2a9w4d11w2a8w2d3w"
@@ -251,11 +263,15 @@ def check_central(rom, disk, palette):
         # Clear the spectres and use the exit.
         "4aw4a11w2d5w2d30j10w 3w2d3w2d "
     )
-    check_route(rom, disk, palette, "E1M6", path, "central", 14000, "E1M7",
+    return route_keys(path)
+
+
+def check_central(rom, disk, palette):
+    check_route(rom, disk, palette, "E1M6", central_keys(), "central", 14000, "E1M7",
                 "HP103 AR003 B014 S032 R000 C000 ------ ------")
 
 
-def check_computer(rom, disk, palette):
+def computer_keys():
     path = (
         # Ride the east lift and clear the yellow room.
         "3w2aw 4w2d9w2a6w2a12w2d8w2a2w2d17w2dw4aw..4a9w6j4w"
@@ -278,13 +294,15 @@ def check_computer(rom, disk, palette):
         "8a5w2a2w2d8w2d8w2d3w4a4w4a15w2a8w4a4w2d10w4d13w2d7w"
         "2d5w4a11w2dw w2a2w2a2w2d3w2dw2a "
     )
-    check_route(rom, disk, palette, "E1M7", path, "computer", 13400, "E1M8",
+    return route_keys(path)
+
+
+def check_computer(rom, disk, palette):
+    check_route(rom, disk, palette, "E1M7", computer_keys(), "computer", 13400, "E1M8",
                 "HP103 AR006 B031 S020 R000 C000 ------ -3----")
 
 
-def check_anomaly(rom, disk, palette):
-    from tfont.reader import read
-
+def anomaly_keys():
     path = (
         # Lower the wall, pick up the shotgun and shells and ride the lift.
         " 4w2a9w2d5w4a18w 9w4a17w6d4w4d2w2a13w2aw2a46w 3w.."
@@ -293,17 +311,64 @@ def check_anomaly(rom, disk, palette):
         # Cross the lowered wall, build the stairs and resume in the trap.
         "6a2w4d2w2d48w2a3w2aw4d ..4d3w4a23wf"
     )
-    screenshot(rom, disk, palette, "E1M8", route_keys(path), "anomaly", frames=10500)
-    shot = do.BUILD / "anomaly.ppm"
+    return route_keys(path)
+
+
+def campaign_keys():
+    # Let the guest finish loading the new map before the next key batch.
+    return ("\0" * 360).join([
+        progression_keys(), nuclear_plant_keys(), refinery_keys(True), military_keys(),
+        # Only 17 bullets remain after E1M6. Use the carried shotgun.
+        command_keys(), lab_keys(), central_keys(), "3" + computer_keys(), anomaly_keys(),
+    ])
+
+
+def check_anomaly(rom, disk, palette):
+    screenshot(rom, disk, palette, "E1M8", anomaly_keys(), "anomaly", frames=10500)
+    check_ending("anomaly", "B050 S038")
+
+
+def check_campaign_cli(rom, disk):
+    """Skip presentation delays and let the guest verify each transition."""
+    from doom_motion import compile_fixture
+
+    # Retain deliberate platform waits. Shorter gaps only drain the GUI
+    # queue or space out shots, which the fixture advances to completion.
+    route = re.sub(r"\x00{350,}", ".", campaign_keys()).replace("\0", "")
+    assert re.fullmatch(r"[wasdjf3. ]+", route)
+    source = f'func campaign_input() -> word {{ return "{route}" }}'
+    program = compile_fixture(Path(__file__).with_name("doom_campaign.t27"), [("route.t27", source)])
+    fixture = disk.with_name("campaign.timg")
+    fixture.write_bytes(mkimage.install(disk.read_bytes(), "campaign", program, True))
+    result = subprocess.run([str(do.FAST_CLI), "--rom", str(rom), "--disk", str(fixture),
+                             "--max-steps", "1000000000", "--stats"], capture_output=True,
+                            input=b" campaign\n exit\n", timeout=300, check=True)
+    (do.BUILD / "campaign-cli.log").write_bytes(result.stdout + result.stderr)
+    assert b"campaign passed" in result.stdout.splitlines() and b"died:" not in result.stdout, result.stdout
+    steps = re.search(rb"(\d+) instructions", result.stderr)
+    assert steps, result.stderr
+    print(f"ok continuous Episode 1 campaign and restart, {int(steps[1]):,} instructions", flush=True)
+
+
+def check_campaign(rom, disk, palette):
+    keys = campaign_keys()
+    screenshot(rom, disk, palette, "E1M1", keys, "campaign", frames=len(keys) + 4000,
+               destination="E1M8")
+    check_ending("campaign", "B017 S040")
+
+
+def check_ending(label, ammo):
+    from tfont.reader import read
+
+    shot = do.BUILD / f"{label}.ppm"
     font = ROOT / "sw/font/screen.tfont"
     assert read(shot, font, at=(128, 90), size=(16, 1)) == ["Episode complete"]
     status, = read(shot, font, at=(60, 520), size=(51, 1))
-    assert 0 < int(status[2:5]) <= 10 and "B050 S038" in status, status
+    assert 0 < int(status[2:5]) <= 10 and ammo in status, status
 
 
-def check_nuclear_plant(rom, disk, palette):
+def nuclear_plant_keys():
     """Collect the red card, use the lock and fight through both ambushes."""
-    from tfont.reader import read
 
     east = ("w" * 6 + "dddd" + "w" * 26 + " wwwwwddddwaaaawwwwwddddwwaaaa"
             + "w" * 10 + "aaaa" + "w" * 16 + "aaaa" + "w" * 9)
@@ -316,16 +381,21 @@ def check_nuclear_plant(rom, disk, palette):
     passage = ("j" * 8 + "wwwwwww ddddwwwwaaaawddddwaaaawddddwaaaawwww"
                + "ddddwwwddddwaaaa" + "w" * 10 + "aaaawddddwwwwwwaaaawwddddww ")
     route = east + lock + lift + passage + "wwwww" + "j" * 6 + "wwwwwww "
-    arrival = screenshot(rom, disk, palette, "E1M2", replay(route), "plant", frames=4800,
+    return replay(route)
+
+
+def check_nuclear_plant(rom, disk, palette):
+    from tfont.reader import read
+
+    arrival = screenshot(rom, disk, palette, "E1M2", nuclear_plant_keys(), "plant", frames=4800,
                          destination="E1M3")
     status, = read(do.BUILD / "plant.ppm", ROOT / "sw/font/screen.tfont", at=(60, 520), size=(51, 1))
     assert status.rstrip() == "HP101 AR000 B061 S020 R000 C000 ------ ------", status
     assert arrival == screenshot(rom, disk, palette, "E1M3", label="refinery"), "wrong E1M3 spawn"
 
 
-def check_progression(rom, disk, palette):
+def progression_keys():
     """Walk the original E1M1, passing the imp with enemies frozen."""
-    from tfont.reader import read
 
     # Approach the first door, cross the zigzag bridge, skirt the barrel
     # and imp, then turn west in the exit room and use the switch.
@@ -333,8 +403,13 @@ def check_progression(rom, disk, palette):
              + "w" * 17 + "ddddwwwwaaaa" + "w" * 17 + "ddwwwwwaa" + "w" * 9
              + "dddd" + "w" * 38 + " wwwwwwwaaaawwwdddd" + "w" * 10
              + "ddddwwaaaawww wwwwwddddww ")
+    return replay(route)
 
-    keys = replay(route)
+
+def check_progression(rom, disk, palette):
+    from tfont.reader import read
+
+    keys = progression_keys()
     arrival = screenshot(rom, disk, palette, "E1M1", keys, "exit", frames=2200, destination="E1M2")
     status, = read(do.BUILD / "exit.ppm", ROOT / "sw/font/screen.tfont", at=(60, 520), size=(51, 1))
     assert "HP101" in status and "B050" in status, status
@@ -435,7 +510,14 @@ def check_weapons(rom, disk, palette, raw):
         ("bfg", "7j", "7 BFG", "C040", "KILL"),
     ]:
         exercise(fixture, *case)
-    print("ok E2M5 drops, selection, pump recovery, bursts, melee and projectiles", flush=True)
+    for i, kind in zip(places, (2022, 2023, 2024, 2025, 2045)):
+        struct.pack_into("<hhhHH", data, i, -1536, 2360, 0, kind, 7)
+    fixture.write_bytes(mkimage.install(disk.read_bytes(), "doom.wad", doom.pack(data), False))
+    normal = screenshot(rom, disk, palette, "E2M5", "ww ", "unpowered")
+    bright = exercise(fixture, "powers", "", "2 Pistol", "B050", "SIVLB")
+    assert normal != bright, "light amplification had no effect"
+    exercise(fixture, "berserk", "wwww1j", "1 Fists", "B050", "KILL")
+    print("ok E2M5 drops, weapons, projectiles and power-ups", flush=True)
 
 
 def main():
@@ -446,6 +528,8 @@ def main():
     parser.add_argument("--enemies", action="store_true", help="test E2M5 damage, death and restart")
     parser.add_argument("--weapons", action="store_true", help="test drops and weapon selection on E2M5")
     parser.add_argument("--teleport", action="store_true", help="compare E2M1 teleport with its destination")
+    parser.add_argument("--campaign-cli", action="store_true", help="run the campaign without rendering")
+    parser.add_argument("--campaign", action="store_true", help="play all nine maps in one session")
     parser.add_argument("--episode", action="store_true", help="run every Episode 1 route from a fresh start")
     routes = {
         "progression": ("E1M1", check_progression),
@@ -474,7 +558,11 @@ def main():
     assert doom.check_ok(output) and rows == [" ".join(map(str, row)) for row in expected], output
     print("ok", len(rows), "maps and starting sectors", flush=True)
     check_errors(rom, disk, raw)
+    if args.campaign_cli:
+        check_campaign_cli(rom, disk)
     selected = [check for flag, (_, check) in routes.items() if args.episode or getattr(args, flag)]
+    if args.campaign:
+        selected.append(check_campaign)
     if selected or args.screens or args.pistol or args.enemies or args.weapons or args.teleport:
         _, count, offset = struct.unpack_from("<4sII", raw)
         lumps = {n.rstrip(b"\0"): p for p, _, n in struct.iter_unpack(

@@ -8,24 +8,30 @@ sys.path.insert(0, str(ROOT))
 import do
 
 
+def compile_fixture(fixture, extra=()):
+    """Use the real guest implementation with a test entry point."""
+    tas = do.tas_module()
+    _, paths = do.program_sources("sw/optional/doom")
+    sources = [p for p in paths if p.suffix == ".t27" and p.name != "main.t27"]
+    assembly = do.tcomp_module().compile_sources(
+        [(p.as_posix(), p.read_text(encoding="utf-8")) for p in [*sources, fixture]] + list(extra))
+    asm, memory = tas.assemble_sources([("motion.tasm", assembly)] +
+        [(p.as_posix(), p.read_text(encoding="utf-8")) for p in paths if p.suffix == ".tasm"],
+        origin=tas.generated.isa.PROGRAM_BASE)
+    return tas.to_texe(memory, asm.entry())
+
+
 def main():
     do.require_conda_env()
     if not do.build_tag:
         do.BUILD = ROOT / "build/doom-motion"
     do.cargo_build_fast()
-    tas = do.tas_module()
+    do.tas_module()
     import mkimage
-    _, paths = do.program_sources("sw/optional/doom")
-    fixture = Path(__file__).with_suffix(".t27")
-    sources = [p for p in paths if p.suffix == ".t27" and p.name != "main.t27"]
-    assembly = do.tcomp_module().compile_sources(
-        [(p.as_posix(), p.read_text(encoding="utf-8")) for p in [*sources, fixture]])
-    asm, memory = tas.assemble_sources([("motion.tasm", assembly)] +
-        [(p.as_posix(), p.read_text(encoding="utf-8")) for p in paths if p.suffix == ".tasm"],
-        origin=tas.generated.isa.PROGRAM_BASE)
+    program = compile_fixture(Path(__file__).with_suffix(".t27"))
     image = do._guest_disk(["sh"], [])
     disk = do.BUILD / "motion.timg"
-    disk.write_bytes(mkimage.install(image, "motion", tas.to_texe(memory, asm.entry()), True))
+    disk.write_bytes(mkimage.install(image, "motion", program, True))
     run = subprocess.run([str(do.FAST_CLI), "--rom", str(do.build_rom()), "--disk", str(disk),
                           "--max-steps", "20000000"], input=b" motion\n exit\n",
                          capture_output=True, timeout=60, check=True)

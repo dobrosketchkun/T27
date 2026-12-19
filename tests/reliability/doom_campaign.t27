@@ -1,0 +1,65 @@
+// Deterministic campaign run. No changes to player state, map geometry,
+// enemies or inventory outside the ordinary input and simulation paths.
+func wait_for_platforms() {
+    while floor_due { advance_floors(floor_due) }
+    while door_due { advance_doors(door_due, 0) }
+    while next_lift {
+        advance_lifts(next_lift - lift_clock)
+        while floor_due { advance_floors(floor_due) }
+    }
+}
+
+func main() {
+    open_wad()
+    index_maps()
+    load_palette()
+    load_map(0)
+    fit_map()
+    reset_camera()
+    dispatch_key(102)
+    let path = campaign_input()
+    let order = "123945678"
+    var level = 0
+    var j = 0
+    while @(path + j) {
+        let key = @(path + j)
+        if key == 46 { wait_for_platforms() }
+        else {
+            let before = current_map
+            let result = dispatch_key(key)
+            if result == 2 {
+                while weapon_stage { advance_weapon(weapon_due) }
+            }
+            if current_map != before {
+                level = level + 1
+                puts(level_name) space() putnum(j / 3) newline()
+                if level > 8 || level_name[1] != 49 || level_name[3] != @(order + level * 3) {
+                    fail("campaign destination")
+                }
+                var i = 0
+                while i < 6 {
+                    if keys_held[i] { fail("carried key") }
+                    i = i + 1
+                }
+            }
+        }
+        j = j + 3
+    }
+    if level != 8 || frozen || ammo[0] != 17 || ammo[1] != 40 { fail("campaign inventory") }
+    let ground = sector_special[sector_at(camera_x, camera_y)]
+    if ground != 11 { fail("missed final trap") }
+    var stamp = 1000
+    while stamp < 30000 && episode_done == 0 {
+        schedule_hazard(ground, stamp)
+        stamp = stamp + 1000
+        update_hazard(ground, stamp)
+    }
+    if episode_done == 0 || health <= 0 || health > 10 { fail("campaign ending") }
+    dispatch_key(114)
+    if episode_done || health != 100 || ammo[0] != 50 || equipped != 2 || exit_message {
+        fail("episode replay")
+    }
+    close(wad_fd)
+    puts("campaign passed\n")
+    exit(0)
+}

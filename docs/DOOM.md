@@ -391,7 +391,9 @@ Press 3 to equip the shotgun. The shell count should read S004.
 Run the following test with the classic E2M5 layout. It checks the
 drop, shell count and pump recovery on the supplied map. A separate
 disposable disk replaces five unused multiplayer starts with pickups
-to exercise the remaining weapons without changing the original IWAD.
+to exercise the remaining weapons and power-ups without changing
+the original IWAD. It checks the five HUD indicators, light amplification
+and a berserk punch.
 
 ```powershell
 & $python tests/reliability/doom_viewer.py --weapons
@@ -437,3 +439,22 @@ ammunition and cleared keys after using the exit.
 Use `--anomaly` to check the final room and completion message or
 `--episode` to run all nine maps including both E1M3 exits. Each replay
 starts separately. The E1M8 replay resumes combat after teleporting.
+
+### Continuous campaign
+
+These checks use the same route through the secret exit, E1M9 and
+the E1M8 finale. Health, ammo and equipment carry across transitions.
+The run switches to the shotgun in E1M7 because it arrives with
+17 bullets. Enemies and hazards are paused until the final trap.
+
+```powershell
+& $python tests/reliability/doom_viewer.py --campaign-cli
+& $python tests/reliability/doom_viewer.py --campaign
+```
+
+The first command runs the guest controls without a display. It skips
+presentation delays, advances outstanding weapon and platform timers,
+checks the map sequence and inventory, and restarts after the ending.
+See `campaign-cli.log` for guest instructions including boot and map loads.
+The second command runs a single desktop session and reads the completion
+message, health and remaining ammunition from the final screenshot.
