@@ -111,7 +111,7 @@ func main() {
             acquire_enemies()
         } else if enemy_change || (weapon_change && view_mode == 3 && textured) ||
                   (running && stamp >= refresh_after && next != animation_phase) {
-            if fired || enemy_change { paint_footer() }
+            if fired || enemy_change || (weapon_change && equipped == 4) { paint_footer() }
             animation_phase = next
             animate_scene()
             let done = ticks()

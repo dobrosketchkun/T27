@@ -273,6 +273,40 @@ func check_drops() {
     if ammo[0] != 195 || dropped[0] { fail("clip drop") }
 }
 
+func check_burst_and_melee() {
+    reset_inventory()
+    camera_x = -64 camera_y = 0 heading = 0
+    thing_count = 1 thing_kind[0] = 3001 monster_hp[0] = 60
+    thing_x[0] = 64 thing_y[0] = 0 thing_sector[0] = 1
+    dropped[0] = 0
+    if select_weapon(4) { fail("unowned chaingun") }
+    give_item(2002)
+    select_weapon(4)
+    fire_weapon()
+    if monster_hp[0] != 50 || ammo[0] != 69 { fail("first round") }
+    finish_cycle()
+    if monster_hp[0] != 40 || ammo[0] != 68 { fail("second round") }
+    ammo[0] = 1
+    fire_weapon() finish_cycle()
+    if monster_hp[0] != 30 || ammo[0] { fail("short burst") }
+    if select_weapon(1) == 0 || equipped != 1 { fail("fists") }
+    fire_weapon() finish_cycle()
+    if monster_hp[0] != 30 { fail("long punch") }
+    thing_x[0] = 8
+    ceiling_z[1] = 0
+    fire_weapon() finish_cycle()
+    if monster_hp[0] != 30 { fail("punch through wall") }
+    ceiling_z[1] = 92
+    fire_weapon() finish_cycle()
+    if monster_hp[0] != 20 { fail("punch range") }
+    give_item(2005)
+    select_weapon(1)
+    if equipped != 8 { fail("equip saw") }
+    fire_weapon() finish_cycle()
+    if monster_hp[0] >= 0 || ammo[0] || weapon_result != 3 { fail("chainsaw") }
+    if select_weapon(1) == 0 || equipped != 1 { fail("toggle fists") }
+}
+
 func check_enemies() {
     reset_inventory()
     camera_x = -64 camera_y = 0 heading = 0
@@ -400,6 +434,7 @@ func main() {
     check_combat()
     check_shotgun()
     check_drops()
+    check_burst_and_melee()
     check_enemies()
     check_alert_limit()
     puts("motion passed\n")

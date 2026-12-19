@@ -136,7 +136,10 @@ func paint_footer() {
         var message = "W/S Move  A/D Turn  Space Use  J Fire  0 Reset"
         var heading_ink = text
         if frozen { message = "Enemies paused    F Resume    J Fire" }
+        if equipped == 1 { message = "Fists    J Punch   2 Pistol   I Inventory" }
         if equipped == 3 { message = "Shotgun    J Fire   2 Pistol   I Inventory" }
+        if equipped == 4 { message = "Chaingun    J Burst   2 Pistol   I Inventory" }
+        if equipped == 8 { message = "Chainsaw    J Saw   1 Fists   I Inventory" }
             if textured == 0 { message = "Geometry    X Textures    0 Reset" }
         if health <= 0 || attacker >= 0 || hurt {
             heading_ink = colour(255, 105, 74)

@@ -4,6 +4,7 @@ var weapon_stage = 0
 var weapon_due = 0
 var weapon_result = 0
 var equipped = 2
+var burst_flash = 0
 var fall_count = 0
 var fall_ids[7]
 
@@ -17,9 +18,14 @@ func is_falling(i) -> word {
 }
 
 func select_weapon(number) -> word {
-    if health <= 0 || weapon_stage || number == equipped { return 0 }
-    if number != 2 && (number != 3 || weapons[0] == 0) { return 0 }
-    equipped = number
+    if health <= 0 || weapon_stage || number < 1 || number > 4 { return 0 }
+    if number == 3 && weapons[0] == 0 { return 0 }
+    if number == 4 && weapons[1] == 0 { return 0 }
+    var choice = number
+    // Slot one toggles fists and the saw once acquired.
+    if number == 1 && weapons[4] && equipped != 8 { choice = 8 }
+    if choice == equipped { return 0 }
+    equipped = choice
     weapon_result = 0
     show_inventory = 1
     return 1
@@ -133,6 +139,15 @@ func fire_weapon() -> word {
     if health <= 0 || weapon_stage { return 0 }
     hurt = 0
     show_inventory = 1
+    if equipped == 1 || equipped == 8 {
+        weapon_stage = 1
+        weapon_result = 1
+        let target = trace_shot(cosine[heading], cosine[modulo(heading - 4, 16)], 72)
+        var power = 10
+        if equipped == 8 { power = 30 }
+        hit_monster(target, power)
+        return 1
+    }
     var slot = 0
     if equipped == 3 { slot = 1 }
     if ammo[slot] <= 0 { weapon_result = 4 return 1 }
@@ -146,8 +161,17 @@ func fire_weapon() -> word {
 
 func advance_weapon(stamp) -> word {
     if weapon_stage == 0 || stamp < weapon_due { return 0 }
+    burst_flash = 0
     var last = 2
     if equipped == 3 { last = 5 }
+    if equipped == 1 { last = 3 }
+    // A second chaingun round follows the current aim. Do not fire it
+    // into a menu, after death or from an empty inventory.
+    if equipped == 4 && weapon_stage == 1 && ammo[0] > 0 && health > 0 && view_mode == 3 && textured {
+        burst_flash = 1
+        ammo[0] = ammo[0] - 1
+        hit_monster(weapon_target(), 10)
+    }
     if weapon_stage >= 2 { fall_count = 0 }
     if weapon_stage < last { weapon_stage = weapon_stage + 1 }
     else { weapon_stage = 0 }
@@ -156,7 +180,7 @@ func advance_weapon(stamp) -> word {
 
 // Weapon patches use a 320 by 200 coordinate system with the status
 // strip below row 168. Align that row to the bottom of the full view.
-var weapon_patches[9]
+var weapon_patches[20]
 
 func weapon_patch(which, name) {
     if weapon_patches[which] == 0 {
@@ -168,7 +192,9 @@ func weapon_patch(which, name) {
     if weapon_patches[which] < 0 { return }
     let slot = sprite_slot(weapon_patches[which])
     let left = 0 - sprite_left[slot]
-    let top = (32 - sprite_top[slot]) * 2
+    var offset = 32
+    if equipped == 4 { offset = 0 }
+    let top = (offset - sprite_top[slot]) * 2
     let height = sprite_height[slot]
     let low = clipped(top, 0, VIEW_H)
     let high = clipped(top + height * 2, 0, VIEW_H)
@@ -185,6 +211,26 @@ func weapon_patch(which, name) {
 }
 
 func draw_weapon() {
+    if equipped == 1 {
+        if weapon_stage == 1 { weapon_patch(9, "PUNGB0") }
+        else if weapon_stage == 2 { weapon_patch(10, "PUNGC0") }
+        else if weapon_stage == 3 { weapon_patch(11, "PUNGD0") }
+        else { weapon_patch(12, "PUNGA0") }
+        return
+    }
+    if equipped == 8 {
+        if weapon_stage == 1 { weapon_patch(13, "SAWGC0") }
+        else if weapon_stage == 2 { weapon_patch(14, "SAWGD0") }
+        else { weapon_patch(15, "SAWGA0") }
+        return
+    }
+    if equipped == 4 {
+        if weapon_stage == 2 { weapon_patch(16, "CHGGB0") }
+        else { weapon_patch(17, "CHGGA0") }
+        if weapon_stage == 1 { weapon_patch(18, "CHGFA0") }
+        if weapon_stage == 2 && burst_flash { weapon_patch(19, "CHGFB0") }
+        return
+    }
     if equipped == 3 {
         if weapon_stage == 2 || weapon_stage == 5 { weapon_patch(5, "SHTGB0") }
         else if weapon_stage == 3 { weapon_patch(6, "SHTGC0") }
