@@ -85,9 +85,14 @@ func main() {
         if enemies_enabled() && alert_count { delay = clipped(enemy_due - ticks(), 1, delay) }
         if weapon_stage && view_mode == 3 && textured { delay = clipped(weapon_due - ticks(), 1, delay) }
         if rise_due { delay = clipped(rise_due - ticks(), 1, delay) }
-        if next_lift { delay = clipped(next_lift - ticks(), 1, delay) }
+        var waiting = 0
+        if next_lift {
+            delay = clipped(next_lift - lift_clock, 1, delay)
+            waiting = ticks()
+        }
         var ready = wait_event(event, delay)
         var changed = 0
+        if next_lift { changed = advance_lifts(ticks() - waiting) }
         var fired = 0
         var budget = 16
         while ready > 0 {
@@ -95,6 +100,7 @@ func main() {
             if kind == EVENT_CLOSE { changed = -1 break }
             if kind == EVENT_RESIZE { changed = 1 }
             if kind == EVENT_KEY {
+                if next_lift && advance_lifts(28) { changed = 1 }
                 let result = handle_key(event[EVENT_OFF_A / 3])
                 if result < 0 { changed = -1 break }
                 if result == 2 { fired = 1 break }
@@ -107,7 +113,6 @@ func main() {
         if changed < 0 { break }
         let stamp = ticks()
         if rise_due && advance_floors(stamp) { changed = 1 }
-        if next_lift && stamp >= next_lift && return_lifts(stamp) { changed = 1 }
         var weapon_change = fired
         if fired == 0 && view_mode == 3 && textured { weapon_change = advance_weapon(stamp) }
         if shot_changed_map { changed = 1 shot_changed_map = 0 }

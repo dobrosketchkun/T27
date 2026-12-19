@@ -608,7 +608,14 @@ func check_specials() {
     if return_lifts(next_lift) == 0 || next_lift || floor_z[2] != 32 { fail("return lift") }
     walk(-32) walk(32)
     if floor_z[2] || next_lift == 0 { fail("repeat lift") }
-    return_lifts(next_lift)
+    var steps = 0
+    while steps < 75 {
+        if advance_lifts(28) { fail("remote lift expired during run") }
+        steps = steps + 1
+    }
+    if advance_lifts(899) || advance_lifts(1) == 0 || floor_z[2] != 32 || next_lift {
+        fail("lift wait after run")
+    }
     camera_x = -32
     sector_tag[1] = 7 edge_tag[0] = 7 edge_action[0] = 123
     floor_z[1] = 40

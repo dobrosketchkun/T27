@@ -8,6 +8,15 @@ const NEXT_FLOOR = 6
 var lift_due[MAX_SECTORS]
 var lift_home[MAX_SECTORS]
 var next_lift = 0
+// Full redraws can consume the entire platform wait on a slow guest.
+// Count time waiting for input plus one game tic per queued key.
+var lift_clock = 0
+
+func advance_lifts(elapsed) -> word {
+    if next_lift == 0 { return 0 }
+    lift_clock = lift_clock + elapsed
+    return lift_clock >= next_lift && return_lifts(lift_clock)
+}
 var target_z[MAX_SECTORS]
 
 func switch_effect(k) -> word {
@@ -155,7 +164,7 @@ func change_sectors(tag, single, effect) -> word {
     let initial = sample_neighbours(effect)
     var i = 0
     var changed = 0
-    let due = ticks() + 3000
+    let due = lift_clock + 3000
     while i < sector_count {
         if (i == single || (single < 0 && sector_tag[i] == tag)) && target_z[i] != initial {
             var z = target_z[i]
