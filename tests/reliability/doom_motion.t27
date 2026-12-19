@@ -1,0 +1,40 @@
+// Two rectangular half-spaces, separated by a vertical manual door.
+func main() {
+    root_node = 0
+    node_dx[0] = 0 node_dy[0] = 256
+    left_node[0] = -1 right_node[0] = -2
+    leaf_start[0] = 0 leaf_start[1] = 1
+    seg_front[0] = 0 seg_front[1] = 1
+    ceiling_z[0] = 96 ceiling_z[1] = 0
+    vy[0] = 128 vy[1] = -128
+    edge_count = 1 edge_a[0] = 0 edge_b[0] = 1
+    edge_side[0] = 0 edge_side[1] = 1
+    side_count = 2 side_sector[0] = 0 side_sector[1] = 1
+    edge_action[0] = 1
+    player_x = -80
+    reset_camera()
+    if use_door() != 0 { fail("distant door") }
+    if walk(32) == 0 || camera_x != -48 { fail("approach") }
+    heading = 8
+    if use_door() != 0 { fail("door behind player") }
+    heading = 0
+    walk(32)
+    if camera_x != -16 || walk(32) != 0 { fail("closed door") }
+    if use_door() != 1 || ceiling_z[1] != 92 || use_door() != 0 { fail("manual door") }
+    if walk(32) != 1 || camera_x != 16 { fail("open door") }
+    player_x = -16
+    reset_camera()
+    floor_z[1] = 25
+    if walk(32) != 0 { fail("high step") }
+    floor_z[1] = 24 ceiling_z[1] = 79
+    if walk(32) != 0 { fail("low ceiling") }
+    ceiling_z[1] = 80
+    if walk(32) != 1 || camera_x != 16 { fail("exact clearance") }
+    reset_camera()
+    edge_flags[0] = 1
+    if walk(32) != 0 { fail("blocking flag") }
+    heading = 2
+    if walk(32) != 1 || camera_x != -16 || camera_y <= 0 { fail("slide") }
+    puts("motion passed\n")
+    exit(0)
+}

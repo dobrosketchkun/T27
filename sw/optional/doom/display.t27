@@ -108,7 +108,7 @@ func paint_view() {
         draw_title()
     }
     if view_mode == 3 {
-        draw_text(origin_x + 76, origin_y - 24, "W/S Move  A/D Turn  X Textures  0 Reset", text, paper)
+        draw_text(origin_x + 76, origin_y - 24, "W/S Move  A/D Turn  Space Use  X Mode  0 Reset", text, paper)
         if textured == 0 { draw_preview() }
     }
     if view_mode == 0 || view_mode == 2 || (view_mode == 3 && textured) {

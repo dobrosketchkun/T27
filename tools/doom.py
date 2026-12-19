@@ -46,7 +46,7 @@ def check_ok(output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("wad", nargs="?", type=Path, default=ROOT / "_local/DOOM.WAD")
-    parser.add_argument("--map", default="E1M1", type=str.upper)
+    parser.add_argument("--map", default="E1M1", type=str.upper, help="initial episode map (default E1M1)")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--build-only", action="store_true")
     mode.add_argument("--check", action="store_true", help="inspect all maps in the guest")
@@ -74,6 +74,7 @@ def main():
                              input=b" doom check\n exit\n", stdout=subprocess.PIPE)
         sys.stdout.buffer.write(run.stdout)
         return run.returncode or int(not check_ok(run.stdout))
+    print("W/S move, A/D turn, Space opens manual doors, M map, V first person, Esc exits.", flush=True)
     return subprocess.run([str(do.FAST_GUI), *flags], input=f"doom {args.map}\n".encode()).returncode
 
 

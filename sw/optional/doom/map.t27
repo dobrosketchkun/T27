@@ -7,6 +7,7 @@ var edge_a[MAX_EDGES]
 var edge_b[MAX_EDGES]
 var edge_kind[MAX_EDGES]
 var edge_flags[MAX_EDGES]
+var edge_action[MAX_EDGES]
 var edge_side[MAX_EDGES * 2]
 var vertex_count = 0
 var edge_count = 0
@@ -80,7 +81,8 @@ func load_map(which) {
         edge_side[i * 2] = u16(line + 30)
         edge_side[i * 2 + 1] = u16(line + 36)
         edge_kind[i] = edge_side[i * 2 + 1] == 65535
-        if u16(line + 18) != 0 { edge_kind[i] = 2 }
+        edge_action[i] = u16(line + 18)
+        if edge_action[i] != 0 { edge_kind[i] = 2 }
         i = i + 1
     }
     load_geometry(base)

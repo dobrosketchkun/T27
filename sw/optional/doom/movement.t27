@@ -84,3 +84,61 @@ func walk(step) -> word {
     }
     return camera_x != old_x || camera_y != old_y
 }
+
+
+// Range in map units along the use ray, or -1 if it misses the edge.
+func use_distance(i, fx, fy) -> word {
+    let a = edge_a[i] let b = edge_b[i]
+    let x = vx[a] - camera_x let y = vy[a] - camera_y
+    let dx = vx[b] - vx[a] let dy = vy[b] - vy[a]
+    var divisor = fx * dy - fy * dx
+    if divisor == 0 { return -1 }
+    var fraction = x * fy - y * fx
+    var along = x * dy - y * dx
+    if divisor < 0 {
+        divisor = 0 - divisor fraction = 0 - fraction along = 0 - along
+    }
+    if fraction < 0 || fraction > divisor || along < 0 { return -1 }
+    // Reject distant intersections before scaling the cross product.
+    if along > divisor { return -1 }
+    return along * 1024 / divisor
+}
+
+// Preview ordinary manual doors only. Raise the closed sector to the
+// lowest neighbouring ceiling minus four, once, until the map reloads.
+func use_door() -> word {
+    let fx = cosine[heading]
+    let fy = cosine[modulo(heading - 4, 16)]
+    let foot = floor_z[sector_at(camera_x, camera_y)]
+    var nearest = 65
+    var hit = -1
+    var i = 0
+    while i < edge_count {
+        let distance = use_distance(i, fx, fy)
+        if distance >= 0 && distance < nearest && blocked_edge(i, foot) {
+            nearest = distance hit = i
+        }
+        i = i + 1
+    }
+    if hit < 0 || edge_action[hit] != 1 { return 0 }
+    let side = edge_side[hit * 2 + 1]
+    if side >= side_count { return 0 }
+    let door = side_sector[side]
+    if ceiling_z[door] > floor_z[door] { return 0 }
+    var height = 32768
+    i = 0
+    while i < edge_count {
+        let right = edge_side[i * 2] let left = edge_side[i * 2 + 1]
+        if right < side_count && left < side_count {
+            let a = side_sector[right] let b = side_sector[left]
+            if a != b {
+                if a == door && ceiling_z[b] < height { height = ceiling_z[b] }
+                if b == door && ceiling_z[a] < height { height = ceiling_z[a] }
+            }
+        }
+        i = i + 1
+    }
+    if height == 32768 || height - 4 < floor_z[door] + PLAYER_HEIGHT { return 0 }
+    ceiling_z[door] = height - 4
+    return 1
+}
