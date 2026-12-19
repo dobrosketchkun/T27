@@ -180,6 +180,18 @@ Ride the lift back up, return to the starting room and cross the bridge.
 Fight through the room at its far end and open the concealed east door
 to find the E1M9 switch.
 
+In E1M9, take the yellow card in the west, then unlock the east wing
+for red. Open the red door in the west and use the south switch. This
+exposes blue in the middle of the demon pack. Go north through the
+blue door, drop off the west side and follow the low corridor around
+to the switch. It raises the bridge. Take the southwest lift back up,
+cross the bridge and use the exit to return to E1M4.
+
+In E1M4, head northwest from the first door, then south to blue.
+Use the southwest blue door and follow the passage north to yellow.
+Press the switch beside the yellow door before going through. Follow
+the raised crossing west to the exit into E1M5.
+
 Teleporters work from the front side. You arrive facing the direction
 of the destination marker. An occupied or low landing leaves you on
 the source map at the crossing and keeps a one-shot trigger available.
@@ -349,4 +361,12 @@ the destination map, ammunition, armour, health and key reset.
 
 ```powershell
 & $python tests/reliability/doom_viewer.py --refinery
+```
+
+The military base and command control tests start each map with a
+pistol, pause enemy movement and check the destination, health, armour,
+ammunition and cleared keys after using the exit.
+
+```powershell
+& $python tests/reliability/doom_viewer.py --military --command
 ```
