@@ -556,33 +556,33 @@ func check_stairs() {
     }
     edge_action[0] = 8 edge_tag[0] = 37
     cross_line(0, 8)
-    if edge_action[0] || rise_due == 0 || advance_floors(rise_due - 1) { fail("early stairs") }
-    advance_floors(rise_due)
-    if floor_z[0] != 8 || floor_z[1] != 16 || floor_z[2] != 16 || rise_due == 0 { fail("stair motion") }
-    advance_floors(rise_due)
-    if floor_z[2] != 24 || rise_due { fail("stair end") }
+    if edge_action[0] || floor_due == 0 || advance_floors(floor_due - 1) { fail("early stairs") }
+    advance_floors(floor_due)
+    if floor_z[0] != 8 || floor_z[1] != 16 || floor_z[2] != 16 || floor_due == 0 { fail("stair motion") }
+    advance_floors(floor_due)
+    if floor_z[2] != 24 || floor_due { fail("stair end") }
     flat_names[16] = 66
-    if build_stairs(37, 8) == 0 || rising[1] { fail("stair boundary") }
-    advance_floors(rise_due)
+    if build_stairs(37, 8) == 0 || floor_motion[1] { fail("stair boundary") }
+    advance_floors(floor_due)
     sector_tag[1] = 38 edge_tag[0] = 38 edge_action[0] = 20
     floor_z[0] = 72 floor_z[2] = 49
     flat_id[2] = 123
     if use_switch(0, 20) == 0 || edge_action[0] || flat_id[2] != -1 ||
-       flat_names[16] != 65 || rise_to[1] != 49 { fail("next higher floor") }
+       flat_names[16] != 65 || floor_goal[1] != 49 { fail("next higher floor") }
     if raise_floor(1, 72) { fail("busy floor") }
-    while rise_due { advance_floors(rise_due) }
+    while floor_due { advance_floors(floor_due) }
     if floor_z[1] != 49 || raise_floor(1, 73) { fail("floor clearance") }
     edge_action[0] = 5
     cross_line(0, 5)
-    if edge_action[0] != 5 || rise_due { fail("blocked raise consumed") }
+    if edge_action[0] != 5 || floor_due { fail("blocked raise consumed") }
     ceiling_z[2] = 65 flat_names[16] = 66
     cross_line(0, 5)
-    if edge_action[0] || rise_to[1] != 65 || flat_names[16] != 66 { fail("raise to ceiling") }
-    advance_floors(rise_due)
+    if edge_action[0] || floor_goal[1] != 65 || flat_names[16] != 66 { fail("raise to ceiling") }
+    advance_floors(floor_due)
     edge_action[0] = 91 ceiling_z[2] = 72
     cross_line(0, 91)
-    advance_floors(rise_due)
-    if edge_action[0] != 91 || floor_z[1] != 72 || rise_due { fail("repeat raise") }
+    advance_floors(floor_due)
+    if edge_action[0] != 91 || floor_z[1] != 72 || floor_due { fail("repeat raise") }
     light[0] = 160 light[1] = 160 edge_action[0] = 35
     cross_line(0, 35)
     if light[0] != 160 || light[1] != 35 || edge_action[0] { fail("tagged lights") }
@@ -615,6 +615,8 @@ func check_specials() {
     walk(32)
     if floor_z[2] != 80 { fail("departing line") }
     walk(-32)
+    if floor_z[2] != 40 || floor_motion[2] == 0 { fail("descending floor") }
+    advance_floors(floor_due)
     if floor_z[2] != 8 || edge_action[0] { fail("lower with lip") }
     walk(-32)
     edge_action[0] = 38
@@ -649,6 +651,28 @@ func check_specials() {
     if camera_x != 0 || next_lift || floor_z[1] != 40 { fail("leave lift") }
 }
 
+func check_platform() {
+    camera_x = 32 camera_y = 0
+    floor_z[1] = 120 ceiling_z[1] = 200
+    lift_home[1] = 120
+    start_floor(1, 0, LIFT_DOWN)
+    if floor_z[1] != 80 || next_lift || floor_due == 0 { fail("lift descent") }
+    if raise_floor(1, 100) || change_sectors(0, 1, LIFT) { fail("moving lift retrigger") }
+    advance_floors(floor_due)
+    if floor_z[1] != 40 || next_lift { fail("early platform wait") }
+    advance_floors(floor_due)
+    if floor_z[1] || next_lift != lift_clock + 3000 || moving_count { fail("platform bottom") }
+    if advance_lifts(2999) || advance_lifts(1) == 0 || floor_z[1] != 40 { fail("lift ascent") }
+    ceiling_z[1] = 96
+    advance_floors(floor_due)
+    if floor_z[1] != 40 || moving_count || next_lift != lift_clock + 500 { fail("lift obstruction") }
+    ceiling_z[1] = 200
+    advance_lifts(500)
+    if floor_z[1] != 80 || next_lift { fail("lift retry") }
+    advance_floors(floor_due)
+    if floor_z[1] != 120 || moving_count || floor_due { fail("platform home") }
+}
+
 func check_door_group() {
     ceiling_z[0] = -60 floor_z[0] = -60
     ceiling_z[1] = 0 floor_z[1] = 0
@@ -676,6 +700,7 @@ func check_barons() {
     copy_line(level_name, "E1M8", 5)
     monster_hp[1] = 10
     hit_monster(1, 10)
+    while floor_due { advance_floors(floor_due) }
     if floor_z[1] != -64 || shot_changed_map == 0 { fail("last baron") }
 }
 
@@ -824,6 +849,7 @@ func main() {
     check_teleports()
     check_switch_texture()
     check_stairs()
+    check_platform()
     check_door_group()
     check_barons()
     check_hazards()

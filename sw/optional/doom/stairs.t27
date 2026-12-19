@@ -1,33 +1,79 @@
-// Rising floors share a clock. Store the destination separately from
-// target_z, which another switch may reuse before this motion finishes.
-var rise_to[MAX_SECTORS]
-var rise_due = 0
-var rising[MAX_SECTORS]
+// Keep a stable goal for each moving floor. A second switch can reuse
+// target_z while a stairway or a platform is still in motion.
+const RAISE = 1
+const DESCEND = 2
+const LIFT_DOWN = 3
+const LIFT_UP = 4
+var floor_goal[MAX_SECTORS]
+var floor_motion[MAX_SECTORS]
+var moving_floors[MAX_SECTORS]
+var moving_count = 0
+var floor_due = 0
 var stair_next[MAX_SECTORS]
 
+func wait_lift(i, due) {
+    lift_due[i] = due
+    if next_lift == 0 || due < next_lift { next_lift = due }
+}
+
+func step_floor(i, step) {
+    let mode = floor_motion[i]
+    let goal = floor_goal[i]
+    if mode == LIFT_UP && ceiling_z[i] - goal < PLAYER_HEIGHT &&
+       sector_at(camera_x, camera_y) == i {
+        // A rider may have stepped aboard after the return started.
+        wait_lift(i, lift_clock + 500)
+    } else if goal > floor_z[i] + step {
+        floor_z[i] = floor_z[i] + step
+        return
+    } else if goal < floor_z[i] - step {
+        floor_z[i] = floor_z[i] - step
+        return
+    } else {
+        floor_z[i] = goal
+        if mode == LIFT_DOWN { wait_lift(i, lift_clock + 3000) }
+    }
+    floor_motion[i] = 0
+}
+
+func start_floor(i, goal, mode) {
+    floor_goal[i] = goal
+    floor_motion[i] = mode
+    if mode != RAISE { step_floor(i, 40) }
+    if floor_motion[i] {
+        moving_floors[moving_count] = i
+        moving_count = moving_count + 1
+        if floor_due == 0 { floor_due = ticks() + 100 }
+    }
+}
+
 func raise_floor(i, height) -> word {
-    if rising[i] || lift_due[i] || height <= floor_z[i] ||
+    if floor_motion[i] || lift_due[i] || height <= floor_z[i] ||
        ceiling_z[i] - height < PLAYER_HEIGHT { return 0 }
-    rise_to[i] = height
-    rising[i] = 1
-    if rise_due == 0 { rise_due = ticks() + 100 }
+    start_floor(i, height, RAISE)
     return 1
 }
 
 func advance_floors(stamp) -> word {
-    if rise_due == 0 || stamp < rise_due { return 0 }
-    rise_due = 0
-    var i = 0
-    while i < sector_count {
-        if rising[i] {
-            floor_z[i] = floor_z[i] + 16
-            if floor_z[i] >= rise_to[i] {
-                floor_z[i] = rise_to[i]
-                rising[i] = 0
-            } else { rise_due = stamp + 100 }
+    if moving_count == 0 || stamp < floor_due { return 0 }
+    return move_floors(stamp)
+}
+
+func move_floors(stamp) -> word {
+    var n = 0
+    while n < moving_count {
+        let i = moving_floors[n]
+        var step = 40
+        if floor_motion[i] == RAISE { step = 16 }
+        step_floor(i, step)
+        if floor_motion[i] { n = n + 1 }
+        else {
+            moving_count = moving_count - 1
+            moving_floors[n] = moving_floors[moving_count]
         }
-        i = i + 1
     }
+    floor_due = 0
+    if moving_count { floor_due = stamp + 100 }
     return 1
 }
 

@@ -87,7 +87,7 @@ func main() {
         if weapon_stage && view_mode == 3 && textured { delay = clipped(weapon_due - ticks(), 1, delay) }
         if hazard_due { delay = clipped(hazard_due - ticks(), 1, delay) }
         if door_due { delay = clipped(door_due - ticks(), 1, delay) }
-        if rise_due { delay = clipped(rise_due - ticks(), 1, delay) }
+        if floor_due { delay = clipped(floor_due - ticks(), 1, delay) }
         var waiting = 0
         if next_lift {
             delay = clipped(next_lift - lift_clock, 1, delay)
@@ -106,9 +106,10 @@ func main() {
                 if next_lift && advance_lifts(28) { changed = 1 }
                 var key = event[EVENT_OFF_A / 3]
                 if key >= 65 && key <= 90 { key = key + 32 }
-                if door_count && view_mode == 3 && (key == 119 || key == 115 ||
+                if (door_count || moving_count) && view_mode == 3 && (key == 119 || key == 115 ||
                    key == KEY_UP || key == KEY_DOWN || key == 106) {
-                    advance_doors(ticks(), 1)
+                    if door_count { advance_doors(ticks(), 1) }
+                    if moving_count { move_floors(ticks()) }
                     changed = 1
                 }
                 let result = handle_key(key)
@@ -123,7 +124,7 @@ func main() {
         if changed < 0 { break }
         let stamp = ticks()
         if door_due && advance_doors(stamp, 0) { changed = 1 }
-        if rise_due && advance_floors(stamp) { changed = 1 }
+        if floor_due && advance_floors(stamp) { changed = 1 }
         var weapon_change = fired
         if fired == 0 && view_mode == 3 && textured { weapon_change = advance_weapon(stamp) }
         if shot_changed_map { changed = 1 shot_changed_map = 0 }

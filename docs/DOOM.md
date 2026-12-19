@@ -121,7 +121,9 @@ Press Space within 64 units of a manual door. A colour lock accepts
 either the matching card or the matching skull. The key stays in your
 inventory. A missing key shows a colour prompt above the view. Manual
 door actions 1, 31, 117 and 118 and locked actions 26 through 28 and 32 through 34
-share the same immediate opening behaviour.
+use the same opening speed. The gap grows as the ceiling rises.
+You can shoot through it once the shot clears the door, then walk
+through when the gap is tall enough.
 
 Backpacks double ammunition capacity once. Health and armour bonuses
 can take you above 100. Timed power-ups remain scenery. Returning to
@@ -142,7 +144,7 @@ the final room and use the exit switch. E1M2 starts immediately. Health,
 armour, weapons, selected weapon, ammunition and backpack carry over.
 Keys, active attacks and enemy alerts reset. F pauses enemies on both
 sides of a transition. Lift timers keep running. The three-second lift
-wait counts time spent waiting for input plus 28 ms per key. Drawing
+wait begins at the bottom and counts time spent waiting for input plus 28 ms per key. Drawing
 the scene and processing the input do not use up the wait.
 
 | Action | Switch types | Walk-over types |
@@ -249,9 +251,14 @@ barrels and selected decorations block movement using approximate radii
 and a common 56-unit height. Pickups normally require a clear path and at most
 24 units of horizontal and vertical separation. Items on high ledges
 can be reached from below if they are at most 56 units up and less
-than 36 units away horizontally. Stairs and next-higher
-floor actions rise in increments of up to 16 units per redraw, at least
-100 ms apart. Other floor changes and doors still move instantly.
+than 36 units away horizontally.
+
+Doors, lifts and floors update their actual heights every 100 ms while
+idle. Walking or firing also advances travel so a queue of keys can
+cross a doorway or board a lift between redraws. Stairs and rising
+floors advance 16 units per step, descending floors and lifts 40.
+Door ceilings rise 24 units per timed step or 56 per input step.
+The pillar and ring action still changes both heights immediately.
 Doors stay open until reload. Permanent changes show a pressed
 switch when a matching SW2 texture exists. Monster teleportation, crushers,
 other boss triggers, intermissions, sound and saves remain unsupported.
