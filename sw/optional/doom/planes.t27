@@ -1,0 +1,76 @@
+// Floor and ceiling samples share the direction of a screen column.
+// A flat is a 64 by 64 tile, without a patch header.
+const FLAT_CACHE = 24
+var flat_data[FLAT_CACHE]
+var flat_lump[FLAT_CACHE]
+var flat_next = 0
+var ray_x = 0
+var ray_y = 0
+var sky_name[9]
+
+func flat_pixels(id) -> word {
+    var index = flat_id[id]
+    if index < 0 {
+        let name = flat_names + id * 24
+        index = lump_count - 1
+        while index >= 0 && name_equal(lump_name(index), name) == 0 { index = index - 1 }
+        if index < 0 || lump_size(index) != 4096 { fail("missing 64 by 64 flat") }
+        flat_id[id] = index
+    }
+    var i = 0
+    while i < FLAT_CACHE {
+        if flat_data[i] != 0 && flat_lump[i] == index { return flat_data[i] }
+        i = i + 1
+    }
+    let slot = flat_next
+    flat_next = modulo(flat_next + 1, FLAT_CACHE)
+    if flat_data[slot] == 0 { flat_data[slot] = alloc(4096 * 3) }
+    flat_lump[slot] = index
+    unpack_range(u32(lump(index)), 4096, flat_data[slot])
+    return flat_data[slot]
+}
+
+func sky_band(x, top, bottom) {
+    copy_line(sky_name, "SKY1", 9)
+    sky_name[3] = level_name[1]
+    let slot = texture_slot(sky_name)
+    if slot < 0 { band(x, top, bottom, 96) return }
+    let entry = cache_def[slot]
+    let width = u16(entry + 36) let height = u16(entry + 42)
+    let u = modulo(x * width / 320 - heading * width / 4, width)
+    let p = cache_pixels[slot] + u * height * 3
+    var y = top
+    while y < bottom {
+        let ink = palette[@(p + (y * (height - 1) / VIEW_H) * 3)]
+        let out = canvas + (y * VIEW_W + x * 2) * 3
+        @out = ink @(out + 3) = ink
+        y = y + 1
+    }
+}
+
+func plane(x, top, bottom, sector, upper, ink) {
+    if top >= bottom { return }
+    if textured == 0 { band(x, top, bottom, ink) return }
+    if upper && sky[sector] { sky_band(x, top, bottom) return }
+    let tile = flat_pixels(sector * 2 + upper)
+    var height = floor_z[sector]
+    if upper { height = ceiling_z[sector] }
+    let numerator = (eye - height) * 640
+    let base_light = (255 - light[sector]) / 8
+    var out = canvas + (top * VIEW_W + x * 2) * 3
+    var y = top
+    while y < bottom {
+        // Sample the middle of the pixel, avoiding a division at the horizon.
+        let distance = numerator / (2 * y - 399)
+        let u = modulo(camera_x + ray_x * distance / 1024, 64)
+        let v = modulo(0 - camera_y - ray_y * distance / 1024, 64)
+        let pixel = @(tile + (v * 64 + u) * 3)
+        let row = clipped(base_light + distance / 84, 0, 31)
+        let c = palette[@(shade_table + (row * 256 + pixel) * 3)]
+        @out = c @(out + 3) = c
+        if y + 1 < bottom {
+            @(out + VIEW_W * 3) = c @(out + VIEW_W * 3 + 3) = c
+        }
+        y = y + 2 out = out + VIEW_W * 6
+    }
+}

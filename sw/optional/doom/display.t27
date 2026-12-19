@@ -107,10 +107,10 @@ func paint_view() {
         draw_title()
     }
     if view_mode == 3 {
-        draw_text(origin_x + 76, origin_y - 24, "PREVIEW    W/S Move   A/D Turn   0 Reset", text, paper)
+        draw_text(origin_x + 76, origin_y - 24, "W/S Move  A/D Turn  X Textures  0 Reset", text, paper)
         draw_preview()
     }
-    if view_mode == 0 || view_mode == 2 {
+    if view_mode == 0 || view_mode == 2 || (view_mode == 3 && textured) {
         if draw_image(origin_x, origin_y, VIEW_W, VIEW_H, canvas) < 0 { fail("drawing failed") }
     }
     draw_text(origin_x + 8, origin_y + VIEW_H + 6, "[ ] Level  V View  M Map  P Palette  T Title  Esc", text, paper)

@@ -13,6 +13,7 @@ func handle_key(key) -> word {
     if key == 112 { view_mode = 1 return 1 }
     if key == 116 { view_mode = 2 return 1 }
     if key == 118 { view_mode = 3 return 1 }
+    if key == 120 { view_mode = 3 textured = 1 - textured return 1 }
     if view_mode == 3 { return camera_key(key) }
     if view_mode == 0 { return map_key(key) }
     return 0

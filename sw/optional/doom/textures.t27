@@ -1,0 +1,164 @@
+// A texture is a list of patches, sometimes with negative origins.
+// Cache composites by definition, in column order for wall sampling.
+const CACHE_SIZE = 16
+var texture_count = 0
+var definitions[1024]
+var patch_names = 0
+var patch_count = 0
+var cache_def[CACHE_SIZE]
+var cache_pixels[CACHE_SIZE]
+var cache_next = 0
+var shade_table = 0
+var textured = 0
+var active_segment = 0
+var along = 0
+var vertical_offset = 0
+
+func name_equal(a, b) -> word {
+    return u32(a) == u32(b) && u32(a + 12) == u32(b + 12)
+}
+
+func keep_resource(index) -> word {
+    let size = lump_size(index)
+    if size < 4 || size > MAX_CHUNK { fail("bad resource table") }
+    let data = alloc(size * 3)
+    unpack_range(u32(lump(index)), size, data)
+    return data
+}
+
+func add_textures(index) {
+    let data = keep_resource(index)
+    let size = lump_size(index)
+    let count = u32(data)
+    if count > 1024 - texture_count || 4 + count * 4 > size { fail("invalid texture count") }
+    var i = 0
+    while i < count {
+        let offset = u32(data + 12 + i * 12)
+        if offset + 22 > size { fail("bad texture offset") }
+        let entry = data + offset * 3
+        if offset + 22 + u16(entry + 60) * 10 > size { fail("short patch list") }
+        definitions[texture_count] = entry
+        texture_count = texture_count + 1
+        i = i + 1
+    }
+}
+
+func prepare_textures() {
+    if shade_table != 0 { return }
+    let colours = find_lump("COLORMAP")
+    if lump_size(colours) < 8192 { fail("short colour table") }
+    shade_table = keep_resource(colours)
+    let names = find_lump("PNAMES")
+    patch_names = keep_resource(names)
+    patch_count = u32(patch_names)
+    if patch_count * 8 + 4 > lump_size(names) { fail("short patch names") }
+    add_textures(find_lump("TEXTURE1"))
+    var i = lump_count
+    while i > 0 {
+        i = i - 1
+        if named(i, "TEXTURE2") { add_textures(i) break }
+    }
+}
+
+func patch_index(number) -> word {
+    if number >= patch_count { fail("bad patch index") }
+    let name = patch_names + 12 + number * 24
+    var i = lump_count
+    while i > 0 {
+        i = i - 1
+        if name_equal(name, lump_name(i)) { return i }
+    }
+    fail("missing wall patch")
+    return -1
+}
+
+func composite(pixels, width, height, part) {
+    let dx = s16(part) let dy = s16(part + 6)
+    let size = load_lump(patch_index(u16(part + 12)))
+    if size < 8 { fail("short patch") }
+    let columns = u16(bytes_at)
+    let header = 8 + columns * 4
+    if header > size { fail("short column table") }
+    var x = 0
+    if dx < 0 { x = 0 - dx }
+    while x < columns && x + dx < width {
+        var at = u32(bytes_at + 24 + x * 12)
+        let out = pixels + (x + dx) * height * 3
+        while 1 {
+            if at < header || at >= size { fail("bad wall column") }
+            let p = bytes_at + at * 3
+            if @p == 255 { break }
+            if at + 4 > size { fail("missing wall post") }
+            let n = @(p + 3)
+            if at + n + 4 > size { fail("short wall post") }
+            let y = @p + dy
+            var j = 0
+            if y < 0 { j = 0 - y }
+            while j < n && y + j < height {
+                @(out + (y + j) * 3) = @(p + 9 + j * 3)
+                j = j + 1
+            }
+            at = at + n + 4
+        }
+        x = x + 1
+    }
+}
+
+func texture_slot(name) -> word {
+    if @name == 45 && @(name + 3) == 0 { return -1 }
+    var i = 0
+    while i < CACHE_SIZE {
+        if cache_def[i] != 0 && name_equal(cache_def[i], name) { return i }
+        i = i + 1
+    }
+    i = 0
+    while i < texture_count && name_equal(definitions[i], name) == 0 { i = i + 1 }
+    if i == texture_count { return -1 }
+    let entry = definitions[i]
+    let width = u16(entry + 36) let height = u16(entry + 42)
+    let count = u16(entry + 60)
+    if width < 1 || height < 1 || width * height > 32768 || count > 256 { fail("unsupported wall texture") }
+    let slot = cache_next
+    cache_next = modulo(cache_next + 1, CACHE_SIZE)
+    cache_def[slot] = entry
+    if cache_pixels[slot] == 0 { cache_pixels[slot] = alloc(32768 * 3) }
+    let pixels = cache_pixels[slot]
+    i = 0
+    while i < width * height { @(pixels + i * 3) = 0 i = i + 1 }
+    i = 0
+    while i < count {
+        composite(pixels, width, height, entry + 66 + i * 30)
+        i = i + 1
+    }
+    return slot
+}
+
+func wall(x, top, bottom, part, distance, ink) {
+    if bottom <= top { return }
+    if textured == 0 { band(x, top, bottom, ink) return }
+    let slot = texture_slot(seg_side[active_segment] + part * 24 + 12)
+    if slot < 0 { band(x, top, bottom, ink) return }
+    let entry = cache_def[slot]
+    let width = u16(entry + 36) let height = u16(entry + 42)
+    let tex = cache_pixels[slot] + modulo(along, width) * height * 3
+    let front = seg_front[active_segment]
+    var anchor = ceiling_z[front]
+    let flags = edge_flags[seg_edge[active_segment]]
+    if part == 0 && modulo(divide(flags, 8), 2) == 0 { anchor = ceiling_z[seg_back[active_segment]] + height }
+    if part == 1 && modulo(divide(flags, 16), 2) == 0 { anchor = floor_z[seg_back[active_segment]] }
+    if part == 2 && modulo(divide(flags, 16), 2) { anchor = floor_z[front] + height }
+    let shade = clipped((255 - light[front]) / 8 + distance / 84, 0, 31)
+    let lookup = shade_table + shade * 768
+    var v = (anchor - eye + vertical_offset) * 320 + (top - 200) * distance
+    var out = canvas + (top * VIEW_W + x * 2) * 3
+    var y = top
+    while y < bottom {
+        let pixel = @(tex + modulo(v / 320, height) * 3)
+        let colour_word = palette[@(lookup + pixel * 3)]
+        @out = colour_word
+        @(out + 3) = colour_word
+        out = out + VIEW_W * 3
+        v = v + distance
+        y = y + 1
+    }
+}

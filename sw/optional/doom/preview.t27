@@ -38,7 +38,16 @@ func camera_key(key) -> word {
 }
 
 func band(x, top, bottom, ink) {
-    if bottom > top { fill(origin_x + x * 2, origin_y + top, 2, bottom - top, palette[ink]) }
+    if bottom <= top { return }
+    if textured == 0 { fill(origin_x + x * 2, origin_y + top, 2, bottom - top, palette[ink]) return }
+    let c = palette[ink]
+    var p = canvas + (top * VIEW_W + x * 2) * 3
+    while top < bottom {
+        @p = c
+        @(p + 3) = c
+        p = p + VIEW_W * 3
+        top = top + 1
+    }
 }
 
 func clipped(y, low, high) -> word {
@@ -53,22 +62,42 @@ func column(x, distance, front, back, shade) {
     let upper = clipped(200 + (eye - ceiling_z[front]) * 320 / distance, begin, end)
     let lower = clipped(200 + (eye - floor_z[front]) * 320 / distance, upper, end)
     let dim = clipped((255 - light[front]) / 24 + distance / 112, 0, 13)
-    band(x, begin, upper, 98 + dim)
-    band(x, lower, end, 91 + dim)
+    if textured {
+        let forward = cosine[heading]
+        let side = cosine[modulo(heading - 4, 16)]
+        ray_x = forward + side * (x * 2 - 319) / 320
+        ray_y = side - forward * (x * 2 - 319) / 320
+    }
+    plane(x, begin, upper, front, 1, 98 + dim)
+    plane(x, lower, end, front, 0, 91 + dim)
     var top = upper
     var bottom = lower
     if back < 0 {
-        band(x, upper, lower, shade + dim)
+        wall(x, upper, lower, 2, distance, shade + dim)
         top = bottom
     } else {
         top = clipped(200 + (eye - ceiling_z[back]) * 320 / distance, upper, lower)
         bottom = clipped(200 + (eye - floor_z[back]) * 320 / distance, top, lower)
-        band(x, upper, top, shade + dim)
-        band(x, bottom, lower, shade + dim)
+        if textured && sky[front] && sky[back] { sky_band(x, upper, top) }
+        else { wall(x, upper, top, 0, distance, shade + dim) }
+        wall(x, bottom, lower, 1, distance, shade + dim)
     }
     clip_top[x] = top
     clip_bottom[x] = bottom
     if top >= bottom { remaining = remaining - 1 }
+}
+
+func segment_length(dx, dy) -> word {
+    let square = dx * dx + dy * dy
+    var n = 1
+    while n * n < square { n = n * 2 }
+    while 1 {
+        let smaller = divide(n + divide(square, n), 2)
+        if smaller >= n { return n }
+        n = smaller
+        if n == 0 { return 1 }
+    }
+    return 1
 }
 
 func project_segment(i) {
@@ -88,6 +117,14 @@ func project_segment(i) {
     var shade = 128
     if vx[a] == vx[b] { shade = 62 }
     if edge_kind[seg_edge[i]] == 2 { shade = 24 }
+    let dx = near_x[b] - near_x[a]
+    let dz = depth[b] - depth[a]
+    var length = 1
+    if textured {
+        active_segment = i
+        vertical_offset = s16(seg_side[i] + 6)
+        length = segment_length(dx, dz)
+    }
     while x < end {
         if clip_top[x] < clip_bottom[x] {
             // Intersect the column's centre ray with this segment in
@@ -95,7 +132,13 @@ func project_segment(i) {
             let divisor = (bx - ax) * 320 - (x * 2 - 319) * (bz - az)
             if divisor > 0 {
                 let distance = det * 320 / divisor
-                if distance > 0 { column(x, distance, front, back, shade) }
+                if distance > 0 {
+                    if textured {
+                        let hit = (x * 2 - 319) * distance / 320
+                        along = seg_offset[i] + ((hit - near_x[a]) * dx + (distance - depth[a]) * dz) / length
+                    }
+                    column(x, distance, front, back, shade)
+                }
             }
         }
         x = x + 1
@@ -103,6 +146,7 @@ func project_segment(i) {
 }
 
 func draw_preview() {
+    if textured { prepare_textures() clear_view(palette[0]) }
     let forward = cosine[heading]
     let side = cosine[modulo(heading - 4, 16)]
     eye = floor_z[sector_at(camera_x, camera_y)] + 41

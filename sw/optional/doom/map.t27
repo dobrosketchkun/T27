@@ -6,6 +6,7 @@ var vy[MAX_EDGES]
 var edge_a[MAX_EDGES]
 var edge_b[MAX_EDGES]
 var edge_kind[MAX_EDGES]
+var edge_flags[MAX_EDGES]
 var edge_side[MAX_EDGES * 2]
 var vertex_count = 0
 var edge_count = 0
@@ -71,6 +72,7 @@ func load_map(which) {
     i = 0
     while i < edge_count {
         let line = bytes_at + i * 42
+        edge_flags[i] = u16(line + 12)
         edge_a[i] = u16(line)
         edge_b[i] = u16(line + 6)
         if edge_a[i] >= vertex_count || edge_b[i] >= vertex_count { fail("bad vertex reference") }

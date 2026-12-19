@@ -54,6 +54,8 @@ def main():
     if not re.fullmatch(r"E[1-9]M[1-9]", args.map):
         parser.error("expected a map name such as E1M1")
     do.require_conda_env()
+    if not do.build_tag:
+        do.BUILD = ROOT / "build" / "doom"
     if not args.wad.is_file():
         parser.error(f"provide an IWAD file (missing {args.wad})")
     if args.wad.stat().st_size > 60_000_000:

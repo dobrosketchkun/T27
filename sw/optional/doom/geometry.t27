@@ -8,11 +8,18 @@ var side_sector[MAX_SIDES]
 var floor_z[MAX_SECTORS]
 var ceiling_z[MAX_SECTORS]
 var light[MAX_SECTORS]
+var flat_names[MAX_SECTORS * 16]
+var flat_id[MAX_SECTORS * 2]
+var sky[MAX_SECTORS]
+var sky_flat[9]
 var seg_a[MAX_SEGS]
 var seg_b[MAX_SEGS]
 var seg_front[MAX_SEGS]
 var seg_back[MAX_SEGS]
 var seg_edge[MAX_SEGS]
+var seg_side[MAX_SEGS]
+var seg_offset[MAX_SEGS]
+var side_data = 0
 var leaf_start[MAX_LEAVES + 1]
 var node_x[MAX_LEAVES]
 var node_y[MAX_LEAVES]
@@ -37,6 +44,7 @@ func child(ref, parent, leaves) -> word {
 }
 
 func load_geometry(base) {
+    copy_line(sky_flat, "F_SKY1", 9)
     let sectors = records(base + 8, "SECTORS", 26, MAX_SECTORS)
     var i = 0
     while i < sectors {
@@ -44,9 +52,22 @@ func load_geometry(base) {
         floor_z[i] = s16(sector)
         ceiling_z[i] = s16(sector + 6)
         light[i] = u16(sector + 60)
+        var j = 0
+        while j < 16 {
+            flat_names[i * 16 + j] = @(sector + 12 + j * 3)
+            j = j + 1
+        }
+        flat_id[i * 2] = -1 flat_id[i * 2 + 1] = -1
+        sky[i] = name_equal(sector + 36, sky_flat)
         i = i + 1
     }
     let sides = records(base + 3, "SIDEDEFS", 30, MAX_SIDES)
+    if side_data == 0 { side_data = alloc(MAX_SIDES * 90) }
+    i = 0
+    while i < sides * 90 {
+        @(side_data + i) = @(bytes_at + i)
+        i = i + 3
+    }
     i = 0
     while i < sides {
         side_sector[i] = u16(bytes_at + i * 90 + 84)
@@ -68,6 +89,8 @@ func load_geometry(base) {
         let front = edge_side[edge * 2 + reverse]
         let back = edge_side[edge * 2 + 1 - reverse]
         if front >= sides || (back != 65535 && back >= sides) { fail("bad side reference") }
+        seg_side[i] = side_data + front * 90
+        seg_offset[i] = u16(seg + 30) + s16(seg_side[i])
         seg_front[i] = side_sector[front]
         seg_back[i] = -1
         if back != 65535 { seg_back[i] = side_sector[back] }
