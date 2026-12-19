@@ -659,6 +659,28 @@ func check_barons() {
     if floor_z[1] != -64 || shot_changed_map == 0 { fail("last baron") }
 }
 
+func check_hazards() {
+    health = 100 armour = 0 frozen = 0 view_mode = 3 textured = 1
+    if floor_damage(4) != 20 || floor_damage(16) != 20 ||
+       floor_damage(5) != 10 || floor_damage(7) != 5 || floor_damage(9) { fail("hazard types") }
+    schedule_hazard(7, 100)
+    if hazard_due != 1100 || update_hazard(7, 1099) { fail("early floor damage") }
+    if update_hazard(7, 1100) == 0 || health != 95 { fail("slime") }
+    schedule_hazard(5, 1200)
+    update_hazard(0, 1300)
+    if hazard_due || update_hazard(5, 3000) { fail("left hazard") }
+    schedule_hazard(5, 3000)
+    frozen = 1
+    if update_hazard(5, 4000) || hazard_due { fail("paused hazard") }
+    frozen = 0 armour = 10 blue_armour = 1
+    schedule_hazard(16, 5000)
+    if update_hazard(16, 9000) == 0 || health != 85 || armour { fail("armoured floor damage") }
+    health = 21
+    schedule_hazard(11, 9100)
+    if update_hazard(11, 10100) == 0 || episode_done == 0 ||
+       exit_message == 0 || enemies_enabled() || health <= 0 { fail("final sector") }
+}
+
 func main() {
     check_groups()
     check_placements()
@@ -773,6 +795,7 @@ func main() {
     check_switch_texture()
     check_stairs()
     check_barons()
+    check_hazards()
     puts("motion passed\n")
     exit(0)
 }

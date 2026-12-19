@@ -215,3 +215,37 @@ func return_lifts(stamp) -> word {
     }
     return changed
 }
+
+
+// Schedule from the last presented frame. Expensive redraws cannot
+// accumulate a burst of overdue damage. Freeze pauses floor damage too.
+var hazard_due = 0
+
+func floor_damage(kind) -> word {
+    if kind == 7 { return 5 }
+    if kind == 5 { return 10 }
+    if kind == 4 || kind == 16 || kind == 11 { return 20 }
+    return 0
+}
+
+func schedule_hazard(kind, stamp) {
+    if hazard_due == 0 && enemies_enabled() && floor_damage(kind) {
+        hazard_due = stamp + 1000
+    }
+}
+
+func update_hazard(kind, stamp) -> word {
+    // An enemy attack in the final room can also end the episode.
+    if kind == 11 && health <= 10 && episode_done == 0 && frozen == 0 && view_mode == 3 && textured {
+        finish_episode()
+        hazard_due = 0
+        return 1
+    }
+    let damage = floor_damage(kind)
+    if damage == 0 || enemies_enabled() == 0 { hazard_due = 0 return 0 }
+    if hazard_due == 0 || stamp < hazard_due { return 0 }
+    hazard_due = 0
+    damage_player(damage)
+    if kind == 11 && health <= 10 { finish_episode() }
+    return 1
+}

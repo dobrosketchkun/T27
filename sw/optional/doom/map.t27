@@ -53,6 +53,16 @@ func load_map(which) {
 
 var pending_exit = 0
 var exit_message = 0
+var episode_done = 0
+
+func finish_episode() {
+    pending_exit = 0
+    episode_done = 1
+    exit_message = "Episode complete    R Replay    Esc Exit"
+    reset_enemies()
+    weapon_stage = 0 fall_count = 0 weapon_result = 0
+    if health <= 0 { health = 1 }
+}
 
 // Resolve by marker so a reordered or partial directory cannot silently
 // send the player into another episode.
@@ -62,7 +72,7 @@ func follow_exit() {
     next_name[3] = level_name[3] + 1
     if pending_exit == 2 { next_name[3] = 57 }
     else if level_name[3] == 56 {
-        pending_exit = 0 exit_message = "Episode complete"
+        finish_episode()
         return
     } else if level_name[3] == 57 {
         if level_name[1] == 49 { next_name[3] = 52 }
@@ -86,7 +96,7 @@ func follow_exit() {
 }
 
 func enter_map(which) {
-    pending_exit = 0 exit_message = 0
+    pending_exit = 0 exit_message = 0 episode_done = 0 hazard_due = 0
     current_map = which
     let base = maps[which]
     copy_line(level_name, lump_name(base), 5)

@@ -8,6 +8,7 @@ var side_sector[MAX_SIDES]
 var side_count = 0
 var sector_count = 0
 var sector_tag[MAX_SECTORS]
+var sector_special[MAX_SECTORS]
 var floor_z[MAX_SECTORS]
 var ceiling_z[MAX_SECTORS]
 var light[MAX_SECTORS]
@@ -54,6 +55,7 @@ func load_geometry(base) {
     next_lift = 0 lift_clock = 0 rise_due = 0
     while i < sectors {
         let sector = bytes_at + i * 78
+        sector_special[i] = u16(sector + 66)
         sector_tag[i] = u16(sector + 72)
         lift_due[i] = 0 rising[i] = 0
         floor_z[i] = s16(sector)
