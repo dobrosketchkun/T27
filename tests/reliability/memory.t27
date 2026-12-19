@@ -6,6 +6,35 @@ extern func load_tryte
 func require(ok) {
     if ok == 0 { puts("FAIL memory reuse\n") exit(1) }
 }
+extern func count_free_entries
+
+// Exercise every prefix and suffix length. Both signs of a nonzero
+// entry are allocated, and the guards must never count as free space.
+func check_free_entries() {
+    var entries[SECTOR_WORDS + 2]
+    var n = 0
+    while n < SECTOR_WORDS + 2 {
+        entries[n] = TABLE_FREE
+        n = n + 1
+    }
+    require(count_free_entries(entries, -1) == 0)
+    n = 0
+    while n <= SECTOR_WORDS {
+        require(count_free_entries(entries + (SECTOR_WORDS + 1 - n) * 3, n) == n)
+        n = n + 1
+    }
+    var expected = 0
+    n = 0
+    while n <= SECTOR_WORDS {
+        require(count_free_entries(entries + 3, n) == expected)
+        if n < SECTOR_WORDS {
+            if n % 5 == 0 { expected = expected + 1 }
+            else { entries[n + 1] = n % 5 }
+        }
+        n = n + 1
+    }
+}
+
 func check_fills() {
     var words[245]
     var i = 0
@@ -57,6 +86,7 @@ func check_pixels() {
 }
 
 func main() {
+    check_free_entries()
     check_fills()
     check_pixels()
     require(try_alloc(-1) == 0)

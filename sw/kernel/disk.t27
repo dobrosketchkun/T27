@@ -365,6 +365,8 @@ func reclaim_lost() -> word {
     return freed
 }
 
+extern func count_free_entries
+
 func free_sectors() -> word {
     if fs_available >= 0 { return fs_available }
     // Count lazily, then table_set maintains the total. Scan each cached table
@@ -373,11 +375,11 @@ func free_sectors() -> word {
     var free = 0
     while sector < fs_total {
         table_page(sector)
-        var index = floor_rem(sector, SECTOR_WORDS)
-        while index < SECTOR_WORDS && sector < fs_total {
-            if table_buffer[index] == TABLE_FREE { free = free + 1 }
-            index = index + 1 sector = sector + 1
-        }
+        let index = floor_rem(sector, SECTOR_WORDS)
+        var count = SECTOR_WORDS - index
+        if count > fs_total - sector { count = fs_total - sector }
+        free = free + count_free_entries(table_buffer + index * 3, count)
+        sector = sector + count
     }
     fs_available = free
     return free

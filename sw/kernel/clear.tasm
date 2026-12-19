@@ -204,3 +204,52 @@ pixel_next:
         br3   a2, pixel_done, pixel_done, pixel_next
 pixel_done:
         jr    ra, 0
+
+; count_free_entries(a0 = first word, a1 = count). The first quota check
+; can scan the whole allocation table. Count three entries per iteration
+; and finish a partial page without reading beyond the requested range.
+count_free_entries:
+        mov   t0, a0
+        li    a0, 0
+        li    t1, TABLE_FREE
+        br3   a1, cf_done, cf_done, cf_start
+cf_start:
+        addi  a1, a1, -2
+        br3   a1, cf_tail, cf_tail, cf_three
+cf_three:
+        ldw   t2, t0, 0
+        cmp   t2, t2, t1
+        br3   t2, cf_second, cf_add1, cf_second
+cf_add1:
+        addi  a0, a0, 1
+cf_second:
+        ldw   t2, t0, 3
+        cmp   t2, t2, t1
+        br3   t2, cf_third, cf_add2, cf_third
+cf_add2:
+        addi  a0, a0, 1
+cf_third:
+        ldw   t2, t0, 6
+        cmp   t2, t2, t1
+        br3   t2, cf_advance, cf_add3, cf_advance
+cf_add3:
+        addi  a0, a0, 1
+cf_advance:
+        addi  t0, t0, 9
+        addi  a1, a1, -3
+        br3   a1, cf_tail, cf_tail, cf_three
+cf_tail:
+        addi  a1, a1, 2
+        br3   a1, cf_done, cf_done, cf_one
+cf_one:
+        ldw   t2, t0, 0
+        cmp   t2, t2, t1
+        br3   t2, cf_next, cf_add, cf_next
+cf_add:
+        addi  a0, a0, 1
+cf_next:
+        addi  t0, t0, 3
+        addi  a1, a1, -1
+        br3   a1, cf_done, cf_done, cf_one
+cf_done:
+        jr    ra, 0
