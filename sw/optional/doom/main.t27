@@ -1,0 +1,7 @@
+func main() {
+    open_wad()
+    index_maps()
+    check_maps()
+    close(wad_fd)
+    exit(0)
+}

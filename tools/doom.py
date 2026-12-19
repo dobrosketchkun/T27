@@ -1,0 +1,79 @@
+"""Build and run the optional T27 WAD viewer on a separate disk."""
+
+import argparse
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import do
+import mkimage
+
+
+def pack(data):
+    """Length in octets followed by unsigned little-endian groups of five."""
+    out = bytearray(mkimage._words([len(data)]))
+    for pos in range(0, len(data), 50000):
+        end = min(pos + 50000, len(data))
+        out.extend(mkimage._words([int.from_bytes(data[i:i + 5], "little")
+                                   for i in range(pos, end, 5)]))
+    return bytes(out)
+
+
+def build(wad):
+    do.BUILD.mkdir(parents=True, exist_ok=True)
+    rom = do.build_rom()
+    kernel = do.build_texe("sw/kernel")[1]
+    shell = do.build_texe("sw/user/sh")[1]
+    viewer = do.build_texe("sw/optional/doom")[1]
+    files = [(name, data) for name, data in do.system_files() if name in ("screen", "ui.font")]
+    image = mkimage.build(kernel, [("sh", shell)], files)
+    image = mkimage.install(image, "doom", viewer, True)
+    image = mkimage.install(image, "doom.wad", pack(wad), False)
+    disk = do.BUILD / "doom.timg"
+    disk.write_bytes(image)
+    return rom, disk
+
+
+def check_ok(output):
+    return (b"WAD check passed" in output.splitlines()
+            and b"bye" in output.splitlines()
+            and b"died:" not in output and b"[-1]" not in output)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("wad", nargs="?", type=Path, default=ROOT / "_local/DOOM.WAD")
+    parser.add_argument("--map", default="E1M1", type=str.upper)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--build-only", action="store_true")
+    mode.add_argument("--check", action="store_true", help="inspect all maps in the guest")
+    args = parser.parse_args()
+    if not re.fullmatch(r"E[1-9]M[1-9]", args.map):
+        parser.error("expected a map name such as E1M1")
+    do.require_conda_env()
+    if not args.wad.is_file():
+        parser.error(f"provide an IWAD file (missing {args.wad})")
+    if args.wad.stat().st_size > 60_000_000:
+        parser.error("IWAD exceeds the optional disk budget")
+    try:
+        rom, disk = build(args.wad.read_bytes())
+    except mkimage.ImageError as exc:
+        parser.error(str(exc))
+    print(f"Local disk {disk}", flush=True)
+    if args.build_only:
+        return 0
+    do.cargo_build_fast()
+    flags = ["--rom", str(rom), "--disk", str(disk)]
+    if args.check:
+        run = subprocess.run([str(do.FAST_CLI), *flags, "--max-steps", "1000000000", "--stats"],
+                             input=b" doom check\n exit\n", stdout=subprocess.PIPE)
+        sys.stdout.buffer.write(run.stdout)
+        return run.returncode or int(not check_ok(run.stdout))
+    return subprocess.run([str(do.FAST_GUI), *flags], input=f"doom {args.map}\n".encode()).returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())

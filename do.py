@@ -308,7 +308,9 @@ def program_sources(target: str) -> tuple[str, list[Path]]:
     # gets linked: `ls` has no use for a button and should not carry the code
     # for one, and every program image is a file on a disk that is not large.
     libraries: list[Path] = []
-    if directory.parent == USER:
+    # Optional guest programs use the same runtime but stay off the
+    # base image and out of the guest system reproduction manifest.
+    if directory.parent in (USER, ROOT / "sw" / "optional"):
         libraries = [ULIB]
     elif directory.parent == APP:
         libraries = [WLIB, ULIB]

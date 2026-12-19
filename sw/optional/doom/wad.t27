@@ -1,0 +1,118 @@
+// Only the transport is ternary. All offsets and sizes in the IWAD
+// directory are still octets, even for an unaligned seek.
+const MAX_LUMPS = 8192
+const MAX_CHUNK = 131072
+var wad_fd = -1
+var wad_size = 0
+var packed = 0
+var bytes_at = 0
+var directory = 0
+var lump_count = 0
+
+func fail(message) {
+    warn("doom: ") warn(message) warn("\n")
+    exit(1)
+}
+
+func read_words(into, count) {
+    while count > 0 {
+        let got = read(wad_fd, into, count)
+        if got <= 0 { fail("short read") }
+        count = count - got
+        into = into + got * 3
+    }
+}
+
+func unpack_range(offset, size, into) {
+    if offset < 0 || size < 0 || size > MAX_CHUNK || offset + size > wad_size {
+        fail("invalid byte range")
+    }
+    let first = divide(offset, 5)
+    let skip = offset - first * 5
+    let count = divide(skip + size + 4, 5)
+    if seek(wad_fd, 1 + first, SEEK_START) < 0 { fail("seek failed") }
+    read_words(packed, count)
+    var i = 0
+    var cursor = 0 - skip
+    while i < count {
+        var value = @(packed + i * 3)
+        if value < 0 || value >= 1099511627776 { fail("invalid packed word") }
+        var left = 5
+        while left > 0 {
+            var octet = value % 256
+            if octet < 0 { octet = octet + 256 }
+            if cursor >= 0 && cursor < size { @(into + cursor * 3) = octet }
+            value = (value - octet) / 256
+            cursor = cursor + 1
+            left = left - 1
+        }
+        i = i + 1
+    }
+}
+
+func u16(p) -> word { return @p + @(p + 3) * 256 }
+func s16(p) -> word {
+    let n = u16(p)
+    if n >= 32768 { return n - 65536 }
+    return n
+}
+func u32(p) -> word { return u16(p) + u16(p + 6) * 65536 }
+
+func lump(index) -> word { return directory + index * 48 }
+func lump_name(index) -> word { return lump(index) + 24 }
+func lump_size(index) -> word { return u32(lump(index) + 12) }
+
+func named(index, name) -> word {
+    if index < 0 || index >= lump_count { return 0 }
+    let p = lump_name(index)
+    var i = 0
+    while i < 8 {
+        let c = @(name + i * 3)
+        if c != @(p + i * 3) { return 0 }
+        if c == 0 { return 1 }
+        i = i + 1
+    }
+    return @(name + 24) == 0
+}
+
+func find_lump(name) -> word {
+    var i = lump_count
+    while i > 0 {
+        i = i - 1
+        if named(i, name) { return i }
+    }
+    fail("missing resource")
+    return -1
+}
+
+func load_lump(index) -> word {
+    if index < 0 || index >= lump_count { fail("missing entry") }
+    let size = lump_size(index)
+    unpack_range(u32(lump(index)), size, bytes_at)
+    return size
+}
+
+func open_wad() {
+    wad_fd = open("/apps/doom.wad", OPEN_READ)
+    if wad_fd < 0 { fail("cannot open /apps/doom.wad") }
+    let words = seek(wad_fd, 0, SEEK_END)
+    if words < 4 || seek(wad_fd, 0, SEEK_START) < 0 { fail("short header") }
+    packed = alloc(26216 * 3)
+    bytes_at = alloc(MAX_CHUNK * 3)
+    read_words(packed, 1)
+    wad_size = @packed
+    if wad_size < 12 || wad_size > 60000000 || words != 1 + divide(wad_size + 4, 5) {
+        fail("bad packed length")
+    }
+    unpack_range(0, 12, bytes_at)
+    if u32(bytes_at) != 1145132873 { fail("expected IWAD") }
+    lump_count = u32(bytes_at + 12)
+    if lump_count < 1 || lump_count > MAX_LUMPS { fail("invalid directory count") }
+    directory = alloc(lump_count * 48)
+    unpack_range(u32(bytes_at + 24), lump_count * 16, directory)
+    var i = 0
+    while i < lump_count {
+        if u32(lump(i)) + lump_size(i) > wad_size { fail("entry outside IWAD") }
+        i = i + 1
+    }
+}
