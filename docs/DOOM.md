@@ -258,6 +258,8 @@ idle. Walking or firing also advances travel so a queue of keys can
 cross a doorway or board a lift between redraws. Stairs and rising
 floors advance 16 units per step, descending floors and lifts 40.
 Door ceilings rise 24 units per timed step or 56 per input step.
+Walk-triggered doors start with player clearance so the crossing
+that triggers them can finish.
 The pillar and ring action still changes both heights immediately.
 Doors stay open until reload. Permanent changes show a pressed
 switch when a matching SW2 texture exists. Monster teleportation, crushers,

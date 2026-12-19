@@ -5,6 +5,7 @@ const LOWER_HIGH = 3
 const LOWER_LIP = 4
 const LIFT = 5
 const NEXT_FLOOR = 6
+const WALK_DOOR = 7
 var lift_due[MAX_SECTORS]
 var lift_home[MAX_SECTORS]
 var next_lift = 0
@@ -115,7 +116,7 @@ func cross_line(edge, k) {
         return
     }
     var effect = 0
-    if k == 2 || k == 4 || k == 86 || k == 90 || k == 105 || k == 106 || k == 108 || k == 109 { effect = OPEN_DOOR }
+    if k == 2 || k == 4 || k == 86 || k == 90 || k == 105 || k == 106 || k == 108 || k == 109 { effect = WALK_DOOR }
     if k == 10 || k == 88 || k == 120 || k == 121 { effect = LIFT }
     if k == 38 || k == 82 { effect = LOWER_LOW }
     if k == 19 || k == 83 { effect = LOWER_HIGH }
@@ -135,7 +136,7 @@ func cross_line(edge, k) {
 func consider_height(a, b, effect) {
     if effect == NEXT_FLOOR {
         if floor_z[b] > floor_z[a] && floor_z[b] < target_z[a] { target_z[a] = floor_z[b] }
-    } else if effect == OPEN_DOOR {
+    } else if effect == OPEN_DOOR || effect == WALK_DOOR {
         if ceiling_z[b] < target_z[a] { target_z[a] = ceiling_z[b] }
     } else if effect == LOWER_HIGH || effect == LOWER_LIP {
         if floor_z[b] > target_z[a] { target_z[a] = floor_z[b] }
@@ -170,8 +171,12 @@ func change_sectors(tag, single, effect) -> word {
     while i < sector_count {
         if (i == single || (single < 0 && sector_tag[i] == tag)) && target_z[i] != initial {
             var z = target_z[i]
-            if effect == OPEN_DOOR {
-                if start_door(i, z - 4) { changed = 1 }
+            if effect == OPEN_DOOR || effect == WALK_DOOR {
+                // A trigger can sit right on the sill. Leave room for the
+                // rest of the crossing step before the next input arrives.
+                var gap = 24
+                if effect == WALK_DOOR { gap = PLAYER_HEIGHT }
+                if start_door(i, z - 4, gap) { changed = 1 }
             } else if lift_due[i] == 0 && floor_motion[i] == 0 {
                 if effect == LOWER_LIP { z = z + 8 }
                 if z < floor_z[i] {

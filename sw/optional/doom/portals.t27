@@ -6,9 +6,9 @@ var doors[MAX_SECTORS]
 var door_count = 0
 var door_due = 0
 
-func start_door(i, goal) -> word {
+func start_door(i, goal, gap) -> word {
     if opening[i] || goal <= ceiling_z[i] || goal - floor_z[i] < PLAYER_HEIGHT { return 0 }
-    ceiling_z[i] = ceiling_z[i] + 24
+    ceiling_z[i] = ceiling_z[i] + gap
     if ceiling_z[i] >= goal {
         ceiling_z[i] = goal
     } else {

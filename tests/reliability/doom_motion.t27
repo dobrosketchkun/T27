@@ -608,7 +608,7 @@ func check_specials() {
     ceiling_z[2] = 0
     edge_action[0] = 109
     walk(32)
-    if ceiling_z[2] != 24 || edge_action[0] { fail("walk door") }
+    if ceiling_z[2] != PLAYER_HEIGHT || edge_action[0] || blocked_edge(1, 0) { fail("walk door") }
     while door_count { advance_doors(door_due, 0) }
     floor_z[2] = 80
     edge_action[0] = 36
@@ -676,8 +676,8 @@ func check_platform() {
 func check_door_group() {
     ceiling_z[0] = -60 floor_z[0] = -60
     ceiling_z[1] = 0 floor_z[1] = 0
-    if start_door(0, 0) == 0 || start_door(1, 128) == 0 ||
-       start_door(0, 64) || door_count != 2 { fail("door group") }
+    if start_door(0, 0, 24) == 0 || start_door(1, 128, 24) == 0 ||
+       start_door(0, 64, 24) || door_count != 2 { fail("door group") }
     advance_doors(door_due, 0)
     advance_doors(door_due, 0)
     if ceiling_z[0] || ceiling_z[1] != 72 || door_count != 1 { fail("independent doors") }
