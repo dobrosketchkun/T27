@@ -7,6 +7,15 @@ func handle_key(key) -> word {
         load_checkpoint()
         return 1
     }
+    if episode_done && key == 110 {
+        let start = next_episode()
+        if start < 0 { return 0 }
+        load_map(start)
+        fit_map()
+        reset_camera()
+        view_mode = 3
+        return 1
+    }
     if (health <= 0 || episode_done) && key == 114 {
         load_map(current_map)
         fit_map()

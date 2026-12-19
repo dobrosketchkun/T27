@@ -55,10 +55,24 @@ var pending_exit = 0
 var exit_message = 0
 var episode_done = 0
 
+func next_episode() -> word {
+    if level_name[1] < 49 || level_name[1] >= 57 { return -1 }
+    var name[5]
+    copy_line(name, "E1M1", 5)
+    name[1] = level_name[1] + 1
+    var i = 0
+    while i < map_count {
+        if named(maps[i], name) { return i }
+        i = i + 1
+    }
+    return -1
+}
+
 func finish_episode() {
     pending_exit = 0
     episode_done = 1
     exit_message = "Episode complete    R Replay    Esc Exit"
+    if next_episode() >= 0 { exit_message = "Episode complete    N Next episode    R Replay" }
     reset_enemies()
     weapon_stage = 0 fall_count = 0 weapon_result = 0
     if health <= 0 { health = 1 }

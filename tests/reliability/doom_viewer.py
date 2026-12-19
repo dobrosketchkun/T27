@@ -552,6 +552,7 @@ def main():
     parser.add_argument("--weapons", action="store_true", help="test drops and weapon selection on E2M5")
     parser.add_argument("--teleport", action="store_true", help="compare E2M1 teleport with its destination")
     parser.add_argument("--render-bench", action="store_true", help="measure 36 Episode 1 first-person views")
+    parser.add_argument("--episodes", action="store_true", help="exercise exit and boss triggers in all four episodes")
     parser.add_argument("--campaign-cli", action="store_true", help="run the campaign without rendering")
     parser.add_argument("--campaign", action="store_true", help="play all nine maps in one session")
     parser.add_argument("--episode", action="store_true", help="run every Episode 1 route from a fresh start")
@@ -584,6 +585,8 @@ def main():
     check_errors(rom, disk, raw)
     if args.render_bench:
         benchmark_views(rom, disk)
+    if args.episodes:
+        run_fixture(rom, disk, "episodes")
     if args.campaign_cli:
         check_campaign_cli(rom, disk)
     selected = [check for flag, (_, check) in routes.items() if args.episode or getattr(args, flag)]

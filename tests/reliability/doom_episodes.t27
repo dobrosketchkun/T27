@@ -1,0 +1,85 @@
+// Exercise real map triggers directly. Unlike campaign replays these
+// checks deliberately skip navigation and damage the bosses in place.
+func take_exit(secret) {
+    var i = 0
+    while i < edge_count {
+        let k = edge_action[i]
+        if (secret && (k == 51 || k == 124)) || (secret == 0 && (k == 11 || k == 52)) {
+            if k == 51 || k == 11 { use_switch(i, k) }
+            else { cross_line(i, k) }
+            if pending_exit != 1 + secret { fail("exit trigger") }
+            follow_exit()
+            return
+        }
+        i = i + 1
+    }
+    fail("missing exit")
+}
+
+func defeat_boss(kind) {
+    var killed = 0
+    var i = 0
+    while i < thing_count {
+        if thing_kind[i] == kind && monster_hp[i] > 0 {
+            hit_monster(i, monster_hp[i])
+            killed = killed + 1
+        }
+        i = i + 1
+    }
+    if killed == 0 { fail("boss missing") }
+}
+
+func main() {
+    open_wad() index_maps() load_palette()
+    load_map(0)
+    frozen = 1
+    let branches = "3562"
+    var ep = 0
+    while ep < 4 {
+        if level_name[1] != 49 + ep || level_name[3] != 49 || health != 100 ||
+           ammo[0] != 50 || equipped != 2 || episode_done { fail("episode start") }
+        var m = 49
+        while m < 56 {
+            if level_name[3] != m || level_name[1] != ep + 49 { fail("wrong level") }
+            puts(level_name) newline()
+            if ep == 3 && m == 54 {
+                defeat_boss(16)
+                if door_count == 0 || episode_done { fail("E4M6 door") }
+            }
+            if m == @(branches + ep * 3) {
+                take_exit(0)
+                if level_name[3] != m + 1 { fail("normal exit") }
+                load_map(ep * 9 + m - 49)
+                take_exit(1)
+                if level_name[3] != 57 || level_name[1] != ep + 49 { fail("secret exit") }
+                puts(level_name) newline()
+            }
+            health = 72 ammo[0] = 13 keys_held[0] = 1
+            take_exit(0)
+            if health != 72 || ammo[0] != 13 || keys_held[0] { fail("level inventory") }
+            m = m + 1
+        }
+        if level_name[3] != 56 || level_name[1] != ep + 49 { fail("wrong finale") }
+        puts(level_name) newline()
+        if ep == 0 {
+            defeat_boss(3003)
+            if moving_count == 0 { fail("E1M8 wall") }
+            frozen = 0 health = 10
+            schedule_hazard(11, 1000)
+            update_hazard(11, 3000)
+            frozen = 1
+        }
+        if ep == 1 { defeat_boss(16) }
+        if ep >= 2 { defeat_boss(7) }
+        if ep == 3 {
+            if moving_count == 0 || episode_done { fail("E4M8 floor") }
+            take_exit(0)
+        }
+        if episode_done == 0 { fail("ending") }
+        if dispatch_key(110) != (ep < 3) { fail("next episode") }
+        ep = ep + 1
+    }
+    if episode_done == 0 || same_line(level_name, "E4M8") == 0 { fail("final episode wrap") }
+    puts("episodes passed\n")
+    exit(0)
+}
