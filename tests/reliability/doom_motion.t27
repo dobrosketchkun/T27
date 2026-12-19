@@ -465,6 +465,21 @@ func check_switch_texture() {
     side_data = 0 texture_count = 0 shade_table = 0
 }
 
+func check_donut() {
+    camera_x = -32 heading = 0
+    edge_action[0] = 9 edge_tag[0] = 9
+    floor_z[0] = 16 floor_z[1] = 0 floor_z[2] = 40
+    flat_names[7] = 65 flat_names[23] = 66 flat_names[24] = 67
+    flat_id[2] = 13
+    edge_count = 1
+    if use_door() || edge_action[0] != 9 || floor_z[2] != 40 { fail("missing donut ring") }
+    edge_count = 2
+    if use_door() == 0 || floor_z[2] != 16 || floor_z[1] != 16 || edge_action[0] {
+        fail("donut heights")
+    }
+    if flat_names[23] != 65 || flat_names[24] != 67 || flat_id[2] != -1 { fail("donut texture") }
+}
+
 func check_specials() {
     pending_exit = 0
     camera_x = -32 camera_y = 0 heading = 0
@@ -607,6 +622,7 @@ func main() {
         fail("level inventory")
     }
     check_specials()
+    check_donut()
     check_switch_texture()
     puts("motion passed\n")
     exit(0)

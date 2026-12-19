@@ -19,11 +19,17 @@ func switch_effect(k) -> word {
 }
 
 func switch_action(k) -> word {
-    return k == 11 || k == 51 || switch_effect(k)
+    return k == 9 || k == 11 || k == 51 || switch_effect(k)
 }
 
 func use_switch(edge, k) -> word {
     if k == 11 || k == 51 { pending_exit = 1 + (k == 51) return 1 }
+    if k == 9 {
+        if move_donuts(edge_tag[edge]) == 0 { return 0 }
+        press_switch(edge)
+        edge_action[edge] = 0
+        return 1
+    }
     let effect = switch_effect(k)
     if change_sectors(edge_tag[edge], -1, effect) == 0 { return 0 }
     if effect != LIFT { press_switch(edge) }
@@ -31,6 +37,55 @@ func use_switch(edge, k) -> word {
         edge_action[edge] = 0
     }
     return 1
+}
+
+// The tagged pillar is surrounded by a ring. Resolve the reference
+// floor outside the ring, ignoring one-sided and self-referencing lines.
+func adjacent_sector(sector, skip) -> word {
+    var i = 0
+    while i < edge_count {
+        let right = edge_side[i * 2] let left = edge_side[i * 2 + 1]
+        if right < side_count && left < side_count {
+            let a = side_sector[right] let b = side_sector[left]
+            if a != b {
+                if a == sector && b != skip { return b }
+                if b == sector && a != skip { return a }
+            }
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+func move_donuts(tag) -> word {
+    if tag == 0 { return 0 }
+    var pillar = 0
+    var changed = 0
+    while pillar < sector_count {
+        if sector_tag[pillar] == tag && lift_due[pillar] == 0 {
+            let ring = adjacent_sector(pillar, -1)
+            if ring >= 0 && lift_due[ring] == 0 {
+                let outer = adjacent_sector(ring, pillar)
+                if outer >= 0 {
+                    let height = floor_z[outer]
+                    if floor_z[ring] <= height && height <= floor_z[pillar] &&
+                       ceiling_z[ring] - height >= PLAYER_HEIGHT {
+                        floor_z[pillar] = height
+                        floor_z[ring] = height
+                        var j = 0
+                        while j < 8 {
+                            flat_names[ring * 16 + j] = flat_names[outer * 16 + j]
+                            j = j + 1
+                        }
+                        flat_id[ring * 2] = -1
+                        changed = 1
+                    }
+                }
+            }
+        }
+        pillar = pillar + 1
+    }
+    return changed
 }
 
 func cross_line(edge, k) {
