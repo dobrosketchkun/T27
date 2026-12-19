@@ -154,6 +154,7 @@ the scene and processing the input do not use up the wait.
 | Lower lifts and return after three seconds | 21, 62, 122, 123 | 10, 88, 120, 121 |
 | Build eight-unit stairs | 7 | 8 |
 | Build sixteen-unit stairs | 127 | |
+| Raise to lowest adjacent ceiling | | 5, 91 |
 | Raise to next higher floor | 18 | |
 | Raise and copy the switch-side floor texture | 20 | 22 |
 | Dim tagged sectors | | 35 |
@@ -191,6 +192,13 @@ In E1M4, head northwest from the first door, then south to blue.
 Use the southwest blue door and follow the passage north to yellow.
 Press the switch beside the yellow door before going through. Follow
 the raised crossing west to the exit into E1M5.
+
+In E1M5, walk east to trigger the bridge, return west and cross from
+the high landing. Clear the far end and go west for yellow. Unlock
+the west lift, circle the pit and use the east-facing switch. Ride the
+lift back and follow the newly opened passage east. The narrow door
+at the far end opens even with a gap under it. Loop north and west
+to blue. Use the switch south of the card and head north to the exit.
 
 Teleporters work from the front side. You arrive facing the direction
 of the destination marker. An occupied or low landing leaves you on
@@ -363,10 +371,10 @@ the destination map, ammunition, armour, health and key reset.
 & $python tests/reliability/doom_viewer.py --refinery
 ```
 
-The military base and command control tests start each map with a
+The E1M9, E1M4 and E1M5 tests start each map with a
 pistol, pause enemy movement and check the destination, health, armour,
 ammunition and cleared keys after using the exit.
 
 ```powershell
-& $python tests/reliability/doom_viewer.py --military --command
+& $python tests/reliability/doom_viewer.py --military --command --lab
 ```

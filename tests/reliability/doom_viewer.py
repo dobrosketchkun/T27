@@ -163,7 +163,7 @@ def check_route(rom, disk, palette, start, path, label, frames, destination, sta
                frames=frames, destination=destination)
     status, = read(do.BUILD / f"{label}.ppm", ROOT / "sw/font/screen.tfont",
                    at=(60, 520), size=(51, 1))
-    assert status.rstrip() == stats + " ------ ------", status
+    assert status.rstrip() == stats, status
 
 
 def check_refinery(rom, disk, palette):
@@ -190,7 +190,7 @@ def check_command(rom, disk, palette):
         "4a6w4d3w2d7w4a 4dw2aw w2aw2d8w2d5w4a2w4a18w2d2w2a3w 5w "
     )
     check_route(rom, disk, palette, "E1M4", path, "command", 3200, "E1M5",
-                "HP104 AR000 B060 S004 R000 C000")
+                "HP104 AR000 B060 S004 R000 C000 ------ ------")
 
 
 def check_military(rom, disk, palette):
@@ -209,7 +209,27 @@ def check_military(rom, disk, palette):
         "6jw 6d2w4a9w2a9w2aw2a2w 3w..w w2a2w2d6w4a7w2a5w2a "
     )
     check_route(rom, disk, palette, "E1M9", path, "military", 11500, "E1M4",
-                "HP100 AR001 B014 S000 R000 C000")
+                "HP100 AR001 B014 S000 R000 C000 ------ ------")
+
+
+def check_lab(rom, disk, palette):
+    path = (
+        # Trigger the eastern bridge and clear the yellow card room.
+        "18w2d7w2d15w2a3w2d11w2a2w2aws2d8a4w2d11w2aw2d5w2d3w"
+        "2d7w2d4w2d2w6j4w2a5w2d6w2a6w2d3w2a2w2a2w4a12j9w2a4w"
+        # Unlock the west lift and go around the pit to the switch.
+        "8a4w2d8w4d4w4d5w2a7w2d6w2a4w2d5w2a6w2a6w2d2w4d8w2d"
+        " 2w2a16w2dw4a4w 9w4a2w2d11w2d12w2d4w4d12w2d7w "
+        # Return to the lift and ride up.
+        "8a7w2a12w4a4w2a12w2a11w2a3w4d 3w.."
+        # Take the newly opened east passage and loop around for blue.
+        "8w2d2w4a2w2d24w2j2w2a13w2d21w2d3w2d2w 3w4a5w2aw2a12w"
+        "2a6w2a24w2a3w2d4w2a2w2d4w2a5w2a5w"
+        # Use the switch behind the guard and take the north exit.
+        "2j3w 8a5w2a4w2d7w2a4w2d 5w2d3w4a3w2d5w 6w2a7w2a 4w4d3w "
+    )
+    check_route(rom, disk, palette, "E1M5", path, "lab", 9400, "E1M6",
+                "HP101 AR002 B038 S012 R000 C000 ------ -3----")
 
 
 def check_nuclear_plant(rom, disk, palette):
@@ -359,6 +379,7 @@ def main():
     parser.add_argument("--progression", action="store_true", help="walk E1M1 and exit into E1M2")
     parser.add_argument("--command", action="store_true", help="walk E1M4 and exit into E1M5")
     parser.add_argument("--military", action="store_true", help="walk E1M9 and exit into E1M4")
+    parser.add_argument("--lab", action="store_true", help="walk E1M5 and exit into E1M6")
     parser.add_argument("--plant", action="store_true", help="walk E1M2 and exit into E1M3")
     parser.add_argument("--teleport", action="store_true", help="compare E2M1 teleport with its destination")
     parser.add_argument("--refinery", action="store_true", help="walk both E1M3 exits")
@@ -377,7 +398,7 @@ def main():
     print("ok", len(rows), "maps and starting sectors", flush=True)
     check_errors(rom, disk, raw)
     if any((args.screens, args.pistol, args.enemies, args.weapons, args.progression,
-            args.command, args.military, args.plant, args.teleport, args.refinery)):
+            args.command, args.military, args.lab, args.plant, args.teleport, args.refinery)):
         _, count, offset = struct.unpack_from("<4sII", raw)
         lumps = {n.rstrip(b"\0"): p for p, _, n in struct.iter_unpack(
             "<II8s", raw[offset:offset + count * 16])}
@@ -391,6 +412,8 @@ def main():
             check_command(rom, disk, palette)
         if args.military:
             check_military(rom, disk, palette)
+        if args.lab:
+            check_lab(rom, disk, palette)
         if args.plant:
             check_nuclear_plant(rom, disk, palette)
         if args.progression:
