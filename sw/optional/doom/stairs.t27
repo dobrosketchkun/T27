@@ -74,18 +74,21 @@ func copy_floor(dest, source) {
     flat_id[dest * 2] = -1
 }
 
-// Sample all neighbours before scheduling any movement. Type 20 also
-// changes the floor to the texture on the front of the activating switch.
-func raise_next(edge, change_flat) -> word {
+// Sample all neighbours before scheduling any movement. Types 20 and 22
+// copy the front floor texture. Types 5 and 91 stop at the lowest adjacent
+// ceiling without the four-unit offset used by doors.
+func raise_tagged(edge, action) -> word {
     let tag = edge_tag[edge]
     let front = edge_side[edge * 2]
     if tag == 0 || front >= side_count { return 0 }
-    let initial = sample_neighbours(NEXT_FLOOR)
+    var sample = NEXT_FLOOR
+    if action == 5 || action == 91 { sample = OPEN_DOOR }
+    let initial = sample_neighbours(sample)
     var i = 0
     var changed = 0
     while i < sector_count {
         if sector_tag[i] == tag && target_z[i] != initial && raise_floor(i, target_z[i]) {
-            if change_flat { copy_floor(i, side_sector[front]) }
+            if action == 20 || action == 22 { copy_floor(i, side_sector[front]) }
             changed = 1
         }
         i = i + 1

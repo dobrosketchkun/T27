@@ -566,6 +566,17 @@ func check_stairs() {
     if raise_floor(1, 72) { fail("busy floor") }
     while rise_due { advance_floors(rise_due) }
     if floor_z[1] != 49 || raise_floor(1, 73) { fail("floor clearance") }
+    edge_action[0] = 5
+    cross_line(0, 5)
+    if edge_action[0] != 5 || rise_due { fail("blocked raise consumed") }
+    ceiling_z[2] = 65 flat_names[16] = 66
+    cross_line(0, 5)
+    if edge_action[0] || rise_to[1] != 65 || flat_names[16] != 66 { fail("raise to ceiling") }
+    advance_floors(rise_due)
+    edge_action[0] = 91 ceiling_z[2] = 72
+    cross_line(0, 91)
+    advance_floors(rise_due)
+    if edge_action[0] != 91 || floor_z[1] != 72 || rise_due { fail("repeat raise") }
     light[0] = 160 light[1] = 160 edge_action[0] = 35
     cross_line(0, 35)
     if light[0] != 160 || light[1] != 35 || edge_action[0] { fail("tagged lights") }
