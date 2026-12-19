@@ -387,23 +387,88 @@ FINALES = {
 }
 
 
-def finale_input(route):
+SHORES = {
+    # Deimos Anomaly
+    "E2M1": (
+        "12w4d33w4d4w4a14w4d2j28w28s4a14s4d4s4a31s4a5w4a3w12w2d2j17w4aw3s4d12w4d40w4d"
+        "17w6jw2d5w2d13w6j8w4d2w4a4w4a2w4a 4d12w10w4a3w .3s6d11w[3]3j2a3j6w3d10w3a8w4a"
+        "12w2aw2a[3]3j8w 6w4dw4a2w2d2w4a13w4d3j5w .2s4d6w4a4w4d15w[1]40jw .13s4d4w4d12w"
+        "4d4w4w.9w 3w[2]6j4w "
+    ),
+    # Containment Area
+    "E2M2": (
+        "13w2a3w2d18w2a4w2a18w2dw2d14w2aw2d13w42w2a6j2a2w 2s4d10w.8w2d4w2a13w2d8w2d27w"
+        "2a5w2a9w2a3w2a62w2a6w2a18w2d3w2a25w2a4w2d5w2d6w2d6w4a3w2a2w2a7w4d 5w4d4w 6w10s"
+        "4d5w2aw2a8w2dw2d2w2d3w2d5w2a4w2a5w24w2a3w2d8w2d3w2a12w2d6w2d60w2a6w2a 6w4d10w"
+        "4d10w .9s4d10w4a13w4a15j4d2w4a10w 7w "
+    ),
+    # Refinery
+    "E2M3": (
+        "18w2d9w2d2w2a2w2a15w2d3w2dw2aw2a18w2d4w2d5w2d8w2d10w2a5w2a10w 3w2d2w2d3w2a3w6a"
+        "w2a5w2d2w4a10w2d11w2d10w2a2w2a5w2a5w2a18w2d3w2dw2a3w2d13w2d3w2d3w2a5w2a6w2d3w"
+        "2a w2d4w2d4w2aw2d10w2a3w2a7w2a11w2d7w2aw2a3w2a5w2a2w2d2w2d2w2aw2a10w2d2w2d3w2a"
+        "2w2aw2d2w2d2w2aw2a5w2dw2d20w2a5w2a6w2dw2d2w2d5w2d4w 10w[1]15j8w "
+    ),
+    # Deimos Lab
+    "E2M4": (
+        "2d3w2a12w9w2a12w2a76w2d13w2a9w4a12w2d5w2a 10w4a5w4d4w2a 6a6w4d3w.3w6s4a3w4a4w"
+        "4d10w2d6j2a6j15w4d3w2d3w2aw2aw2a26w2a5w2d 9w2d11w2a6w2a4w2d3w6d3w2d3w2a5w2d6w"
+        "2a2w2a2ww 14w4a9w2d14w2d5w2d2w2d8w2d10w2a6w2a11w2d4w8d8w2dw2a .4aw2d7w2dw4d ."
+        "2a8w2aw4dw4d .2a8w2d2w4d3w2d6w6a2w2s2a6w2a3w4a2w2a8w2aw2a8w2aw2a8w2d26w2s4d2w"
+        "4a5w2d3w2d11w2a5w2w2a11w4d .3s3w2s2w2d3w2d12w2a2w2d3w2a4w2a11w [1]2w6j2w6j5w "
+    ),
+    # Command Center, secret exit
+    "E2M5": (
+        "2w 3j25w6a12w2aw2dw2d5w4d19w2d3w2a2w2d4w2d9w2aw2a 7w [3]4j[1]12j3w4d4w4a26w2d"
+        "5s6d8w4d10w4d27w[1]j12w2d6w2a16w4d8w2dj2aw4a 6w4d10w 10w2a6w2a8w4d 21w2d3w2d"
+        "14w2a2w2a4w4d 2w2jw4d4w .4s4d3w 3w4d7w4d4wj11w8awj4w 7w19w 4w "
+    ),
+    # Fortress of Mystery, all three skulls
+    "E2M9": (
+        "2s4d25w 50w 2w4aw 4dw4a3w5s4aw4a 2w2s4a5w 2w2s4a4w 2w"
+    ),
+    # Halls of the Damned, blue then red then yellow
+    "E2M6": (
+        "17w4d7w4d12w [5]3j[2]16j8w 8s4d7w4a6w4d16w4d18w2d10w2a18w2d4w2aw4dw4a .4d3w4a"
+        "14w9s6d15w2d5w2aw2a8w2a5w2d6w2d4w2d6ww 6d3w2d7w2aw2a8w2a11w2d2w4a6w2a7w2a2w4d "
+        "3w5w2dw6aw2dw2d2w2d2w2a4w2a15w2a3w2a2ww4aw2aw2a4w2d4w2d10w2a4w2a6w2d26w2dw4a9w"
+        "2a2w2a3w2d2w2d5w2a2w2d5w2d2w4a 4ww2d3w2d4w2d5w2a7w2a4w2a2w2a4w4a3w6dw2dw2d2w2d"
+        "4w2dw2d4w2d9w2d4w2a4w2a2w2a2w 4w2d3w2d3w2aw2a2w2d5w2a4w2a3w2d6w2d5w2a33w4aw 9j"
+        "13w[3]j4w4aww 2w4a 8aj17w2w2d6w2dw2d41w4d3w2d2w 4w4a2w2d5w2d11w2d4w2d3w3s2a4s"
+        "2a11s2a5s2a2s4d3s 3s6d3w4a40w2a3w2a4w2a17w3w4d 4s4a14w 3w2d3w2d28w2a10w2a19w2a"
+        "13w2a4w2d2w2a8w2aw2d 4w4dw 3w 3w2w 6w "
+    ),
+    # Spawning Vats, lower the red key and raise the exit bridge
+    "E2M7": (
+        "5w2a4w2dw4a9w[1]15j[2]w2a2w2a6w6j4w2d6w2d3w6j16w2dw2d28w2a2w2aw4dw .3w4a2w 2s4d2w2d"
+        "2w2a7w2a4w2a3w2d15w2d14w2a2w6a14w2a20w2a2w2d2w2d10w2d3w2a27w2aw5w2a16w2dw2a2w"
+        "2a6w2a10w2d3w2d9w2dw2dw2a7w2a4ww4a4w2a2w4dw2dw[1]15j2w2d2w2d7ws4a3w [1]4w15j2w4a3w"
+        "2a14w2a6w2d4w2aw2a2w2a2w4d6w2d2w2d7w15w2a7w2a5w4d 2ww6j13w2d3w2dw 10w2a2w2d4w"
+        "2aw2aw4dw4a2w6j2w .4s4a7w6j3w6w 1w2a4w2a13w 3w2aw2a17w2a6w2a8w5w4d w6j4w4d2w "
+        "3w4dw .2w .3s4dw4w4d4w4a9w 3w "
+    ),
+    "E2M8": FINALES["E2M8"],
+}
+
+
+def expand_route(route):
     route = re.sub(r"(\d+)([wasdj])", lambda m: m[2] * int(m[1]), route)
     return re.sub(r"\[([1-7])\]", r"\1", route)
 
 
-def check_finales(rom, disk):
+def check_routes(rom, disk, label, routes):
     source = []
-    for name, path in FINALES.items():
-        route = finale_input(path)
-        assert re.fullmatch(r"[wasdj356. ]+", route)
+    for name, path in routes.items():
+        route = expand_route(path)
+        assert re.fullmatch(r"[wasdj1-7. ]+", route)
         source.append(f'func path_{name}() -> word {{ return "{route}" }}')
-    run_fixture(rom, disk, "finales", [("routes.t27", "\n".join(source))])
+    replay = Path(__file__).with_name("doom_replay.t27").read_text()
+    run_fixture(rom, disk, label, [("replay.t27", replay), ("routes.t27", "\n".join(source))])
 
 
 def check_finale_screen(rom, disk, palette, name):
     from tfont.reader import read
-    route = finale_input(FINALES[name])
+    route = expand_route(FINALES[name])
     keys = ("\0" * 120).join(route[i:i + 48] for i in range(0, len(route), 48))
     keys = keys.replace("j", "\0" * 50 + "j" + "\0" * 260).replace(".", "\0" * 720)
     label = name + "-end"
@@ -608,6 +673,7 @@ def main():
     parser.add_argument("--weapons", action="store_true", help="test drops and weapon selection on E2M5")
     parser.add_argument("--teleport", action="store_true", help="compare E2M1 teleport with its destination")
     parser.add_argument("--render-bench", action="store_true", help="measure 36 Episode 1 first-person views")
+    parser.add_argument("--shores", action="store_true", help="play all nine episode two maps on the headless guest")
     parser.add_argument("--finales", action="store_true", help="play E2M8, E3M8 and E4M8 on the headless guest")
     parser.add_argument("--finale-screen", choices=FINALES, help="replay one finale on the desktop")
     parser.add_argument("--episodes", action="store_true", help="exercise exit and boss triggers in all four episodes")
@@ -644,7 +710,9 @@ def main():
     if args.render_bench:
         benchmark_views(rom, disk)
     if args.finales:
-        check_finales(rom, disk)
+        check_routes(rom, disk, "finales", FINALES)
+    if args.shores:
+        check_routes(rom, disk, "shores", SHORES)
     if args.episodes:
         run_fixture(rom, disk, "episodes")
     if args.campaign_cli:
