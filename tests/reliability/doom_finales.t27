@@ -1,0 +1,36 @@
+// No map or player edits. Process the same controls as the desktop and
+// complete animation intervals explicitly between shots and lift rides.
+func finale(name, path, rockets, cells) {
+    var m = 0
+    while m < map_count && named(maps[m], name) == 0 { m = m + 1 }
+    if m == map_count { fail("missing finale") }
+    load_map(m) fit_map() reset_camera()
+    if frozen == 0 { dispatch_key(102) }
+    var j = 0
+    while @(path + j) {
+        let key = @(path + j)
+        if key == 46 {
+            while floor_due { advance_floors(floor_due) }
+            while door_due { advance_doors(door_due, 0) }
+            while next_lift {
+                advance_lifts(next_lift - lift_clock)
+                while floor_due { advance_floors(floor_due) }
+            }
+        } else {
+            dispatch_key(key)
+            while weapon_stage { advance_weapon(weapon_due) }
+        }
+        j = j + 3
+    }
+    puts(level_name) space() putnum(camera_x) space() putnum(camera_y) newline()
+    if episode_done == 0 || health != 100 || ammo[2] != rockets || ammo[3] != cells { fail("finale result") }
+}
+
+func main() {
+    open_wad() index_maps() load_palette()
+    finale("E2M8", path_E2M8(), 0, 0)
+    finale("E3M8", path_E3M8(), 2, 2)
+    finale("E4M8", path_E4M8(), 0, 20)
+    puts("finales passed\n")
+    exit(0)
+}

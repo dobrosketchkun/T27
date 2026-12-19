@@ -356,6 +356,62 @@ def check_campaign_cli(rom, disk):
     run_fixture(rom, disk, "campaign", [("route.t27", source)])
 
 
+# Pistol starts on the original medium-difficulty maps. A period waits
+# for movers, spaces press Use, digits in brackets select weapons.
+FINALES = {
+    "E2M8": (
+        # Two stair switches, east launcher, north rocket cache.
+        "8a 2d3w6a 4a2w4d5w4d2w4a11w11s4d2w4d3w4d 4d3w4a4w4a3w4d15w"
+        "4a3w4a8w4a6w4a8w4a3w4d8w4a10w4d15w4a20w4d3w4a[5]50j"
+    ),
+    "E3M8": (
+        # Take plasma and follow both raised outer walkways to the cells.
+        "4w 57w 4w4d3w4a2w4a3w4d28w4a11w2d12w2d12w4a17w2d6w2a16w4a15w"
+        "4aw4d7w4aw4d7w4aw4d7w4aw4d7w4aw4d7w4a13w2d14w2d7w"
+        "4a28w4a29w4d11w2a12w2a12w4d17w2a6w2d16w4d15w"
+        "4dw4a7w4dw4a7w4dw4a7w4dw4a7w4dw4a7w4d12w2a13w2a10w"
+        "8w2a17w2d7w[5]7j[6]98j"
+    ),
+    "E4M8": (
+        # Recessed switch, red skull, bridge switch.
+        "19w4d2w 2s4a6w4d16w2a19w2a3j11w 8w21s8a2j2w2d19w3j9w2j3w2d10w"
+        "4d7w2d9w[3]2ajw4a2w 3w6jw .3s"
+        # Southern teleport, plasma, stairs and supply lifts.
+        "2a9w2a7w4d14wj9w2d19wj6wj5w2d12w2dj2a12wj5w 11w2a30wj5w4a8w"
+        "8s4a15w4a10w4a20w2s4d29w4a11w 2w2s4d5w 2w4s 4d2w4d53w"
+        # Ride down to the yellow skull and back up, then teleport home.
+        "4a22w6j8w4d5w4d2w4aw 4a3w4d6wj4w4d[5]12j[3]2j30w29s4d6w.6w4a10w4a6w4a9w"
+        # Build the steep stairs and approach the mastermind from the north.
+        "2a9w2djw4d 3w6jw .3s4a4w2d9wj2d5w4a25w 16w4d6w4a15w4a6w[6]120j.4w4a11w"
+    ),
+}
+
+
+def finale_input(route):
+    route = re.sub(r"(\d+)([wasdj])", lambda m: m[2] * int(m[1]), route)
+    return re.sub(r"\[([1-7])\]", r"\1", route)
+
+
+def check_finales(rom, disk):
+    source = []
+    for name, path in FINALES.items():
+        route = finale_input(path)
+        assert re.fullmatch(r"[wasdj356. ]+", route)
+        source.append(f'func path_{name}() -> word {{ return "{route}" }}')
+    run_fixture(rom, disk, "finales", [("routes.t27", "\n".join(source))])
+
+
+def check_finale_screen(rom, disk, palette, name):
+    from tfont.reader import read
+    route = finale_input(FINALES[name])
+    keys = ("\0" * 120).join(route[i:i + 48] for i in range(0, len(route), 48))
+    keys = keys.replace("j", "\0" * 50 + "j" + "\0" * 260).replace(".", "\0" * 720)
+    label = name + "-end"
+    screenshot(rom, disk, palette, name, keys, label, frames=len(keys) + 1900)
+    assert read(do.BUILD / f"{label}.ppm", ROOT / "sw/font/screen.tfont",
+                at=(128, 90), size=(16, 1)) == ["Episode complete"], name
+
+
 def benchmark_views(rom, disk):
     output = run_fixture(rom, disk, "render")
     rows = re.findall(rb"^E1M[1-9](?: \d+){4}$", output, re.MULTILINE)
@@ -552,6 +608,8 @@ def main():
     parser.add_argument("--weapons", action="store_true", help="test drops and weapon selection on E2M5")
     parser.add_argument("--teleport", action="store_true", help="compare E2M1 teleport with its destination")
     parser.add_argument("--render-bench", action="store_true", help="measure 36 Episode 1 first-person views")
+    parser.add_argument("--finales", action="store_true", help="play E2M8, E3M8 and E4M8 on the headless guest")
+    parser.add_argument("--finale-screen", choices=FINALES, help="replay one finale on the desktop")
     parser.add_argument("--episodes", action="store_true", help="exercise exit and boss triggers in all four episodes")
     parser.add_argument("--campaign-cli", action="store_true", help="run the campaign without rendering")
     parser.add_argument("--campaign", action="store_true", help="play all nine maps in one session")
@@ -585,6 +643,8 @@ def main():
     check_errors(rom, disk, raw)
     if args.render_bench:
         benchmark_views(rom, disk)
+    if args.finales:
+        check_finales(rom, disk)
     if args.episodes:
         run_fixture(rom, disk, "episodes")
     if args.campaign_cli:
@@ -592,12 +652,14 @@ def main():
     selected = [check for flag, (_, check) in routes.items() if args.episode or getattr(args, flag)]
     if args.campaign:
         selected.append(check_campaign)
-    if selected or args.screens or args.pistol or args.enemies or args.weapons or args.teleport:
+    if args.finale_screen or selected or args.screens or args.pistol or args.enemies or args.weapons or args.teleport:
         _, count, offset = struct.unpack_from("<4sII", raw)
         lumps = {n.rstrip(b"\0"): p for p, _, n in struct.iter_unpack(
             "<II8s", raw[offset:offset + count * 16])}
         p = lumps[b"PLAYPAL"]
         palette = set(struct.iter_unpack("BBB", raw[p:p + 768]))
+        if args.finale_screen:
+            check_finale_screen(rom, disk, palette, args.finale_screen)
         if args.teleport:
             check_teleport(rom, disk, palette, raw)
         for check in selected:
