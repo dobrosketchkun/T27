@@ -1,5 +1,5 @@
 // A fixed-size player on the floor, with small substeps to prevent
-// tunnelling. Dynamic obstacles and moving sectors are not simulated.
+// tunnelling. Read current portal heights on every substep.
 const PLAYER_RADIUS = 16
 const PLAYER_HEIGHT = 56
 const MAX_STEP = 24
@@ -54,6 +54,24 @@ func nearby_edges() {
     }
 }
 
+// On a drop the centre crosses first. The trailing radius still overlaps
+// the newly impassable step. Allow it to clear towards the low side.
+func clearing_drop(i, x, y, foot) -> word {
+    let right = edge_side[i * 2] let left = edge_side[i * 2 + 1]
+    if right >= side_count || left >= side_count || modulo(edge_flags[i], 2) { return 0 }
+    let a = edge_a[i] let b = edge_b[i]
+    let dx = vx[b] - vx[a] let dy = vy[b] - vy[a]
+    let old = dx * (camera_y - vy[a]) - dy * (camera_x - vx[a])
+    let next = dx * (y - vy[a]) - dy * (x - vx[a])
+    if old >= 0 && next > old && floor_z[side_sector[right]] > foot + MAX_STEP {
+        return floor_z[side_sector[left]] == foot
+    }
+    if old <= 0 && next < old && floor_z[side_sector[left]] > foot + MAX_STEP {
+        return floor_z[side_sector[right]] == foot
+    }
+    return 0
+}
+
 func try_position(x, y) -> word {
     if x < -32768 || x > 32767 || y < -32768 || y > 32767 { return 0 }
     let foot = floor_z[sector_at(camera_x, camera_y)]
@@ -62,7 +80,8 @@ func try_position(x, y) -> word {
     var j = 0
     while j < nearby_count {
         let i = nearby[j]
-        if blocked_edge(i, foot) && near_edge(i, x, y, PLAYER_RADIUS) { return 0 }
+        if blocked_edge(i, foot) && near_edge(i, x, y, PLAYER_RADIUS) &&
+           clearing_drop(i, x, y, foot) == 0 { return 0 }
         j = j + 1
     }
     if object_blocks(x, y, floor_z[sector]) { return 0 }
@@ -72,9 +91,9 @@ func try_position(x, y) -> word {
     while j < nearby_count {
         let edge = nearby[j]
         let action = edge_action[edge]
-        if (action == 52 || action == 124) && ray_distance(edge, camera_x, camera_y, x - camera_x, y - camera_y) > 0 {
-            pending_exit = 1 + (action == 124)
-            break
+        if action && ray_distance(edge, camera_x, camera_y, x - camera_x, y - camera_y) > 0 {
+            cross_line(edge, action)
+            if pending_exit { break }
         }
         j = j + 1
     }
@@ -145,14 +164,14 @@ func use_door() -> word {
     var i = 0
     while i < edge_count {
         let distance = use_distance(i, fx, fy)
-        if distance >= 0 && distance < nearest && (blocked_edge(i, foot) || edge_action[i] == 11 || edge_action[i] == 51) {
+        if distance >= 0 && distance < nearest && (blocked_edge(i, foot) || switch_action(edge_action[i])) {
             nearest = distance hit = i
         }
         i = i + 1
     }
     if hit < 0 { return 0 }
     let action = edge_action[hit]
-    if action == 11 || action == 51 { pending_exit = 1 + (action == 51) return 1 }
+    if switch_action(action) { return use_switch(hit, action) }
     let required = door_key(action)
     if required < 0 && action != 1 && action != 31 && action != 117 && action != 118 { return 0 }
     let side = edge_side[hit * 2 + 1]
@@ -163,20 +182,5 @@ func use_door() -> word {
         door_key_needed = required
         return 0
     }
-    var height = 32768
-    i = 0
-    while i < edge_count {
-        let right = edge_side[i * 2] let left = edge_side[i * 2 + 1]
-        if right < side_count && left < side_count {
-            let a = side_sector[right] let b = side_sector[left]
-            if a != b {
-                if a == door && ceiling_z[b] < height { height = ceiling_z[b] }
-                if b == door && ceiling_z[a] < height { height = ceiling_z[a] }
-            }
-        }
-        i = i + 1
-    }
-    if height == 32768 || height - 4 < floor_z[door] + PLAYER_HEIGHT { return 0 }
-    ceiling_z[door] = height - 4
-    return 1
+    return change_sectors(0, door, OPEN_DOOR)
 }

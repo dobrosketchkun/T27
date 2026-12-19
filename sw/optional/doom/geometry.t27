@@ -6,6 +6,8 @@ const MAX_SEGS = 4096
 const MAX_LEAVES = 2048
 var side_sector[MAX_SIDES]
 var side_count = 0
+var sector_count = 0
+var sector_tag[MAX_SECTORS]
 var floor_z[MAX_SECTORS]
 var ceiling_z[MAX_SECTORS]
 var light[MAX_SECTORS]
@@ -48,8 +50,12 @@ func load_geometry(base) {
     copy_line(sky_flat, "F_SKY1", 9)
     let sectors = records(base + 8, "SECTORS", 26, MAX_SECTORS)
     var i = 0
+    sector_count = sectors
+    next_lift = 0
     while i < sectors {
         let sector = bytes_at + i * 78
+        sector_tag[i] = u16(sector + 72)
+        lift_due[i] = 0
         floor_z[i] = s16(sector)
         ceiling_z[i] = s16(sector + 6)
         light[i] = u16(sector + 60)

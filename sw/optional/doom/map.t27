@@ -8,6 +8,7 @@ var edge_b[MAX_EDGES]
 var edge_kind[MAX_EDGES]
 var edge_flags[MAX_EDGES]
 var edge_action[MAX_EDGES]
+var edge_tag[MAX_EDGES]
 var edge_side[MAX_EDGES * 2]
 var vertex_count = 0
 var edge_count = 0
@@ -123,6 +124,7 @@ func enter_map(which) {
         edge_side[i * 2 + 1] = u16(line + 36)
         edge_kind[i] = edge_side[i * 2 + 1] == 65535
         edge_action[i] = u16(line + 18)
+        edge_tag[i] = u16(line + 24)
         if edge_action[i] != 0 { edge_kind[i] = 2 }
         i = i + 1
     }
