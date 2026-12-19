@@ -1,3 +1,5 @@
+extern func unpack_words
+
 // Only the transport is ternary. All offsets and sizes in the IWAD
 // directory are still octets, even for an unaligned seek.
 const MAX_LUMPS = 8192
@@ -35,18 +37,27 @@ func unpack_range(offset, size, into) {
     var i = 0
     var cursor = 0 - skip
     while i < count {
-        var value = @(packed + i * 3)
-        if value < 0 || value >= 1099511627776 { fail("invalid packed word") }
-        var left = 5
-        while left > 0 {
-            var octet = value % 256
-            if octet < 0 { octet = octet + 256 }
-            if cursor >= 0 && cursor < size { @(into + cursor * 3) = octet }
-            value = (value - octet) / 256
-            cursor = cursor + 1
-            left = left - 1
+        // Decode complete groups directly. The first and last groups
+        // can overlap neighbouring resources, so bound their writes.
+        if cursor >= 0 && cursor + 5 <= size {
+            let groups = divide(size - cursor, 5)
+            if unpack_words(packed + i * 3, into + cursor * 3, groups) { fail("invalid packed word") }
+            cursor = cursor + groups * 5
+            i = i + groups
+        } else {
+            var value = @(packed + i * 3)
+            if value < 0 || value >= 1099511627776 { fail("invalid packed word") }
+            var left = 5
+            while left > 0 {
+                var octet = value % 256
+                if octet < 0 { octet = octet + 256 }
+                if cursor >= 0 && cursor < size { @(into + cursor * 3) = octet }
+                value = (value - octet) / 256
+                cursor = cursor + 1
+                left = left - 1
+            }
+            i = i + 1
         }
-        i = i + 1
     }
 }
 

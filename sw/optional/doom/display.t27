@@ -93,7 +93,17 @@ func paint_view() {
     let text = colour(222, 228, 236)
     let accent = colour(255, 186, 75)
     if view_mode == 3 && textured { draw_preview() }
-    fill(0, 0, info[1], info[2], paper)
+    // Image views overwrite every pixel inside the viewport.
+    if view_mode == 1 || (view_mode == 3 && textured == 0) || origin_x < 0 || origin_y < 0 {
+        fill(0, 0, info[1], info[2], paper)
+    } else {
+        fill(0, 0, info[1], origin_y, paper)
+        fill(0, origin_y + VIEW_H, info[1], info[2] - origin_y - VIEW_H, paper)
+        if origin_x > 0 { fill(0, origin_y, origin_x, VIEW_H, paper) }
+        if origin_x + VIEW_W < info[1] {
+            fill(origin_x + VIEW_W, origin_y, info[1] - origin_x - VIEW_W, VIEW_H, paper)
+        }
+    }
     draw_text(origin_x + 8, origin_y - 24, level_name, accent, paper)
     if view_mode == 0 {
         draw_text(origin_x + 76, origin_y - 24, "MAP    Arrows pan   +/- zoom   0 fit", text, paper)

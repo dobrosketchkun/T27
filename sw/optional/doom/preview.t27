@@ -118,6 +118,7 @@ func project_segment(i) {
     let dz = depth[b] - depth[a]
     var length = 1
     if textured {
+        part_slot[0] = -2 part_slot[1] = -2 part_slot[2] = -2
         active_segment = i
         vertical_offset = s16(seg_side[i] + 6)
         length = segment_length(dx, dz)
