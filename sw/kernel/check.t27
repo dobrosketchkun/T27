@@ -29,10 +29,10 @@ func check_work_report(slot, into) {
 
 func check_work_step() {
     if check_phase == 1 {
-        var budget = SECTOR_WORDS
-        while budget > 0 && check_cursor < fs_total {
-            mark[check_cursor] = 0 check_cursor = check_cursor + 1 budget = budget - 1
-        }
+        var budget = fs_total - check_cursor
+        if budget > SECTOR_WORDS { budget = SECTOR_WORDS }
+        clear_words(mark + check_cursor * 3, budget)
+        check_cursor = check_cursor + budget
         if check_cursor == fs_total { check_phase = 2 check_cursor = 0 }
         return
     }
