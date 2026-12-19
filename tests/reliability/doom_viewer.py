@@ -380,7 +380,7 @@ FINALES = {
         "2a9w2a7w4d14wj9w2d19wj6wj5w2d12w2dj2a12wj5w 11w2a30wj5w4a8w"
         "8s4a15w4a10w4a20w2s4d29w4a11w 2w2s4d5w 2w4s 4d2w4d53w"
         # Ride down to the yellow skull and back up, then teleport home.
-        "4a22w6j8w4d5w4d2w4aw 4a3w4d6wj4w4d[5]12j[3]2j30w29s4d6w.6w4a10w4a6w4a9w"
+        "4a22w6j8w4d5w4d2w4aw 4a3w4d6wj4w.4d[5]12j[3]2j30w27s4d4w 4d2w4a3w.6w4a10w4a6w4a9w"
         # Build the steep stairs and approach the mastermind from the north.
         "2a9w2djw4d 3w6jw .3s4a4w2d9wj2d5w4a25w 16w4d6w4a15w4a6w[6]120j.4w4a11w"
     ),
