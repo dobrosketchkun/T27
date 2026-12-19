@@ -219,7 +219,8 @@ func use_door() -> word {
     let side = edge_side[hit * 2 + 1]
     if side >= side_count { return 0 }
     let door = side_sector[side]
-    if ceiling_z[door] > floor_z[door] { return 0 }
+    // A recessed sill can leave a small gap under a closed door (E1M5).
+    if ceiling_z[door] - floor_z[door] >= PLAYER_HEIGHT { return 0 }
     if required >= 0 && keys_held[required] == 0 && keys_held[required + 3] == 0 {
         door_key_needed = required
         return 0

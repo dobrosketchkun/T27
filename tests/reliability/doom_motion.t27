@@ -670,6 +670,9 @@ func main() {
     walk(32)
     if camera_x != -16 || walk(32) != 0 { fail("closed door") }
     if use_door() != 1 || ceiling_z[1] != 92 || use_door() != 0 { fail("manual door") }
+    ceiling_z[1] = 8 edge_action[0] = 31
+    if walk(32) || use_door() != 1 || ceiling_z[1] != 92 { fail("recessed door") }
+    edge_action[0] = 1
     if walk(32) != 1 || camera_x != 16 { fail("open door") }
     player_x = -16
     reset_camera()
