@@ -138,6 +138,21 @@ func reachable(dx, dy, foot) -> word {
     return 1
 }
 
+func take_pickup(i) -> word {
+    if dropped[i] {
+        var taken = 0
+        if dropped[i] == 2001 {
+            taken = 1 - weapons[0] + give_ammo(1, 4)
+            weapons[0] = 1
+        } else { taken = give_ammo(0, 5) }
+        if taken { dropped[i] = 0 }
+        return taken
+    }
+    if give_item(thing_kind[i]) == 0 { return 0 }
+    thing_kind[i] = 0
+    return 1
+}
+
 func collect_nearby(foot) {
     var j = 0
     while j < close_count {
@@ -145,8 +160,7 @@ func collect_nearby(foot) {
         let dx = thing_x[i] - camera_x let dy = thing_y[i] - camera_y
         let dz = floor_z[thing_sector[i]] - foot
         if thing_kind[i] && dx * dx + dy * dy <= 24 * 24 && dz >= -24 && dz <= 24 &&
-           reachable(dx, dy, foot) && give_item(thing_kind[i]) {
-            thing_kind[i] = 0
+           reachable(dx, dy, foot) && take_pickup(i) {
             show_inventory = 1
         }
         j = j + 1

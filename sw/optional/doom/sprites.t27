@@ -60,7 +60,14 @@ func sprite_slot(index) -> word {
 }
 
 func draw_thing(thing, side, z) {
-    var index = sprite_index(thing)
+    draw_patch_at(thing, side, z, sprite_index(thing))
+    if dropped[thing] && is_falling(thing) == 0 {
+        draw_patch_at(thing, side, z, lookup_frame(thing, frame_name[dropped[thing]], 0))
+    }
+}
+
+func draw_patch_at(thing, side, z, entry) {
+    var index = entry
     if index == 0 { return }
     let flip = index < 0
     if flip { index = 0 - index }

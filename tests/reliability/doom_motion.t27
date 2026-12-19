@@ -248,6 +248,31 @@ func check_shotgun() {
     if select_weapon(2) == 0 || equipped != 2 { fail("reequip pistol") }
 }
 
+func check_drops() {
+    reset_inventory()
+    camera_x = -16 camera_y = 0
+    thing_count = 1 thing_x[0] = 4 thing_y[0] = 0 thing_sector[0] = 1
+    thing_kind[0] = 9 monster_hp[0] = 10
+    hit_monster(0, 10)
+    if dropped[0] != 2001 { fail("shotgun drop") }
+    nearby_edges() nearby_things()
+    ceiling_z[1] = 0
+    collect_nearby(0)
+    if weapons[0] || ammo[1] { fail("drop through wall") }
+    ceiling_z[1] = 92
+    collect_nearby(0) collect_nearby(0)
+    if weapons[0] == 0 || ammo[1] != 4 || dropped[0] || thing_kind[0] != 9 { fail("corpse pickup") }
+    reset_inventory()
+    thing_kind[0] = 3004 monster_hp[0] = 10
+    hit_monster(0, 10)
+    ammo[0] = 200
+    collect_nearby(0)
+    if dropped[0] != 2007 { fail("full clip pickup") }
+    ammo[0] = 190
+    collect_nearby(0) collect_nearby(0)
+    if ammo[0] != 195 || dropped[0] { fail("clip drop") }
+}
+
 func check_enemies() {
     reset_inventory()
     camera_x = -64 camera_y = 0 heading = 0
@@ -374,6 +399,7 @@ func main() {
     if camera_x != -8 { fail("monster collision") }
     check_combat()
     check_shotgun()
+    check_drops()
     check_enemies()
     check_alert_limit()
     puts("motion passed\n")

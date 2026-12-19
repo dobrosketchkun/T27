@@ -7,6 +7,8 @@ var thing_count = 0
 var thing_x[8192]
 var thing_y[8192]
 var thing_kind[8192]
+// A drop shares the corpse location, leaving all map record slots usable.
+var dropped[8192]
 var thing_angle[8192]
 var thing_sector[8192]
 
@@ -128,6 +130,7 @@ func collect_things(count) {
             thing_y[thing_count] = s16(p + 6)
             thing_angle[thing_count] = s16(p + 12) / 45
             thing_kind[thing_count] = kind
+            dropped[thing_count] = 0
             monster_hp[thing_count] = spawn_health(kind)
             thing_sector[thing_count] = -1
             thing_count = thing_count + 1
@@ -172,7 +175,10 @@ func sprite_index(thing) -> word {
 }
 
 func resolve_frame(thing, delta) -> word {
-    let name = frame_name[thing_kind[thing]]
+    return lookup_frame(thing, frame_name[thing_kind[thing]], delta)
+}
+
+func lookup_frame(thing, name, delta) -> word {
     let key = u32(name)
     let frame = @(name + 12) + delta
     let view = bearing(camera_x - thing_x[thing], camera_y - thing_y[thing])

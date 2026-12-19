@@ -102,6 +102,8 @@ func hit_monster(target, damage) {
     if weapon_result < 2 { weapon_result = 2 }
     if monster_hp[target] <= 0 {
         monster_hp[target] = -1
+        if thing_kind[target] == 9 { dropped[target] = 2001 }
+        if thing_kind[target] == 3004 { dropped[target] = 2007 }
         if attacker == target { attacker = -1 }
         fall_ids[fall_count] = target
         fall_count = fall_count + 1
