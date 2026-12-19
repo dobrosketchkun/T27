@@ -176,6 +176,7 @@ func enemy_position(i, x, y) -> word {
         j = j + 1
     }
     thing_x[i] = x thing_y[i] = y thing_sector[i] = dest
+    cached_things = -1
     return 1
 }
 

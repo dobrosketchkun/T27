@@ -37,21 +37,53 @@ func near_edge(i, x, y, radius) -> word {
 var nearby[MAX_EDGES]
 var nearby_count = 0
 
-func nearby_edges() {
-    // Include pickup rays at the far end of the 32-unit step.
-    let reach = 36 + 32
+// Linedef endpoints stay fixed when sectors move. Cache a larger square
+// around the player and filter it per step, keeping map order for triggers.
+// Only indices are cached. Heights and flags are read on each collision.
+const EDGE_MARGIN = 256
+const STEP_REACH = 68
+var local_edges[MAX_EDGES]
+var local_count = 0
+var local_x = 0
+var local_y = 0
+var cached_edges = -1
+
+func rebuild_edges() {
+    local_x = camera_x local_y = camera_y
+    local_count = 0 cached_edges = edge_count
+    let reach = EDGE_MARGIN + STEP_REACH
+    let west = local_x - reach let east = local_x + reach
+    let south = local_y - reach let north = local_y + reach
     var i = 0
-    nearby_count = 0
     while i < edge_count {
         let a = edge_a[i] let b = edge_b[i]
-        if (vx[a] >= camera_x - reach || vx[b] >= camera_x - reach) &&
-           (vx[a] <= camera_x + reach || vx[b] <= camera_x + reach) &&
-           (vy[a] >= camera_y - reach || vy[b] >= camera_y - reach) &&
-           (vy[a] <= camera_y + reach || vy[b] <= camera_y + reach) {
+        if (vx[a] >= west || vx[b] >= west) && (vx[a] <= east || vx[b] <= east) &&
+           (vy[a] >= south || vy[b] >= south) && (vy[a] <= north || vy[b] <= north) {
+            local_edges[local_count] = i
+            local_count = local_count + 1
+        }
+        i = i + 1
+    }
+}
+
+func nearby_edges() {
+    if cached_edges != edge_count || camera_x < local_x - EDGE_MARGIN ||
+       camera_x > local_x + EDGE_MARGIN || camera_y < local_y - EDGE_MARGIN ||
+       camera_y > local_y + EDGE_MARGIN { rebuild_edges() }
+    // Include pickup rays at the far end of a 32-unit step.
+    let west = camera_x - STEP_REACH let east = camera_x + STEP_REACH
+    let south = camera_y - STEP_REACH let north = camera_y + STEP_REACH
+    nearby_count = 0
+    var j = 0
+    while j < local_count {
+        let i = local_edges[j]
+        let a = edge_a[i] let b = edge_b[i]
+        if (vx[a] >= west || vx[b] >= west) && (vx[a] <= east || vx[b] <= east) &&
+           (vy[a] >= south || vy[b] >= south) && (vy[a] <= north || vy[b] <= north) {
             nearby[nearby_count] = i
             nearby_count = nearby_count + 1
         }
-        i = i + 1
+        j = j + 1
     }
 }
 
@@ -203,13 +235,16 @@ func use_door() -> word {
     let foot = floor_z[sector_at(camera_x, camera_y)]
     var nearest = 65
     var hit = -1
-    var i = 0
-    while i < edge_count {
+    // The 64-unit use ray fits inside the 68-unit movement query.
+    nearby_edges()
+    var j = 0
+    while j < nearby_count {
+        let i = nearby[j]
         let distance = use_distance(i, fx, fy)
         if distance >= 0 && distance < nearest && (blocked_edge(i, foot) || switch_action(edge_action[i])) {
             nearest = distance hit = i
         }
-        i = i + 1
+        j = j + 1
     }
     if hit < 0 { return 0 }
     let action = edge_action[hit]

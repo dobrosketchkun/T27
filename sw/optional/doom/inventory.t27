@@ -88,17 +88,51 @@ func give_item(kind) -> word {
 var close_list[8192]
 var close_count = 0
 
-func nearby_things() {
-    close_count = 0
+// Cache positions only. A moving monster invalidates the list. Pickups,
+// deaths and drops can keep their original index and coordinates.
+var local_things[8192]
+var local_thing_count = 0
+var cached_things = -1
+var thing_origin_x = 0
+var thing_origin_y = 0
+const THING_MARGIN = 160
+
+func rebuild_things() {
+    thing_origin_x = camera_x thing_origin_y = camera_y
+    local_thing_count = 0 cached_things = thing_count
+    let reach = THING_MARGIN + 176
+    let west = camera_x - reach let east = camera_x + reach
+    let south = camera_y - reach let north = camera_y + reach
     var i = 0
     while i < thing_count {
-        if thing_kind[i] && thing_x[i] >= camera_x - 180 && thing_x[i] <= camera_x + 180 &&
-           thing_y[i] >= camera_y - 180 && thing_y[i] <= camera_y + 180 {
+        if thing_x[i] >= west && thing_x[i] <= east &&
+           thing_y[i] >= south && thing_y[i] <= north {
+            local_things[local_thing_count] = i
+            local_thing_count = local_thing_count + 1
+        }
+        i = i + 1
+    }
+}
+
+func nearby_things() {
+    if cached_things != thing_count || camera_x < thing_origin_x - THING_MARGIN ||
+       camera_x > thing_origin_x + THING_MARGIN || camera_y < thing_origin_y - THING_MARGIN ||
+       camera_y > thing_origin_y + THING_MARGIN { rebuild_things() }
+    close_count = 0
+    var j = 0
+    while j < local_thing_count {
+        let i = local_things[j]
+        // 32 movement + 16 player radius + 40 for the largest ordinary
+        // actor. Only the spider mastermind has a 128-unit radius.
+        var reach = 88
+        if thing_kind[i] == 7 { reach = 176 }
+        if thing_kind[i] && thing_x[i] >= camera_x - reach && thing_x[i] <= camera_x + reach &&
+           thing_y[i] >= camera_y - reach && thing_y[i] <= camera_y + reach {
             close_list[close_count] = i
             close_count = close_count + 1
             if thing_sector[i] < 0 { thing_sector[i] = sector_at(thing_x[i], thing_y[i]) }
         }
-        i = i + 1
+        j = j + 1
     }
 }
 

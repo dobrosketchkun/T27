@@ -52,6 +52,7 @@ func load_geometry(base) {
     let sectors = records(base + 8, "SECTORS", 26, MAX_SECTORS)
     var i = 0
     sector_count = sectors
+    cached_edges = -1
     door_count = 0 door_due = 0
     next_lift = 0 lift_clock = 0 floor_due = 0 moving_count = 0
     while i < sectors {
