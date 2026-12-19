@@ -32,6 +32,7 @@ shell, type `doom E1M1` to start again.
 | Arrows, +, - | Pan and zoom the overhead map |
 | V | Return to the first-person view |
 | X | Toggle textured scenery with sprites and flat geometry |
+| I | Switch the first-person footer between inventory and controls |
 | F | Freeze sprites on their first frame or resume animation |
 | P / T | Palette / title picture |
 | Esc or Q | Exit the viewer |
@@ -42,17 +43,36 @@ there. Rebuilding replaces that disposable image. The image contains the
 supplied data. Keep it and screenshots local. Neither the optional program
 nor its data is installed on the normal desktop disk.
 
+## Inventory
+
+Walk up to an item to collect it. The first successful pickup displays
+the inventory. A full slot leaves the item in place. The footer shows
+health, armour, bullets, shells, rockets and cells, in that order.
+The next six positions show blue, yellow and red cards in uppercase
+and skull keys in lowercase. The last six mark the shotgun, chaingun,
+rocket launcher, plasma rifle, chainsaw and BFG in pickup type order.
+These are ownership indicators. Firing and locked doors are pending.
+
+Backpacks double ammunition capacity once. Health and armour bonuses
+can take you above 100. Timed power-ups remain scenery. Returning to
+the start with 0 keeps the inventory, removed items and opened doors.
+Loading a map with the bracket keys starts a fresh inventory.
+
 ## Scope and limits
 
 The textured view shows monsters, pickups and decorations using the
-single-player placements for medium difficulty. The viewer selects a sprite rotation
-based on the direction from each object to the camera. Monsters and some
-items and decorations cycle through idle frames. The flat view shows just the geometry.
+single-player placements for medium difficulty. The angle from each
+object to the camera determines its sprite rotation. Monsters and some
+items and decorations cycle through idle frames. The flat view hides
+sprites but keeps the same movement and pickup rules.
 
 This is an interactive walkthrough. Movement is discrete. A 16-unit radius,
-56-unit height and 24-unit step limit approximate a player. Manual doors
+56-unit height and 24-unit step limit approximate a player. Monsters,
+barrels and selected decorations block movement using approximate radii
+and a common 56-unit height. Pickups require a clear path and at most
+24 units of horizontal and vertical separation. Manual doors
 open immediately and stay open until the map is reloaded. The viewer
-doesn't simulate actors, weapons, damage, lifts, switches, level completion,
+doesn't simulate enemy AI, attacks, damage, lifts, switches, level completion,
 sound or saves. Lighting, sky projection and texture alignment are
 approximations. Masked middle textures are omitted.
 
@@ -87,7 +107,9 @@ index zero remains visible.
 The guest clock selects an idle frame every 250 ms. While the camera
 is still, the renderer restores the geometry under the previous sprites,
 repaints the visible list in depth order and uploads the changed column
-groups. Views without animated objects sleep until input or a timeout.
+groups. After a redraw, idle animation waits for twice the measured
+render time before it can update again. Input wakes the guest immediately.
+Views without animated objects sleep until input or a timeout.
 Up to 16 queued events share one redraw.
 
 The T27 assembly loops in `columns.tasm` assume a
@@ -104,11 +126,18 @@ strides synchronized with `display.t27`.
 ```
 
 The first two commands need no IWAD. The guest fixture covers movement,
-packed octets, spawn flags, patch cropping, rotation, transparency and
-clipping through portals. The third reads every episode map
-in the guest. The last compares map counts, player positions and sectors
+packed octets, spawn flags, patch cropping, rotation, transparency, portal
+clipping, animation timing, object collisions and inventory limits.
+The third command reads every episode map in the guest. The last
+compares map counts, player positions and sectors
 against independent host parsing, checks damaged copies and captures each
 start. Omit `--screens` for the headless checks alone. The screen tests
-freeze animation for repeatable comparisons and assume the default display and font. They check the map label, palette
-membership, movement of the view on rotation, and reset. They don't
+freeze animation for repeatable comparisons and assume the default display
+and font. They check the map label, palette membership, movement of the view on rotation, and reset. They don't
 establish pixel parity with the original engine.
+
+For a manual pickup check with the classic episode maps, start E1M1.
+Press D three times, then W nine times. The health bonus on the right
+should bring up the inventory with HP101. For a collision check, start
+E2M5, press W twice, then Space. Walk straight ahead until the monster
+blocks further progress. Press S to back away.

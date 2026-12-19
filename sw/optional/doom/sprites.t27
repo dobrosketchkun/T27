@@ -132,7 +132,7 @@ func draw_sprites(forward, right) {
     while i < thing_count {
         let x = thing_x[i] - camera_x let y = thing_y[i] - camera_y
         let z = (x * forward + y * right) / 1024
-        if z >= 8 {
+        if thing_kind[i] && z >= 8 {
             let side = (x * right - y * forward) / 1024
             if in_view(side, z, thing_kind[i]) {
                 // Stable painter order leaves transparent holes intact.

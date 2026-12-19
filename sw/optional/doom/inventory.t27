@@ -1,0 +1,177 @@
+// Map-local inventory. A pickup stays in the world if it cannot help.
+var health = 100
+var armour = 0
+var ammo[4]
+var capacity[4]
+var weapons[6]
+var keys_held[6]
+var backpack = 0
+var show_inventory = 0
+
+func reset_inventory() {
+    health = 100 armour = 0 backpack = 0 show_inventory = 0
+    ammo[0] = 50 ammo[1] = 0 ammo[2] = 0 ammo[3] = 0
+    capacity[0] = 200 capacity[1] = 50 capacity[2] = 50 capacity[3] = 300
+    var i = 0
+    while i < 6 { weapons[i] = 0 keys_held[i] = 0 i = i + 1 }
+}
+
+func give_ammo(slot, amount) -> word {
+    if ammo[slot] >= capacity[slot] { return 0 }
+    ammo[slot] = clipped(ammo[slot] + amount, 0, capacity[slot])
+    return 1
+}
+
+func give_pack() -> word {
+    var changed = 0
+    if backpack == 0 {
+        backpack = 1 changed = 1
+        var i = 0
+        while i < 4 { capacity[i] = capacity[i] * 2 i = i + 1 }
+    }
+    return changed + give_ammo(0, 10) + give_ammo(1, 4) + give_ammo(2, 1) + give_ammo(3, 20)
+}
+
+func give_weapon(kind) -> word {
+    let slot = kind - 2001
+    var changed = 1 - weapons[slot]
+    weapons[slot] = 1
+    if kind == 2001 { return changed + give_ammo(1, 8) }
+    if kind == 2002 { return changed + give_ammo(0, 20) }
+    if kind == 2003 { return changed + give_ammo(2, 2) }
+    if kind == 2004 || kind == 2006 { return changed + give_ammo(3, 40) }
+    return changed
+}
+
+func give_item(kind) -> word {
+    if kind >= 2001 && kind <= 2006 { return give_weapon(kind) }
+    if kind == 8 { return give_pack() }
+    if kind == 2007 { return give_ammo(0, 10) }
+    if kind == 2048 { return give_ammo(0, 50) }
+    if kind == 2008 { return give_ammo(1, 4) }
+    if kind == 2049 { return give_ammo(1, 20) }
+    if kind == 2010 { return give_ammo(2, 1) }
+    if kind == 2046 { return give_ammo(2, 5) }
+    if kind == 2047 { return give_ammo(3, 20) }
+    if kind == 17 { return give_ammo(3, 100) }
+    if kind == 2011 && health < 100 { health = clipped(health + 10, 0, 100) return 1 }
+    if kind == 2012 && health < 100 { health = clipped(health + 25, 0, 100) return 1 }
+    if kind == 2013 && health < 200 { health = clipped(health + 100, 0, 200) return 1 }
+    if kind == 2014 && health < 200 { health = health + 1 return 1 }
+    if kind == 2015 && armour < 200 { armour = armour + 1 return 1 }
+    if kind == 2018 && armour < 100 { armour = 100 return 1 }
+    if kind == 2019 && armour < 200 { armour = 200 return 1 }
+    var key = -1
+    if kind == 5 || kind == 6 { key = kind - 5 }
+    if kind == 13 { key = 2 }
+    if kind >= 38 && kind <= 40 { key = 43 - kind }
+    if key < 0 || keys_held[key] { return 0 }
+    keys_held[key] = 1
+    return 1
+}
+
+// Filter once per 32-unit move, then reuse the candidates for each
+// substep, including both slide attempts.
+var close_list[8192]
+var close_count = 0
+
+func nearby_things() {
+    close_count = 0
+    var i = 0
+    while i < thing_count {
+        if thing_kind[i] && thing_x[i] >= camera_x - 180 && thing_x[i] <= camera_x + 180 &&
+           thing_y[i] >= camera_y - 180 && thing_y[i] <= camera_y + 180 {
+            close_list[close_count] = i
+            close_count = close_count + 1
+            if thing_sector[i] < 0 { thing_sector[i] = sector_at(thing_x[i], thing_y[i]) }
+        }
+        i = i + 1
+    }
+}
+
+func solid_radius(kind) -> word {
+    if kind == 7 { return 128 }
+    if kind == 16 { return 40 }
+    if kind == 3002 || kind == 58 { return 30 }
+    if kind == 3003 || kind == 3005 { return 24 }
+    if kind == 3006 { return 16 }
+    if kind == 9 || kind == 3001 || kind == 3004 { return 20 }
+    if kind == 2035 { return 10 }
+    if kind == 2028 || (kind >= 25 && kind <= 33) || (kind >= 35 && kind <= 37) ||
+       (kind >= 41 && kind <= 48) || (kind >= 54 && kind <= 57) { return 16 }
+    return 0
+}
+
+func object_blocks(x, y, foot) -> word {
+    var j = 0
+    while j < close_count {
+        let i = close_list[j]
+        let r = solid_radius(thing_kind[i])
+        if r {
+            let base = floor_z[thing_sector[i]]
+            let dx = x - thing_x[i] let dy = y - thing_y[i]
+            let limit = r + PLAYER_RADIUS
+            if base < foot + PLAYER_HEIGHT && base + 56 > foot && dx * dx + dy * dy < limit * limit {
+                // Allow retreat from an overlapping map start.
+                let ox = camera_x - thing_x[i] let oy = camera_y - thing_y[i]
+                if dx * dx + dy * dy <= ox * ox + oy * oy { return 1 }
+            }
+        }
+        j = j + 1
+    }
+    return 0
+}
+
+func reachable(dx, dy, foot) -> word {
+    // With the displacement as the ray, use_distance only reports
+    // intersections between the player and the item.
+    var j = 0
+    while j < nearby_count {
+        let line = nearby[j]
+        if blocked_edge(line, foot) && use_distance(line, dx, dy) >= 0 { return 0 }
+        j = j + 1
+    }
+    return 1
+}
+
+func collect_nearby(foot) {
+    var j = 0
+    while j < close_count {
+        let i = close_list[j]
+        let dx = thing_x[i] - camera_x let dy = thing_y[i] - camera_y
+        let dz = floor_z[thing_sector[i]] - foot
+        if thing_kind[i] && dx * dx + dy * dy <= 24 * 24 && dz >= -24 && dz <= 24 &&
+           reachable(dx, dy, foot) && give_item(thing_kind[i]) {
+            thing_kind[i] = 0
+            show_inventory = 1
+        }
+        j = j + 1
+    }
+}
+
+func status_number(p, value) {
+    var n = 3
+    while n > 0 {
+        n = n - 1
+        @(p + n * 3) = 48 + modulo(value, 10)
+        value = divide(value, 10)
+    }
+}
+
+func inventory_line(p) {
+    copy_line(p, "HP000 AR000 B000 S000 R000 C000 ------ ------", 48)
+    status_number(p + 6, health)
+    status_number(p + 24, armour)
+    var i = 0
+    while i < 4 {
+        status_number(p + (13 + i * 5) * 3, ammo[i])
+        i = i + 1
+    }
+    i = 0
+    let labels = "BYRbyr"
+    while i < 6 {
+        if keys_held[i] { @(p + (32 + i) * 3) = @(labels + i * 3) }
+        if weapons[i] { @(p + (39 + i) * 3) = 49 + i }
+        i = i + 1
+    }
+}

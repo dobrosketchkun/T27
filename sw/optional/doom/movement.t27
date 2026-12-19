@@ -65,13 +65,16 @@ func try_position(x, y) -> word {
         if blocked_edge(i, foot) && near_edge(i, x, y) { return 0 }
         j = j + 1
     }
+    if object_blocks(x, y, floor_z[sector]) { return 0 }
     camera_x = x camera_y = y
+    collect_nearby(floor_z[sector])
     return 1
 }
 
 func walk(step) -> word {
     let old_x = camera_x let old_y = camera_y
     nearby_edges()
+    nearby_things()
     let dx = step * cosine[heading] / 4096
     let dy = step * cosine[modulo(heading - 4, 16)] / 4096
     var i = 0

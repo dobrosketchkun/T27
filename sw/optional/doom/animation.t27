@@ -3,6 +3,16 @@ extern func sprite_copy
 // when loading a new view takes longer than one interval.
 const FRAME_MS = 250
 var clock_start = 0
+var refresh_after = 0
+
+// Bound idle animation work when a close-up costs more than a frame.
+// Input still wakes wait_event immediately during the recovery period.
+func animation_delay(stamp) -> word {
+    if stamp < refresh_after { return clipped(refresh_after - stamp, 1, 1000) }
+    if phase_at(stamp) != animation_phase { return 1 }
+    return FRAME_MS - modulo(stamp - clock_start, FRAME_MS)
+}
+
 var animation_phase = 0
 var frozen = 0
 var animated = 0

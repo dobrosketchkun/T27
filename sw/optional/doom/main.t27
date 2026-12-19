@@ -14,6 +14,7 @@ func handle_key(key) -> word {
     if key == 112 { view_mode = 1 return 1 }
     if key == 116 { view_mode = 2 return 1 }
     if key == 118 { view_mode = 3 return 1 }
+    if key == 105 && view_mode == 3 { show_inventory = 1 - show_inventory return 1 }
     if key == 102 && view_mode == 3 {
         frozen = 1 - frozen
         clock_start = ticks()
@@ -57,11 +58,7 @@ func main() {
     while 1 {
         var delay = 1000
         let running = view_mode == 3 && textured && animated && frozen == 0
-        if running {
-            let stamp = ticks()
-            delay = FRAME_MS - modulo(stamp - clock_start, FRAME_MS)
-            if phase_at(stamp) != animation_phase { delay = 1 }
-        }
+        if running { delay = animation_delay(ticks()) }
         var ready = wait_event(event, delay)
         var changed = 0
         var budget = 16
@@ -79,13 +76,17 @@ func main() {
             ready = window_event(event)
         }
         if changed < 0 { break }
-        let next = phase_at(ticks())
+        let stamp = ticks()
+        let next = phase_at(stamp)
         if changed {
             animation_phase = next
+            refresh_after = 0
             paint_view()
-        } else if running && next != animation_phase {
+        } else if running && stamp >= refresh_after && next != animation_phase {
             animation_phase = next
             animate_scene()
+            let done = ticks()
+            refresh_after = done + 2 * (done - stamp)
         }
     }
     close(wad_fd)
