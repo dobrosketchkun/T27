@@ -704,6 +704,18 @@ func main() {
     walk(32)
     if thing_kind[0] == 0 { fail("unneeded medikit") }
     reset_camera()
+    thing_kind[0] = 5 thing_x[0] = 16
+    floor_z[1] = 32 ceiling_z[1] = 128
+    nearby_edges() nearby_things()
+    edge_flags[0] = 1
+    collect_nearby(0)
+    edge_flags[0] = 0
+    if thing_kind[0] == 0 || pickup_reach(36, 0, 0, 32) ||
+       pickup_reach(32, 0, 0, 57) { fail("ledge reach limits") }
+    if walk(32) { fail("climbed high ledge") }
+    collect_nearby(0)
+    if thing_kind[0] || keys_held[0] == 0 { fail("ledge card") }
+    keys_held[0] = 0 floor_z[1] = 0 ceiling_z[1] = 80
     thing_kind[0] = 2035 thing_x[0] = 32
     if walk(32) == 0 || camera_x != 0 || walk(32) { fail("barrel collision") }
     if walk(-32) == 0 { fail("back away") }

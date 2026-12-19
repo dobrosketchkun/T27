@@ -160,14 +160,25 @@ func take_pickup(i) -> word {
     return 1
 }
 
+// A player blocked by a step can still touch an item on its lip.
+// Test the opening at the item's height, keeping solid lines and
+// closed doors impassable. Never relax the step limit for movement.
+func pickup_reach(dx, dy, foot, dz) -> word {
+    let distance = dx * dx + dy * dy
+    if dz > MAX_STEP {
+        if dz > PLAYER_HEIGHT || distance >= 36 * 36 { return 0 }
+        return reachable(dx, dy, foot + dz - MAX_STEP)
+    }
+    return dz >= -24 && distance <= 24 * 24 && reachable(dx, dy, foot)
+}
+
 func collect_nearby(foot) {
     var j = 0
     while j < close_count {
         let i = close_list[j]
         let dx = thing_x[i] - camera_x let dy = thing_y[i] - camera_y
         let dz = floor_z[thing_sector[i]] - foot
-        if thing_kind[i] && dx * dx + dy * dy <= 24 * 24 && dz >= -24 && dz <= 24 &&
-           reachable(dx, dy, foot) && take_pickup(i) {
+        if thing_kind[i] && pickup_reach(dx, dy, foot, dz) && take_pickup(i) {
             show_inventory = 1
         }
         j = j + 1

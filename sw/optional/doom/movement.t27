@@ -38,7 +38,8 @@ var nearby[MAX_EDGES]
 var nearby_count = 0
 
 func nearby_edges() {
-    let reach = PLAYER_RADIUS + 32
+    // Include pickup rays at the far end of the 32-unit step.
+    let reach = 36 + 32
     var i = 0
     nearby_count = 0
     while i < edge_count {

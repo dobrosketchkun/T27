@@ -222,8 +222,10 @@ sprites but keeps the same movement and pickup rules.
 This is a playable combat preview. Movement is discrete. A 16-unit radius,
 56-unit height and 24-unit step limit approximate a player. Monsters,
 barrels and selected decorations block movement using approximate radii
-and a common 56-unit height. Pickups require a clear path and at most
-24 units of horizontal and vertical separation. Stairs and next-higher
+and a common 56-unit height. Pickups normally require a clear path and at most
+24 units of horizontal and vertical separation. Items on high ledges
+can be reached from below if they are at most 56 units up and less
+than 36 units away horizontally. Stairs and next-higher
 floor actions rise in increments of up to 16 units per redraw, at least
 100 ms apart. Other floor changes and doors still move instantly.
 Doors stay open until reload. Permanent changes show a pressed
