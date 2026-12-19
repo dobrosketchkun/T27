@@ -34,7 +34,8 @@ shell, type `doom E1M1` to start again.
 | V | Return to the first-person view |
 | X | Toggle textured scenery with sprites and flat geometry |
 | I | Switch the first-person footer between inventory and controls |
-| F | Freeze or resume idle animation |
+| F | Pause or resume enemies and idle animation |
+| R | Restart the current map after death |
 | P / T | Palette / title picture |
 | Esc or Q | Exit the viewer |
 
@@ -49,8 +50,8 @@ nor its data is installed on the normal desktop disk.
 Press J once per shot. Wait for the pistol to return to its ready pose
 before firing again. Each shot uses one bullet. The inventory footer
 shows the remaining count after B and the last result (MISS, HIT, KILL
-or EMPTY). F freezes idle animation only. Firing, recoil and falling
-still work.
+or EMPTY). With F enabled, you can still move, collect items and fire.
+Recoil and falling animations still work.
 
 The pistol traces a horizontal ray from eye level up to 1,024 map units.
 It selects the nearest living monster by centre depth within its radius
@@ -58,7 +59,33 @@ and checks the intervening walls and openings at the height of the shot.
 A hit deals a fixed 10 damage. Dead monsters stop blocking movement and
 shots immediately. Their sprites fall during the flash and recoil and
 remain on the floor until the map reloads. The player cannot yet aim
-vertically, shoot barrels or take damage. There is no enemy AI yet.
+vertically or shoot barrels.
+
+## Enemy encounters
+
+In textured first-person view, up to four nearby monsters can be alert
+at once. A monster can join this group when it comes into view or takes
+a hit within 768 map units. Once alerted it can attack from behind.
+Switching to another view or pressing F clears the group and cancels
+pending attacks. Returning to live play lets visible monsters alert again.
+
+The group takes turns. Watch the red warning above the view. You have
+at least 1.5 guest seconds to get behind cover or kill the attacker.
+The guest checks line of sight again when the attack lands. Ranged
+monsters attack from where they stand. Demons, spectres and lost souls
+move directly toward you and can strike within 72 units. Back away to
+dodge them. Their movement checks walls, monster barriers, other solid
+objects and elevation changes. They cannot navigate around obstacles.
+
+A hit costs 10 to 35 points before armour. Green armour and armour
+bonuses absorb a third of the damage, blue armour half, rounded down
+and limited by remaining armour. The red number in the footer shows
+the health lost. At zero health, R reloads the current map and resets
+your position, health, inventory, enemies, pickups and doors. Esc exits.
+
+This is a simplified encounter model. It uses eye-level sight checks,
+direct damage and a shared attack timer. Monsters do not fire travelling
+projectiles, open doors, hear distant shots or fight each other.
 
 ## Inventory
 
@@ -148,24 +175,24 @@ strides synchronized with `display.t27`.
 The first two commands need no IWAD. The guest fixture covers movement,
 packed octets, spawn flags, patch cropping, rotation, transparency, portal
 clipping, animation timing, object collisions, inventory limits,
-pistol timing, line of sight, ammunition and monster death.
+pistol timing, line of sight, ammunition, pursuit, armour and death.
 The third command reads every episode map in the guest. The last
 compares map counts, player positions and sectors
 against independent host parsing, checks damaged copies and captures each
 start. Omit `--screens` for the headless checks alone. The screen tests
-freeze animation for repeatable comparisons and assume the default display
-and font. They check the map label, palette membership, movement of the
+pause enemies and animation for repeatable comparisons and assume the
+default display and font. They check the map label, palette membership, movement of the
 view on rotation, and reset. They don't establish pixel parity with the
 original engine.
 
 For a manual pickup check with the classic episode maps, start E1M1.
 Press D three times, then W nine times. The health bonus on the right
 should bring up the inventory with HP101. For a collision check, start
-E2M5, press W twice, then Space. Walk straight ahead until the monster
-blocks further progress. Press S to back away.
+E2M5, press F to pause enemies, press W twice, then Space. Walk
+straight ahead until the monster blocks further progress. Press S to back away.
 
-For the pistol check, start E2M5 and press J before opening the door.
-Expect MISS. Then press W twice and Space. Fire three times, letting the
+For the pistol check, start E2M5, pause with F and press J before
+opening the door. Expect MISS. Then press W twice and Space. Fire three times, letting the
 pistol recover between shots. Expect HIT, HIT and KILL with 46 bullets
 left. Walk forward through the spot the monster occupied.
 
@@ -175,4 +202,13 @@ open door cases, so the three-shot case ends with 47 bullets.
 
 ```powershell
 & $python tests/reliability/doom_viewer.py --pistol
+```
+
+To test a live encounter, start E2M5, press W twice and Space, then
+stay in the doorway. The shotgunner warns, attacks and eventually kills
+the player. Press R to restart. The automated test compares the restored
+scene and inventory with a fresh start.
+
+```powershell
+& $python tests/reliability/doom_viewer.py --enemies
 ```

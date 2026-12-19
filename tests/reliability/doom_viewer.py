@@ -72,13 +72,14 @@ def check_errors(rom, disk, raw):
         print("ok", error.decode(), flush=True)
 
 
-def screenshot(rom, disk, palette, name, keys="", label=None, frames=650):
+def screenshot(rom, disk, palette, name, keys="", label=None, frames=650, *, freeze=True):
     from PIL import Image
     from tfont.reader import read
     shot = do.BUILD / f"{label or name}.ppm"
     command = [str(do.FAST_GUI), "--rom", str(rom), "--disk", str(disk), "--mouse", "",
                "--frames", str(frames), "--screenshot", str(shot), "--stats"]
-    result = subprocess.run(command, input=(f"doom {name}\n" + "\0" * 200 + "f" + keys).encode(),
+    sequence = f"doom {name}\n" + "\0" * 200 + ("f" if freeze else "") + keys
+    result = subprocess.run(command, input=sequence.encode(),
                             capture_output=True, timeout=180, check=True)
     (shot.with_suffix(".log")).write_bytes(result.stderr)
     font = ROOT / "sw/font/screen.tfont"
@@ -115,11 +116,35 @@ def check_pistol(rom, disk, palette):
     print("ok E2M5 blocked shot, hit, recovery, ammo and death", flush=True)
 
 
+def check_enemies(rom, disk, palette):
+    """Stand in the E2M5 doorway, then restart after the fatal attack."""
+    from tfont.reader import read
+
+    def encounter(label, keys, frames):
+        scene = screenshot(rom, disk, palette, "E2M5", keys, label, frames, freeze=False)
+        status, = read(do.BUILD / f"{label}.ppm", ROOT / "sw/font/screen.tfont",
+                       at=(60, 520), size=(51, 1))
+        return scene, status
+
+    start, initial = encounter("safe", "i", 650)
+    assert initial.startswith("HP100 AR000 B050"), initial
+    _, damage = encounter("injured", "ww ", 610)
+    assert re.match(r"HP0[1-9]0 AR000 B050", damage), damage
+    _, dead = encounter("dead", "ww ", 2000)
+    assert dead.startswith("HP000") and "R Restart map" in dead, dead
+    # Death locks movement and firing. Restart must restore the closed
+    # door, player start, pistol, inventory and health.
+    restored, status = encounter("restart", "ww " + "\0" * 1800 + "wjri", 2350)
+    assert restored == start and status == initial, status
+    print("ok E2M5 damage, death and restart", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("wad", type=Path, nargs="?", default=ROOT / "_local/DOOM.WAD")
     parser.add_argument("--screens", action="store_true")
     parser.add_argument("--pistol", action="store_true", help="test the classic E2M5 doorway encounter")
+    parser.add_argument("--enemies", action="store_true", help="test E2M5 damage, death and restart")
     args = parser.parse_args()
     do.require_conda_env()
     if not do.build_tag:
@@ -134,12 +159,14 @@ def main():
     assert doom.check_ok(output) and rows == [" ".join(map(str, row)) for row in expected], output
     print("ok", len(rows), "maps and starting sectors", flush=True)
     check_errors(rom, disk, raw)
-    if args.screens or args.pistol:
+    if args.screens or args.pistol or args.enemies:
         _, count, offset = struct.unpack_from("<4sII", raw)
         lumps = {n.rstrip(b"\0"): p for p, _, n in struct.iter_unpack(
             "<II8s", raw[offset:offset + count * 16])}
         p = lumps[b"PLAYPAL"]
         palette = set(struct.iter_unpack("BBB", raw[p:p + 768]))
+        if args.enemies:
+            check_enemies(rom, disk, palette)
         if args.pistol:
             check_pistol(rom, disk, palette)
     if args.screens:

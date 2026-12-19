@@ -74,7 +74,8 @@ def main():
                              input=b" doom check\n exit\n", stdout=subprocess.PIPE)
         sys.stdout.buffer.write(run.stdout)
         return run.returncode or int(not check_ok(run.stdout))
-    print("W/S move, A/D turn, Space opens manual doors, J fire, I inventory, M map, V first person, Esc exits.", flush=True)
+    print("W/S move, A/D turn, Space opens manual doors, J fire, I inventory, "
+          "F pause enemies, R restart after death, M map, V first person, Esc exits.", flush=True)
     return subprocess.run([str(do.FAST_GUI), *flags], input=f"doom {args.map}\n".encode()).returncode
 
 
