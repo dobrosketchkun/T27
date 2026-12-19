@@ -424,6 +424,28 @@ func check_locks() {
         edge_action[0] = actions[modulo(i + 3, 6)]
         if use_door() == 0 { fail("card skull equivalence") }
         while door_count { advance_doors(door_due, 0) }
+        // Locked switches control a tagged door remotely. Only single-use
+        // actions are consumed, and a rejected attempt leaves the lock intact.
+        var action = 133
+        if colour_slot == 1 { action = 137 }
+        if colour_slot == 2 { action = 135 }
+        if i >= 3 {
+            if colour_slot == 0 { action = 99 }
+            else { action = action - 1 }
+        }
+        reset_inventory()
+        ceiling_z[1] = 0
+        edge_action[0] = action
+        edge_tag[0] = 41 sector_tag[1] = 41
+        give_item(items[modulo(i + 1, 6)])
+        if use_door() || door_key_needed != colour_slot || ceiling_z[1] || edge_action[0] != action {
+            fail("tagged lock")
+        }
+        give_item(items[i])
+        if use_door() == 0 || ceiling_z[1] != 24 || keys_held[i] == 0 { fail("tagged unlock") }
+        if (i < 3 && edge_action[0]) || (i >= 3 && edge_action[0] != action) { fail("lock reuse") }
+        while door_count { advance_doors(door_due, 0) }
+        edge_tag[0] = 0 sector_tag[1] = 0
         i = i + 1
     }
     reset_inventory()

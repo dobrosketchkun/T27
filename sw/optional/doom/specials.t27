@@ -21,6 +21,7 @@ func advance_lifts(elapsed) -> word {
 var target_z[MAX_SECTORS]
 
 func switch_effect(k) -> word {
+    if k == 99 || (k >= 133 && k <= 137) { return OPEN_DOOR }
     if k == 29 || k == 61 || k == 63 || k == 103 || k == 112 || k == 114 || k == 115 { return OPEN_DOOR }
     if k == 21 || k == 62 || k == 122 || k == 123 { return LIFT }
     if k == 23 || k == 60 { return LOWER_LOW }
@@ -46,10 +47,12 @@ func use_switch(edge, k) -> word {
         edge_action[edge] = 0
         return 1
     }
+    if missing_key(door_key(k)) { return 0 }
     let effect = switch_effect(k)
     if change_sectors(edge_tag[edge], -1, effect) == 0 { return 0 }
     if effect != LIFT { press_switch(edge) }
-    if k == 21 || k == 23 || k == 29 || k == 71 || k == 102 || k == 103 || k == 112 || k == 122 {
+    if k == 21 || k == 23 || k == 29 || k == 71 || k == 102 || k == 103 || k == 112 || k == 122 ||
+       k == 133 || k == 135 || k == 137 {
         edge_action[edge] = 0
     }
     return 1

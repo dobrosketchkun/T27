@@ -283,10 +283,16 @@ var door_key_needed = -1
 
 // Card and skull slots use the same blue, yellow, red order.
 func door_key(action) -> word {
-    if action == 26 || action == 32 { return 0 }
-    if action == 27 || action == 34 { return 1 }
-    if action == 28 || action == 33 { return 2 }
+    if action == 26 || action == 32 || action == 99 || action == 133 { return 0 }
+    if action == 27 || action == 34 || action == 136 || action == 137 { return 1 }
+    if action == 28 || action == 33 || action == 134 || action == 135 { return 2 }
     return -1
+}
+
+func missing_key(required) -> word {
+    if required < 0 || keys_held[required] || keys_held[required + 3] { return 0 }
+    door_key_needed = required
+    return 1
 }
 
 // Manual doors share the tagged door motion and stay open until reload.
@@ -323,9 +329,6 @@ func use_door() -> word {
     let door = side_sector[side]
     // A recessed sill can leave a small gap under a closed door (E1M5).
     if ceiling_z[door] - floor_z[door] >= PLAYER_HEIGHT { return 0 }
-    if required >= 0 && keys_held[required] == 0 && keys_held[required + 3] == 0 {
-        door_key_needed = required
-        return 0
-    }
+    if missing_key(required) { return 0 }
     return change_sectors(0, door, OPEN_DOOR)
 }
