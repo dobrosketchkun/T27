@@ -83,7 +83,12 @@ func detonate(target) {
     }
     if equipped == 5 {
         let foot = floor_z[sector_at(camera_x, camera_y)]
-        damage_player(blast_damage(camera_x, camera_y, foot, radius, power))
+        let recoil = blast_damage(camera_x, camera_y, foot, radius, power)
+        damage_player(recoil)
+        if recoil {
+            blast_push(camera_x - missile_x, camera_y - missile_y, recoil)
+            if pending_exit { follow_exit() }
+        }
     }
 }
 

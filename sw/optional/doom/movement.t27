@@ -160,21 +160,30 @@ func teleport_player(edge) -> word {
 }
 
 func try_position(x, y) -> word {
+    return try_step(x, y, floor_z[sector_at(camera_x, camera_y)], 0)
+}
+
+func try_step(x, y, foot, airborne) -> word {
     if x < -32768 || x > 32767 || y < -32768 || y > 32767 { return 0 }
-    var foot = floor_z[sector_at(camera_x, camera_y)]
     let sector = sector_at(x, y)
     if floor_z[sector] > foot + MAX_STEP || ceiling_z[sector] - floor_z[sector] < PLAYER_HEIGHT { return 0 }
     // On narrow stairs the leading edge reaches the next riser as the
     // centre steps up. Check that riser from the newly accepted height.
     if floor_z[sector] > foot { foot = floor_z[sector] }
+    if airborne && ceiling_z[sector] - foot < PLAYER_HEIGHT { return 0 }
     var j = 0
     while j < nearby_count {
         let i = nearby[j]
-        if blocked_edge(i, foot) && near_edge(i, x, y, PLAYER_RADIUS) &&
-           clearing_drop(i, x, y, foot) == 0 { return 0 }
+        if (airborne || blocked_edge(i, foot)) && near_edge(i, x, y, PLAYER_RADIUS) {
+            if airborne {
+                if blocked_edge(i, foot) || stops_bullet(i, foot + PLAYER_HEIGHT - 1) { return 0 }
+            } else if clearing_drop(i, x, y, foot) == 0 { return 0 }
+        }
         j = j + 1
     }
-    if object_blocks(x, y, floor_z[sector]) { return 0 }
+    var base = floor_z[sector]
+    if airborne { base = foot }
+    if object_blocks(x, y, base) { return 0 }
     // Only accepted substeps can cross a trigger. Count landing on
     // the line once and exclude the following departure at distance zero.
     j = 0
@@ -192,8 +201,41 @@ func try_position(x, y) -> word {
         j = j + 1
     }
     camera_x = x camera_y = y
-    collect_nearby(floor_z[sector])
+    collect_nearby(base)
     return 1
+}
+
+// Resolve the impulse within the impact tick. Friction acts on the ground,
+// gravity in the air. Use the same short collision steps as normal walking.
+func blast_push(dx, dy, damage) {
+    let length = segment_length(dx, dy)
+    if length == 0 || damage < 3 || health <= 0 || episode_done { return }
+    var speed = damage / 3
+    var foot = floor_z[sector_at(camera_x, camera_y)]
+    var fall = 0
+    teleported = 0
+    var tick = 0
+    while speed && tick < 16 {
+        nearby_edges() nearby_things()
+        let x = camera_x let y = camera_y
+        var step = 1
+        while step <= 4 {
+            let nx = x + dx * speed * step / (length * 4)
+            let ny = y + dy * speed * step / (length * 4)
+            if try_step(nx, ny, foot, 1) == 0 || teleported || pending_exit { return }
+            let landing = floor_z[sector_at(camera_x, camera_y)]
+            if landing > foot { foot = landing }
+            step = step + 1
+        }
+        fall = fall + 1
+        foot = foot - fall
+        let ground = floor_z[sector_at(camera_x, camera_y)]
+        if foot <= ground {
+            foot = ground fall = 0
+            speed = clipped(speed - 3, 0, speed)
+        }
+        tick = tick + 1
+    }
 }
 
 func walk(step) -> word {

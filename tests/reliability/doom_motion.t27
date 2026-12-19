@@ -379,6 +379,10 @@ func check_launchers() {
     thing_x[0] = 16
     fire_weapon() finish_cycle()
     if health >= 100 || monster_hp[0] != 70 || ammo[2] { fail("rocket wall cover") }
+    if camera_x >= -64 || camera_y != 0 { fail("rocket knockback") }
+    blast_push(1, 0, 72)
+    if camera_x > -16 || camera_x < -22 { fail("blast through wall") }
+    camera_x = -64
     fire_weapon()
     if weapon_result != 4 || weapon_stage { fail("empty launcher") }
     ceiling_z[1] = 92
