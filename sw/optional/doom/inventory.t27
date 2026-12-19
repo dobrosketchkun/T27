@@ -189,7 +189,17 @@ func inventory_line(p) {
     let labels = "BYRbyr"
     while i < 6 {
         if keys_held[i] { @(p + (32 + i) * 3) = @(labels + i * 3) }
-        if weapons[i] { @(p + (39 + i) * 3) = 49 + i }
+        i = i + 1
+    }
+    // Show owned pickups in key order. The pistol on 2 is always available.
+
+    let controls = "134567"
+    i = 0
+    while i < 6 {
+        var slot = i - 1
+        if i == 0 { slot = 4 }
+        if i == 5 { slot = 5 }
+        if weapons[slot] { @(p + (39 + i) * 3) = @(controls + i * 3) }
         i = i + 1
     }
 }

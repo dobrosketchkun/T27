@@ -91,8 +91,12 @@ func walk(step) -> word {
 
 // Range in map units along the use ray, or -1 if it misses the edge.
 func use_distance(i, fx, fy) -> word {
+    return ray_distance(i, camera_x, camera_y, fx, fy)
+}
+
+func ray_distance(i, sx, sy, fx, fy) -> word {
     let a = edge_a[i] let b = edge_b[i]
-    let x = vx[a] - camera_x let y = vy[a] - camera_y
+    let x = vx[a] - sx let y = vy[a] - sy
     let dx = vx[b] - vx[a] let dy = vy[b] - vy[a]
     var divisor = fx * dy - fy * dx
     if divisor == 0 { return -1 }

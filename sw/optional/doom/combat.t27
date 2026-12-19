@@ -6,7 +6,7 @@ var weapon_result = 0
 var equipped = 2
 var burst_flash = 0
 var fall_count = 0
-var fall_ids[7]
+var fall_ids[8192]
 
 func is_falling(i) -> word {
     var j = 0
@@ -18,9 +18,12 @@ func is_falling(i) -> word {
 }
 
 func select_weapon(number) -> word {
-    if health <= 0 || weapon_stage || number < 1 || number > 4 { return 0 }
+    if health <= 0 || weapon_stage || number < 1 || number > 7 { return 0 }
     if number == 3 && weapons[0] == 0 { return 0 }
     if number == 4 && weapons[1] == 0 { return 0 }
+    if number == 5 && weapons[2] == 0 { return 0 }
+    if number == 6 && weapons[3] == 0 { return 0 }
+    if number == 7 && weapons[5] == 0 { return 0 }
     var choice = number
     // Slot one toggles fists and the saw once acquired.
     if number == 1 && weapons[4] && equipped != 8 { choice = 8 }
@@ -65,14 +68,14 @@ func stops_bullet(line, z) -> word {
 
 // Trace independently of the last paint. A preceding move or door use
 // can still be waiting for a redraw when the fire key arrives.
-func trace_shot(fx, fy, reach) -> word {
-    let z = floor_z[sector_at(camera_x, camera_y)] + 41
+var shot_depth = 0
+func trace_actor(sx, sy, fx, fy, z, reach) -> word {
     var nearest = reach + 1
     var target = -1
     var i = 0
     while i < thing_count {
         if monster_hp[i] > 0 {
-            let x = thing_x[i] - camera_x let y = thing_y[i] - camera_y
+            let x = thing_x[i] - sx let y = thing_y[i] - sy
             let depth_at = (fx * x + fy * y) / 1024
             let side = (fy * x - fx * y) / 1024
             let radius = solid_radius(thing_kind[i])
@@ -87,11 +90,18 @@ func trace_shot(fx, fy, reach) -> word {
         }
         i = i + 1
     }
+    shot_depth = nearest
+    return target
+}
+
+func trace_shot(fx, fy, reach) -> word {
+    let z = floor_z[sector_at(camera_x, camera_y)] + 41
+    let target = trace_actor(camera_x, camera_y, fx, fy, z, reach)
     if target < 0 { return -1 }
-    i = 0
+    var i = 0
     while i < edge_count {
         let distance = use_distance(i, fx, fy)
-        if distance >= 0 && distance <= nearest && stops_bullet(i, z) { return -1 }
+        if distance >= 0 && distance <= shot_depth && stops_bullet(i, z) { return -1 }
         i = i + 1
     }
     return target
@@ -148,6 +158,7 @@ func fire_weapon() -> word {
         hit_monster(target, power)
         return 1
     }
+    if heavy_weapon() { return launch_projectile() }
     var slot = 0
     if equipped == 3 { slot = 1 }
     if ammo[slot] <= 0 { weapon_result = 4 return 1 }
@@ -161,6 +172,7 @@ func fire_weapon() -> word {
 
 func advance_weapon(stamp) -> word {
     if weapon_stage == 0 || stamp < weapon_due { return 0 }
+    if heavy_weapon() { return advance_projectile() }
     burst_flash = 0
     var last = 2
     if equipped == 3 { last = 5 }
@@ -180,7 +192,7 @@ func advance_weapon(stamp) -> word {
 
 // Weapon patches use a 320 by 200 coordinate system with the status
 // strip below row 168. Align that row to the bottom of the full view.
-var weapon_patches[20]
+var weapon_patches[29]
 
 func weapon_patch(which, name) {
     if weapon_patches[which] == 0 {
@@ -193,7 +205,7 @@ func weapon_patch(which, name) {
     let slot = sprite_slot(weapon_patches[which])
     let left = 0 - sprite_left[slot]
     var offset = 32
-    if equipped == 4 { offset = 0 }
+    if equipped == 4 || equipped == 5 || equipped == 7 { offset = 0 }
     let top = (offset - sprite_top[slot]) * 2
     let height = sprite_height[slot]
     let low = clipped(top, 0, VIEW_H)
@@ -211,6 +223,28 @@ func weapon_patch(which, name) {
 }
 
 func draw_weapon() {
+    if equipped == 5 {
+        if weapon_stage == 1 {
+            weapon_patch(20, "MISGB0")
+            weapon_patch(21, "MISFA0")
+        } else { weapon_patch(22, "MISGA0") }
+        return
+    }
+    if equipped == 6 {
+        if weapon_stage == 2 { weapon_patch(23, "PLSGB0") }
+        else {
+            weapon_patch(24, "PLSGA0")
+            if weapon_stage == 1 { weapon_patch(25, "PLSFA0") }
+        }
+        return
+    }
+    if equipped == 7 {
+        if weapon_stage == 1 {
+            weapon_patch(26, "BFGGB0")
+            weapon_patch(27, "BFGFA0")
+        } else { weapon_patch(28, "BFGGA0") }
+        return
+    }
     if equipped == 1 {
         if weapon_stage == 1 { weapon_patch(9, "PUNGB0") }
         else if weapon_stage == 2 { weapon_patch(10, "PUNGC0") }

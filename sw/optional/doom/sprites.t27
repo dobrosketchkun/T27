@@ -79,17 +79,23 @@ func draw_patch_at(thing, side, z, entry) {
     let end = 160 + (side - left + width) * 160 / z
     if end <= start || end <= 0 || start >= 320 { return }
 
-    if thing_sector[thing] < 0 { thing_sector[thing] = sector_at(thing_x[thing], thing_y[thing]) }
-    let sector = thing_sector[thing]
-    let kind = thing_kind[thing]
-    var anchor = floor_z[sector]
-    if (kind >= 49 && kind <= 53) || (kind >= 59 && kind <= 63) { anchor = ceiling_z[sector] - height }
+    // The projectile is composited at its actual depth and absolute
+    // height. It has no map record and uses the brightest palette row.
+    var anchor = missile_z
+    var shade = 0 var cycling = 0
+    if thing >= 0 {
+        if thing_sector[thing] < 0 { thing_sector[thing] = sector_at(thing_x[thing], thing_y[thing]) }
+        let sector = thing_sector[thing]
+        let kind = thing_kind[thing]
+        anchor = floor_z[sector]
+        if (kind >= 49 && kind <= 53) || (kind >= 59 && kind <= 63) { anchor = ceiling_z[sector] - height }
+        shade = clipped((255 - light[sector]) / 8 + z / 84, 0, 31)
+        cycling = monster_hp[thing] >= 0 && frame_count(kind) > 1
+    }
     let top = 200 + (eye - anchor - sprite_top[slot]) * 320 / z
     let bottom = top + height * 320 / z
     if bottom <= top || bottom <= 0 || top >= 400 { return }
-    let shade = clipped((255 - light[sector]) / 8 + z / 84, 0, 31)
     sprite_light = shade_table + shade * 768
-    let cycling = monster_hp[thing] >= 0 && frame_count(kind) > 1
     var x = clipped(start, 0, 320)
     while x < end && x < 320 {
         let opening = aperture(x, z)
@@ -104,7 +110,7 @@ func draw_patch_at(thing, side, z, entry) {
             let pixels = sprite_pixels[slot] + source * height * 3
             let out = canvas + (low * VIEW_W + x * 2) * 3
             remember_strip(x, low, high)
-            if projected[thing] == 0 { projected[thing] = 1 }
+            if thing >= 0 && projected[thing] == 0 { projected[thing] = 1 }
             if cycling { animated = 1 }
             sprite_span(out, high - low, (low - top) * height, height, bottom - top, pixels)
         }
@@ -164,10 +170,22 @@ func draw_sprites(forward, right) {
 
 func paint_sprites() {
     animated = 0
+    var shot_z = 0 var shot_side = 0
+    if heavy_weapon() && weapon_stage >= 2 {
+        let x = missile_x - camera_x let y = missile_y - camera_y
+        let fx = cosine[heading] let fy = cosine[modulo(heading - 4, 16)]
+        shot_z = (x * fx + y * fy) / 1024
+        shot_side = (x * fy - y * fx) / 1024
+    }
     var i = 0
     while i < visible_count {
+        if shot_z >= 8 && shot_z > visible_z[i] {
+            draw_patch_at(-1, shot_side, shot_z, projectile_patch())
+            shot_z = 0
+        }
         draw_thing(visible_id[i], visible_side[i], visible_z[i])
         i = i + 1
     }
+    if shot_z >= 8 { draw_patch_at(-1, shot_side, shot_z, projectile_patch()) }
     if health > 0 { draw_weapon() }
 }

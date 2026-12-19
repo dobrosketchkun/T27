@@ -135,20 +135,27 @@ func paint_footer() {
     if view_mode == 3 {
         var message = "W/S Move  A/D Turn  Space Use  J Fire  0 Reset"
         var heading_ink = text
-        if frozen { message = "Enemies paused    F Resume    J Fire" }
-        if equipped == 1 { message = "Fists    J Punch   2 Pistol   I Inventory" }
-        if equipped == 3 { message = "Shotgun    J Fire   2 Pistol   I Inventory" }
-        if equipped == 4 { message = "Chaingun    J Burst   2 Pistol   I Inventory" }
-        if equipped == 8 { message = "Chainsaw    J Saw   1 Fists   I Inventory" }
-            if textured == 0 { message = "Geometry    X Textures    0 Reset" }
+        var label = 0
+        if equipped != 2 || show_inventory || frozen {
+            label = weapon_label()
+            message = "J Fire   1-7 Switch   I Items"
+            if frozen { message = "J Fire   1-7 Switch   F Resume" }
+        }
+        if textured == 0 { label = 0 message = "Geometry    X Textures    0 Reset" }
         if health <= 0 || attacker >= 0 || hurt {
+            label = 0
             heading_ink = colour(255, 105, 74)
             if health <= 0 { message = "You died" }
             else if attacker >= 0 { message = attack_warning() }
             else { message = "Hit!   Take cover" }
         }
         fill(origin_x + 76, origin_y - 26, VIEW_W - 76, 26, paper)
-        draw_text(origin_x + 76, origin_y - 24, message, heading_ink, paper)
+        var offset = 76
+        if label {
+            draw_text(origin_x + offset, origin_y - 24, label, accent, paper)
+            offset = offset + 148
+        }
+        draw_text(origin_x + offset, origin_y - 24, message, heading_ink, paper)
     }
     if health <= 0 {
         draw_text(origin_x + 8, origin_y + VIEW_H + 6, "HP000    R Restart map    Esc Exit", colour(255, 92, 68), paper)
@@ -171,4 +178,15 @@ func paint_footer() {
     } else {
         draw_text(origin_x + 8, origin_y + VIEW_H + 6, "[ ] Level  V View  M Map  I Items  F Freeze  Esc", text, paper)
     }
+}
+
+func weapon_label() -> word {
+    if equipped == 1 { return "1 Fists" }
+    if equipped == 3 { return "3 Shotgun" }
+    if equipped == 4 { return "4 Chaingun" }
+    if equipped == 5 { return "5 Rockets" }
+    if equipped == 6 { return "6 Plasma" }
+    if equipped == 7 { return "7 BFG" }
+    if equipped == 8 { return "1 Chainsaw" }
+    return "2 Pistol"
 }

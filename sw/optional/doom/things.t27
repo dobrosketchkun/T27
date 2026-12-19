@@ -159,7 +159,9 @@ func sprite_index(thing) -> word {
         // Several monsters can fall together. Use two intermediate frames
         // during the flash and recoil, then leave the final pose in place.
         if is_falling(thing) {
-            let pose = resolve_frame(thing, last - 5 + weapon_stage * 2)
+            var stage = weapon_stage
+            if heavy_weapon() { stage = stage - 2 }
+            let pose = resolve_frame(thing, last - 5 + stage * 2)
             if pose { return pose }
         }
         return resolve_frame(thing, last)
@@ -179,10 +181,14 @@ func resolve_frame(thing, delta) -> word {
 }
 
 func lookup_frame(thing, name, delta) -> word {
-    let key = u32(name)
-    let frame = @(name + 12) + delta
     let view = bearing(camera_x - thing_x[thing], camera_y - thing_y[thing])
     let rotation = 49 + modulo(view - thing_angle[thing], 8)
+    return rotated_patch(name, delta, rotation)
+}
+
+func rotated_patch(name, delta, rotation) -> word {
+    let key = u32(name)
+    let frame = @(name + 12) + delta
     var i = sprite_head[modulo(key, 257)]
     while i > 0 {
         let p = lump_name(i)

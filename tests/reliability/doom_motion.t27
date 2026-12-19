@@ -120,7 +120,7 @@ func check_inventory() {
     give_item(5) give_item(38)
     if give_item(5) || give_item(38) { fail("duplicate key") }
     inventory_line(status)
-    if same_line(status, "HP200 AR200 B050 S008 R002 C040 B----r 1-3--6") == 0 { fail("inventory status") }
+    if same_line(status, "HP200 AR200 B050 S008 R002 C040 B----r -3-5-7") == 0 { fail("inventory status") }
     give_item(8) give_item(8)
     if capacity[0] != 400 || ammo[0] != 70 || capacity[3] != 600 || ammo[3] != 80 { fail("pack") }
     ammo[1] = 99
@@ -210,7 +210,7 @@ func finish_cycle() {
     var steps = 0
     while weapon_stage {
         weapon_due = 100
-        if advance_weapon(100) == 0 || steps >= 6 { fail("weapon stuck") }
+        if advance_weapon(100) == 0 || steps >= 10 { fail("weapon stuck") }
         steps = steps + 1
     }
 }
@@ -305,6 +305,50 @@ func check_burst_and_melee() {
     fire_weapon() finish_cycle()
     if monster_hp[0] >= 0 || ammo[0] || weapon_result != 3 { fail("chainsaw") }
     if select_weapon(1) == 0 || equipped != 1 { fail("toggle fists") }
+}
+
+func check_launchers() {
+    reset_inventory()
+    camera_x = -64 camera_y = 0 heading = 0
+    thing_count = 2
+    thing_x[0] = 200 thing_y[0] = 0 thing_sector[0] = 1
+    thing_x[1] = 200 thing_y[1] = 48 thing_sector[1] = 1
+    thing_kind[0] = 3001 thing_kind[1] = 3001
+    dropped[0] = 0 dropped[1] = 0
+    monster_hp[0] = 150 monster_hp[1] = 150
+    if select_weapon(5) || select_weapon(6) || select_weapon(7) { fail("unowned launcher") }
+    give_item(2003) give_item(2004) give_item(2006)
+    select_weapon(5)
+    fire_weapon()
+    if ammo[2] != 1 || weapon_stage != 1 || monster_hp[0] != 150 { fail("rocket launch") }
+    heading = 8
+    advance_weapon(weapon_due)
+    if missile_x != 96 || weapon_stage != 2 || monster_hp[0] != 150 { fail("rocket trajectory") }
+    advance_weapon(weapon_due)
+    if monster_hp[0] != 70 || monster_hp[1] != 100 || health != 100 { fail("rocket splash") }
+    finish_cycle()
+    heading = 0
+    ceiling_z[1] = 0
+    thing_x[0] = 16
+    fire_weapon() finish_cycle()
+    if health >= 100 || monster_hp[0] != 70 || ammo[2] { fail("rocket wall cover") }
+    fire_weapon()
+    if weapon_result != 4 || weapon_stage { fail("empty launcher") }
+    ceiling_z[1] = 92
+    select_weapon(6)
+    fire_weapon() finish_cycle()
+    if ammo[3] != 79 || monster_hp[0] != 45 || monster_hp[1] != 100 { fail("plasma") }
+    thing_x[0] = 200
+    select_weapon(7)
+    fire_weapon() finish_cycle()
+    if ammo[3] != 39 || monster_hp[0] >= 0 || monster_hp[1] >= 0 { fail("energy blast") }
+    fire_weapon()
+    if ammo[3] != 39 || weapon_result != 4 || weapon_stage { fail("partial cell cost") }
+    ammo[3] = 40
+    heading = 8
+    fire_weapon() finish_cycle()
+    if weapon_result != 1 || ammo[3] { fail("projectile expiry") }
+    reset_inventory()
 }
 
 func check_enemies() {
@@ -435,6 +479,7 @@ func main() {
     check_shotgun()
     check_drops()
     check_burst_and_melee()
+    check_launchers()
     check_enemies()
     check_alert_limit()
     puts("motion passed\n")

@@ -1,0 +1,107 @@
+// A launcher stays busy until its round has travelled and dissipated.
+// Stages 1..4 are muzzle flash, flight, impact and fade.
+var missile_x = 0
+var missile_y = 0
+var missile_z = 0
+var missile_fx = 0
+var missile_fy = 0
+var missile_heading = 0
+var missile_left = 0
+
+func heavy_weapon() -> word { return equipped >= 5 && equipped <= 7 }
+
+func launch_projectile() -> word {
+    var slot = 3 var cost = 1
+    if equipped == 5 { slot = 2 }
+    if equipped == 7 { cost = 40 }
+    if ammo[slot] < cost { weapon_result = 4 return 1 }
+    ammo[slot] = ammo[slot] - cost
+    missile_x = camera_x missile_y = camera_y
+    missile_z = floor_z[sector_at(camera_x, camera_y)] + 41
+    missile_heading = heading
+    missile_fx = cosine[heading] missile_fy = cosine[modulo(heading - 4, 16)]
+    missile_left = 1024
+    weapon_stage = 1 weapon_result = 0
+    return 1
+}
+
+// Reject cover between the blast and each target, including the player.
+func blast_damage(x, y, foot, radius, power) -> word {
+    let dx = x - missile_x let dy = y - missile_y
+    if dx * dx + dy * dy >= radius * radius || missile_z < foot || missile_z >= foot + 56 { return 0 }
+    var line = 0
+    while line < edge_count {
+        if ray_distance(line, missile_x, missile_y, dx, dy) >= 0 && stops_bullet(line, missile_z) { return 0 }
+        line = line + 1
+    }
+    return power * (radius - segment_length(dx, dy)) / radius
+}
+
+func detonate(target) {
+    weapon_result = 1
+    if equipped == 6 { hit_monster(target, 25) return }
+    var radius = 128 var power = 80
+    if equipped == 7 { radius = 256 power = 200 }
+    hit_monster(target, power)
+    var i = 0
+    while i < thing_count {
+        if monster_hp[i] > 0 && i != target {
+            let dx = thing_x[i] - missile_x let dy = thing_y[i] - missile_y
+            if dx * dx + dy * dy < radius * radius {
+                if thing_sector[i] < 0 { thing_sector[i] = sector_at(thing_x[i], thing_y[i]) }
+                let damage = blast_damage(thing_x[i], thing_y[i], floor_z[thing_sector[i]], radius, power)
+                if damage > 0 { hit_monster(i, damage) }
+            }
+        }
+        i = i + 1
+    }
+    if equipped == 5 {
+        let foot = floor_z[sector_at(camera_x, camera_y)]
+        damage_player(blast_damage(camera_x, camera_y, foot, radius, power))
+    }
+}
+
+func advance_projectile() -> word {
+    if weapon_stage == 4 { weapon_stage = 0 fall_count = 0 return 1 }
+    if weapon_stage == 3 { weapon_stage = 4 return 1 }
+    var step = 160
+    if equipped == 6 { step = 256 }
+    if step > missile_left { step = missile_left }
+    var target = trace_actor(missile_x, missile_y, missile_fx, missile_fy, missile_z, step)
+    var impact = target >= 0
+    if impact { step = shot_depth }
+    var wall = -1
+    var i = 0
+    while i < edge_count {
+        let d = ray_distance(i, missile_x, missile_y, missile_fx, missile_fy)
+        if d >= 0 && d <= step && stops_bullet(i, missile_z) {
+            wall = d step = d target = -1 impact = 1
+        }
+        i = i + 1
+    }
+    // Keep the impact on the near side of a wall for sight and clipping.
+    if wall >= 0 { step = clipped(wall - 2, 0, wall) }
+    missile_x = missile_x + missile_fx * step / 1024
+    missile_y = missile_y + missile_fy * step / 1024
+    missile_left = missile_left - step
+    if impact {
+        weapon_stage = 3
+        detonate(target)
+    } else if missile_left == 0 {
+        weapon_stage = 0 weapon_result = 1
+    } else { weapon_stage = 2 }
+    return 1
+}
+
+func projectile_patch() -> word {
+    if weapon_stage == 2 {
+        if equipped == 6 { return rotated_patch("PLSSA", 0, 48) }
+        if equipped == 7 { return rotated_patch("BFS1A", 0, 48) }
+        let view = bearing(camera_x - missile_x, camera_y - missile_y)
+        return rotated_patch("MISLA", 0, 49 + modulo(view - missile_heading / 2, 8))
+    }
+    let pose = weapon_stage - 3
+    if equipped == 6 { return rotated_patch("PLSEA", pose, 48) }
+    if equipped == 7 { return rotated_patch("BFE1A", pose, 48) }
+    return rotated_patch("MISLB", pose, 48)
+}

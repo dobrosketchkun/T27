@@ -77,7 +77,7 @@ func main() {
         let running = enemies_enabled() && animated
         if running { delay = animation_delay(ticks()) }
         if enemies_enabled() && alert_count { delay = clipped(enemy_due - ticks(), 1, delay) }
-        if weapon_stage { delay = clipped(weapon_due - ticks(), 1, delay) }
+        if weapon_stage && view_mode == 3 && textured { delay = clipped(weapon_due - ticks(), 1, delay) }
         var ready = wait_event(event, delay)
         var changed = 0
         var fired = 0
@@ -99,7 +99,7 @@ func main() {
         if changed < 0 { break }
         let stamp = ticks()
         var weapon_change = fired
-        if fired == 0 { weapon_change = advance_weapon(stamp) }
+        if fired == 0 && view_mode == 3 && textured { weapon_change = advance_weapon(stamp) }
         var enemy_change = 0
         if enemies_enabled() == 0 { reset_enemies() }
         else if alert_count && stamp >= enemy_due { enemy_change = enemy_turn() }
@@ -111,7 +111,7 @@ func main() {
             acquire_enemies()
         } else if enemy_change || (weapon_change && view_mode == 3 && textured) ||
                   (running && stamp >= refresh_after && next != animation_phase) {
-            if fired || enemy_change || (weapon_change && equipped == 4) { paint_footer() }
+            if fired || enemy_change || (weapon_change && (equipped == 4 || heavy_weapon())) { paint_footer() }
             animation_phase = next
             animate_scene()
             let done = ticks()
