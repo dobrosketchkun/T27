@@ -147,11 +147,9 @@ func schedule_enemies(stamp) {
     moved_enemy = 0
 }
 
-// Direct pursuit only. Two short substeps keep a blocking line from
-// being skipped and let a monster stop before overlapping the player.
-func enemy_position(i, x, y) -> word {
+// Check landing pads like ordinary positions, allowing a change of height.
+func enemy_clear(i, x, y, foot) -> word {
     let radius = solid_radius(thing_kind[i])
-    let foot = floor_z[thing_sector[i]]
     let dest = sector_at(x, y)
     let base = floor_z[dest]
     if base > foot + 24 || base < foot - 24 || ceiling_z[dest] - base < 56 { return 0 }
@@ -177,17 +175,51 @@ func enemy_position(i, x, y) -> word {
         }
         j = j + 1
     }
-    thing_x[i] = x thing_y[i] = y thing_sector[i] = dest
+    return 1
+}
+
+// 0 blocked, 1 stepped, 2 teleported. Never take the second pursuit
+// substep in the old direction after arriving on a landing pad.
+func enemy_position(i, x, y) -> word {
+    if enemy_clear(i, x, y, floor_z[thing_sector[i]]) == 0 { return 0 }
+    let sx = thing_x[i] let sy = thing_y[i]
+    var j = 0
+    while j < edge_count {
+        let action = edge_action[j]
+        if (action == 39 || action == 97 || action == 125 || action == 126) &&
+           ray_distance(j, sx, sy, x - sx, y - sy) > 0 {
+            let marker = teleport_marker(j, sx, sy)
+            if marker >= 0 && enemy_clear(i, thing_x[marker], thing_y[marker], floor_z[thing_sector[marker]]) {
+                thing_x[i] = thing_x[marker] thing_y[i] = thing_y[marker]
+                thing_sector[i] = thing_sector[marker] thing_angle[i] = thing_angle[marker]
+                if action == 39 || action == 125 { edge_action[j] = 0 }
+                cached_things = -1
+                return 2
+            }
+        }
+        j = j + 1
+    }
+    thing_x[i] = x thing_y[i] = y thing_sector[i] = sector_at(x, y)
     cached_things = -1
     return 1
+}
+
+func chase_step(i, dx, dy) -> word {
+    let x = thing_x[i] let y = thing_y[i]
+    let step = enemy_position(i, x + dx, y + dy)
+    if step || dx == 0 || dy == 0 { return step }
+    let slide = enemy_position(i, x + dx, y)
+    if slide { return slide }
+    return enemy_position(i, x, y + dy)
 }
 
 func pursue(i) -> word {
     let length = segment_length(camera_x - thing_x[i], camera_y - thing_y[i])
     let dx = (camera_x - thing_x[i]) * 14 / length
     let dy = (camera_y - thing_y[i]) * 14 / length
-    if enemy_position(i, thing_x[i] + dx, thing_y[i] + dy) == 0 { return 0 }
-    if distance_squared(i) > 72 * 72 { enemy_position(i, thing_x[i] + dx, thing_y[i] + dy) }
+    let step = chase_step(i, dx, dy)
+    if step != 1 { return step }
+    if distance_squared(i) > 72 * 72 { chase_step(i, dx, dy) }
     return 1
 }
 

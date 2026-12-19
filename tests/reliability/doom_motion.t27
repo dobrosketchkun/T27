@@ -612,6 +612,17 @@ func check_teleports() {
     edge_action[0] = 97
     walk(32)
     if teleported == 0 || edge_action[0] != 97 { fail("repeat teleport") }
+    thing_kind[0] = 3002 monster_hp[0] = 150
+    thing_x[0] = -8 thing_y[0] = 0 thing_sector[0] = 0
+    edge_action[0] = 125
+    if enemy_position(0, 6, 0) != 1 || edge_action[0] != 125 { fail("occupied monster pad") }
+    camera_x = 128
+    if enemy_position(0, -8, 0) != 1 { fail("monster back crossing") }
+    if pursue(0) != 2 || thing_x[0] != 256 || thing_y[0] != 16 ||
+       thing_angle[0] != 3 || edge_action[0] { fail("monster jump") }
+    thing_x[0] = -8 thing_y[0] = 0 thing_sector[0] = 0 edge_action[0] = 126
+    if pursue(0) != 2 || edge_action[0] != 126 { fail("repeat monster jump") }
+    thing_count = 0
 }
 
 func check_stairs() {
