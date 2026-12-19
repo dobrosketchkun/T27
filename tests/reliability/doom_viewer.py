@@ -282,6 +282,25 @@ def check_computer(rom, disk, palette):
                 "HP103 AR006 B031 S020 R000 C000 ------ -3----")
 
 
+def check_anomaly(rom, disk, palette):
+    from tfont.reader import read
+
+    path = (
+        # Lower the wall, pick up the shotgun and shells and ride the lift.
+        " 4w2a9w2d5w4a18w 9w4a17w6d4w4d2w2a13w2aw2a46w 3w.."
+        # Select the shotgun and kill both barons at close range.
+        "6w2a5w2d3.15j6d5w4a5w2a15j"
+        # Cross the lowered wall, build the stairs and resume in the trap.
+        "6a2w4d2w2d48w2a3w2aw4d ..4d3w4a23wf"
+    )
+    screenshot(rom, disk, palette, "E1M8", route_keys(path), "anomaly", frames=10500)
+    shot = do.BUILD / "anomaly.ppm"
+    font = ROOT / "sw/font/screen.tfont"
+    assert read(shot, font, at=(128, 90), size=(16, 1)) == ["Episode complete"]
+    status, = read(shot, font, at=(60, 520), size=(51, 1))
+    assert 0 < int(status[2:5]) <= 10 and "B050 S038" in status, status
+
+
 def check_nuclear_plant(rom, disk, palette):
     """Collect the red card, use the lock and fight through both ambushes."""
     from tfont.reader import read
@@ -426,15 +445,21 @@ def main():
     parser.add_argument("--pistol", action="store_true", help="test the classic E2M5 doorway encounter")
     parser.add_argument("--enemies", action="store_true", help="test E2M5 damage, death and restart")
     parser.add_argument("--weapons", action="store_true", help="test drops and weapon selection on E2M5")
-    parser.add_argument("--progression", action="store_true", help="walk E1M1 and exit into E1M2")
-    parser.add_argument("--command", action="store_true", help="walk E1M4 and exit into E1M5")
-    parser.add_argument("--military", action="store_true", help="walk E1M9 and exit into E1M4")
-    parser.add_argument("--lab", action="store_true", help="walk E1M5 and exit into E1M6")
-    parser.add_argument("--central", action="store_true", help="walk E1M6 and exit into E1M7")
-    parser.add_argument("--computer", action="store_true", help="walk E1M7 and exit into E1M8")
-    parser.add_argument("--plant", action="store_true", help="walk E1M2 and exit into E1M3")
     parser.add_argument("--teleport", action="store_true", help="compare E2M1 teleport with its destination")
-    parser.add_argument("--refinery", action="store_true", help="walk both E1M3 exits")
+    parser.add_argument("--episode", action="store_true", help="run every Episode 1 route from a fresh start")
+    routes = {
+        "progression": ("E1M1", check_progression),
+        "plant": ("E1M2", check_nuclear_plant),
+        "refinery": ("both E1M3 exits", check_refinery),
+        "military": ("E1M9", check_military),
+        "command": ("E1M4", check_command),
+        "lab": ("E1M5", check_lab),
+        "central": ("E1M6", check_central),
+        "computer": ("E1M7", check_computer),
+        "anomaly": ("E1M8 through episode completion", check_anomaly),
+    }
+    for flag, (description, _) in routes.items():
+        parser.add_argument("--" + flag, action="store_true", help="walk " + description)
     args = parser.parse_args()
     do.require_conda_env()
     if not do.build_tag:
@@ -449,8 +474,8 @@ def main():
     assert doom.check_ok(output) and rows == [" ".join(map(str, row)) for row in expected], output
     print("ok", len(rows), "maps and starting sectors", flush=True)
     check_errors(rom, disk, raw)
-    if any((args.screens, args.pistol, args.enemies, args.weapons, args.progression,
-            args.command, args.military, args.lab, args.central, args.computer, args.plant, args.teleport, args.refinery)):
+    selected = [check for flag, (_, check) in routes.items() if args.episode or getattr(args, flag)]
+    if selected or args.screens or args.pistol or args.enemies or args.weapons or args.teleport:
         _, count, offset = struct.unpack_from("<4sII", raw)
         lumps = {n.rstrip(b"\0"): p for p, _, n in struct.iter_unpack(
             "<II8s", raw[offset:offset + count * 16])}
@@ -458,22 +483,8 @@ def main():
         palette = set(struct.iter_unpack("BBB", raw[p:p + 768]))
         if args.teleport:
             check_teleport(rom, disk, palette, raw)
-        if args.refinery:
-            check_refinery(rom, disk, palette)
-        if args.command:
-            check_command(rom, disk, palette)
-        if args.military:
-            check_military(rom, disk, palette)
-        if args.lab:
-            check_lab(rom, disk, palette)
-        if args.central:
-            check_central(rom, disk, palette)
-        if args.computer:
-            check_computer(rom, disk, palette)
-        if args.plant:
-            check_nuclear_plant(rom, disk, palette)
-        if args.progression:
-            check_progression(rom, disk, palette)
+        for check in selected:
+            check(rom, disk, palette)
         if args.weapons:
             check_weapons(rom, disk, palette, raw)
         if args.enemies:

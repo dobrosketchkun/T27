@@ -51,7 +51,7 @@ nor its data is installed on the normal desktop disk.
 You start with fists, a pistol and 50 bullets. Walk over a weapon to
 collect it, then press its number to equip it. Press J once per attack.
 Let the current attack finish before switching or firing again. F pauses
-enemies while leaving movement, pickups and weapon controls available.
+enemies and floor damage while leaving movement, pickups and weapon controls available.
 
 | Key | Weapon | Cost per attack | Guest combat rules |
 | --- | --- | --- | --- |
@@ -212,6 +212,18 @@ from the east and stand against the ledge. Go south, unlock the blue
 door and loop around to the back of the switch room. Press the switch,
 return to the east passage and follow it to the exit.
 
+In E1M8, lower the wall ahead, then collect the shotgun and shell boxes
+in the west alcove. Ride the north lift and defeat both barons. The
+arena wall drops after the second kill. Go north, use the switch west
+of the stairs and climb to the teleporter. If you paused combat with F,
+resume in the final room. At 10 health or less the episode ends.
+Press R to replay the map, brackets to change maps or Esc to leave.
+
+Sector types 7, 5 and 4/16 inflict 5, 10 and 20 damage respectively
+once a second, subject to armour. Sector 11 also deals 20 and triggers
+the ending. Changing views or pressing F suspends the timer. A slow
+redraw cannot cause a burst of accumulated damage.
+
 Teleporters work from the front side. You arrive facing the direction
 of the destination marker. An occupied or low landing leaves you on
 the source map at the crossing and keeps a one-shot trigger available.
@@ -242,7 +254,7 @@ floor actions rise in increments of up to 16 units per redraw, at least
 100 ms apart. Other floor changes and doors still move instantly.
 Doors stay open until reload. Permanent changes show a pressed
 switch when a matching SW2 texture exists. Monster teleportation, crushers,
-boss triggers, intermissions, sound and saves remain unsupported.
+other boss triggers, intermissions, sound and saves remain unsupported.
 Some later maps cannot yet be completed.
 Lighting, sky projection and texture alignment are
 approximations. Masked middle textures are omitted.
@@ -392,3 +404,7 @@ ammunition and cleared keys after using the exit.
 ```powershell
 & $python tests/reliability/doom_viewer.py --military --command --lab --central --computer
 ```
+
+Use `--anomaly` to check the final room and completion message or
+`--episode` to run all nine maps including both E1M3 exits. Each replay
+starts separately. The E1M8 replay resumes combat after teleporting.
