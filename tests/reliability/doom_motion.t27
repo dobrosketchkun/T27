@@ -536,6 +536,41 @@ func check_teleports() {
     if teleported == 0 || edge_action[0] != 97 { fail("repeat teleport") }
 }
 
+func check_stairs() {
+    // Three sectors in sequence, plus a cycle back to the start.
+    sector_count = 3 edge_count = 3
+    edge_side[4] = 2 edge_side[5] = 0
+    sector_tag[0] = 37 sector_tag[1] = 0 sector_tag[2] = 0
+    var i = 0
+    while i < 3 {
+        floor_z[i] = 0 ceiling_z[i] = 128
+        var j = 0
+        while j < 8 { flat_names[i * 16 + j] = 65 j = j + 1 }
+        i = i + 1
+    }
+    edge_action[0] = 8 edge_tag[0] = 37
+    cross_line(0, 8)
+    if edge_action[0] || rise_due == 0 || advance_floors(rise_due - 1) { fail("early stairs") }
+    advance_floors(rise_due)
+    if floor_z[0] != 8 || floor_z[1] != 16 || floor_z[2] != 16 || rise_due == 0 { fail("stair motion") }
+    advance_floors(rise_due)
+    if floor_z[2] != 24 || rise_due { fail("stair end") }
+    flat_names[16] = 66
+    if build_stairs(37, 8) == 0 || rising[1] { fail("stair boundary") }
+    advance_floors(rise_due)
+    sector_tag[1] = 38 edge_tag[0] = 38 edge_action[0] = 20
+    floor_z[0] = 72 floor_z[2] = 49
+    flat_id[2] = 123
+    if use_switch(0, 20) == 0 || edge_action[0] || flat_id[2] != -1 ||
+       flat_names[16] != 65 || rise_to[1] != 49 { fail("next higher floor") }
+    if raise_floor(1, 72) { fail("busy floor") }
+    while rise_due { advance_floors(rise_due) }
+    if floor_z[1] != 49 || raise_floor(1, 73) { fail("floor clearance") }
+    light[0] = 160 light[1] = 160 edge_action[0] = 35
+    cross_line(0, 35)
+    if light[0] != 160 || light[1] != 35 || edge_action[0] { fail("tagged lights") }
+}
+
 func check_specials() {
     pending_exit = 0
     camera_x = -32 camera_y = 0 heading = 0
@@ -682,6 +717,7 @@ func main() {
     check_gun_switch()
     check_teleports()
     check_switch_texture()
+    check_stairs()
     puts("motion passed\n")
     exit(0)
 }

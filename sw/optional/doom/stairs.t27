@@ -1,0 +1,94 @@
+// Rising floors share a clock. Store the destination separately from
+// target_z, which another switch may reuse before this motion finishes.
+var rise_to[MAX_SECTORS]
+var rise_due = 0
+var rising[MAX_SECTORS]
+var stair_next[MAX_SECTORS]
+
+func raise_floor(i, height) -> word {
+    if rising[i] || lift_due[i] || height <= floor_z[i] ||
+       ceiling_z[i] - height < PLAYER_HEIGHT { return 0 }
+    rise_to[i] = height
+    rising[i] = 1
+    if rise_due == 0 { rise_due = ticks() + 100 }
+    return 1
+}
+
+func advance_floors(stamp) -> word {
+    if rise_due == 0 || stamp < rise_due { return 0 }
+    rise_due = 0
+    var i = 0
+    while i < sector_count {
+        if rising[i] {
+            floor_z[i] = floor_z[i] + 16
+            if floor_z[i] >= rise_to[i] {
+                floor_z[i] = rise_to[i]
+                rising[i] = 0
+            } else { rise_due = stamp + 100 }
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+// Stairs follow front-to-back boundaries with matching floor textures.
+// Link in reverse order so the first matching linedef wins. A sector
+// already rising terminates a retraced path or a malformed cycle.
+func build_stairs(tag, step) -> word {
+    if tag == 0 { return 0 }
+    var i = 0
+    while i < sector_count { stair_next[i] = -1 i = i + 1 }
+    i = edge_count
+    while i > 0 {
+        i = i - 1
+        let front = edge_side[i * 2] let back = edge_side[i * 2 + 1]
+        if front < side_count && back < side_count {
+            let a = side_sector[front] let b = side_sector[back]
+            if a != b && name_equal(flat_names + a * 48, flat_names + b * 48) {
+                stair_next[a] = b
+            }
+        }
+    }
+    var changed = 0
+    while i < sector_count {
+        if sector_tag[i] == tag {
+            var s = i
+            var height = floor_z[s] + step
+            while s >= 0 && raise_floor(s, height) {
+                changed = 1
+                height = height + step
+                s = stair_next[s]
+            }
+        }
+        i = i + 1
+    }
+    return changed
+}
+
+func copy_floor(dest, source) {
+    var j = 0
+    while j < 8 {
+        flat_names[dest * 16 + j] = flat_names[source * 16 + j]
+        j = j + 1
+    }
+    flat_id[dest * 2] = -1
+}
+
+// Sample all neighbours before scheduling any movement. Type 20 also
+// changes the floor to the texture on the front of the activating switch.
+func raise_next(edge, change_flat) -> word {
+    let tag = edge_tag[edge]
+    let front = edge_side[edge * 2]
+    if tag == 0 || front >= side_count { return 0 }
+    let initial = sample_neighbours(NEXT_FLOOR)
+    var i = 0
+    var changed = 0
+    while i < sector_count {
+        if sector_tag[i] == tag && target_z[i] != initial && raise_floor(i, target_z[i]) {
+            if change_flat { copy_floor(i, side_sector[front]) }
+            changed = 1
+        }
+        i = i + 1
+    }
+    return changed
+}

@@ -51,11 +51,11 @@ func load_geometry(base) {
     let sectors = records(base + 8, "SECTORS", 26, MAX_SECTORS)
     var i = 0
     sector_count = sectors
-    next_lift = 0
+    next_lift = 0 rise_due = 0
     while i < sectors {
         let sector = bytes_at + i * 78
         sector_tag[i] = u16(sector + 72)
-        lift_due[i] = 0
+        lift_due[i] = 0 rising[i] = 0
         floor_z[i] = s16(sector)
         ceiling_z[i] = s16(sector + 6)
         light[i] = u16(sector + 60)
