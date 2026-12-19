@@ -1,0 +1,83 @@
+// Versioned guest-word file. The launcher keeps separate disks per IWAD.
+// The checksum detects incomplete or corrupted files, not hostile edits.
+const SLOT_VERSION = 1
+const SLOT_HEADER = 6
+
+func slot_sum(which, count) -> word {
+    var value = which + 1
+    var i = 0
+    while i < count {
+        value = (value * 31 + @(saved_data + i * 3)) % 2147483647
+        i = i + 1
+    }
+    return value
+}
+
+func store_slot() -> word {
+    let count = (saved_cursor - saved_data) / 3
+    var header[SLOT_HEADER]
+    header[0] = 270027 header[1] = SLOT_VERSION header[2] = wad_size
+    header[3] = saved_map header[4] = count header[5] = slot_sum(saved_map, count)
+    let temp = "/apps/doom.tmp"
+    let fd = open(temp, OPEN_WRITE)
+    if fd < 0 { return 0 }
+    var ok = write(fd, header, SLOT_HEADER) == SLOT_HEADER
+    var done = 0
+    while ok && done < count {
+        let n = write(fd, saved_data + done * 3, count - done)
+        if n <= 0 { ok = 0 }
+        else { done = done + n }
+    }
+    if close(fd) < 0 { ok = 0 }
+    if ok == 0 || rename(temp, "/apps/doom.sav") < 0 { delete(temp) return 0 }
+    return sync() >= 0
+}
+
+func read_slot(fd, dest, count) -> word {
+    var done = 0
+    while done < count {
+        let n = read(fd, dest + done * 3, count - done)
+        if n <= 0 { return -1 }
+        done = done + n
+    }
+    return 0
+}
+
+// Run once at startup, before loading the requested starting map.
+// Check layout against the original map, never against file-supplied counts.
+func decode_slot(fd) -> word {
+    var header[SLOT_HEADER]
+    if read_slot(fd, header, SLOT_HEADER) < 0 || header[0] != 270027 ||
+       header[1] != SLOT_VERSION || header[2] != wad_size { return 0 }
+    let which = header[3] let count = header[4]
+    if which < 0 || which >= map_count || count < FIXED_WORDS || count > SLOT_LIMIT { return 0 }
+    reserve_slot()
+    var extra[1]
+    if read_slot(fd, saved_data, count) < 0 || read(fd, extra, 1) != 0 ||
+       slot_sum(which, count) != header[5] { return 0 }
+    load_map(which)
+    if count != FIXED_WORDS + edge_count + side_count * 3 + thing_count * 6 + sector_count * 25 { return 0 }
+    let angle = @(saved_data + 6) let weapon = @(saved_data + 21)
+    if angle < 0 || angle >= 16 || weapon < 1 || weapon > 8 { return 0 }
+    let kinds = saved_data + (35 + edge_count + side_count * 3 + thing_count * 3) * 3
+    var i = 0
+    while i < thing_count {
+        let k = @(kinds + i * 3)
+        if k < 0 || k > 3006 { return 0 }
+        i = i + 1
+    }
+    let bolt = saved_data + (count - 8) * 3
+    if @bolt && (throws_bolt(@bolt) == 0 || (@(bolt + 12) == 0 && @(bolt + 15) == 0)) { return 0 }
+    saved_map = which
+    return 1
+}
+
+func open_slot() -> word {
+    persistent = 1
+    let fd = open("/apps/doom.sav", OPEN_READ)
+    if fd < 0 { return 0 }
+    let loaded = decode_slot(fd)
+    close(fd)
+    if loaded { return 1 }
+    return -1
+}

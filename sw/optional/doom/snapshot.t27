@@ -1,4 +1,4 @@
-// One in-memory checkpoint, owned by this guest process. Reload the
+// One checkpoint with optional persistence on the play disk. Reload the
 // immutable map data from the same WAD before restoring mutable state.
 // No disk paths, texture cache pointers or absolute clock times are saved.
 var saved_map = -1
@@ -72,19 +72,36 @@ func snapshot_level() {
     next_lift = snapshot_value(next_lift)
 }
 
+const FIXED_WORDS = 45
+const SLOT_LIMIT = FIXED_WORDS + MAX_EDGES + MAX_SIDES * 3 + 8192 * 6 + MAX_SECTORS * 25
+var persistent = 0
+
+func reserve_slot() {
+    if saved_data == 0 { saved_data = alloc(SLOT_LIMIT * 3) }
+}
+
+func snapshot_bolt() {
+    bolt_kind = snapshot_value(bolt_kind)
+    bolt_x = snapshot_value(bolt_x)
+    bolt_y = snapshot_value(bolt_y)
+    bolt_z = snapshot_value(bolt_z)
+    bolt_dx = snapshot_value(bolt_dx)
+    bolt_dy = snapshot_value(bolt_dy)
+    bolt_left = snapshot_value(bolt_left)
+    bolt_impact = snapshot_value(bolt_impact)
+    if restoring { bolt_due = ticks() + 120 }
+}
+
 func save_checkpoint() {
     if weapon_stage { exit_message = "Finish firing before saving" return }
-    if saved_data == 0 {
-        // 35 player words, two lift clock words, and the maximum extent
-        // of each variable-length section. Reuse the slot on every save.
-        let words = 37 + MAX_EDGES + MAX_SIDES * 3 + 8192 * 6 + MAX_SECTORS * 25
-        saved_data = alloc(words * 3)
-    }
+    reserve_slot()
     saved_map = current_map
     restoring = 0 saved_cursor = saved_data
     snapshot_player()
     snapshot_level()
+    snapshot_bolt()
     exit_message = "Checkpoint saved    L Restore"
+    if persistent && store_slot() == 0 { exit_message = "Disk save failed    L restores RAM" }
 }
 
 func load_checkpoint() {
@@ -95,6 +112,7 @@ func load_checkpoint() {
     restoring = 1 saved_cursor = saved_data
     snapshot_player()
     snapshot_level()
+    snapshot_bolt()
     restoring = 0
     // Rebuild both work lists and let the next paint reacquire enemies.
     // The relative lift clock preserves time remaining at the bottom.

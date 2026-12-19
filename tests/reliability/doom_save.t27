@@ -1,0 +1,31 @@
+func main() {
+    open_wad()
+    index_maps()
+    load_palette()
+    var mode[16]
+    arg(1, mode, 16)
+    let status = open_slot()
+    if same_line(mode, "bad") {
+        if status != -1 || saved_map >= 0 { fail("invalid slot accepted") }
+    } else if same_line(mode, "save") {
+        if status != 0 { fail("unexpected save") }
+        load_map(1)
+        fit_map() reset_camera()
+        give_weapon(2001)
+        save_checkpoint()
+        heading = 11 health = 46
+        bolt_kind = 3001 bolt_dx = 64 bolt_left = 7
+        save_checkpoint()
+        if same_line(exit_message, "Checkpoint saved    L Restore") == 0 { fail("writing save") }
+    } else {
+        if status != 1 { fail("missing save") }
+        load_map(0)
+        fit_map() reset_camera()
+        load_checkpoint()
+        if current_map != 1 || weapons[0] == 0 || heading != 11 || health != 46 ||
+           bolt_kind != 3001 || bolt_dx != 64 || bolt_left != 7 { fail("restore") }
+    }
+    close(wad_fd)
+    puts("slot passed\n")
+    exit(0)
+}

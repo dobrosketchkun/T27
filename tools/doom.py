@@ -1,6 +1,7 @@
 """Build and run the optional T27 WAD viewer on a separate disk."""
 
 import argparse
+import hashlib
 from pathlib import Path
 import re
 import subprocess
@@ -37,6 +38,23 @@ def build(wad):
     return rom, disk
 
 
+def play_disk(wad):
+    """Keep play sessions isolated from verification builds and other WADs."""
+    return ROOT / "_local" / "doom-saves" / (hashlib.sha256(wad).hexdigest() + ".timg")
+
+
+def carry_save(disk, previous):
+    """Import only the guest checkpoint into the newly built disk."""
+    if not previous.exists():
+        return
+    apps = mkimage.read_tree(previous.read_bytes())[mkimage.ADDED][1]
+    if "doom.sav" in apps:
+        entry = apps["doom.sav"]
+        if entry[0] != "file" or entry[2] or len(entry[1]) > 600000:
+            raise mkimage.ImageError("invalid checkpoint entry")
+        disk.write_bytes(mkimage.install(disk.read_bytes(), "doom.sav", entry[1], False))
+
+
 def check_ok(output):
     return (b"WAD check passed" in output.splitlines()
             and b"bye" in output.splitlines()
@@ -61,7 +79,12 @@ def main():
     if args.wad.stat().st_size > 60_000_000:
         parser.error("IWAD exceeds the optional disk budget")
     try:
-        rom, disk = build(args.wad.read_bytes())
+        wad = args.wad.read_bytes()
+        rom, disk = build(wad)
+        if not args.check and not args.build_only:
+            previous = play_disk(wad)
+            previous.parent.mkdir(parents=True, exist_ok=True)
+            carry_save(disk, previous)
     except mkimage.ImageError as exc:
         parser.error(str(exc))
     print(f"Local disk {disk}", flush=True)
@@ -75,8 +98,9 @@ def main():
         sys.stdout.buffer.write(run.stdout)
         return run.returncode or int(not check_ok(run.stdout))
     print("W/S move, A/D turn, Space uses doors, switches and exits, 1-7 weapons, J fire, I inventory, "
-          "F pause enemies, R restart after death, M map, V first person, Esc exits.", flush=True)
-    return subprocess.run([str(do.FAST_GUI), *flags], input=f"doom {args.map}\n".encode()).returncode
+          "F pause enemies, K save, L restore, R restart after death, M map, V first person, Esc exits.", flush=True)
+    flags.extend(["--disk-out", str(previous)])
+    return subprocess.run([str(do.FAST_GUI), *flags], input=f"doom {args.map} persist\n".encode()).returncode
 
 
 if __name__ == "__main__":

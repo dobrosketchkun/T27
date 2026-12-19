@@ -14,7 +14,13 @@ func main() {
         while which < map_count && named(maps[which], name) == 0 { which = which + 1 }
         if which >= map_count { fail("unknown episode map") }
     }
+    var mode[16]
+    arg(2, mode, 16)
+    var slot = 0
+    if same_line(mode, "persist") { slot = open_slot() }
     load_map(which)
+    if slot < 0 { exit_message = "Invalid save ignored" }
+    if slot > 0 { exit_message = "L Restore saved game" }
     fit_map()
     reset_camera()
     canvas = alloc(VIEW_W * VIEW_H * 3)
