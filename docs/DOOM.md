@@ -14,12 +14,18 @@ root in PowerShell, with the project's usual Python environment:
 $python = 'C:/anaconda3/envs/general_env_2/python.exe'
 & $python tools/doom.py
 & $python tools/doom.py _local/DOOM.WAD --map E2M1
+& $python tools/doom.py --sound
 ```
 
 The first command uses `_local/DOOM.WAD` and starts at E1M1. The second
 chooses a file and a starting map. The launcher types the command in the
 guest shell. Allow time for the initial texture loads. If you exit to that
-shell, type `doom E1M1` to start again.
+shell, type `doom E1M1 persist` to start again with disk saves.
+
+On Windows, the third command enables effects. The launcher decodes the
+IWAD's DMX samples in memory and listens on a temporary loopback port.
+The guest sends effect names over the modem. Only one effect plays at
+a time. Music is unsupported. The default launch leaves audio disabled.
 
 | Input | Action |
 | --- | --- |
@@ -36,8 +42,9 @@ shell, type `doom E1M1` to start again.
 | X | Toggle textured scenery with sprites and flat geometry |
 | I | Switch the first-person footer between inventory and controls |
 | F | Pause or resume enemies and idle animation |
-| K / L | Save / restore one checkpoint for this session |
+| K / L | Save / restore one checkpoint |
 | R | Restart after death or replay after episode completion |
+| N | Start the next available episode after finishing one |
 | P / T | Palette / title picture |
 | Esc or Q | Exit the viewer |
 
@@ -52,8 +59,17 @@ nor its data is installed on the normal desktop disk.
 Press K in textured first person between shots to replace the checkpoint.
 Press L to restore it, including after death or changing maps. It keeps
 the player, inventory, remaining power-up seconds, actors, pickups,
-switches and moving sectors. Enemy alerts restart when you return.
-Closing the guest clears the checkpoint.
+switches, moving sectors and an enemy projectile in flight. Enemy alerts
+restart when you return.
+
+The launcher keeps a play disk at `_local/doom-saves/<SHA-256 of IWAD>.timg`.
+Exit the emulator normally to keep changes. On the next launch with the
+same IWAD it copies only `/apps/doom.sav` into the freshly built disk.
+Press L to resume. The guest checks the format version, length and checksum.
+A failed disk write leaves the in-memory checkpoint available. The play
+disk contains game data, so keep it private. A plain guest command such
+as `doom E1M1` keeps the checkpoint in memory for that session only.
+`--check` and `--build-only` leave the play disk alone.
 
 ## Weapons
 
@@ -101,11 +117,17 @@ pending attacks. Returning to live play lets visible monsters alert again.
 
 The group takes turns. Watch the red warning above the view. You have
 at least 1.5 guest seconds to get behind cover or kill the attacker.
-The guest checks line of sight again when the attack lands. Ranged
-monsters attack from where they stand. Demons, spectres and lost souls
+The guest checks line of sight again when the attacker fires. Imps,
+barons and cacodemons throw fireballs at range. Cyberdemons fire rockets.
+Move out of the flight path or get behind a wall. Even killing the
+shooter leaves the projectile in flight. Enemies share one projectile
+slot, independent of yours. Other ranged attacks deal instant damage.
+
+Ranged monsters attack from where they stand. Demons, spectres and lost souls
 move directly toward you and can strike within 72 units. Back away to
 dodge them. Their movement checks walls, monster barriers, other solid
-objects and elevation changes. They cannot navigate around obstacles.
+objects and elevation changes. They can slide along a
+wall or cross a teleport line but cannot plan a route around obstacles.
 
 A hit costs 10 to 35 points before armour. Green armour and armour
 bonuses absorb a third of the damage, blue armour half, rounded down
@@ -114,8 +136,8 @@ the health lost. At zero health, R reloads the current map and resets
 your position, health, inventory, enemies, pickups and doors. Esc exits.
 
 This is a simplified encounter model. It uses eye-level sight checks,
-direct damage and a shared attack timer. Monsters do not fire travelling
-projectiles, open doors, hear distant shots or fight each other.
+a shared attack timer and direct hits for enemy rockets. Monsters do
+not open doors, hear distant shots or fight each other.
 
 ## Inventory
 
@@ -187,7 +209,8 @@ the scene and processing the input do not use up the wait.
 | Raise and copy the switch-side floor texture | 20 | 22 |
 | Dim tagged sectors | | 35 |
 | Lower pillar and raise ring to match surrounding floor | 9 | |
-| Player teleport, once / repeat | | 39 / 97 |
+| Player or monster teleport, once / repeat | | 39 / 97 |
+| Monster-only teleport, once / repeat | | 125 / 126 |
 | Exit / secret exit | 11 / 51 | 52 / 124 |
 
 On E1M2, head east for the red card, then return west through the
@@ -261,6 +284,8 @@ press W 17 times, A four times, then W twice.
 Exits look up the next map by name. Secret exits lead to M9, which
 returns to M4, M6, M7 or M3 in episodes 1 through 4 respectively.
 An ordinary exit on M8 displays an episode completion message.
+Press N to start the next episode with a fresh inventory when available.
+R restarts the current map.
 An unavailable destination leaves you on the current map.
 
 ## Scope and limits
@@ -293,9 +318,8 @@ switch when a matching SW2 texture exists.
 In E2M8 and E3M8, defeating the last cyberdemon or spider mastermind
 respectively ends the episode. In E4M6, the last cyberdemon opens
 the tagged doors. In E4M8, the last spider mastermind lowers the exit
-floor. Monster teleportation, crushers, intermissions, sound and disk saves
-remain unsupported.
-Some later maps cannot yet be completed.
+floor. Crushers and intermissions remain unsupported. Episodes 3 and 4
+still need full campaign replays.
 Lighting, sky projection and texture alignment are
 approximations. Masked middle textures are omitted.
 
@@ -477,6 +501,32 @@ checks the map sequence and inventory, and restarts after the ending.
 See `campaign-cli.log` for guest instructions including boot and map loads.
 The second command runs a single desktop session and reads the completion
 message, health and remaining ammunition from the final screenshot.
+
+### Later episodes
+
+```powershell
+& $python tests/reliability/doom_viewer.py --shores --finales --episodes
+& $python tests/reliability/doom_viewer.py --finale-screen E4M8
+& $python tests/reliability/doom_save.py
+& $python tests/reliability/doom_audio.py
+```
+
+`--shores` plays every Episode 2 map twice. First it starts each map
+with a pistol. Then it carries inventory from E2M1 through E2M5's secret
+exit, E2M9 and E2M6 through E2M8. In E2M6 the route collects blue, red and
+yellow in that order. In E2M7 it lowers the red card pedestal, unlocks
+the switch and raises the bridge to the exit.
+
+`--finales` plays E2M8, E3M8 and E4M8 from pistol starts. Use
+`--finale-screen` with one of those names for a desktop replay.
+These routes freeze enemy activity and floor damage with F. They test
+movement, pickups, weapons, switches and exits under those conditions.
+`--episodes` checks exit and boss triggers directly across the four
+episodes. It skips navigation.
+
+The save test uses separate guest boots, rebuilds and damaged saves.
+The audio test checks decoded samples and a guest pistol event through
+a silent receiver. It does not test speakers.
 
 ### Rendering benchmark
 
