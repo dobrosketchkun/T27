@@ -139,12 +139,58 @@ def check_enemies(rom, disk, palette):
     print("ok E2M5 damage, death and restart", flush=True)
 
 
+def check_weapons(rom, disk, palette, raw):
+    """Collect the E2M5 shotgun, then check other weapons on a private fixture."""
+    from tfont.reader import read
+    font = ROOT / "sw/font/screen.tfont"
+
+    def exercise(image, label, keys, weapon, ammo, outcome):
+        frame = screenshot(rom, image, palette, "E2M5", "ww " + keys, label, frames=1250)
+        shot = do.BUILD / f"{label}.ppm"
+        assert read(shot, font, at=(128, 90), size=(len(weapon), 1)) == [weapon], label
+        status, = read(shot, font, at=(60, 520), size=(51, 1))
+        assert ammo in status and status.rstrip().endswith(outcome), (label, status)
+        return frame
+
+    take = ("j" + "\0" * 120) * 3 + "wwwwww3"
+    ready = exercise(disk, "pickup", take, "3 Shotgun", "B047 S004", "-3----")
+    pumped = exercise(disk, "pump", take + "j", "3 Shotgun", "B047 S003", "MISS")
+    assert ready == pumped, "pump left stale pixels"
+
+    # Replace unused multiplayer starts in a copy. The original file and
+    # the normal test disk remain intact. The guest still picks everything up.
+    _, count, offset = struct.unpack_from("<4sII", raw)
+    entries = list(struct.iter_unpack("<II8s", raw[offset:offset + count * 16]))
+    base = next(i for i, (_, _, n) in enumerate(entries) if n.rstrip(b"\0") == b"E2M5")
+    p, size, name = entries[base + 1]
+    assert name.rstrip(b"\0") == b"THINGS"
+    places = [i for i in range(p, p + size, 10)
+              if struct.unpack_from("<H", raw, i + 6)[0] in (2, 3, 4, 11)]
+    assert len(places) >= 5
+    data = bytearray(raw)
+    for i, kind in zip(places, (2002, 2003, 2004, 2005, 2006)):
+        struct.pack_into("<hhhHH", data, i, -1536, 2360, 0, kind, 7)
+    fixture = disk.with_name("weapons.timg")
+    fixture.write_bytes(mkimage.install(disk.read_bytes(), "doom.wad", doom.pack(data), False))
+    for case in [
+        ("punch", "11j", "1 Fists", "B070", "MISS"),
+        ("chainsaw", "wwww1j", "1 Chainsaw", "B070", "KILL"),
+        ("burst", "4j", "4 Chaingun", "B068", "HIT"),
+        ("rocket", "5j", "5 Rockets", "R001", "KILL"),
+        ("plasma", "6j", "6 Plasma", "C079", "HIT"),
+        ("bfg", "7j", "7 BFG", "C040", "KILL"),
+    ]:
+        exercise(fixture, *case)
+    print("ok E2M5 drops, selection, pump recovery, bursts, melee and projectiles", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("wad", type=Path, nargs="?", default=ROOT / "_local/DOOM.WAD")
     parser.add_argument("--screens", action="store_true")
     parser.add_argument("--pistol", action="store_true", help="test the classic E2M5 doorway encounter")
     parser.add_argument("--enemies", action="store_true", help="test E2M5 damage, death and restart")
+    parser.add_argument("--weapons", action="store_true", help="test drops and weapon selection on E2M5")
     args = parser.parse_args()
     do.require_conda_env()
     if not do.build_tag:
@@ -159,12 +205,14 @@ def main():
     assert doom.check_ok(output) and rows == [" ".join(map(str, row)) for row in expected], output
     print("ok", len(rows), "maps and starting sectors", flush=True)
     check_errors(rom, disk, raw)
-    if args.screens or args.pistol or args.enemies:
+    if args.screens or args.pistol or args.enemies or args.weapons:
         _, count, offset = struct.unpack_from("<4sII", raw)
         lumps = {n.rstrip(b"\0"): p for p, _, n in struct.iter_unpack(
             "<II8s", raw[offset:offset + count * 16])}
         p = lumps[b"PLAYPAL"]
         palette = set(struct.iter_unpack("BBB", raw[p:p + 768]))
+        if args.weapons:
+            check_weapons(rom, disk, palette, raw)
         if args.enemies:
             check_enemies(rom, disk, palette)
         if args.pistol:
