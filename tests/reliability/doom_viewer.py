@@ -1,0 +1,131 @@
+"""Optional tests with a local classic episode IWAD. No assets in Git."""
+import argparse
+from pathlib import Path
+import re
+import struct
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+import do
+
+do.tas_module()
+import doom
+import mkimage
+
+
+def reference(raw):
+    """Independently follow each player start through the on-disk tree."""
+    magic, count, offset = struct.unpack_from("<4sII", raw)
+    assert magic == b"IWAD"
+    entries = list(struct.iter_unpack("<II8s", raw[offset:offset + count * 16]))
+    for base, (_, _, name) in enumerate(entries):
+        if not re.fullmatch(rb"E[1-9]M[1-9]", name.rstrip(b"\0")):
+            continue
+
+        def section(index, record):
+            pos, length, _ = entries[base + index]
+            return list(struct.iter_unpack("<" + record, raw[pos:pos + length]))
+
+        x, y, angle, _, _ = next(t for t in section(1, "hhhHH") if t[3] == 1)
+        lines = section(2, "10xHH")
+        nodes = section(7, "hhhh16xHH")
+        node = len(nodes) - 1
+        while node < 32768:
+            ox, oy, dx, dy, right, left = nodes[node]
+            child = left if dx * (y - oy) > dy * (x - ox) else right
+            assert child < node or child >= 32768
+            node = child
+        _, first = section(6, "HH")[node - 32768]
+        line, side = section(5, "6xHH2x")[first]
+        sector, = section(3, "28xH")[lines[line][side]]
+        yield (name[:4].decode(), len(section(4, "hh")), len(lines), x, y, angle, sector)
+
+
+def guest(rom, disk):
+    result = subprocess.run([str(do.FAST_CLI), "--rom", str(rom), "--disk", str(disk),
+                             "--max-steps", "1000000000"], capture_output=True,
+                            input=b" doom check\n exit\n", timeout=180, check=True)
+    return result.stdout
+
+
+def check_errors(rom, disk, raw):
+    # Exercise errors in the guest instead of rejecting them in the packer.
+    image = disk.read_bytes()
+    broken = disk.with_name("invalid.timg")
+    offset = struct.unpack_from("<I", raw, 8)[0]
+    index = next(i for i, (_, _, name) in enumerate(struct.iter_unpack(
+        "<II8s", raw[offset:offset + struct.unpack_from("<I", raw, 4)[0] * 16]))
+                 if name.rstrip(b"\0") == b"LINEDEFS")
+    line = struct.unpack_from("<I", raw, offset + 16 * index)[0]
+    for at, replacement, error in [
+        (0, b"FAIL", b"expected IWAD"),
+        (offset, b"\xff" * 4, b"entry outside IWAD"),
+        (line, b"\xff\xff", b"bad vertex reference"),
+    ]:
+        data = bytearray(raw)
+        data[at:at + len(replacement)] = replacement
+        broken.write_bytes(mkimage.install(image, "doom.wad", doom.pack(data), False))
+        output = guest(rom, broken)
+        assert error in output and b"died:" not in output and not doom.check_ok(output), output
+        print("ok", error.decode(), flush=True)
+
+
+def screenshot(rom, disk, palette, name, keys="", label=None):
+    from PIL import Image
+    from tfont.reader import read
+    shot = do.BUILD / f"{label or name}.ppm"
+    command = [str(do.FAST_GUI), "--rom", str(rom), "--disk", str(disk), "--mouse", "",
+               "--frames", "650", "--screenshot", str(shot), "--stats"]
+    result = subprocess.run(command, input=(f"doom {name}\n" + "\0" * 200 + keys).encode(),
+                            capture_output=True, timeout=180, check=True)
+    (shot.with_suffix(".log")).write_bytes(result.stderr)
+    font = ROOT / "sw/font/screen.tfont"
+    assert read(shot, font, at=(60, 90), size=(4, 1)) == [name], shot
+    with Image.open(shot) as frame:
+        scene = frame.crop((52, 114, 692, 514))
+        # Some dark starts face a switch with very few colours. Require
+        # nonuniform content drawn exclusively from this IWAD's palette.
+        colours = {rgb for _, rgb in scene.getcolors(640 * 400)}
+        assert len(colours) > 1 and colours <= palette, (shot, colours - palette)
+        print("ok", shot.stem, len(colours), "colours", flush=True)
+        return scene.tobytes()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("wad", type=Path, nargs="?", default=ROOT / "_local/DOOM.WAD")
+    parser.add_argument("--screens", action="store_true")
+    args = parser.parse_args()
+    do.require_conda_env()
+    if not do.build_tag:
+        do.BUILD = ROOT / "build/doom-test"
+    do.cargo_build_fast()
+    raw = args.wad.read_bytes()
+    rom, disk = doom.build(raw)
+    expected = list(reference(raw))
+    output = guest(rom, disk)
+    (do.BUILD / "check.log").write_bytes(output)
+    rows = [line for line in output.decode().splitlines() if re.match(r"^E\dM\d ", line)]
+    assert doom.check_ok(output) and rows == [" ".join(map(str, row)) for row in expected], output
+    print("ok", len(rows), "maps and starting sectors", flush=True)
+    check_errors(rom, disk, raw)
+    if args.screens:
+        _, count, offset = struct.unpack_from("<4sII", raw)
+        lumps = {n.rstrip(b"\0"): p for p, _, n in struct.iter_unpack(
+            "<II8s", raw[offset:offset + count * 16])}
+        p = lumps[b"PLAYPAL"]
+        palette = set(struct.iter_unpack("BBB", raw[p:p + 768]))
+        start = expected[0][0]
+        original = screenshot(rom, disk, palette, start)
+        for name, *_ in expected[1:]:
+            screenshot(rom, disk, palette, name)
+        assert original == screenshot(rom, disk, palette, start, "d0", "reset")
+        assert original != screenshot(rom, disk, palette, start, "d", "turn")
+        screenshot(rom, disk, palette, start, "p", "palette")
+        screenshot(rom, disk, palette, start, "t", "title")
+
+
+if __name__ == "__main__":
+    main()
