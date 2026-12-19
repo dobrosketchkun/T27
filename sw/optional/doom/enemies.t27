@@ -84,7 +84,7 @@ func attack_damage(kind) -> word {
 }
 
 func damage_player(amount) {
-    if health <= 0 || amount <= 0 { return }
+    if powers[INVULNERABLE] || health <= 0 || amount <= 0 { return }
     var absorb = divide(amount, 3)
     if blue_armour { absorb = divide(amount, 2) }
     if absorb > armour { absorb = armour }
@@ -134,7 +134,12 @@ func enemy_turn() -> word {
 }
 
 func schedule_enemies(stamp) {
-    if attacker >= 0 { enemy_due = stamp + 1500 }
+    if attacker >= 0 {
+        enemy_due = stamp + 1500
+        if powers[PARTIAL_INVIS] && melee(thing_kind[attacker]) == 0 {
+            enemy_due = stamp + 3000
+        }
+    }
     else if moved_enemy { enemy_due = stamp + 350 }
     else { enemy_due = stamp + 1000 }
     moved_enemy = 0

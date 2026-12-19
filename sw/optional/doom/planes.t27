@@ -57,7 +57,9 @@ func plane(x, top, bottom, sector, upper, ink) {
     var height = floor_z[sector]
     if upper { height = ceiling_z[sector] }
     let numerator = (eye - height) * 640
-    let base_light = (255 - light[sector]) / 8
+    var base_light = (255 - light[sector]) / 8
+    // The raster loop adds distance / 84 and clamps to [0, 31].
+    if powers[GOGGLES] { base_light = -4096 }
     let out = canvas + (top * VIEW_W + x * 2) * 3
     // Sample pixel centres. An odd denominator never vanishes at the horizon.
     flat_span(out, bottom - top, 2 * top - 399, tile, numerator, base_light)

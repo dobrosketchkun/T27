@@ -221,6 +221,7 @@ func return_lifts(stamp) -> word {
 var hazard_due = 0
 
 func floor_damage(kind) -> word {
+    if kind != 11 && powers[SUIT] { return 0 }
     if kind == 7 { return 5 }
     if kind == 5 { return 10 }
     if kind == 4 || kind == 16 || kind == 11 { return 20 }
@@ -244,6 +245,7 @@ func update_hazard(kind, stamp) -> word {
     if damage == 0 || enemies_enabled() == 0 { hazard_due = 0 return 0 }
     if hazard_due == 0 || stamp < hazard_due { return 0 }
     hazard_due = 0
+    if kind == 11 { powers[INVULNERABLE] = 0 }
     damage_player(damage)
     if kind == 11 && health <= 10 { finish_episode() }
     return 1

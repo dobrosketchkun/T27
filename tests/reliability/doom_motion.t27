@@ -704,6 +704,37 @@ func check_barons() {
     if floor_z[1] != -64 || shot_changed_map == 0 { fail("last baron") }
 }
 
+func check_powers() {
+    reset_inventory()
+    view_mode = 3 textured = 1 frozen = 0
+    health = 30
+    if give_item(2023) == 0 || health != 100 || berserk == 0 || give_item(2023) { fail("berserk") }
+    if give_item(2025) == 0 || floor_damage(16) || floor_damage(11) != 20 { fail("suit") }
+    if give_item(2022) == 0 || give_item(2024) == 0 || give_item(2045) == 0 { fail("timed powers") }
+    var msg[7]
+    power_status(msg)
+    if same_line(msg, " SIVLB") == 0 { fail("power indicators") }
+    damage_player(50)
+    if health != 100 { fail("invulnerability") }
+    schedule_powers(10)
+    if advance_powers(1009) || advance_powers(1010) || powers[SUIT] != 59 { fail("power tick") }
+    if give_item(2025) == 0 || powers[SUIT] != 60 { fail("refresh suit") }
+    schedule_powers(2000)
+    frozen = 1
+    if advance_powers(9000) || powers[GOGGLES] != 119 || power_due { fail("power pause") }
+    frozen = 0
+    schedule_powers(9000)
+    powers[INVULNERABLE] = 1
+    if advance_powers(10000) == 0 || powers[INVULNERABLE] { fail("power expiry") }
+    damage_player(10)
+    if health != 90 { fail("expired protection") }
+    attacker = 0 thing_kind[0] = 9
+    schedule_enemies(200)
+    if enemy_due != 3200 { fail("partial invisibility") }
+    reset_level_state()
+    if timed_powers() || power_due || berserk { fail("power carry") }
+}
+
 func check_hazards() {
     health = 100 armour = 0 frozen = 0 view_mode = 3 textured = 1
     if floor_damage(4) != 20 || floor_damage(16) != 20 ||
@@ -852,6 +883,7 @@ func main() {
     check_platform()
     check_door_group()
     check_barons()
+    check_powers()
     check_hazards()
     puts("motion passed\n")
     exit(0)

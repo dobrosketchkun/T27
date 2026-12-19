@@ -194,6 +194,7 @@ func fire_weapon() -> word {
         let target = trace_shot(cosine[heading], cosine[modulo(heading - 4, 16)], 72, 0)
         var power = 10
         if equipped == 8 { power = 30 }
+        else if berserk { power = 100 }
         hit_monster(target, power)
         return 1
     }

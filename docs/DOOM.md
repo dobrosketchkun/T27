@@ -126,9 +126,26 @@ You can shoot through it once the shot clears the door, then walk
 through when the gap is tall enough.
 
 Backpacks double ammunition capacity once. Health and armour bonuses
-can take you above 100. Timed power-ups remain scenery. Returning to
+can take you above 100. Power-ups reset between maps. Returning to
 the start with 0 keeps the inventory, removed items and opened doors.
 Loading a map with the bracket keys starts a fresh inventory.
+
+### Power-ups
+
+The last five status columns show active effects when there is no
+combat message. F pauses timed effects. Partial invisibility and suit
+protection use simplified rules.
+
+| Mark | Pickup | Effect |
+| --- | --- | --- |
+| S | Radiation suit | Blocks ordinary floor damage for 60 seconds |
+| I | Invulnerability | Blocks incoming damage for 30 seconds |
+| V | Partial invisibility | Doubles the warning time for ranged attacks for 60 seconds |
+| L | Light amplification | Lights walls, floors and sprites for 120 seconds |
+| B | Berserk | Restores at least 100 health and increases fist damage to 100 for the map |
+
+The final trap bypasses the suit and ends invulnerability. Select
+fists with 1 to use berserk. The chainsaw keeps its regular damage.
 
 ## Level progression
 
