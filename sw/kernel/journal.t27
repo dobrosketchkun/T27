@@ -30,14 +30,14 @@ func journal_write(sector, from) {
 }
 
 func journal_commit() -> word {
-    let result = journal_replay()
+    let result = journal_begin_replay()
     if result <= 0 { return result }
-    return journal_finish()
+    return journal_complete_replay(0)
 }
 
-// A positive result means the home writes still need their barrier.
+// A positive result means the committed log is ready to replay.
 // The committed header stays intact until journal_finish succeeds.
-func journal_replay() -> word {
+func journal_begin_replay() -> word {
     if journal_on == 0 { return -1 }
     if fs_io_error != 0 { return -1 }
     if journal_count == 0 { return journal_flush_device() }
@@ -52,15 +52,25 @@ func journal_replay() -> word {
     journal_header[3] = JOURNAL_MAGIC + JOURNAL_VERSION + journal_count * 31
     raw_write_sector(journal_start, journal_header)
     if journal_flush_device() < 0 { return -1 }
-    var slot = 0
-    while slot < journal_count {
+    return 1
+}
+
+// The header remains committed across all batches. Only the final batch
+// is followed by the home barrier and clearing the journal.
+func journal_apply(slot, end) -> word {
+    while slot < end {
         raw_read_sector(journal_start + 1 + JOURNAL_DESCRIPTORS + slot, journal_buffer)
         if fs_io_error != 0 || journal_checksum(@(journal_descriptors + slot * 6), journal_buffer) != @(journal_descriptors + slot * 6 + 3) { fs_io_error = 1 return -1 }
         raw_write_sector(@(journal_descriptors + slot * 6), journal_buffer)
         slot = slot + 1
     }
     if fs_io_error != 0 { return -1 }
-    return 1
+    return 0
+}
+
+func journal_complete_replay(slot) -> word {
+    if journal_apply(slot, journal_count) < 0 { return -1 }
+    return journal_finish()
 }
 
 func journal_finish() -> word {

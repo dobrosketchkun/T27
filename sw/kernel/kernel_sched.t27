@@ -244,16 +244,17 @@ var resume_after = -1
 // The writer has not returned from SYS_WRITE. Only its foreground window
 // peer can run during this interval, and only for a bounded repaint.
 var checkpoint_writer = -1
-var checkpoint_replayed = 0
+// -1 before publishing the header, otherwise the next home sector slot.
+var checkpoint_next = -1
 
-func repaint_before_flush(writer, replayed) -> word {
+func repaint_before_flush(writer, next_slot) -> word {
     if key_recipient >= 0 || @KBD_READY <= 0 || win_focus < 0 { return 0 }
     let reader = win_owner[win_focus]
     if reader < 0 || reader == writer || proc_state[reader] != BLOCKED_EVENT || debug_step[reader] != 0 { return 0 }
     drain_keys(1)
     if key_recipient != reader { return 0 }
     checkpoint_writer = writer
-    checkpoint_replayed = replayed
+    checkpoint_next = next_slot
     proc_state[reader] = READY
     activate(reader)
     return 1
@@ -261,9 +262,18 @@ func repaint_before_flush(writer, replayed) -> word {
 
 func checkpoint_after_write(writer) {
     if fs_prepare() < 0 { return }
-    if repaint_before_flush(writer, 0) { return }
-    if journal_replay() <= 0 { return }
-    if repaint_before_flush(writer, 1) { return }
+    if repaint_before_flush(writer, -1) { return }
+    if journal_begin_replay() <= 0 { return }
+    // Offer one bounded repaint during replay. A suspended writer
+    // resumes through finish_checkpoint without any further detours.
+    var slot = 0
+    while slot < journal_count {
+        var end = slot + 16
+        if end > journal_count { end = journal_count }
+        if journal_apply(slot, end) < 0 { return }
+        if repaint_before_flush(writer, end) { return }
+        slot = end
+    }
     journal_finish()
 }
 
@@ -271,7 +281,7 @@ func finish_checkpoint() {
     let writer = checkpoint_writer
     checkpoint_writer = -1
     var result = 0
-    if checkpoint_replayed { result = journal_finish() }
+    if checkpoint_next >= 0 { result = journal_complete_replay(checkpoint_next) }
     else { result = journal_commit() }
     if result < 0 { saved[writer * REGS + SLOT_A0] = policy_fail(writer, ERROR_IO) }
 }
