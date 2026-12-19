@@ -1,14 +1,5 @@
 // Deterministic campaign run. No changes to player state, map geometry,
 // enemies or inventory outside the ordinary input and simulation paths.
-func wait_for_platforms() {
-    while floor_due { advance_floors(floor_due) }
-    while door_due { advance_doors(door_due, 0) }
-    while next_lift {
-        advance_lifts(next_lift - lift_clock)
-        while floor_due { advance_floors(floor_due) }
-    }
-}
-
 func main() {
     open_wad()
     index_maps()

@@ -331,6 +331,9 @@ def check_anomaly(rom, disk, palette):
 def run_fixture(rom, disk, label, extra=()):
     from doom_motion import compile_fixture
 
+    if label in ("campaign", "finales", "shores"):
+        replay = Path(__file__).with_name("doom_replay.t27").read_text()
+        extra = [*extra, ("replay.t27", replay)]
     program = compile_fixture(Path(__file__).with_name(f"doom_{label}.t27"), extra)
     fixture = disk.with_name(f"{label}.timg")
     fixture.write_bytes(mkimage.install(disk.read_bytes(), label, program, True))
@@ -462,8 +465,7 @@ def check_routes(rom, disk, label, routes):
         route = expand_route(path)
         assert re.fullmatch(r"[wasdj1-7. ]+", route)
         source.append(f'func path_{name}() -> word {{ return "{route}" }}')
-    replay = Path(__file__).with_name("doom_replay.t27").read_text()
-    run_fixture(rom, disk, label, [("replay.t27", replay), ("routes.t27", "\n".join(source))])
+    run_fixture(rom, disk, label, [("routes.t27", "\n".join(source))])
 
 
 def check_finale_screen(rom, disk, palette, name):

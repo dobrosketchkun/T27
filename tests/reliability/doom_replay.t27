@@ -8,17 +8,24 @@ func pistol_start(name) {
     if frozen == 0 { dispatch_key(102) }
 }
 
+func wait_for_platforms() {
+    while floor_due { advance_floors(floor_due) }
+    while door_due { advance_doors(door_due, 0) }
+    // A low ceiling can defer the return indefinitely with a rider on board.
+    let deadline = lift_clock + 3000
+    while next_lift {
+        if next_lift > deadline { puts(level_name) fail("step off blocked lift") }
+        advance_lifts(next_lift - lift_clock)
+        while floor_due { advance_floors(floor_due) }
+    }
+}
+
 func replay_keys(path) {
     var j = 0
     while @(path + j) {
         let key = @(path + j)
         if key == 46 {
-            while floor_due { advance_floors(floor_due) }
-            while door_due { advance_doors(door_due, 0) }
-            while next_lift {
-                advance_lifts(next_lift - lift_clock)
-                while floor_due { advance_floors(floor_due) }
-            }
+            wait_for_platforms()
         } else {
             dispatch_key(key)
             while weapon_stage { advance_weapon(weapon_due) }
