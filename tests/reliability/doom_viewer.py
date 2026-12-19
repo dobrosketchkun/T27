@@ -232,6 +232,56 @@ def check_lab(rom, disk, palette):
                 "HP101 AR002 B038 S012 R000 C000 ------ -3----")
 
 
+def check_central(rom, disk, palette):
+    path = (
+        # Go east for red, then southwest through the red door for blue.
+        "2a2w2d15w4d11w2d21w2a26w8a29w2d22w2a22w2a16w w2a9w4d11w2a8w2d3w"
+        # Use the blue door and operate the southeast switch.
+        "8a5w2a8w2d8w4a8w2d11w2d9w2a15w2a2w 6w4d2w2a9w2d8w2d"
+        "2w2a23w2dw2a10w 4w2d8w2d3w2a8w2d2w2a7w2a4w4d15w2d2w"
+        "2a3w2a15w2d10w4d4w4a "
+        # Head back through the newly opened room for yellow.
+        "4a4w4a10w2a16w2d2w2d3w2a14w4a8w2a3w4d3w2a18w2d15w2aw"
+        # Open the yellow door and press the north switch.
+        "8aw2d14w2a15w2a8w2a3w2a8w2d2w2a7w2a14w2dw2a16w2d5w"
+        "2a11w2d3w2d6w4dw 4w4a11w4a3w2d12w2aw4d21w2d6w4a6w2d15w2a2w2dw "
+        # Take the low west passage to the switch in the pit.
+        "6a2w2a16w2d12w2a5w4d18w4a4w2d4w2d7w2a6w2d2w4aw4d6j"
+        "3w2d3w2d5w2d2w2a5w4d3w "
+        # Clear the spectres and use the exit.
+        "4aw4a11w2d5w2d30j10w 3w2d3w2d "
+    )
+    check_route(rom, disk, palette, "E1M6", path, "central", 14000, "E1M7",
+                "HP103 AR003 B014 S032 R000 C000 ------ ------")
+
+
+def check_computer(rom, disk, palette):
+    path = (
+        # Ride the east lift and clear the yellow room.
+        "3w2aw 4w2d9w2a6w2a12w2d8w2a2w2d17w2dw4aw..4a9w6j4w"
+        "4a6w4d3j4w4d3j3w"
+        # Go southwest to the second lift.
+        "8a3w4a6w2d11w2d8w 7w2aw2d16w4a10w2a2w2d10w2a6w2d10w"
+        "2d6w2d6w2d2w2a11w2d8w2d6w2aw2d4w2a6w2d13w2dw2aw 4w"
+        "2a6w2d7w2a9w2a 3w.."
+        # Clear the red room and return to the lift.
+        "4d2w2a7w2a5w4d7w4d4dw4a2j4a2w4d2j4dw4a3j8w8a8w4a6w"
+        "2a4w2a5w2d3w2d3w"
+        # Open the red door and reach over the ledge for blue.
+        "4a3w2d9w2d7w2a7w2d12w2d2w2a5w2a6w2d7w2aw2d2w2a9w2a"
+        "10w2d2w2a6w2a6w2a12w2a5w2d10w2a6w 4w2a6w4d29w2d3w4a"
+        "5w2a 6w2a2w2d5w2aw2d4w"
+        # Open the blue door and circle around to the rear switch.
+        "8a4w4aw4d16w4d11w2d2w2a22w4a7w2d12w2d12w2a8w2aw2aw"
+        "2d 10w4d19w2a4w4d8w2d15w4d4w4d3w2a8w2a10w2a2w2d3w "
+        # Pass through the eastern gate to the exit.
+        "8a5w2a2w2d8w2d8w2d3w4a4w4a15w2a8w4a4w2d10w4d13w2d7w"
+        "2d5w4a11w2dw w2a2w2a2w2d3w2dw2a "
+    )
+    check_route(rom, disk, palette, "E1M7", path, "computer", 13400, "E1M8",
+                "HP103 AR006 B031 S020 R000 C000 ------ -3----")
+
+
 def check_nuclear_plant(rom, disk, palette):
     """Collect the red card, use the lock and fight through both ambushes."""
     from tfont.reader import read
@@ -380,6 +430,8 @@ def main():
     parser.add_argument("--command", action="store_true", help="walk E1M4 and exit into E1M5")
     parser.add_argument("--military", action="store_true", help="walk E1M9 and exit into E1M4")
     parser.add_argument("--lab", action="store_true", help="walk E1M5 and exit into E1M6")
+    parser.add_argument("--central", action="store_true", help="walk E1M6 and exit into E1M7")
+    parser.add_argument("--computer", action="store_true", help="walk E1M7 and exit into E1M8")
     parser.add_argument("--plant", action="store_true", help="walk E1M2 and exit into E1M3")
     parser.add_argument("--teleport", action="store_true", help="compare E2M1 teleport with its destination")
     parser.add_argument("--refinery", action="store_true", help="walk both E1M3 exits")
@@ -398,7 +450,7 @@ def main():
     print("ok", len(rows), "maps and starting sectors", flush=True)
     check_errors(rom, disk, raw)
     if any((args.screens, args.pistol, args.enemies, args.weapons, args.progression,
-            args.command, args.military, args.lab, args.plant, args.teleport, args.refinery)):
+            args.command, args.military, args.lab, args.central, args.computer, args.plant, args.teleport, args.refinery)):
         _, count, offset = struct.unpack_from("<4sII", raw)
         lumps = {n.rstrip(b"\0"): p for p, _, n in struct.iter_unpack(
             "<II8s", raw[offset:offset + count * 16])}
@@ -414,6 +466,10 @@ def main():
             check_military(rom, disk, palette)
         if args.lab:
             check_lab(rom, disk, palette)
+        if args.central:
+            check_central(rom, disk, palette)
+        if args.computer:
+            check_computer(rom, disk, palette)
         if args.plant:
             check_nuclear_plant(rom, disk, palette)
         if args.progression:

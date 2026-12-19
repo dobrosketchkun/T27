@@ -200,6 +200,18 @@ lift back and follow the newly opened passage east. The narrow door
 at the far end opens even with a gap under it. Loop north and west
 to blue. Use the switch south of the card and head north to the exit.
 
+In E1M6, pick up red in the east and use the southwest red door
+to reach blue. Unlock the blue door and use the far southeast switch.
+Return to the yellow card, open the yellow door and go north to the
+switch. Take the low west passage into the pit. The east-facing
+switch opens the way north past the spectres to the exit.
+
+In E1M7, ride the eastern lift for yellow, then the western lift for
+red. Return to the red door near the start. Approach the blue card
+from the east and stand against the ledge. Go south, unlock the blue
+door and loop around to the back of the switch room. Press the switch,
+return to the east passage and follow it to the exit.
+
 Teleporters work from the front side. You arrive facing the direction
 of the destination marker. An occupied or low landing leaves you on
 the source map at the crossing and keeps a one-shot trigger available.
@@ -373,10 +385,10 @@ the destination map, ammunition, armour, health and key reset.
 & $python tests/reliability/doom_viewer.py --refinery
 ```
 
-The E1M9, E1M4 and E1M5 tests start each map with a
+The E1M9 and E1M4 through E1M7 tests start each map with a
 pistol, pause enemy movement and check the destination, health, armour,
 ammunition and cleared keys after using the exit.
 
 ```powershell
-& $python tests/reliability/doom_viewer.py --military --command --lab
+& $python tests/reliability/doom_viewer.py --military --command --lab --central --computer
 ```
