@@ -10,6 +10,7 @@ var show_inventory = 0
 
 func reset_inventory() {
     reset_enemies()
+    door_key_needed = -1
     blue_armour = 0
     equipped = 2
     weapon_stage = 0 weapon_due = 0 weapon_result = 0 fall_count = 0

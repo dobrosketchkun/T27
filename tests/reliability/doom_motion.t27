@@ -351,6 +351,37 @@ func check_launchers() {
     reset_inventory()
 }
 
+func check_locks() {
+    camera_x = -32 camera_y = 0 heading = 0
+    var actions[6] var items[6]
+    actions[0] = 26 actions[1] = 27 actions[2] = 28
+    actions[3] = 32 actions[4] = 34 actions[5] = 33
+    items[0] = 5 items[1] = 6 items[2] = 13
+    items[3] = 40 items[4] = 39 items[5] = 38
+    var i = 0
+    while i < 6 {
+        reset_inventory()
+        let colour_slot = modulo(i, 3)
+        edge_action[0] = actions[i]
+        ceiling_z[1] = 0
+        give_item(items[modulo(i + 1, 6)])
+        if camera_key(32) == 0 || door_key_needed != colour_slot || ceiling_z[1] { fail("wrong key") }
+        give_item(items[i])
+        if use_door() == 0 || door_key_needed >= 0 || ceiling_z[1] != 92 || keys_held[i] == 0 { fail("door unlock") }
+        ceiling_z[1] = 0
+        edge_action[0] = actions[modulo(i + 3, 6)]
+        if use_door() == 0 { fail("card skull equivalence") }
+        i = i + 1
+    }
+    reset_inventory()
+    ceiling_z[1] = 0
+    edge_action[0] = 11
+    if use_door() || door_key_needed >= 0 { fail("non-door action") }
+    edge_action[0] = 31
+    if use_door() == 0 { fail("open stay door") }
+    edge_action[0] = 1
+}
+
 func check_enemies() {
     reset_inventory()
     camera_x = -64 camera_y = 0 heading = 0
@@ -482,6 +513,7 @@ func main() {
     check_launchers()
     check_enemies()
     check_alert_limit()
+    check_locks()
     puts("motion passed\n")
     exit(0)
 }

@@ -111,9 +111,20 @@ func ray_distance(i, sx, sy, fx, fy) -> word {
     return along * 1024 / divisor
 }
 
-// Preview ordinary manual doors only. Raise the closed sector to the
+var door_key_needed = -1
+
+// Card and skull slots use the same blue, yellow, red order.
+func door_key(action) -> word {
+    if action == 26 || action == 32 { return 0 }
+    if action == 27 || action == 34 { return 1 }
+    if action == 28 || action == 33 { return 2 }
+    return -1
+}
+
+// Approximate all manual speeds and timers. Raise the closed sector to the
 // lowest neighbouring ceiling minus four, once, until the map reloads.
 func use_door() -> word {
+    door_key_needed = -1
     let fx = cosine[heading]
     let fy = cosine[modulo(heading - 4, 16)]
     let foot = floor_z[sector_at(camera_x, camera_y)]
@@ -127,11 +138,18 @@ func use_door() -> word {
         }
         i = i + 1
     }
-    if hit < 0 || edge_action[hit] != 1 { return 0 }
+    if hit < 0 { return 0 }
+    let action = edge_action[hit]
+    let required = door_key(action)
+    if required < 0 && action != 1 && action != 31 && action != 117 && action != 118 { return 0 }
     let side = edge_side[hit * 2 + 1]
     if side >= side_count { return 0 }
     let door = side_sector[side]
     if ceiling_z[door] > floor_z[door] { return 0 }
+    if required >= 0 && keys_held[required] == 0 && keys_held[required + 3] == 0 {
+        door_key_needed = required
+        return 0
+    }
     var height = 32768
     i = 0
     while i < edge_count {

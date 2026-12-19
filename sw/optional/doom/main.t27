@@ -1,4 +1,5 @@
 func handle_key(key) -> word {
+    door_key_needed = -1
     if key >= 65 && key <= 90 { key = key + 32 }
     if key == KEY_ESCAPE || key == 113 { return -1 }
     if health <= 0 && key == 114 {

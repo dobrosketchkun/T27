@@ -27,7 +27,7 @@ shell, type `doom E1M1` to start again.
 | A / D or left / right | Turn by 22.5 degrees |
 | 1 through 7 | Select an owned weapon in textured first person |
 | J | Attack with the selected weapon |
-| Space | Open a nearby type 1 manual door |
+| Space | Open a nearby manual door, including colour locks |
 | 0 | Return to the player start or fit the overhead map |
 | [ / ] | Load previous / next map in directory order |
 | M | Overhead map with position and direction |
@@ -115,7 +115,11 @@ The next six positions show blue, yellow and red cards in uppercase
 and skull keys in lowercase. The final six positions show the keys for
 owned pickups in order (1, 3, 4, 5, 6, 7). The 1 indicator means the
 chainsaw is available. The starter pistol is always available on 2.
-Keys found in the map do not yet unlock doors.
+Press Space within 64 units of a manual door. A colour lock accepts
+either the matching card or the matching skull. The key stays in your
+inventory. A missing key shows a colour prompt above the view. Manual
+door actions 1, 31, 117 and 118 and locked actions 26 through 28 and 32 through 34
+share the same immediate opening behaviour.
 
 Backpacks double ammunition capacity once. Health and armour bonuses
 can take you above 100. Timed power-ups remain scenery. Returning to
