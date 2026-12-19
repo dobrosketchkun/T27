@@ -11,7 +11,7 @@ var cache_def[CACHE_SIZE]
 var cache_pixels[CACHE_SIZE]
 var cache_next = 0
 var shade_table = 0
-var textured = 0
+var textured = 1
 var active_segment = 0
 var along = 0
 var vertical_offset = 0

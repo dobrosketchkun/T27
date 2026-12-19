@@ -30,11 +30,7 @@ func camera_key(key) -> word {
     if key == KEY_UP || key == 119 { step = 32 }
     if key == KEY_DOWN || key == 115 { step = -32 }
     if step == 0 { return 0 }
-    let x = camera_x + step * cosine[heading] / 1024
-    let y = camera_y + step * cosine[modulo(heading - 4, 16)] / 1024
-    if x < -32768 || x > 32767 || y < -32768 || y > 32767 { return 0 }
-    camera_x = x camera_y = y
-    return 1
+    return walk(step)
 }
 
 func band(x, top, bottom, ink) {
@@ -146,7 +142,7 @@ func project_segment(i) {
 }
 
 func draw_preview() {
-    if textured { prepare_textures() clear_view(palette[0]) }
+    if textured { prepare_textures() }
     let forward = cosine[heading]
     let side = cosine[modulo(heading - 4, 16)]
     eye = floor_z[sector_at(camera_x, camera_y)] + 41
@@ -179,6 +175,15 @@ func draw_preview() {
         i = leaf_start[leaf]
         while i < leaf_start[leaf + 1] && remaining > 0 {
             project_segment(i)
+            i = i + 1
+        }
+    }
+    // Overwrite any remaining gaps without clearing the whole buffer
+    // before every frame. A closed view usually has none.
+    if remaining > 0 {
+        i = 0
+        while i < 320 {
+            if clip_top[i] < clip_bottom[i] { band(i, clip_top[i], clip_bottom[i], 0) }
             i = i + 1
         }
     }

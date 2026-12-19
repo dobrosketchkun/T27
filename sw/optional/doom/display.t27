@@ -5,7 +5,7 @@ var palette[256]
 var win = -1
 var origin_x = 0
 var origin_y = 0
-var view_mode = 0
+var view_mode = 3
 
 func colour(r, g, b) -> word {
     return rgb(r * 728 / 255 - 364, g * 728 / 255 - 364, b * 728 / 255 - 364)
@@ -92,6 +92,7 @@ func paint_view() {
     let paper = colour(20, 24, 30)
     let text = colour(222, 228, 236)
     let accent = colour(255, 186, 75)
+    if view_mode == 3 && textured { draw_preview() }
     fill(0, 0, info[1], info[2], paper)
     draw_text(origin_x + 8, origin_y - 24, level_name, accent, paper)
     if view_mode == 0 {
@@ -108,7 +109,7 @@ func paint_view() {
     }
     if view_mode == 3 {
         draw_text(origin_x + 76, origin_y - 24, "W/S Move  A/D Turn  X Textures  0 Reset", text, paper)
-        draw_preview()
+        if textured == 0 { draw_preview() }
     }
     if view_mode == 0 || view_mode == 2 || (view_mode == 3 && textured) {
         if draw_image(origin_x, origin_y, VIEW_W, VIEW_H, canvas) < 0 { fail("drawing failed") }

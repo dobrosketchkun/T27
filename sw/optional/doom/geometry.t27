@@ -5,6 +5,7 @@ const MAX_SECTORS = 1024
 const MAX_SEGS = 4096
 const MAX_LEAVES = 2048
 var side_sector[MAX_SIDES]
+var side_count = 0
 var floor_z[MAX_SECTORS]
 var ceiling_z[MAX_SECTORS]
 var light[MAX_SECTORS]
@@ -62,6 +63,7 @@ func load_geometry(base) {
         i = i + 1
     }
     let sides = records(base + 3, "SIDEDEFS", 30, MAX_SIDES)
+    side_count = sides
     if side_data == 0 { side_data = alloc(MAX_SIDES * 90) }
     i = 0
     while i < sides * 90 {
