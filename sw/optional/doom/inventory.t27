@@ -9,6 +9,8 @@ var backpack = 0
 var show_inventory = 0
 
 func reset_inventory() {
+    reset_enemies()
+    blue_armour = 0
     pistol_stage = 0 pistol_due = 0 pistol_result = 0 falling = -1
     health = 100 armour = 0 backpack = 0 show_inventory = 0
     ammo[0] = 50 ammo[1] = 0 ammo[2] = 0 ammo[3] = 0
@@ -60,8 +62,8 @@ func give_item(kind) -> word {
     if kind == 2013 && health < 200 { health = clipped(health + 100, 0, 200) return 1 }
     if kind == 2014 && health < 200 { health = health + 1 return 1 }
     if kind == 2015 && armour < 200 { armour = armour + 1 return 1 }
-    if kind == 2018 && armour < 100 { armour = 100 return 1 }
-    if kind == 2019 && armour < 200 { armour = 200 return 1 }
+    if kind == 2018 && armour < 100 { armour = 100 blue_armour = 0 return 1 }
+    if kind == 2019 && armour < 200 { armour = 200 blue_armour = 1 return 1 }
     var key = -1
     if kind == 5 || kind == 6 { key = kind - 5 }
     if kind == 13 { key = 2 }

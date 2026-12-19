@@ -1,9 +1,25 @@
 func handle_key(key) -> word {
     if key >= 65 && key <= 90 { key = key + 32 }
     if key == KEY_ESCAPE || key == 113 { return -1 }
+    if health <= 0 && key == 114 {
+        load_map(current_map)
+        fit_map()
+        reset_camera()
+        view_mode = 3
+        return 1
+    }
+    if health <= 0 { return 0 }
     if key == 91 || key == 93 {
         var direction = 1
-        if key == 91 { direction = -1 }
+        if health <= 0 && key == 114 {
+        load_map(current_map)
+        fit_map()
+        reset_camera()
+        view_mode = 3
+        return 1
+    }
+    if health <= 0 { return 0 }
+    if key == 91 { direction = -1 }
         load_map(modulo(current_map + direction, map_count))
         fit_map()
         reset_camera()
@@ -58,11 +74,14 @@ func main() {
     draw_on(win)
     clock_start = ticks()
     paint_view()
+    acquire_enemies()
+    schedule_enemies(ticks())
     var event[EVENT_WORDS]
     while 1 {
         var delay = 1000
-        let running = view_mode == 3 && textured && animated && frozen == 0
+        let running = enemies_enabled() && animated
         if running { delay = animation_delay(ticks()) }
+        if enemies_enabled() && alert_count { delay = clipped(enemy_due - ticks(), 1, delay) }
         if pistol_stage { delay = clipped(pistol_due - ticks(), 1, delay) }
         var ready = wait_event(event, delay)
         var changed = 0
@@ -86,19 +105,24 @@ func main() {
         let stamp = ticks()
         var weapon_change = fired
         if fired == 0 { weapon_change = advance_pistol(stamp) }
+        var enemy_change = 0
+        if enemies_enabled() == 0 { reset_enemies() }
+        else if alert_count && stamp >= enemy_due { enemy_change = enemy_turn() }
         let next = phase_at(stamp)
         if changed {
             animation_phase = next
             refresh_after = 0
             paint_view()
-        } else if (weapon_change && view_mode == 3 && textured) ||
+            acquire_enemies()
+        } else if enemy_change || (weapon_change && view_mode == 3 && textured) ||
                   (running && stamp >= refresh_after && next != animation_phase) {
-            if fired { paint_footer() }
+            if fired || enemy_change { paint_footer() }
             animation_phase = next
             animate_scene()
             let done = ticks()
             refresh_after = done + 2 * (done - stamp)
         }
+        if enemy_change || enemy_due == 0 { schedule_enemies(ticks()) }
         // Start each interval once its picture has reached the window.
         if weapon_change && pistol_stage { pistol_due = ticks() + 120 }
     }

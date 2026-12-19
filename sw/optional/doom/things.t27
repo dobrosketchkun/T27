@@ -161,6 +161,10 @@ func sprite_index(thing) -> word {
         }
         return resolve_frame(thing, last)
     }
+    if thing == attacker {
+        let ready = resolve_frame(thing, attack_frame(thing_kind[thing]))
+        if ready { return ready }
+    }
     let delta = modulo(animation_phase, frame_count(thing_kind[thing]))
     let index = resolve_frame(thing, delta)
     if index == 0 && delta != 0 { return resolve_frame(thing, 0) }

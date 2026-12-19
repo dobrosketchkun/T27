@@ -73,7 +73,8 @@ func pistol_target() -> word {
 }
 
 func fire_pistol() -> word {
-    if pistol_stage { return 0 }
+    if health <= 0 || pistol_stage { return 0 }
+    hurt = 0
     show_inventory = 1
     if ammo[0] <= 0 { pistol_result = 4 return 1 }
     ammo[0] = ammo[0] - 1
@@ -81,10 +82,12 @@ func fire_pistol() -> word {
     pistol_result = 1
     let target = pistol_target()
     if target >= 0 {
+        if enemies_enabled() { alert_monster(target) }
         monster_hp[target] = monster_hp[target] - 10
         pistol_result = 2
         if monster_hp[target] <= 0 {
             monster_hp[target] = -1
+            if attacker == target { attacker = -1 }
             falling = target
             pistol_result = 3
         }

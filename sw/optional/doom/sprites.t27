@@ -97,6 +97,7 @@ func draw_thing(thing, side, z) {
             let pixels = sprite_pixels[slot] + source * height * 3
             let out = canvas + (low * VIEW_W + x * 2) * 3
             remember_strip(x, low, high)
+            if projected[thing] == 0 { projected[thing] = 1 }
             if cycling { animated = 1 }
             sprite_span(out, high - low, (low - top) * height, height, bottom - top, pixels)
         }
@@ -147,6 +148,8 @@ func draw_sprites(forward, right) {
         }
         i = i + 1
     }
+    i = 0
+    while i < count { projected[visible_id[i]] = 0 i = i + 1 }
     visible_count = count
     begin_scene()
     paint_sprites()
@@ -159,5 +162,5 @@ func paint_sprites() {
         draw_thing(visible_id[i], visible_side[i], visible_z[i])
         i = i + 1
     }
-    draw_pistol()
+    if health > 0 { draw_pistol() }
 }

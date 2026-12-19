@@ -30,7 +30,7 @@ def main():
                           "--max-steps", "20000000"], input=b" motion\n exit\n",
                          capture_output=True, timeout=60, check=True)
     assert b"motion passed" in run.stdout and b"died:" not in run.stdout, run.stdout
-    print("ok: movement, doors, objects, inventory, pistol, packing, animation, rotation and clipping")
+    print("ok: movement, doors, objects, inventory, pistol, pursuit, damage, packing, animation, rotation and clipping")
 
 
 if __name__ == "__main__":

@@ -118,7 +118,6 @@ func paint_view() {
         draw_title()
     }
     if view_mode == 3 {
-        draw_text(origin_x + 76, origin_y - 24, "W/S Move  A/D Turn  Space Use  J Fire  0 Reset", text, paper)
         if textured == 0 { draw_preview() }
     }
     if view_mode == 0 || view_mode == 2 || (view_mode == 3 && textured) {
@@ -133,14 +132,38 @@ func paint_footer() {
     let text = colour(222, 228, 236)
     let accent = colour(255, 186, 75)
     fill(origin_x, origin_y + VIEW_H, VIEW_W, 30, paper)
-    if view_mode == 3 && show_inventory {
+    if view_mode == 3 {
+        var message = "W/S Move  A/D Turn  Space Use  J Fire  0 Reset"
+        var heading_ink = text
+        if frozen { message = "Enemies paused    F Resume    J Fire" }
+        if textured == 0 { message = "Geometry    X Textures    0 Reset" }
+        if health <= 0 || attacker >= 0 || hurt {
+            heading_ink = colour(255, 105, 74)
+            if health <= 0 { message = "You died" }
+            else if attacker >= 0 { message = attack_warning() }
+            else { message = "Hit!   Take cover" }
+        }
+        fill(origin_x + 76, origin_y - 26, VIEW_W - 76, 26, paper)
+        draw_text(origin_x + 76, origin_y - 24, message, heading_ink, paper)
+    }
+    if health <= 0 {
+        draw_text(origin_x + 8, origin_y + VIEW_H + 6, "HP000    R Restart map    Esc Exit", colour(255, 92, 68), paper)
+        return
+    }
+    if view_mode == 3 && (show_inventory || attacker >= 0 || hurt) {
         var status[53]
         inventory_line(status)
-        if pistol_result == 1 { copy_line(status + 135, " MISS", 7) }
-        if pistol_result == 2 { copy_line(status + 135, " HIT", 7) }
-        if pistol_result == 3 { copy_line(status + 135, " KILL", 7) }
-        if pistol_result == 4 { copy_line(status + 135, " EMPTY", 7) }
-        draw_text(origin_x + 8, origin_y + VIEW_H + 6, status, accent, paper)
+        if hurt {
+            copy_line(status + 135, " -000", 7)
+            status_number(status + 141, hurt)
+        }
+        else if pistol_result == 1 { copy_line(status + 135, " MISS", 7) }
+        else if pistol_result == 2 { copy_line(status + 135, " HIT", 7) }
+        else if pistol_result == 3 { copy_line(status + 135, " KILL", 7) }
+        else if pistol_result == 4 { copy_line(status + 135, " EMPTY", 7) }
+        var ink = accent
+        if attacker >= 0 || hurt { ink = colour(255, 92, 68) }
+        draw_text(origin_x + 8, origin_y + VIEW_H + 6, status, ink, paper)
     } else {
         draw_text(origin_x + 8, origin_y + VIEW_H + 6, "[ ] Level  V View  M Map  I Items  F Freeze  Esc", text, paper)
     }

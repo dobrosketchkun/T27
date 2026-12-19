@@ -1,0 +1,194 @@
+// A small round-robin group shares one wind-up. Acquire from the
+// projected list, then use map geometry even if the player turns away.
+const MAX_ALERT = 4
+var alert_id[MAX_ALERT]
+var alert_count = 0
+var next_alert = 0
+var attacker = -1
+var enemy_due = 0
+var hurt = 0
+var projected[8192]
+var moved_enemy = 0
+var blue_armour = 0
+
+func reset_enemies() {
+    alert_count = 0 next_alert = 0 attacker = -1 enemy_due = 0
+    hurt = 0 moved_enemy = 0
+}
+
+func enemies_enabled() -> word {
+    return view_mode == 3 && textured && frozen == 0 && health > 0
+}
+
+func distance_squared(i) -> word {
+    let dx = thing_x[i] - camera_x let dy = thing_y[i] - camera_y
+    return dx * dx + dy * dy
+}
+
+func alert_monster(i) {
+    if alert_count >= MAX_ALERT || monster_hp[i] <= 0 || distance_squared(i) > 768 * 768 { return }
+    var j = 0
+    while j < alert_count {
+        if alert_id[j] == i { return }
+        j = j + 1
+    }
+    alert_id[alert_count] = i
+    alert_count = alert_count + 1
+}
+
+func acquire_enemies() {
+    if enemies_enabled() == 0 { return }
+    var n = visible_count
+    while n > 0 && alert_count < MAX_ALERT {
+        n = n - 1
+        let i = visible_id[n]
+        if projected[i] == 1 { alert_monster(i) }
+    }
+}
+
+func forget_enemy(slot) {
+    alert_count = alert_count - 1
+    alert_id[slot] = alert_id[alert_count]
+    if next_alert >= alert_count { next_alert = 0 }
+}
+
+func enemy_sight(i) -> word {
+    if monster_hp[i] <= 0 || distance_squared(i) > 768 * 768 { return 0 }
+    let dx = thing_x[i] - camera_x let dy = thing_y[i] - camera_y
+    let z = floor_z[sector_at(camera_x, camera_y)] + 41
+    if thing_sector[i] < 0 { thing_sector[i] = sector_at(thing_x[i], thing_y[i]) }
+    let base = floor_z[thing_sector[i]]
+    if z < base || z >= base + 56 { return 0 }
+    var line = 0
+    while line < edge_count {
+        if use_distance(line, dx, dy) >= 0 && stops_bullet(line, z) { return 0 }
+        line = line + 1
+    }
+    return 1
+}
+
+func melee(kind) -> word { return kind == 3002 || kind == 58 || kind == 3006 }
+
+func attack_frame(kind) -> word {
+    if kind == 7 { return 6 }
+    if kind == 3005 { return 1 }
+    if kind == 3006 { return 2 }
+    return 4
+}
+
+func attack_damage(kind) -> word {
+    if kind == 7 || kind == 16 { return 35 }
+    if kind == 9 || melee(kind) { return 20 }
+    if kind == 3004 { return 10 }
+    return 15
+}
+
+func damage_player(amount) {
+    if health <= 0 || amount <= 0 { return }
+    var absorb = divide(amount, 3)
+    if blue_armour { absorb = divide(amount, 2) }
+    if absorb > armour { absorb = armour }
+    armour = armour - absorb
+    if armour == 0 { blue_armour = 0 }
+    hurt = clipped(amount - absorb, 0, health)
+    health = health - hurt
+    show_inventory = 1
+    if health == 0 {
+        attacker = -1 pistol_stage = 0 falling = -1
+    }
+}
+
+// The event loop starts the next interval after presenting the warning.
+// A slow render cannot deliver several overdue attacks in one batch.
+func enemy_turn() -> word {
+    hurt = 0
+    if attacker >= 0 {
+        let source = attacker
+        attacker = -1
+        let kind = thing_kind[source]
+        if enemy_sight(source) && (melee(kind) == 0 || distance_squared(source) <= 72 * 72) {
+            damage_player(attack_damage(kind))
+        }
+        return 1
+    }
+    if alert_count == 0 { return 0 }
+    let slot = next_alert
+    let i = alert_id[slot]
+    if enemy_sight(i) == 0 {
+        forget_enemy(slot)
+        // A sprite can peek over a ledge without a clear eye-level ray.
+        // Suppress it until the next projection, even across idle frames.
+        projected[i] = -1
+        acquire_enemies()
+        return 1
+    }
+    next_alert = modulo(next_alert + 1, alert_count)
+    thing_angle[i] = bearing(camera_x - thing_x[i], camera_y - thing_y[i])
+    if melee(thing_kind[i]) && distance_squared(i) > 72 * 72 {
+        moved_enemy = pursue(i)
+        return 1
+    }
+    attacker = i
+    show_inventory = 1
+    return 1
+}
+
+func schedule_enemies(stamp) {
+    if attacker >= 0 { enemy_due = stamp + 1500 }
+    else if moved_enemy { enemy_due = stamp + 350 }
+    else { enemy_due = stamp + 1000 }
+    moved_enemy = 0
+}
+
+// Direct pursuit only. Two short substeps keep a blocking line from
+// being skipped and let a monster stop before overlapping the player.
+func enemy_position(i, x, y) -> word {
+    let radius = solid_radius(thing_kind[i])
+    let foot = floor_z[thing_sector[i]]
+    let dest = sector_at(x, y)
+    let base = floor_z[dest]
+    if base > foot + 24 || base < foot - 24 || ceiling_z[dest] - base < 56 { return 0 }
+    let dx = x - camera_x let dy = y - camera_y
+    if dx * dx + dy * dy < (radius + 16) * (radius + 16) { return 0 }
+    var j = 0
+    while j < edge_count {
+        let a = edge_a[j] let b = edge_b[j]
+        if (vx[a] >= x - radius || vx[b] >= x - radius) &&
+           (vx[a] <= x + radius || vx[b] <= x + radius) &&
+           (vy[a] >= y - radius || vy[b] >= y - radius) &&
+           (vy[a] <= y + radius || vy[b] <= y + radius) &&
+           (blocked_edge(j, foot) || modulo(divide(edge_flags[j], 2), 2)) &&
+           near_edge(j, x, y, radius) { return 0 }
+        j = j + 1
+    }
+    j = 0
+    while j < thing_count {
+        let ox = thing_x[j] - x let oy = thing_y[j] - y
+        if j != i && monster_hp[j] >= 0 && ox * ox + oy * oy < 160 * 160 {
+            let r = solid_radius(thing_kind[j])
+            if r && ox * ox + oy * oy < (radius + r) * (radius + r) { return 0 }
+        }
+        j = j + 1
+    }
+    thing_x[i] = x thing_y[i] = y thing_sector[i] = dest
+    return 1
+}
+
+func pursue(i) -> word {
+    let length = segment_length(camera_x - thing_x[i], camera_y - thing_y[i])
+    let dx = (camera_x - thing_x[i]) * 14 / length
+    let dy = (camera_y - thing_y[i]) * 14 / length
+    if enemy_position(i, thing_x[i] + dx, thing_y[i] + dy) == 0 { return 0 }
+    if distance_squared(i) > 72 * 72 { enemy_position(i, thing_x[i] + dx, thing_y[i] + dy) }
+    return 1
+}
+
+func attack_warning() -> word {
+    if melee(thing_kind[attacker]) { return "Melee attack!   Back away or fire" }
+    let angle = bearing(thing_x[attacker] - camera_x, thing_y[attacker] - camera_y)
+    let relative = modulo(angle * 2 - heading, 16)
+    if relative >= 6 && relative <= 10 { return "Enemy behind you!   Take cover" }
+    if relative > 1 && relative < 6 { return "Enemy on left!   Take cover or fire" }
+    if relative > 10 && relative < 15 { return "Enemy on right!   Take cover or fire" }
+    return "Enemy aiming!   Take cover or fire"
+}

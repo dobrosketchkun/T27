@@ -179,6 +179,93 @@ func check_combat() {
     if pistol_result || ammo[0] != 50 { fail("pistol reset") }
 }
 
+// A visible sliver behind a closed portal can enter the candidate
+// list but it must not reclaim another turn on each idle frame.
+func check_alert_limit() {
+    reset_inventory()
+    camera_x = -64 camera_y = 0
+    thing_count = 6 visible_count = 6
+    var i = 0
+    while i < 6 {
+        visible_id[i] = 5 - i projected[i] = 1
+        thing_kind[i] = 9 monster_hp[i] = 30
+        thing_x[i] = 100 thing_y[i] = 0 thing_sector[i] = 1
+        i = i + 1
+    }
+    ceiling_z[1] = 0
+    acquire_enemies()
+    if alert_count != 4 { fail("alert limit") }
+    i = 0
+    while i < 6 {
+        enemy_turn()
+        acquire_enemies()
+        i = i + 1
+    }
+    if alert_count || attacker >= 0 { fail("blocked reacquisition") }
+    ceiling_z[1] = 92
+    visible_count = 0
+}
+
+func check_enemies() {
+    reset_inventory()
+    camera_x = -64 camera_y = 0 heading = 0
+    thing_count = 1
+    thing_x[0] = 100 thing_y[0] = 0 thing_sector[0] = 1
+    thing_kind[0] = 9 monster_hp[0] = spawn_health(9)
+    alert_monster(0) alert_monster(0)
+    if alert_count != 1 { fail("duplicate alert") }
+    if enemy_turn() == 0 || attacker != 0 || health != 100 { fail("attack warning") }
+    schedule_enemies(250)
+    if enemy_due != 1750 { fail("attack deadline") }
+    ceiling_z[1] = 0
+    enemy_turn()
+    if health != 100 || attacker >= 0 { fail("hit through cover") }
+    enemy_turn()
+    if alert_count || attacker >= 0 { fail("lost sight") }
+    ceiling_z[1] = 92
+    give_item(2018)
+    alert_monster(0)
+    enemy_turn()
+    heading = 8
+    enemy_turn()
+    if health != 86 || armour != 94 || hurt != 14 { fail("green armour") }
+    give_item(2019)
+    damage_player(20)
+    if health != 76 || armour != 190 { fail("blue armour") }
+    armour = 2
+    damage_player(10)
+    if health != 68 || armour || blue_armour { fail("armour depletion") }
+    heading = 0
+    enemy_turn()
+    monster_hp[0] = 10
+    fire_pistol()
+    if attacker >= 0 || monster_hp[0] >= 0 { fail("interrupt attack") }
+    enemy_turn()
+    if health != 68 || alert_count { fail("corpse attacks") }
+    reset_inventory()
+    thing_kind[0] = 3002 monster_hp[0] = spawn_health(3002)
+    alert_monster(0)
+    enemy_turn()
+    if thing_x[0] != 72 || attacker >= 0 || health != 100 { fail("melee approach") }
+    edge_flags[0] = 2
+    enemy_turn()
+    enemy_turn()
+    if thing_x[0] < 30 { fail("monster blocking line") }
+    edge_flags[0] = 0
+    var attempts = 0
+    while attacker < 0 && attempts < 6 { enemy_turn() attempts = attempts + 1 }
+    if attacker != 0 || distance_squared(0) > 72 * 72 { fail("melee warning") }
+    camera_x = -200
+    enemy_turn()
+    if health != 100 { fail("evade melee") }
+    camera_x = -64
+    health = 5
+    enemy_turn() enemy_turn()
+    if health || fire_pistol() || enemies_enabled() { fail("player death") }
+    reset_inventory()
+    if health != 100 || ammo[0] != 50 || attacker >= 0 || alert_count || hurt { fail("restart") }
+}
+
 // Two rectangular half-spaces, separated by a vertical manual door.
 func main() {
     check_groups()
@@ -244,6 +331,8 @@ func main() {
     walk(32)
     if camera_x != -8 { fail("monster collision") }
     check_combat()
+    check_enemies()
+    check_alert_limit()
     puts("motion passed\n")
     exit(0)
 }
