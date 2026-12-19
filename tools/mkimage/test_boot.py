@@ -94,6 +94,28 @@ present us=320 cells=aaaaaaaaaaaaaaaabbbbbbbbbbbbbbbb ns=3500000"""
         latency.presented_delays(trace.replace("present us=106", title_only + "present us=106"), None)
 
 
+def test_handler_returns(monkeypatch):
+    monkeypatch.syspath_prepend(str(do.ROOT / "tests/reliability"))
+    import responsiveness as latency
+
+    monkeypatch.setattr(latency, "TEXT", "AB")
+    injected = {65: 1_100_000, 66: 3_500_000}
+    trace = """user pc=123 ns=1050000 root=1
+user pc=123 ns=1200000 root=2
+user pc=123 ns=1411100 root=1
+user pc=123 ns=1420000 root=1
+user pc=123 ns=3999900 root=1
+user pc=123 ns=4000000 root=2
+"""
+    # A different process overlaps A, but hits the exclusive upper bound
+    # for B. A repeated arrival in the right process must use its first hit.
+    assert latency.handler_returns(trace, 123, injected, [1, 3]) == [0.3111, 0.4999]
+    with pytest.raises(AssertionError, match="saw 2"):
+        latency.handler_returns(trace, 123, injected, [1, 4])
+    with pytest.raises(AssertionError, match="saw 0"):
+        latency.handler_returns(trace, 456, injected, [1, 3])
+
+
 @pytest.mark.parametrize("code,blocked", [(5, 2), (32, 1), (5, 100), (1314, 1)])
 def test_boot_replace(tmp_path, monkeypatch, code, blocked):
     disk = tmp_path / "disk.timg"

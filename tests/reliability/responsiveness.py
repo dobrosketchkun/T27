@@ -91,6 +91,11 @@ def run(runs=1, varying=False, sectors=0, stagger=False, require_replay=False):
     fixture = Path(__file__).with_suffix(".t27")
     sources.append((fixture.as_posix(), fixture.read_text()))
     assembly = do.tcomp_module().compile_sources(sources)
+    # A label adds no guest instructions. Observe the return independently
+    # of the subsequent SYS_TICKS call and its millisecond rounding.
+    assembly, count = re.subn(r"(?m)^([ \t]*call[ \t]+production_key_arrived[ \t]*)$",
+                              r"\1\nlatency_return:", assembly)
+    assert count == 1, "expected one call to the production key handler"
     asm, memory = tas.assemble_sources([("latency.tasm", assembly)] +
         [(p.as_posix(), p.read_text()) for p in paths if p.suffix == ".tasm"], origin=tas.generated.isa.PROGRAM_BASE)
     import mkimage
@@ -117,13 +122,14 @@ def run(runs=1, varying=False, sectors=0, stagger=False, require_replay=False):
     blocked = {"flush": [], "write": [], "sync": []}
     injections = []
     for trial in range(runs):
-        timings, delays, words, overlaps, charges, sites, visible = measure(disk, after, grid, trial, varying, stagger)
+        timings, delays, words, overlaps, charges, sites, visible, returns = measure(
+            disk, after, grid, trial, varying, asm.labels["latency_return"], stagger)
         # The PC identifies what was executing at injection, not where
         # the entire delay was spent. User addresses vary by process.
-        for key, delay, present in zip(TEXT, delays, visible):
+        for key, delay, present, elapsed in zip(TEXT, delays, visible, returns):
             pc, mode = sites[ord(key)]
             injections.append(dict(trial=trial, key=key, delay_ms=delay, present_ms=present,
-                                   pc=pc, mode=mode,
+                                   handler_return_ms=elapsed, pc=pc, mode=mode,
                                    kernel_site=kernel_sites.get(pc) if mode == "kernel" else None))
         if sectors:
             assert words == sectors * 243, f"trial {trial}: expected {sectors} sectors, wrote {words // 243}"
@@ -137,6 +143,7 @@ def run(runs=1, varying=False, sectors=0, stagger=False, require_replay=False):
     sustained = [row for row in injections if row["key"] >= "C"]
     first = summary([row["present_ms"] for row in injections if row["key"] == TEXT[0]])
     visible_stats = summary([row["present_ms"] for row in sustained])
+    return_stats = summary([row["handler_return_ms"] for row in sustained])
     rank = (95 * len(host) - 1) // 100
     host_p95 = sorted(host)[rank]
     guest_p95 = sorted(guest)[rank]
@@ -145,7 +152,10 @@ def run(runs=1, varying=False, sectors=0, stagger=False, require_replay=False):
         "clock": "emulated milliseconds", "samples": guest, "worst_ms": max(guest),
         "median_ms": statistics.median(guest), "p95_ms": guest_p95,
         "first_present_ms": first,
+        "first_handler_return_ms": summary([row["handler_return_ms"] for row in injections
+                                             if row["key"] == TEXT[0]]),
         "sustained_ms": {"present": visible_stats,
+                         "handler_return": return_stats,
                          "completion": summary([row["delay_ms"] for row in sustained])},
         "filler_words_per_run": written,
         "injections": injections, "sector_limit": sectors, "stagger": stagger,
@@ -159,8 +169,9 @@ def run(runs=1, varying=False, sectors=0, stagger=False, require_replay=False):
     }, indent=2), encoding="utf-8")
     if require_replay:
         assert during_replay, "no key was injected and presented between the header and home barriers"
-    print(f"ok: {len(host)} keys, {during_replay} during replay, guest completion p95 {guest_p95:.3f}, worst {max(guest):.3f} emulated ms, "
-          f"first key presentation median {first['median']:.3f}, sustained guest presentation p95 {visible_stats['p95']:.3f} emulated ms, "
+    print(f"ok: {len(host)} keys, {during_replay} during replay, guest tick p95 {guest_p95:.3f}, worst {max(guest):.3f} emulated ms, "
+          f"first key presentation median {first['median']:.3f}, sustained presentation p95 {visible_stats['p95']:.3f}, "
+          f"sustained handler return p95 {return_stats['p95']:.3f} emulated ms, "
           f"host presentation median {statistics.median(host):.3f}, p95 {host_p95:.3f}, "
           f"worst {max(host):.3f} ms ({blocked['flush'][host.index(max(host))]:.3f} ms flushing), "
           f"filler wrote at least {min(written)} words per run")
@@ -177,12 +188,30 @@ def key_script(trial, stagger):
         "\0" * gap + letter for gap, letter in zip(gaps, TEXT[1:])) + "\0" * 80
 
 
-def measure(disk, after, grid, trial, varying, stagger=False):
+def handler_returns(trace, pc, injected, ticks):
+    # Different programs can reach the same virtual PC. Only one address
+    # space should hit it between every key and the tick sampled afterward.
+    by_root = {}
+    for ns, root in re.findall(rf"^user pc={pc} ns=(\d+) root=(-?\d+)$", trace, re.MULTILINE):
+        by_root.setdefault(root, []).append(int(ns))
+    windows = [(injected[ord(key)], (tick + 1) * 1_000_000)
+               for key, tick in zip(TEXT, ticks, strict=True)]
+    candidates = []
+    for hits in by_root.values():
+        # An interrupt can resume at the same instruction. Count first arrival.
+        times = [next((ns for ns in hits if start <= ns < end), None) for start, end in windows]
+        if None not in times:
+            candidates.append(times)
+    assert len(candidates) == 1, f"expected one handler address space, saw {len(candidates)}"
+    return [(ns - start) / 1_000_000 for ns, (start, _) in zip(candidates[0], windows)]
+
+
+def measure(disk, after, grid, trial, varying, return_pc, stagger=False):
     import mkimage
     keys = key_script(trial, stagger)
     shot = do.BUILD / "latency.ppm"
     result = subprocess.run([str(do.FAST_GUI), "--rom", str(do.build_rom()), "--disk", str(disk),
-        "--trace-cells", grid, "--screenshot", str(shot),
+        "--trace-user-pc", str(return_pc), "--trace-cells", grid, "--screenshot", str(shot),
         "--disk-out", str(after), "--frames", "400", "--mouse", "", "--input-trace"],
         input=keys.encode(), capture_output=True, timeout=120)
     trace = result.stderr.decode(errors="replace")
@@ -198,14 +227,17 @@ def measure(disk, after, grid, trial, varying, stagger=False):
                for i in range(0, words, 243)), "wrong filler contents"
     observed = tree["latency-times"][1]
     injected = {int(k): int(ns) for k, ns in re.findall(r"input key=(\d+) frame=\d+ ns=(\d+)", trace)}
-    delays = [(mkimage._word_at(observed, i) * 1_000_000 - injected[65 + i]) / 1_000_000 for i in range(26)]
+    ticks = [mkimage._word_at(observed, i) for i in range(len(TEXT))]
+    returns = handler_returns(trace, return_pc, injected, ticks)
+    delays = [(tick * 1_000_000 - injected[ord(key)]) / 1_000_000 for key, tick in zip(TEXT, ticks)]
     # Guest timestamps have millisecond granularity; a negative sub-ms result
-    # is rounding, not a clock mismatch. Measure completion of actual redraw.
+    # is rounding, not a clock mismatch.
+    assert max(returns) <= 250, returns
     assert min(delays) > -1 and max(delays) <= 250, delays
     timings, overlaps, charges, visible = presented_delays(trace, shot)
     sites = {int(key): (int(pc), mode) for key, pc, mode in re.findall(
         r"input key=(\d+) frame=\d+ ns=\d+ us=\d+ pc=(-?\d+) mode=(\w+)", trace)}
-    return timings, delays, words, overlaps, charges, sites, visible
+    return timings, delays, words, overlaps, charges, sites, visible, returns
 
 
 if __name__ == "__main__":

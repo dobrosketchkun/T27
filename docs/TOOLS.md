@@ -198,15 +198,23 @@ program counter at key injection. Kernel samples also include a symbol.
 This identifies work in progress when the key arrived. It does not attribute
 the whole delay to that symbol.
 
-Each key has two emulated timings from injection. `present_ms` ends at the
-first successful native presentation matching the final character cell.
-`delay_ms` ends when Write samples the millisecond clock after handling the
-key. A deferred checkpoint can finish between these events. Tick rounding
-can make completion appear slightly earlier. `first_present_ms` summarizes
-the initial key across runs. The first presentation after that key must
-already contain the character. `sustained_ms` summarizes both timings
-for C through Z, excluding worker launch and the first key after launch.
-`host_present_ms` measures real elapsed time, including host disk waits.
+Each key has three emulated timings from injection.
+
+- `present_ms` ends at the first successful native presentation matching the
+  final character cell. A deferred checkpoint can finish after this.
+- `handler_return_ms` ends when Write returns from its production key handler.
+  The fixture labels the return address without adding instructions. The GUI
+  option `--trace-user-pc <pc>` logs guest nanoseconds and the page table root
+  on arrival. Exactly one address space must match all 26 key intervals.
+- `delay_ms` uses the subsequent `SYS_TICKS` sample, rounded down to whole
+  milliseconds. This can appear earlier than the return. The existing
+  `completion` summary retains this measurement for comparison.
+
+`first_present_ms` and `first_handler_return_ms` summarize the initial key
+across runs. The first presentation after that key must already contain the
+character. `sustained_ms` summarizes C through Z, excluding worker launch
+and the first key after launch. `host_present_ms` measures real elapsed
+time, including host disk waits and tracing overhead.
 
 Run `tools/bench_write.py` to compare opening the same document with
 and without typing 54 characters. Both sessions run for the same frame
