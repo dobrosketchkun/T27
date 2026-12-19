@@ -250,7 +250,12 @@ func use_door() -> word {
     while j < nearby_count {
         let i = nearby[j]
         let distance = use_distance(i, fx, fy)
-        if distance >= 0 && distance < nearest && (blocked_edge(i, foot) || switch_action(edge_action[i])) {
+        // A recessed switch can be visible through a gap too small to
+        // walk through (E4M8). Manual doors still catch the use ray.
+        let special = edge_action[i]
+        if distance >= 0 && distance < nearest &&
+           (switch_action(special) || (special && blocked_edge(i, foot)) ||
+            stops_bullet(i, foot + 41)) {
             nearest = distance hit = i
         }
         j = j + 1

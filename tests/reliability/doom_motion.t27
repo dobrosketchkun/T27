@@ -975,6 +975,15 @@ func main() {
     heading = 0
     walk(32)
     if camera_x != -16 || walk(32) != 0 { fail("closed door") }
+    edge_action[0] = 0
+    edge_count = 2 edge_a[1] = 2 edge_b[1] = 3
+    vx[2] = 8 vx[3] = 8 vy[2] = 32 vy[3] = -32
+    edge_side[2] = 1 edge_side[3] = 65535 edge_action[1] = 11 cached_edges = -1
+    if use_door() || pending_exit { fail("use through solid wall") }
+    floor_z[1] = 32 ceiling_z[1] = 72
+    if use_door() == 0 || pending_exit != 1 || walk(32) { fail("recessed switch") }
+    pending_exit = 0 floor_z[1] = 0 ceiling_z[1] = 0
+    edge_count = 1 edge_action[0] = 1 edge_action[1] = 0 cached_edges = -1
     if use_door() != 1 || ceiling_z[1] != 24 || use_door() != 0 { fail("manual door") }
     if advance_doors(door_due - 1, 0) || walk(32) { fail("early door") }
     advance_doors(door_due, 0)
