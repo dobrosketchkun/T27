@@ -1,0 +1,82 @@
+var centre_x = 0
+var centre_y = 0
+var scale = 0
+var zoom = 1
+var sx[MAX_EDGES]
+var sy[MAX_EDGES]
+
+func fit_map() {
+    var left = vx[0]
+    var right = vx[0]
+    var low = vy[0]
+    var high = vy[0]
+    var i = 1
+    while i < vertex_count {
+        if vx[i] < left { left = vx[i] }
+        if vx[i] > right { right = vx[i] }
+        if vy[i] < low { low = vy[i] }
+        if vy[i] > high { high = vy[i] }
+        i = i + 1
+    }
+    centre_x = (left + right) / 2
+    centre_y = (low + high) / 2
+    zoom = 1
+    scale = divide((VIEW_W - 40) * 65536, right - left + 1)
+    let vertical = divide((VIEW_H - 40) * 65536, high - low + 1)
+    if vertical < scale { scale = vertical }
+}
+
+func stroke(x, y, ex, ey, ink) {
+    if (x < 0 && ex < 0) || (x >= VIEW_W && ex >= VIEW_W) ||
+        (y < 0 && ey < 0) || (y >= VIEW_H && ey >= VIEW_H) { return }
+    var dx = ex - x var dy = ey - y
+    var step_x = 1 var step_y = 1
+    if dx < 0 { dx = 0 - dx step_x = -1 }
+    if dy < 0 { dy = 0 - dy step_y = -1 }
+    var error = dx - dy
+    while 1 {
+        dot(x, y, ink)
+        if x == ex && y == ey { return }
+        let twice = error * 2
+        if twice > 0 - dy { error = error - dy x = x + step_x }
+        if twice < dx { error = error + dx y = y + step_y }
+    }
+}
+
+func draw_map() {
+    clear_view(colour(9, 13, 19))
+    var ink[3]
+    ink[0] = colour(82, 98, 113)
+    ink[1] = colour(246, 93, 67)
+    ink[2] = colour(255, 190, 69)
+    let factor = scale * zoom
+    var i = 0
+    while i < vertex_count {
+        sx[i] = VIEW_W / 2 + (vx[i] - centre_x) * factor / 65536
+        sy[i] = VIEW_H / 2 - (vy[i] - centre_y) * factor / 65536
+        i = i + 1
+    }
+    i = 0
+    while i < edge_count {
+        let a = edge_a[i] let b = edge_b[i]
+        stroke(sx[a], sy[a], sx[b], sy[b], ink[edge_kind[i]])
+        i = i + 1
+    }
+    let x = VIEW_W / 2 + (player_x - centre_x) * factor / 65536
+    let y = VIEW_H / 2 - (player_y - centre_y) * factor / 65536
+    let marker = colour(68, 255, 211)
+    stroke(x - 6, y, x + 6, y, marker)
+    stroke(x, y - 6, x, y + 6, marker)
+}
+
+func map_key(key) -> word {
+    let step = 1 + divide(48 * 65536, scale * zoom)
+    if key == KEY_UP { centre_y = centre_y + step return 1 }
+    if key == KEY_DOWN { centre_y = centre_y - step return 1 }
+    if key == KEY_LEFT { centre_x = centre_x - step return 1 }
+    if key == KEY_RIGHT { centre_x = centre_x + step return 1 }
+    if (key == 43 || key == 61) && zoom < 8 { zoom = zoom * 2 return 1 }
+    if key == 45 && zoom > 1 { zoom = zoom / 2 return 1 }
+    if key == 48 { fit_map() return 1 }
+    return 0
+}

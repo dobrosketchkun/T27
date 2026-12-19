@@ -1,0 +1,114 @@
+const VIEW_W = 640
+const VIEW_H = 400
+var canvas = 0
+var palette[256]
+var win = -1
+var origin_x = 0
+var origin_y = 0
+var view_mode = 0
+
+func colour(r, g, b) -> word {
+    return rgb(r * 728 / 255 - 364, g * 728 / 255 - 364, b * 728 / 255 - 364)
+}
+
+func load_palette() {
+    let index = find_lump("PLAYPAL")
+    if lump_size(index) < 768 { fail("short palette") }
+    unpack_range(u32(lump(index)), 768, bytes_at)
+    var i = 0
+    while i < 256 {
+        let p = bytes_at + i * 9
+        palette[i] = colour(@p, @(p + 3), @(p + 6))
+        i = i + 1
+    }
+}
+
+func dot(x, y, ink) {
+    if x >= 0 && x < VIEW_W && y >= 0 && y < VIEW_H {
+        @(canvas + (y * VIEW_W + x) * 3) = ink
+    }
+}
+
+func clear_view(ink) {
+    var p = canvas
+    let end = canvas + VIEW_W * VIEW_H * 3
+    while p < end {
+        @p = ink
+        p = p + 3
+    }
+}
+
+func draw_palette() {
+    var i = 0
+    while i < 256 {
+        fill(origin_x + modulo(i, 16) * 40, origin_y + divide(i, 16) * 25, 40, 25, palette[i])
+        i = i + 1
+    }
+}
+
+// Classic patches have a little-endian table of column offsets. Each
+// column is a list of opaque posts terminated by a single 255 octet.
+func draw_title() {
+    let size = load_lump(find_lump("TITLEPIC"))
+    if size < 8 || u16(bytes_at) != 320 || u16(bytes_at + 6) != 200 || size < 1288 {
+        fail("expected a 320 by 200 title patch")
+    }
+    clear_view(palette[0])
+    var x = 0
+    while x < 320 {
+        var at = u32(bytes_at + 24 + x * 12)
+        var bottom = 0
+        while 1 {
+            if at < 1288 || at >= size { fail("bad picture column") }
+            let p = bytes_at + at * 3
+            let top = @p
+            if top == 255 { break }
+            if at + 4 > size { fail("missing picture post") }
+            let count = @(p + 3)
+            if top < bottom || top + count > 200 || at + count + 4 > size { fail("bad picture post") }
+            var i = 0
+            var out = canvas + (top * VIEW_W + x) * 6
+            while i < count {
+                let ink = palette[@(p + 9 + i * 3)]
+                @out = ink
+                @(out + 3) = ink
+                @(out + VIEW_W * 3) = ink
+                @(out + VIEW_W * 3 + 3) = ink
+                out = out + VIEW_W * 6
+                i = i + 1
+            }
+            bottom = top + count
+            at = at + count + 4
+        }
+        x = x + 1
+    }
+}
+
+func paint_view() {
+    var info[6]
+    window_info(win, info)
+    origin_x = (info[1] - VIEW_W) / 2
+    origin_y = (info[2] - VIEW_H - 60) / 2 + 30
+    let paper = colour(20, 24, 30)
+    let text = colour(222, 228, 236)
+    let accent = colour(255, 186, 75)
+    fill(0, 0, info[1], info[2], paper)
+    draw_text(origin_x + 8, origin_y - 24, level_name, accent, paper)
+    if view_mode == 0 {
+        draw_text(origin_x + 76, origin_y - 24, "MAP    Arrows pan   +/- zoom   0 fit", text, paper)
+        draw_map()
+    }
+    if view_mode == 1 {
+        draw_text(origin_x + 76, origin_y - 24, "PLAYPAL    256 colours", text, paper)
+        draw_palette()
+    }
+    if view_mode == 2 {
+        draw_text(origin_x + 76, origin_y - 24, "TITLEPIC    320 x 200", text, paper)
+        draw_title()
+    }
+    if view_mode != 1 {
+        if draw_image(origin_x, origin_y, VIEW_W, VIEW_H, canvas) < 0 { fail("drawing failed") }
+    }
+    draw_text(origin_x + 8, origin_y + VIEW_H + 6, "[ ] Level   M Map   P Palette   T Title   Esc Exit", text, paper)
+    present()
+}
