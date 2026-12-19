@@ -446,6 +446,25 @@ func check_enemies() {
 }
 
 // Two rectangular half-spaces, separated by a vertical manual door.
+func check_switch_texture() {
+    var side[30] var pair[9]
+    var i = 0
+    while i < 30 { side[i] = 0 i = i + 1 }
+    side_data = side
+    copy_line(side + 36, "SW1TEST", 9)
+    copy_line(pair, "w94_1aBz", 9)
+    if patch_match(pair, "W94_1ABZ") == 0 || patch_match(pair, "W94_1ABY") { fail("mixed-case patch") }
+    copy_line(pair, "SW2TEST", 9)
+    shade_table = 1
+    texture_count = 0
+    press_switch(0)
+    if side[14] != 49 { fail("missing switch pair") }
+    texture_count = 1 definitions[0] = pair
+    press_switch(0)
+    if name_equal(side + 36, pair) == 0 { fail("pressed switch") }
+    side_data = 0 texture_count = 0 shade_table = 0
+}
+
 func check_specials() {
     pending_exit = 0
     camera_x = -32 camera_y = 0 heading = 0
@@ -588,6 +607,7 @@ func main() {
         fail("level inventory")
     }
     check_specials()
+    check_switch_texture()
     puts("motion passed\n")
     exit(0)
 }

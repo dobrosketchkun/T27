@@ -104,11 +104,22 @@ def check_progression(rom, disk, palette):
              + "w" * 17 + "ddddwwwwaaaa" + "w" * 17 + "ddwwwwwaa" + "w" * 9
              + "dddd" + "w" * 38 + " wwwwwwwaaaawwwdddd" + "w" * 10
              + "ddddwwaaaawww wwwwwddddww ")
-    keys = "\0".join(route[i:i + 12] for i in range(0, len(route), 12))
+
+    def replay(route):
+        return "\0".join(route[i:i + 12] for i in range(0, len(route), 12))
+
+    keys = replay(route)
     arrival = screenshot(rom, disk, palette, "E1M1", keys, "exit", frames=2200, destination="E1M2")
     status, = read(do.BUILD / "exit.ppm", ROOT / "sw/font/screen.tfont", at=(60, 520), size=(51, 1))
     assert "HP101" in status and "B050" in status, status
     assert arrival == screenshot(rom, disk, palette, "E1M2", label="fresh"), "wrong spawn after exit"
+
+    # The switch behind the pillar opens a remote passage. The only
+    # visible change at this angle should be its pressed texture.
+    pillar = "w" * 12 + "aaaa" + "w" * 21 + "ddddwwwwwwaaaawwwaaaa"
+    before = screenshot(rom, disk, palette, "E1M1", replay(pillar), "switch", frames=1200)
+    after = screenshot(rom, disk, palette, "E1M1", replay(pillar + " "), "pressed", frames=1200)
+    assert before != after, "switch did not change texture"
 
 
 def check_pistol(rom, disk, palette):

@@ -70,6 +70,20 @@ func prepare_textures() {
     }
 }
 
+func patch_letter(c) -> word {
+    if c >= 97 && c <= 122 { return c - 32 }
+    return c
+}
+
+func patch_match(a, b) -> word {
+    var i = 0
+    while i < 24 {
+        if patch_letter(@(a + i)) != patch_letter(@(b + i)) { return 0 }
+        i = i + 3
+    }
+    return 1
+}
+
 func patch_index(number) -> word {
     if number >= patch_count { fail("bad patch index") }
     let name = patch_names + 12 + number * 24
@@ -77,6 +91,13 @@ func patch_index(number) -> word {
     while i > 0 {
         i = i - 1
         if name_equal(name, lump_name(i)) { return i }
+    }
+    // PNAMES sometimes differs in case from the directory. Keep the
+    // two-word comparison above for the common exact match.
+    i = lump_count
+    while i > 0 {
+        i = i - 1
+        if patch_match(name, lump_name(i)) { return i }
     }
     fail("missing wall patch")
     return -1
@@ -116,6 +137,33 @@ func paint_patch(pixels, width, height, dx, dy, size) {
     }
 }
 
+// Change the local sidedef only. Some WADs have no matching pressed
+// texture, so leave the original intact unless the pair exists.
+func press_switch(edge) {
+    let side = edge_side[edge * 2]
+    if side_data == 0 || side >= side_count { return }
+    var part = 0
+    while part < 3 {
+        let name = side_data + side * 90 + part * 24 + 12
+        if @name == 83 && @(name + 3) == 87 && @(name + 6) == 49 {
+            prepare_textures()
+            @(name + 6) = 50
+            if texture_definition(name) { return }
+            @(name + 6) = 49
+        }
+        part = part + 1
+    }
+}
+
+func texture_definition(name) -> word {
+    var i = 0
+    while i < texture_count {
+        if name_equal(definitions[i], name) { return definitions[i] }
+        i = i + 1
+    }
+    return 0
+}
+
 func texture_slot(name) -> word {
     if @name == 45 && @(name + 3) == 0 { return -1 }
     var i = 0
@@ -123,10 +171,8 @@ func texture_slot(name) -> word {
         if cache_def[i] != 0 && name_equal(cache_def[i], name) { return i }
         i = i + 1
     }
-    i = 0
-    while i < texture_count && name_equal(definitions[i], name) == 0 { i = i + 1 }
-    if i == texture_count { return -1 }
-    let entry = definitions[i]
+    let entry = texture_definition(name)
+    if entry == 0 { return -1 }
     let width = u16(entry + 36) let height = u16(entry + 42)
     let count = u16(entry + 60)
     if width < 1 || height < 1 || width * height > 32768 || count > 256 { fail("unsupported wall texture") }
