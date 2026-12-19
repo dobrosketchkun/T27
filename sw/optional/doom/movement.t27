@@ -153,9 +153,12 @@ func teleport_player(edge) -> word {
 
 func try_position(x, y) -> word {
     if x < -32768 || x > 32767 || y < -32768 || y > 32767 { return 0 }
-    let foot = floor_z[sector_at(camera_x, camera_y)]
+    var foot = floor_z[sector_at(camera_x, camera_y)]
     let sector = sector_at(x, y)
     if floor_z[sector] > foot + MAX_STEP || ceiling_z[sector] - floor_z[sector] < PLAYER_HEIGHT { return 0 }
+    // On narrow stairs the leading edge reaches the next riser as the
+    // centre steps up. Check that riser from the newly accepted height.
+    if floor_z[sector] > foot { foot = floor_z[sector] }
     var j = 0
     while j < nearby_count {
         let i = nearby[j]

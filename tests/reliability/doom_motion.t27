@@ -982,7 +982,16 @@ func main() {
     if use_door() || pending_exit { fail("use through solid wall") }
     floor_z[1] = 32 ceiling_z[1] = 72
     if use_door() == 0 || pending_exit != 1 || walk(32) { fail("recessed switch") }
-    pending_exit = 0 floor_z[1] = 0 ceiling_z[1] = 0
+    pending_exit = 0
+    side_count = 3 side_sector[2] = 2 sector_count = 3
+    vx[2] = 16 vx[3] = 16 edge_side[3] = 2 edge_action[1] = 0
+    floor_z[1] = 16 ceiling_z[1] = 128 floor_z[2] = 48 ceiling_z[2] = 128
+    camera_x = -6 cached_edges = -1 nearby_edges()
+    if try_position(2, 0) { fail("high second riser") }
+    floor_z[2] = 32
+    if try_position(2, 0) == 0 { fail("narrow stairs") }
+    camera_x = -16 sector_count = 2 side_count = 2
+    floor_z[1] = 0 ceiling_z[1] = 0 floor_z[2] = 0 ceiling_z[2] = 0
     edge_count = 1 edge_action[0] = 1 edge_action[1] = 0 cached_edges = -1
     if use_door() != 1 || ceiling_z[1] != 24 || use_door() != 0 { fail("manual door") }
     if advance_doors(door_due - 1, 0) || walk(32) { fail("early door") }
