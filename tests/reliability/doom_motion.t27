@@ -13,6 +13,51 @@ func check_groups() {
     if unpack_words(input, output, 1) == 0 { fail("oversized group") }
 }
 
+func check_spans() {
+    // Compare both raster paths against direct signed sampling, including
+    // ties, non-power-of-two wrapping, odd lengths and a single-row span.
+    let out = alloc(18 * 1920)
+    var column_data[7] var colours[7]
+    var j = 0
+    while j < 7 { column_data[j] = 6 - j colours[j] = 90 + j j = j + 1 }
+    wall_light = colours
+    var steps[6]
+    steps[0] = 1 steps[1] = 80 steps[2] = 159
+    steps[3] = 160 steps[4] = 320 steps[5] = 1234
+    var i = 0
+    while i < 6 {
+        let step = steps[i]
+        var first = -2400
+        while first <= 2400 {
+            @(out + 17 * 1920) = -1
+            wall_span(out, 17, first, step, column_data, 7)
+            j = 0
+            while j < 17 {
+                let row = modulo((first + step * j) / 320, 7)
+                let expected = colours[column_data[row]]
+                let p = out + j * 1920
+                if @p != expected || @(p + 3) != expected { fail("wall span colour") }
+                j = j + 1
+            }
+            if @(out + 17 * 1920) != -1 { fail("wall span overrun") }
+            first = first + 480
+        }
+        i = i + 1
+    }
+    sky_span(out, 17, 383 * 6, 6, column_data, colours)
+    j = 0
+    while j < 17 {
+        let sky_pixel = out + j * 1920
+        let sky_colour = colours[column_data[(383 + j) * 6 / VIEW_H]]
+        if @sky_pixel != sky_colour || @(sky_pixel + 3) != sky_colour { fail("sky span colour") }
+        j = j + 1
+    }
+    @(out + 1920) = -1
+    wall_span(out, 1, -160, 8, column_data, 7)
+    if @(out + 1920) != -1 { fail("one-row wall") }
+    wall_light = 0
+}
+
 func check_placements() {
     var things[40]
     bytes_at = things
@@ -865,6 +910,7 @@ func check_locality() {
 
 func main() {
     check_groups()
+    check_spans()
     check_placements()
     check_patch()
     check_sprites()

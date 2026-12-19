@@ -85,12 +85,35 @@ flat_done:
         addi sp, sp, 15
         jr ra, 0
 
+; sky_span(out, row_count, first_v, step, column, palette)
+; One sky column uses the full viewport height and no distance shading.
+sky_span:
+        li t0, 400
+sky_loop:
+        div t1, a2, t0
+        shfi t1, t1, 1
+        add t1, t1, a4
+        ldw t1, t1, 0
+        shfi t1, t1, 1
+        add t1, t1, a5
+        ldw t1, t1, 0
+        stw t1, a0, 0
+        stw t1, a0, 3
+        addi a0, a0, 1920
+        add a2, a2, a3
+        addi a1, a1, -1
+        br3 a1, sky_done, sky_done, sky_loop
+sky_done:
+        jr ra, 0
+
 ; wall_span(out, row_count, first_v, step, column, height)
 ; wall_light points to the selected 256-colour row.
 wall_span:
         li t0, wall_light
         ldw t0, t0, 0
         li t1, 320
+        addi t2, a3, -160
+        br3 t2, near_wall, wall_loop, wall_loop
 wall_loop:
         div t2, a2, t1
         rem t2, t2, a5
@@ -112,6 +135,36 @@ wall_read:
         br3 a1, wall_done, wall_done, wall_loop
 wall_done:
         jr ra, 0
+
+; At close range one texture row often spans several output rows.
+; Keep the signed, rounded coordinate for comparison before wrapping,
+; so half-texel ties and negative vertical offsets match wall_loop.
+near_wall:
+        div t3, a2, t1
+near_lookup:
+        rem t2, t3, a5
+        br3 t2, near_wrap, near_read, near_read
+near_wrap:
+        add t2, t2, a5
+near_read:
+        shfi t2, t2, 1
+        add t2, t2, a4
+        ldw t2, t2, 0
+        shfi t2, t2, 1
+        add t2, t2, t0
+        ldw t2, t2, 0
+near_write:
+        stw t2, a0, 0
+        stw t2, a0, 3
+        addi a1, a1, -1
+        br3 a1, wall_done, wall_done, near_step
+near_step:
+        addi a0, a0, 1920
+        add a2, a2, a3
+        addi t4, t3, 0
+        div t3, a2, t1
+        sub t4, t3, t4
+        br3 t4, near_lookup, near_write, near_lookup
 
 ; sprite_span(out, count, first_v, height, projected_height, column)
 ; Round down positive texture coordinates by subtracting the bias

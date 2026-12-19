@@ -1,4 +1,5 @@
 extern func flat_span
+extern func sky_span
 // Floor and ceiling samples share the direction of a screen column.
 // A flat is a 64 by 64 tile, without a patch header.
 const FLAT_CACHE = 24
@@ -8,6 +9,11 @@ var flat_next = 0
 var ray_x = 0
 var ray_y = 0
 var sky_name[9]
+var sky_slot = -2
+var sky_def = 0
+var sky_width = 0
+var sky_height = 0
+var last_flat[MAX_SECTORS * 2]
 
 func flat_pixels(id) -> word {
     var index = flat_id[id]
@@ -18,35 +24,40 @@ func flat_pixels(id) -> word {
         if index < 0 || lump_size(index) != 4096 { fail("missing 64 by 64 flat") }
         flat_id[id] = index
     }
+    let cached = last_flat[id]
+    if flat_data[cached] && flat_lump[cached] == index { return flat_data[cached] }
     var i = 0
     while i < FLAT_CACHE {
-        if flat_data[i] != 0 && flat_lump[i] == index { return flat_data[i] }
+        if flat_data[i] != 0 && flat_lump[i] == index { last_flat[id] = i return flat_data[i] }
         i = i + 1
     }
     let slot = flat_next
     flat_next = modulo(flat_next + 1, FLAT_CACHE)
     if flat_data[slot] == 0 { flat_data[slot] = alloc(4096 * 3) }
-    flat_lump[slot] = index
+    flat_lump[slot] = index last_flat[id] = slot
     unpack_range(u32(lump(index)), 4096, flat_data[slot])
     return flat_data[slot]
 }
 
 func sky_band(x, top, bottom) {
-    copy_line(sky_name, "SKY1", 9)
-    sky_name[3] = level_name[1]
-    let slot = texture_slot(sky_name)
-    if slot < 0 { band(x, top, bottom, 96) return }
-    let entry = cache_def[slot]
-    let width = u16(entry + 36) let height = u16(entry + 42)
-    let u = modulo(x * width / 320 - heading * width / 4, width)
-    let p = cache_pixels[slot] + u * height * 3
-    var y = top
-    while y < bottom {
-        let ink = palette[@(p + (y * (height - 1) / VIEW_H) * 3)]
-        let out = canvas + (y * VIEW_W + x * 2) * 3
-        @out = ink @(out + 3) = ink
-        y = y + 1
+    if top >= bottom { return }
+    // A wall can evict the sky between columns. Check the definition
+    // before reusing its slot and dimensions.
+    if sky_slot == -2 || (sky_slot >= 0 && cache_def[sky_slot] != sky_def) {
+        copy_line(sky_name, "SKY1", 9)
+        sky_name[3] = level_name[1]
+        sky_slot = texture_slot(sky_name)
+        if sky_slot >= 0 {
+            sky_def = cache_def[sky_slot]
+            sky_width = u16(sky_def + 36)
+            sky_height = u16(sky_def + 42)
+        }
     }
+    if sky_slot < 0 { band(x, top, bottom, 96) return }
+    let u = modulo(x * sky_width / 320 - heading * sky_width / 4, sky_width)
+    let p = cache_pixels[sky_slot] + u * sky_height * 3
+    let out = canvas + (top * VIEW_W + x * 2) * 3
+    sky_span(out, bottom - top, top * (sky_height - 1), sky_height - 1, p, palette)
 }
 
 func plane(x, top, bottom, sector, upper, ink) {
