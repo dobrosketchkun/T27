@@ -137,6 +137,18 @@ func weapon_target() -> word {
     return trace_shot(cosine[heading], cosine[modulo(heading - 4, 16)], 1024, 1)
 }
 
+// Only the last living baron in E1M8 releases the arena wall. Check
+// after marking the kill so simultaneous splash kills work in either order.
+func baron_fell() {
+    if level_name[1] != 49 || level_name[3] != 56 || health <= 0 { return }
+    var i = 0
+    while i < thing_count {
+        if thing_kind[i] == 3003 && monster_hp[i] > 0 { return }
+        i = i + 1
+    }
+    if change_sectors(666, -1, LOWER_LOW) { shot_changed_map = 1 }
+}
+
 func hit_monster(target, damage) {
     if target < 0 || monster_hp[target] <= 0 { return }
     if enemies_enabled() { alert_monster(target) }
@@ -144,6 +156,7 @@ func hit_monster(target, damage) {
     if weapon_result != 3 { weapon_result = 2 }
     if monster_hp[target] <= 0 {
         monster_hp[target] = -1
+        if thing_kind[target] == 3003 { baron_fell() }
         if thing_kind[target] == 9 { dropped[target] = 2001 }
         if thing_kind[target] == 3004 { dropped[target] = 2007 }
         if attacker == target { attacker = -1 }

@@ -641,6 +641,24 @@ func check_specials() {
     if camera_x != 0 || next_lift || floor_z[1] != 40 { fail("leave lift") }
 }
 
+func check_barons() {
+    copy_line(level_name, "E1M8", 5)
+    frozen = 1 health = 100
+    thing_count = 2 fall_count = 0 shot_changed_map = 0
+    thing_kind[0] = 3003 thing_kind[1] = 3003
+    monster_hp[0] = 10 monster_hp[1] = 10
+    sector_tag[1] = 666 floor_z[1] = 128 floor_z[2] = -64
+    hit_monster(0, 10)
+    if floor_z[1] != 128 || shot_changed_map { fail("first baron") }
+    copy_line(level_name, "E2M8", 5)
+    hit_monster(1, 10)
+    if floor_z[1] != 128 || shot_changed_map { fail("unrelated boss map") }
+    copy_line(level_name, "E1M8", 5)
+    monster_hp[1] = 10
+    hit_monster(1, 10)
+    if floor_z[1] != -64 || shot_changed_map == 0 { fail("last baron") }
+}
+
 func main() {
     check_groups()
     check_placements()
@@ -754,6 +772,7 @@ func main() {
     check_teleports()
     check_switch_texture()
     check_stairs()
+    check_barons()
     puts("motion passed\n")
     exit(0)
 }
