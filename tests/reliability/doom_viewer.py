@@ -72,7 +72,7 @@ def check_errors(rom, disk, raw):
         print("ok", error.decode(), flush=True)
 
 
-def screenshot(rom, disk, palette, name, keys="", label=None, frames=650, *, freeze=True):
+def screenshot(rom, disk, palette, name, keys="", label=None, frames=650, *, freeze=True, destination=None):
     from PIL import Image
     from tfont.reader import read
     shot = do.BUILD / f"{label or name}.ppm"
@@ -83,7 +83,7 @@ def screenshot(rom, disk, palette, name, keys="", label=None, frames=650, *, fre
                             capture_output=True, timeout=180, check=True)
     (shot.with_suffix(".log")).write_bytes(result.stderr)
     font = ROOT / "sw/font/screen.tfont"
-    assert read(shot, font, at=(60, 90), size=(4, 1)) == [name], shot
+    assert read(shot, font, at=(60, 90), size=(4, 1)) == [destination or name], shot
     with Image.open(shot) as frame:
         scene = frame.crop((52, 114, 692, 514))
         # Some dark starts face a switch with very few colours. Require
@@ -92,6 +92,23 @@ def screenshot(rom, disk, palette, name, keys="", label=None, frames=650, *, fre
         assert len(colours) > 1 and colours <= palette, (shot, colours - palette)
         print("ok", shot.stem, len(colours), "colours", flush=True)
         return scene.tobytes()
+
+
+def check_progression(rom, disk, palette):
+    """Walk the original E1M1, passing the imp with enemies frozen."""
+    from tfont.reader import read
+
+    # Approach the first door, cross the zigzag bridge, skirt the barrel
+    # and imp, then turn west in the exit room and use the switch.
+    route = ("w" * 20 + "dddd" + "w" * 7 + "aaaa" + "w" * 14 + "ddddwwwwww "
+             + "w" * 17 + "ddddwwwwaaaa" + "w" * 17 + "ddwwwwwaa" + "w" * 9
+             + "dddd" + "w" * 38 + " wwwwwwwaaaawwwdddd" + "w" * 10
+             + "ddddwwaaaawww wwwwwddddww ")
+    keys = "\0".join(route[i:i + 12] for i in range(0, len(route), 12))
+    arrival = screenshot(rom, disk, palette, "E1M1", keys, "exit", frames=2200, destination="E1M2")
+    status, = read(do.BUILD / "exit.ppm", ROOT / "sw/font/screen.tfont", at=(60, 520), size=(51, 1))
+    assert "HP101" in status and "B050" in status, status
+    assert arrival == screenshot(rom, disk, palette, "E1M2", label="fresh"), "wrong spawn after exit"
 
 
 def check_pistol(rom, disk, palette):
@@ -191,6 +208,7 @@ def main():
     parser.add_argument("--pistol", action="store_true", help="test the classic E2M5 doorway encounter")
     parser.add_argument("--enemies", action="store_true", help="test E2M5 damage, death and restart")
     parser.add_argument("--weapons", action="store_true", help="test drops and weapon selection on E2M5")
+    parser.add_argument("--progression", action="store_true", help="walk E1M1 and exit into E1M2")
     args = parser.parse_args()
     do.require_conda_env()
     if not do.build_tag:
@@ -205,12 +223,14 @@ def main():
     assert doom.check_ok(output) and rows == [" ".join(map(str, row)) for row in expected], output
     print("ok", len(rows), "maps and starting sectors", flush=True)
     check_errors(rom, disk, raw)
-    if args.screens or args.pistol or args.enemies or args.weapons:
+    if args.screens or args.pistol or args.enemies or args.weapons or args.progression:
         _, count, offset = struct.unpack_from("<4sII", raw)
         lumps = {n.rstrip(b"\0"): p for p, _, n in struct.iter_unpack(
             "<II8s", raw[offset:offset + count * 16])}
         p = lumps[b"PLAYPAL"]
         palette = set(struct.iter_unpack("BBB", raw[p:p + 768]))
+        if args.progression:
+            check_progression(rom, disk, palette)
         if args.weapons:
             check_weapons(rom, disk, palette, raw)
         if args.enemies:

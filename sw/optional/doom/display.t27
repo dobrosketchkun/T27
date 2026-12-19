@@ -142,6 +142,7 @@ func paint_footer() {
             if frozen { message = "J Fire   1-7 Switch   F Resume" }
         }
         if textured == 0 { label = 0 message = "Geometry    X Textures    0 Reset" }
+        if exit_message { label = 0 heading_ink = accent message = exit_message }
         if door_key_needed >= 0 {
             label = 0 heading_ink = accent
             if door_key_needed == 0 { message = "Blue key required" }

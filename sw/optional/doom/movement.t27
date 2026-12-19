@@ -66,6 +66,18 @@ func try_position(x, y) -> word {
         j = j + 1
     }
     if object_blocks(x, y, floor_z[sector]) { return 0 }
+    // Only accepted substeps can cross a trigger. Count landing on
+    // the line once and exclude the following departure at distance zero.
+    j = 0
+    while j < nearby_count {
+        let edge = nearby[j]
+        let action = edge_action[edge]
+        if (action == 52 || action == 124) && ray_distance(edge, camera_x, camera_y, x - camera_x, y - camera_y) > 0 {
+            pending_exit = 1 + (action == 124)
+            break
+        }
+        j = j + 1
+    }
     camera_x = x camera_y = y
     collect_nearby(floor_z[sector])
     return 1
@@ -78,10 +90,10 @@ func walk(step) -> word {
     let dx = step * cosine[heading] / 4096
     let dy = step * cosine[modulo(heading - 4, 16)] / 4096
     var i = 0
-    while i < 4 {
+    while i < 4 && pending_exit == 0 {
         if try_position(camera_x + dx, camera_y + dy) == 0 {
             if dx != 0 { try_position(camera_x + dx, camera_y) }
-            if dy != 0 { try_position(camera_x, camera_y + dy) }
+            if dy != 0 && pending_exit == 0 { try_position(camera_x, camera_y + dy) }
         }
         i = i + 1
     }
@@ -133,13 +145,14 @@ func use_door() -> word {
     var i = 0
     while i < edge_count {
         let distance = use_distance(i, fx, fy)
-        if distance >= 0 && distance < nearest && blocked_edge(i, foot) {
+        if distance >= 0 && distance < nearest && (blocked_edge(i, foot) || edge_action[i] == 11 || edge_action[i] == 51) {
             nearest = distance hit = i
         }
         i = i + 1
     }
     if hit < 0 { return 0 }
     let action = edge_action[hit]
+    if action == 11 || action == 51 { pending_exit = 1 + (action == 51) return 1 }
     let required = door_key(action)
     if required < 0 && action != 1 && action != 31 && action != 117 && action != 118 { return 0 }
     let side = edge_side[hit * 2 + 1]

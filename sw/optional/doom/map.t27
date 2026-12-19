@@ -44,6 +44,46 @@ func records(index, name, stride, limit) -> word {
 }
 
 func load_map(which) {
+    reset_inventory()
+    enter_map(which)
+}
+
+var pending_exit = 0
+var exit_message = 0
+
+// Resolve by marker so a reordered or partial directory cannot silently
+// send the player into another episode.
+func follow_exit() {
+    var next_name[5]
+    copy_line(next_name, level_name, 5)
+    next_name[3] = level_name[3] + 1
+    if pending_exit == 2 { next_name[3] = 57 }
+    else if level_name[3] == 56 {
+        pending_exit = 0 exit_message = "Episode complete"
+        return
+    } else if level_name[3] == 57 {
+        if level_name[1] == 49 { next_name[3] = 52 }
+        if level_name[1] == 50 { next_name[3] = 54 }
+        if level_name[1] == 51 { next_name[3] = 55 }
+        if level_name[1] == 52 { next_name[3] = 51 }
+    }
+    pending_exit = 0
+    var i = 0
+    while i < map_count {
+        if i != current_map && named(maps[i], next_name) {
+            reset_level_state()
+            enter_map(i)
+            fit_map()
+            reset_camera()
+            return
+        }
+        i = i + 1
+    }
+    exit_message = "Next map unavailable"
+}
+
+func enter_map(which) {
+    pending_exit = 0 exit_message = 0
     current_map = which
     let base = maps[which]
     copy_line(level_name, lump_name(base), 5)
@@ -62,7 +102,6 @@ func load_map(which) {
     if i == things { fail("missing player start") }
 
     collect_things(things)
-    reset_inventory()
     vertex_count = records(base + 4, "VERTEXES", 4, MAX_EDGES)
     i = 0
     while i < vertex_count {

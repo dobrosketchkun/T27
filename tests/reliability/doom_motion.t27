@@ -376,6 +376,9 @@ func check_locks() {
     reset_inventory()
     ceiling_z[1] = 0
     edge_action[0] = 11
+    if use_door() == 0 || pending_exit != 1 || ceiling_z[1] { fail("exit switch") }
+    pending_exit = 0
+    edge_action[0] = 48
     if use_door() || door_key_needed >= 0 { fail("non-door action") }
     edge_action[0] = 31
     if use_door() == 0 { fail("open stay door") }
@@ -514,6 +517,24 @@ func main() {
     check_enemies()
     check_alert_limit()
     check_locks()
+    thing_count = 0
+    camera_x = -16
+    edge_action[0] = 52
+    edge_flags[0] = 1
+    if walk(32) || pending_exit { fail("blocked exit") }
+    edge_flags[0] = 0
+    if walk(32) == 0 || pending_exit != 1 { fail("walk exit") }
+    pending_exit = 0
+    edge_action[0] = 124
+    if walk(32) == 0 || pending_exit { fail("leaving exit line") }
+    if walk(-32) == 0 || pending_exit != 2 { fail("secret exit") }
+    give_pack() give_weapon(2001) give_item(5)
+    equipped = 3 armour = 66 health = 88 weapon_stage = 1
+    reset_level_state()
+    if health != 88 || armour != 66 || equipped != 3 || weapons[0] == 0 ||
+       ammo[1] != 12 || capacity[0] != 400 || backpack == 0 || weapon_stage || keys_held[0] {
+        fail("level inventory")
+    }
     puts("motion passed\n")
     exit(0)
 }

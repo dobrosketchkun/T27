@@ -1,4 +1,4 @@
-// Map-local inventory. A pickup stays in the world if it cannot help.
+// Keep supplies across exits. A pickup stays in the world if it cannot help.
 var health = 100
 var armour = 0
 var ammo[4]
@@ -8,17 +8,23 @@ var keys_held[6]
 var backpack = 0
 var show_inventory = 0
 
-func reset_inventory() {
+func reset_level_state() {
     reset_enemies()
     door_key_needed = -1
+    weapon_stage = 0 weapon_due = 0 weapon_result = 0 fall_count = 0
+    var j = 0
+    while j < 6 { keys_held[j] = 0 j = j + 1 }
+}
+
+func reset_inventory() {
+    reset_level_state()
     blue_armour = 0
     equipped = 2
-    weapon_stage = 0 weapon_due = 0 weapon_result = 0 fall_count = 0
     health = 100 armour = 0 backpack = 0 show_inventory = 0
     ammo[0] = 50 ammo[1] = 0 ammo[2] = 0 ammo[3] = 0
     capacity[0] = 200 capacity[1] = 50 capacity[2] = 50 capacity[3] = 300
     var i = 0
-    while i < 6 { weapons[i] = 0 keys_held[i] = 0 i = i + 1 }
+    while i < 6 { weapons[i] = 0 i = i + 1 }
 }
 
 func give_ammo(slot, amount) -> word {
