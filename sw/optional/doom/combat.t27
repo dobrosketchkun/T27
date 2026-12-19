@@ -1,0 +1,138 @@
+// Health is map-local. Zero marks scenery, negative marks a corpse.
+var monster_hp[8192]
+var pistol_stage = 0
+var pistol_due = 0
+var pistol_result = 0
+var falling = -1
+
+func spawn_health(kind) -> word {
+    if kind == 3004 { return 20 }
+    if kind == 9 { return 30 }
+    if kind == 3001 { return 60 }
+    if kind == 3006 { return 100 }
+    if kind == 3002 || kind == 58 { return 150 }
+    if kind == 3005 { return 400 }
+    if kind == 3003 { return 1000 }
+    if kind == 7 { return 3000 }
+    if kind == 16 { return 4000 }
+    return 0
+}
+
+// Offset from frame A to the resting corpse patch.
+func corpse_frame(kind) -> word {
+    if kind == 3001 { return 12 }
+    if kind == 3002 || kind == 58 { return 13 }
+    if kind == 3003 { return 14 }
+    if kind == 3006 { return 10 }
+    if kind == 7 { return 18 }
+    if kind == 16 { return 15 }
+    return 11
+}
+
+func stops_bullet(line, z) -> word {
+    let a = edge_side[line * 2] let b = edge_side[line * 2 + 1]
+    if a >= side_count || b >= side_count { return 1 }
+    let front = side_sector[a] let back = side_sector[b]
+    return z <= floor_z[front] || z <= floor_z[back] ||
+           z >= ceiling_z[front] || z >= ceiling_z[back]
+}
+
+// Trace independently of the last paint. A preceding move or door use
+// can still be waiting for a redraw when the fire key arrives.
+func pistol_target() -> word {
+    let fx = cosine[heading] let fy = cosine[modulo(heading - 4, 16)]
+    let z = floor_z[sector_at(camera_x, camera_y)] + 41
+    var nearest = 1025
+    var target = -1
+    var i = 0
+    while i < thing_count {
+        if monster_hp[i] > 0 {
+            let x = thing_x[i] - camera_x let y = thing_y[i] - camera_y
+            let depth_at = (fx * x + fy * y) / 1024
+            let side = (fy * x - fx * y) / 1024
+            let radius = solid_radius(thing_kind[i])
+            if depth_at > 0 && depth_at < nearest && side >= 0 - radius && side <= radius {
+                if thing_sector[i] < 0 { thing_sector[i] = sector_at(thing_x[i], thing_y[i]) }
+                let base = floor_z[thing_sector[i]]
+                if z >= base && z < base + 56 {
+                    nearest = depth_at
+                    target = i
+                }
+            }
+        }
+        i = i + 1
+    }
+    if target < 0 { return -1 }
+    i = 0
+    while i < edge_count {
+        let distance = use_distance(i, fx, fy)
+        if distance >= 0 && distance <= nearest && stops_bullet(i, z) { return -1 }
+        i = i + 1
+    }
+    return target
+}
+
+func fire_pistol() -> word {
+    if pistol_stage { return 0 }
+    show_inventory = 1
+    if ammo[0] <= 0 { pistol_result = 4 return 1 }
+    ammo[0] = ammo[0] - 1
+    pistol_stage = 1
+    pistol_result = 1
+    let target = pistol_target()
+    if target >= 0 {
+        monster_hp[target] = monster_hp[target] - 10
+        pistol_result = 2
+        if monster_hp[target] <= 0 {
+            monster_hp[target] = -1
+            falling = target
+            pistol_result = 3
+        }
+    }
+    return 1
+}
+
+func advance_pistol(stamp) -> word {
+    if pistol_stage == 0 || stamp < pistol_due { return 0 }
+    if pistol_stage == 1 { pistol_stage = 2 }
+    else { pistol_stage = 0 falling = -1 }
+    return 1
+}
+
+// Weapon patches use a 320 by 200 coordinate system with the status
+// strip below row 168. Align that row to the bottom of the full view.
+var pistol_patches[4]
+
+func pistol_patch(which, name) {
+    if pistol_patches[which] == 0 {
+        var i = lump_count - 1
+        while i > 0 && named(i, name) == 0 { i = i - 1 }
+        if i == 0 { i = -1 }
+        pistol_patches[which] = i
+    }
+    if pistol_patches[which] < 0 { return }
+    let slot = sprite_slot(pistol_patches[which])
+    let left = 0 - sprite_left[slot]
+    let top = (32 - sprite_top[slot]) * 2
+    let height = sprite_height[slot]
+    let low = clipped(top, 0, VIEW_H)
+    let high = clipped(top + height * 2, 0, VIEW_H)
+    if low >= high { return }
+    sprite_light = shade_table
+    var x = clipped(left, 0, 320)
+    while x < 320 && x < left + sprite_width[slot] {
+        let source = sprite_pixels[slot] + (x - left) * height * 3
+        let out = canvas + (low * VIEW_W + x * 2) * 3
+        remember_strip(x, low, high)
+        sprite_span(out, high - low, low - top, 1, 2, source)
+        x = x + 1
+    }
+}
+
+func draw_pistol() {
+    if pistol_stage == 1 {
+        pistol_patch(1, "PISGB0")
+        pistol_patch(2, "PISFA0")
+    } else if pistol_stage == 2 { pistol_patch(3, "PISGC0") }
+    else { pistol_patch(0, "PISGA0") }
+}

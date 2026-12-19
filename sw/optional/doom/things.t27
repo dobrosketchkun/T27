@@ -128,6 +128,7 @@ func collect_things(count) {
             thing_y[thing_count] = s16(p + 6)
             thing_angle[thing_count] = s16(p + 12) / 45
             thing_kind[thing_count] = kind
+            monster_hp[thing_count] = spawn_health(kind)
             thing_sector[thing_count] = -1
             thing_count = thing_count + 1
         }
@@ -150,6 +151,16 @@ func bearing(dx, dy) -> word {
 
 // A negative index selects the mirrored second frame in a paired lump.
 func sprite_index(thing) -> word {
+    if monster_hp[thing] < 0 {
+        let last = corpse_frame(thing_kind[thing])
+        // Only the current kill is falling. Use two intermediate frames
+        // during the flash and recoil, then leave the final pose in place.
+        if thing == falling {
+            let pose = resolve_frame(thing, last - 5 + pistol_stage * 2)
+            if pose { return pose }
+        }
+        return resolve_frame(thing, last)
+    }
     let delta = modulo(animation_phase, frame_count(thing_kind[thing]))
     let index = resolve_frame(thing, delta)
     if index == 0 && delta != 0 { return resolve_frame(thing, 0) }

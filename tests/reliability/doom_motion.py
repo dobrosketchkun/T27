@@ -1,4 +1,4 @@
-"""Run movement, inventory and sprite checks in a synthetic T27 guest without a WAD."""
+"""Run movement, combat, inventory and sprite checks in a synthetic T27 guest without a WAD."""
 from pathlib import Path
 import subprocess
 import sys
@@ -30,7 +30,7 @@ def main():
                           "--max-steps", "20000000"], input=b" motion\n exit\n",
                          capture_output=True, timeout=60, check=True)
     assert b"motion passed" in run.stdout and b"died:" not in run.stdout, run.stdout
-    print("ok: movement, doors, objects, inventory, packing, animation, rotation and clipping")
+    print("ok: movement, doors, objects, inventory, pistol, packing, animation, rotation and clipping")
 
 
 if __name__ == "__main__":

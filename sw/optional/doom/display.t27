@@ -118,18 +118,30 @@ func paint_view() {
         draw_title()
     }
     if view_mode == 3 {
-        draw_text(origin_x + 76, origin_y - 24, "W/S Move  A/D Turn  Space Use  X Mode  0 Reset", text, paper)
+        draw_text(origin_x + 76, origin_y - 24, "W/S Move  A/D Turn  Space Use  J Fire  0 Reset", text, paper)
         if textured == 0 { draw_preview() }
     }
     if view_mode == 0 || view_mode == 2 || (view_mode == 3 && textured) {
         if draw_image(origin_x, origin_y, VIEW_W, VIEW_H, canvas) < 0 { fail("drawing failed") }
     }
+    paint_footer()
+    present()
+}
+
+func paint_footer() {
+    let paper = colour(20, 24, 30)
+    let text = colour(222, 228, 236)
+    let accent = colour(255, 186, 75)
+    fill(origin_x, origin_y + VIEW_H, VIEW_W, 30, paper)
     if view_mode == 3 && show_inventory {
-        var status[48]
+        var status[53]
         inventory_line(status)
+        if pistol_result == 1 { copy_line(status + 135, " MISS", 7) }
+        if pistol_result == 2 { copy_line(status + 135, " HIT", 7) }
+        if pistol_result == 3 { copy_line(status + 135, " KILL", 7) }
+        if pistol_result == 4 { copy_line(status + 135, " EMPTY", 7) }
         draw_text(origin_x + 8, origin_y + VIEW_H + 6, status, accent, paper)
     } else {
         draw_text(origin_x + 8, origin_y + VIEW_H + 6, "[ ] Level  V View  M Map  I Items  F Freeze  Esc", text, paper)
     }
-    present()
 }

@@ -9,6 +9,7 @@ var backpack = 0
 var show_inventory = 0
 
 func reset_inventory() {
+    pistol_stage = 0 pistol_due = 0 pistol_result = 0 falling = -1
     health = 100 armour = 0 backpack = 0 show_inventory = 0
     ammo[0] = 50 ammo[1] = 0 ammo[2] = 0 ammo[3] = 0
     capacity[0] = 200 capacity[1] = 50 capacity[2] = 50 capacity[3] = 300
@@ -107,7 +108,7 @@ func object_blocks(x, y, foot) -> word {
     while j < close_count {
         let i = close_list[j]
         let r = solid_radius(thing_kind[i])
-        if r {
+        if r && monster_hp[i] >= 0 {
             let base = floor_z[thing_sector[i]]
             let dx = x - thing_x[i] let dy = y - thing_y[i]
             let limit = r + PLAYER_RADIUS
