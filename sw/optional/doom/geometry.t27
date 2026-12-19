@@ -1,0 +1,119 @@
+// The BSP is stored bottom-up. Negative references here are leaves,
+// encoded as -1 minus the subsector number.
+const MAX_SIDES = 4096
+const MAX_SECTORS = 1024
+const MAX_SEGS = 4096
+const MAX_LEAVES = 2048
+var side_sector[MAX_SIDES]
+var floor_z[MAX_SECTORS]
+var ceiling_z[MAX_SECTORS]
+var light[MAX_SECTORS]
+var seg_a[MAX_SEGS]
+var seg_b[MAX_SEGS]
+var seg_front[MAX_SEGS]
+var seg_back[MAX_SEGS]
+var seg_edge[MAX_SEGS]
+var leaf_start[MAX_LEAVES + 1]
+var node_x[MAX_LEAVES]
+var node_y[MAX_LEAVES]
+var node_dx[MAX_LEAVES]
+var node_dy[MAX_LEAVES]
+var right_node[MAX_LEAVES]
+var left_node[MAX_LEAVES]
+var node_used[MAX_LEAVES]
+var leaf_used[MAX_LEAVES]
+var root_node = 0
+
+func child(ref, parent, leaves) -> word {
+    if ref >= 32768 {
+        let leaf = ref - 32768
+        if leaf >= leaves || leaf_used[leaf] { fail("invalid BSP leaf") }
+        leaf_used[leaf] = 1
+        return -1 - leaf
+    }
+    if ref >= parent || node_used[ref] { fail("invalid BSP child") }
+    node_used[ref] = 1
+    return ref
+}
+
+func load_geometry(base) {
+    let sectors = records(base + 8, "SECTORS", 26, MAX_SECTORS)
+    var i = 0
+    while i < sectors {
+        let sector = bytes_at + i * 78
+        floor_z[i] = s16(sector)
+        ceiling_z[i] = s16(sector + 6)
+        light[i] = u16(sector + 60)
+        i = i + 1
+    }
+    let sides = records(base + 3, "SIDEDEFS", 30, MAX_SIDES)
+    i = 0
+    while i < sides {
+        side_sector[i] = u16(bytes_at + i * 90 + 84)
+        if side_sector[i] >= sectors { fail("bad sector reference") }
+        i = i + 1
+    }
+    let segments = records(base + 5, "SEGS", 12, MAX_SEGS)
+    i = 0
+    while i < segments {
+        let seg = bytes_at + i * 36
+        seg_a[i] = u16(seg)
+        seg_b[i] = u16(seg + 6)
+        let edge = u16(seg + 18)
+        let reverse = u16(seg + 24)
+        if seg_a[i] >= vertex_count || seg_b[i] >= vertex_count || edge >= edge_count || reverse > 1 {
+            fail("invalid BSP segment")
+        }
+        seg_edge[i] = edge
+        let front = edge_side[edge * 2 + reverse]
+        let back = edge_side[edge * 2 + 1 - reverse]
+        if front >= sides || (back != 65535 && back >= sides) { fail("bad side reference") }
+        seg_front[i] = side_sector[front]
+        seg_back[i] = -1
+        if back != 65535 { seg_back[i] = side_sector[back] }
+        i = i + 1
+    }
+
+    let leaves = records(base + 6, "SSECTORS", 4, MAX_LEAVES)
+    i = 0
+    var next = 0
+    while i < leaves {
+        let sub = bytes_at + i * 12
+        let count = u16(sub)
+        if count < 1 || u16(sub + 6) != next { fail("invalid subsector range") }
+        leaf_start[i] = next
+        next = next + count
+        leaf_used[i] = 0
+        node_used[i] = 0
+        i = i + 1
+    }
+    if next != segments { fail("incomplete subsector table") }
+    leaf_start[leaves] = next
+    let nodes = records(base + 7, "NODES", 28, MAX_LEAVES)
+    if nodes + 1 != leaves { fail("incomplete BSP tree") }
+    i = 0
+    while i < nodes {
+        let node = bytes_at + i * 84
+        node_x[i] = s16(node)
+        node_y[i] = s16(node + 6)
+        node_dx[i] = s16(node + 12)
+        node_dy[i] = s16(node + 18)
+        right_node[i] = child(u16(node + 72), i, leaves)
+        left_node[i] = child(u16(node + 78), i, leaves)
+        i = i + 1
+    }
+    root_node = nodes - 1
+}
+
+func left_of(node, x, y) -> word {
+    return node_dx[node] * (y - node_y[node]) > node_dy[node] * (x - node_x[node])
+}
+
+func sector_at(x, y) -> word {
+    var n = root_node
+    while n >= 0 {
+        if left_of(n, x, y) { n = left_node[n] }
+        else { n = right_node[n] }
+    }
+    return seg_front[leaf_start[-1 - n]]
+}

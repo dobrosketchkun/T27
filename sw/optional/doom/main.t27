@@ -5,12 +5,15 @@ func handle_key(key) -> word {
         if key == 91 { direction = -1 }
         load_map(modulo(current_map + direction, map_count))
         fit_map()
-        view_mode = 0
+        reset_camera()
+        if view_mode != 3 { view_mode = 0 }
         return 1
     }
     if key == 109 { view_mode = 0 return 1 }
     if key == 112 { view_mode = 1 return 1 }
     if key == 116 { view_mode = 2 return 1 }
+    if key == 118 { view_mode = 3 return 1 }
+    if view_mode == 3 { return camera_key(key) }
     if view_mode == 0 { return map_key(key) }
     return 0
 }
@@ -33,6 +36,7 @@ func main() {
     }
     load_map(which)
     fit_map()
+    reset_camera()
     canvas = alloc(VIEW_W * VIEW_H * 3)
     win = surface("DOOM  /  WAD viewer", VIEW_W, VIEW_H + 60)
     if win < 0 { fail("cannot create window") }

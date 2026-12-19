@@ -6,6 +6,7 @@ var vy[MAX_EDGES]
 var edge_a[MAX_EDGES]
 var edge_b[MAX_EDGES]
 var edge_kind[MAX_EDGES]
+var edge_side[MAX_EDGES * 2]
 var vertex_count = 0
 var edge_count = 0
 var player_x = 0
@@ -74,10 +75,13 @@ func load_map(which) {
         edge_b[i] = u16(line + 6)
         if edge_a[i] >= vertex_count || edge_b[i] >= vertex_count { fail("bad vertex reference") }
         // 0 portal, 1 solid, 2 special.
-        edge_kind[i] = u16(line + 36) == 65535
+        edge_side[i * 2] = u16(line + 30)
+        edge_side[i * 2 + 1] = u16(line + 36)
+        edge_kind[i] = edge_side[i * 2 + 1] == 65535
         if u16(line + 18) != 0 { edge_kind[i] = 2 }
         i = i + 1
     }
+    load_geometry(base)
 }
 
 func check_maps() {
@@ -86,7 +90,8 @@ func check_maps() {
     while i < map_count {
         load_map(i)
         puts(level_name) space() putnum(vertex_count) space() putnum(edge_count)
-        space() putnum(player_x) space() putnum(player_y) space() putnum(player_angle) newline()
+        space() putnum(player_x) space() putnum(player_y) space() putnum(player_angle)
+        space() putnum(sector_at(player_x, player_y)) newline()
         i = i + 1
     }
     puts("WAD check passed\n")

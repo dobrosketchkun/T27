@@ -106,9 +106,13 @@ func paint_view() {
         draw_text(origin_x + 76, origin_y - 24, "TITLEPIC    320 x 200", text, paper)
         draw_title()
     }
-    if view_mode != 1 {
+    if view_mode == 3 {
+        draw_text(origin_x + 76, origin_y - 24, "PREVIEW    W/S Move   A/D Turn   0 Reset", text, paper)
+        draw_preview()
+    }
+    if view_mode == 0 || view_mode == 2 {
         if draw_image(origin_x, origin_y, VIEW_W, VIEW_H, canvas) < 0 { fail("drawing failed") }
     }
-    draw_text(origin_x + 8, origin_y + VIEW_H + 6, "[ ] Level   M Map   P Palette   T Title   Esc Exit", text, paper)
+    draw_text(origin_x + 8, origin_y + VIEW_H + 6, "[ ] Level  V View  M Map  P Palette  T Title  Esc", text, paper)
     present()
 }

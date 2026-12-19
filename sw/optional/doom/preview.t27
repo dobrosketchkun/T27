@@ -1,0 +1,141 @@
+// Native geometry preview. Traverse subsectors nearest first, carrying
+// the vertical opening still visible through each column of portals.
+var camera_x = 0
+var camera_y = 0
+var eye = 0
+var heading = 0
+var cosine[16]
+var near_x[MAX_EDGES]
+var depth[MAX_EDGES]
+var clip_top[320]
+var clip_bottom[320]
+var pending[MAX_LEAVES]
+var remaining = 0
+
+func reset_camera() {
+    camera_x = player_x
+    camera_y = player_y
+    heading = modulo(player_angle * 16 / 360, 16)
+    cosine[0] = 1024 cosine[1] = 946 cosine[2] = 724 cosine[3] = 392
+    cosine[4] = 0 cosine[5] = -392 cosine[6] = -724 cosine[7] = -946
+    var i = 0
+    while i < 8 { cosine[i + 8] = 0 - cosine[i] i = i + 1 }
+}
+
+func camera_key(key) -> word {
+    if key == KEY_LEFT || key == 97 { heading = modulo(heading + 1, 16) return 1 }
+    if key == KEY_RIGHT || key == 100 { heading = modulo(heading - 1, 16) return 1 }
+    if key == 48 { reset_camera() return 1 }
+    var step = 0
+    if key == KEY_UP || key == 119 { step = 32 }
+    if key == KEY_DOWN || key == 115 { step = -32 }
+    if step == 0 { return 0 }
+    let x = camera_x + step * cosine[heading] / 1024
+    let y = camera_y + step * cosine[modulo(heading - 4, 16)] / 1024
+    if x < -32768 || x > 32767 || y < -32768 || y > 32767 { return 0 }
+    camera_x = x camera_y = y
+    return 1
+}
+
+func band(x, top, bottom, ink) {
+    if bottom > top { fill(origin_x + x * 2, origin_y + top, 2, bottom - top, palette[ink]) }
+}
+
+func clipped(y, low, high) -> word {
+    if y < low { return low }
+    if y > high { return high }
+    return y
+}
+
+func column(x, distance, front, back, shade) {
+    let begin = clip_top[x]
+    let end = clip_bottom[x]
+    let upper = clipped(200 + (eye - ceiling_z[front]) * 320 / distance, begin, end)
+    let lower = clipped(200 + (eye - floor_z[front]) * 320 / distance, upper, end)
+    let dim = clipped((255 - light[front]) / 24 + distance / 112, 0, 13)
+    band(x, begin, upper, 98 + dim)
+    band(x, lower, end, 91 + dim)
+    var top = upper
+    var bottom = lower
+    if back < 0 {
+        band(x, upper, lower, shade + dim)
+        top = bottom
+    } else {
+        top = clipped(200 + (eye - ceiling_z[back]) * 320 / distance, upper, lower)
+        bottom = clipped(200 + (eye - floor_z[back]) * 320 / distance, top, lower)
+        band(x, upper, top, shade + dim)
+        band(x, bottom, lower, shade + dim)
+    }
+    clip_top[x] = top
+    clip_bottom[x] = bottom
+    if top >= bottom { remaining = remaining - 1 }
+}
+
+func project_segment(i) {
+    let a = seg_a[i] let b = seg_b[i]
+    var ax = near_x[a] var az = depth[a]
+    var bx = near_x[b] var bz = depth[b]
+    if az < 8 && bz < 8 { return }
+    // Clip before division. A start to the right of the end faces away.
+    if az < 8 { ax = ax + (bx - ax) * (8 - az) / (bz - az) az = 8 }
+    if bz < 8 { bx = bx + (ax - bx) * (8 - bz) / (az - bz) bz = 8 }
+    let det = bx * az - ax * bz
+    if det <= 0 { return }
+    var x = clipped(160 + ax * 160 / az, 0, 320)
+    let end = clipped(160 + bx * 160 / bz, 0, 320)
+    if x >= end { return }
+    let front = seg_front[i] let back = seg_back[i]
+    var shade = 128
+    if vx[a] == vx[b] { shade = 62 }
+    if edge_kind[seg_edge[i]] == 2 { shade = 24 }
+    while x < end {
+        if clip_top[x] < clip_bottom[x] {
+            // Intersect the column's centre ray with this segment in
+            // camera space, retaining integer precision until division.
+            let divisor = (bx - ax) * 320 - (x * 2 - 319) * (bz - az)
+            if divisor > 0 {
+                let distance = det * 320 / divisor
+                if distance > 0 { column(x, distance, front, back, shade) }
+            }
+        }
+        x = x + 1
+    }
+}
+
+func draw_preview() {
+    let forward = cosine[heading]
+    let side = cosine[modulo(heading - 4, 16)]
+    eye = floor_z[sector_at(camera_x, camera_y)] + 41
+    var i = 0
+    while i < vertex_count {
+        let x = vx[i] - camera_x let y = vy[i] - camera_y
+        near_x[i] = (x * side - y * forward) / 1024
+        depth[i] = (x * forward + y * side) / 1024
+        i = i + 1
+    }
+    i = 0
+    while i < 320 { clip_top[i] = 0 clip_bottom[i] = VIEW_H i = i + 1 }
+    remaining = 320
+    var count = 1
+    pending[0] = root_node
+    while count > 0 && remaining > 0 {
+        count = count - 1
+        var n = pending[count]
+        while n >= 0 {
+            if left_of(n, camera_x, camera_y) {
+                pending[count] = right_node[n]
+                n = left_node[n]
+            } else {
+                pending[count] = left_node[n]
+                n = right_node[n]
+            }
+            count = count + 1
+        }
+        let leaf = -1 - n
+        i = leaf_start[leaf]
+        while i < leaf_start[leaf + 1] && remaining > 0 {
+            project_segment(i)
+            i = i + 1
+        }
+    }
+}
