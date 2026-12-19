@@ -165,7 +165,9 @@ func paint_footer() {
         draw_text(origin_x + offset, origin_y - 24, message, heading_ink, paper)
     }
     if health <= 0 {
-        draw_text(origin_x + 8, origin_y + VIEW_H + 6, "HP000    R Restart map    Esc Exit", colour(255, 92, 68), paper)
+        var options = "HP000    R Restart map    Esc Exit"
+        if saved_map >= 0 { options = "HP000   L Restore   R Restart map   Esc Exit" }
+        draw_text(origin_x + 8, origin_y + VIEW_H + 6, options, colour(255, 92, 68), paper)
         return
     }
     if view_mode == 3 && (show_inventory || attacker >= 0 || hurt) {
@@ -185,7 +187,9 @@ func paint_footer() {
         if attacker >= 0 || hurt { ink = colour(255, 92, 68) }
         draw_text(origin_x + 8, origin_y + VIEW_H + 6, status, ink, paper)
     } else {
-        draw_text(origin_x + 8, origin_y + VIEW_H + 6, "[ ] Level  V View  M Map  I Items  F Freeze  Esc", text, paper)
+        var hints = "[ ] Level  V View  M Map  I Items  F Freeze  Esc"
+        if view_mode == 3 && textured { hints = "[] Level  M Map  I Items  F Freeze  K/L Save/Load" }
+        draw_text(origin_x + 8, origin_y + VIEW_H + 6, hints, text, paper)
     }
 }
 

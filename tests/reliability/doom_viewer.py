@@ -485,6 +485,14 @@ def check_weapons(rom, disk, palette, raw):
     ready = exercise(disk, "pickup", take, "3 Shotgun", "B047 S004", "-3----")
     pumped = exercise(disk, "pump", take + "j", "3 Shotgun", "B047 S003", "MISS")
     assert ready == pumped, "pump left stale pixels"
+    # Restore the dead guard, collected weapon, opened door and position
+    # after visiting another map. The guest re-reads the original geometry.
+    restored = screenshot(rom, disk, palette, "E2M5", "ww " + take + "k]l",
+                          "checkpoint", frames=1800)
+    shot = do.BUILD / "checkpoint.ppm"
+    assert read(shot, font, at=(128, 90), size=(19, 1)) == ["Checkpoint restored"]
+    status, = read(shot, font, at=(60, 520), size=(51, 1))
+    assert restored == ready and "B047 S004" in status and "-3----" in status, status
 
     # Replace unused multiplayer starts in a copy. The original file and
     # the normal test disk remain intact. The guest still picks everything up.

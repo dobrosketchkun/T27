@@ -36,7 +36,8 @@ shell, type `doom E1M1` to start again.
 | X | Toggle textured scenery with sprites and flat geometry |
 | I | Switch the first-person footer between inventory and controls |
 | F | Pause or resume enemies and idle animation |
-| R | Restart the current map after death |
+| K / L | Save / restore one checkpoint for this session |
+| R | Restart after death or replay after episode completion |
 | P / T | Palette / title picture |
 | Esc or Q | Exit the viewer |
 
@@ -45,6 +46,14 @@ a different build directory. `--build-only` leaves a ROM and `doom.timg`
 there. Rebuilding replaces that disposable image. The image contains the
 supplied data. Keep it and screenshots local. Neither the optional program
 nor its data is installed on the normal desktop disk.
+
+## Checkpoints
+
+Press K in textured first person between shots to replace the checkpoint.
+Press L to restore it, including after death or changing maps. It keeps
+the player, inventory, remaining power-up seconds, actors, pickups,
+switches and moving sectors. Enemy alerts restart when you return.
+Closing the guest clears the checkpoint.
 
 ## Weapons
 
@@ -279,10 +288,12 @@ Walk-triggered doors start with player clearance so the crossing
 that triggers them can finish.
 The pillar and ring action still changes both heights immediately.
 Doors stay open until reload. Permanent changes show a pressed
-switch when a matching SW2 texture exists. In E2M8 and E3M8, defeating the last cyberdemon or spider mastermind
+switch when a matching SW2 texture exists.
+
+In E2M8 and E3M8, defeating the last cyberdemon or spider mastermind
 respectively ends the episode. In E4M6, the last cyberdemon opens
 the tagged doors. In E4M8, the last spider mastermind lowers the exit
-floor. Monster teleportation, crushers, intermissions, sound and saves
+floor. Monster teleportation, crushers, intermissions, sound and disk saves
 remain unsupported.
 Some later maps cannot yet be completed.
 Lighting, sky projection and texture alignment are
@@ -389,7 +400,8 @@ for recovery after each shot. Press W six times to collect the drop.
 Press 3 to equip the shotgun. The shell count should read S004.
 
 Run the following test with the classic E2M5 layout. It checks the
-drop, shell count and pump recovery on the supplied map. A separate
+drop, shell count, pump recovery and a checkpoint restored after
+changing maps. A separate
 disposable disk replaces five unused multiplayer starts with pickups
 to exercise the remaining weapons and power-ups without changing
 the original IWAD. It checks the five HUD indicators, light amplification

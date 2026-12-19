@@ -1,0 +1,118 @@
+// One in-memory checkpoint, owned by this guest process. Reload the
+// immutable map data from the same WAD before restoring mutable state.
+// No disk paths, texture cache pointers or absolute clock times are saved.
+var saved_map = -1
+var saved_data = 0
+var saved_cursor = 0
+var restoring = 0
+
+func snapshot_value(value) -> word {
+    if restoring { value = @saved_cursor }
+    else { @saved_cursor = value }
+    saved_cursor = saved_cursor + 3
+    return value
+}
+
+func snapshot_words(data, count) {
+    if count <= 0 { return }
+    if restoring { copy_post(data, saved_cursor, count) }
+    else { copy_post(saved_cursor, data, count) }
+    saved_cursor = saved_cursor + count * 3
+}
+
+func snapshot_player() {
+    camera_x = snapshot_value(camera_x)
+    camera_y = snapshot_value(camera_y)
+    heading = snapshot_value(heading)
+    health = snapshot_value(health)
+    armour = snapshot_value(armour)
+    blue_armour = snapshot_value(blue_armour)
+    backpack = snapshot_value(backpack)
+    equipped = snapshot_value(equipped)
+    frozen = snapshot_value(frozen)
+    show_inventory = snapshot_value(show_inventory)
+    berserk = snapshot_value(berserk)
+    snapshot_words(ammo, 4)
+    snapshot_words(capacity, 4)
+    snapshot_words(weapons, 6)
+    snapshot_words(keys_held, 6)
+    snapshot_words(powers, 4)
+}
+
+func snapshot_level() {
+    snapshot_words(edge_action, edge_count)
+    // Only the third character of each upper, lower or middle texture
+    // can change when a switch is pressed.
+    var i = 0
+    while i < side_count {
+        var p = side_data + i * 90 + 18
+        @p = snapshot_value(@p)
+        @(p + 24) = snapshot_value(@(p + 24))
+        @(p + 48) = snapshot_value(@(p + 48))
+        i = i + 1
+    }
+    snapshot_words(thing_x, thing_count)
+    snapshot_words(thing_y, thing_count)
+    snapshot_words(thing_angle, thing_count)
+    snapshot_words(thing_kind, thing_count)
+    snapshot_words(monster_hp, thing_count)
+    snapshot_words(dropped, thing_count)
+
+    snapshot_words(flat_names, sector_count * 16)
+    snapshot_words(light, sector_count)
+    snapshot_words(floor_z, sector_count)
+    snapshot_words(ceiling_z, sector_count)
+    snapshot_words(lift_home, sector_count)
+    snapshot_words(lift_due, sector_count)
+    snapshot_words(floor_goal, sector_count)
+    snapshot_words(floor_motion, sector_count)
+    snapshot_words(door_goal, sector_count)
+    snapshot_words(opening, sector_count)
+    lift_clock = snapshot_value(lift_clock)
+    next_lift = snapshot_value(next_lift)
+}
+
+func save_checkpoint() {
+    if weapon_stage { exit_message = "Finish firing before saving" return }
+    if saved_data == 0 {
+        // 35 player words, two lift clock words, and the maximum extent
+        // of each variable-length section. Reuse the slot on every save.
+        let words = 37 + MAX_EDGES + MAX_SIDES * 3 + 8192 * 6 + MAX_SECTORS * 25
+        saved_data = alloc(words * 3)
+    }
+    saved_map = current_map
+    restoring = 0 saved_cursor = saved_data
+    snapshot_player()
+    snapshot_level()
+    exit_message = "Checkpoint saved    L Restore"
+}
+
+func load_checkpoint() {
+    if saved_map < 0 { exit_message = "No checkpoint this session" return }
+    load_map(saved_map)
+    fit_map()
+    reset_camera()
+    restoring = 1 saved_cursor = saved_data
+    snapshot_player()
+    snapshot_level()
+    restoring = 0
+    // Rebuild both work lists and let the next paint reacquire enemies.
+    // The relative lift clock preserves time remaining at the bottom.
+    var i = 0
+    while i < sector_count {
+        if floor_motion[i] {
+            moving_floors[moving_count] = i
+            moving_count = moving_count + 1
+        }
+        if opening[i] {
+            doors[door_count] = i
+            door_count = door_count + 1
+        }
+        i = i + 1
+    }
+    clock_start = ticks()
+    if moving_count { floor_due = clock_start + 100 }
+    if door_count { door_due = clock_start + 100 }
+    view_mode = 3 textured = 1
+    exit_message = "Checkpoint restored"
+}
