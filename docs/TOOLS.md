@@ -191,6 +191,13 @@ frames. The control omits wheel events. The difference in total guest
 instructions estimates the extra work of scrolling, including scheduling
 and repainting. Each screenshot checks the expected image boundary.
 
+Run `tests/reliability/responsiveness.py --runs 6 --stagger` to vary key
+timing during background checks and writes. The `injections` array in
+`latency-result.json` pairs each guest delay with the execution mode and
+program counter at key injection. Kernel samples also include a symbol.
+This identifies work in progress when the key arrived. It does not attribute
+the whole delay to that symbol.
+
 Run `tools/bench_write.py` to compare opening the same document with
 and without typing 54 characters. Both sessions run for the same frame
 count and check the visible text. `build/write_*/write.json` records

@@ -83,7 +83,10 @@ def run(runs=1, varying=False, sectors=0, stagger=False, require_replay=False):
     asm, memory = tas.assemble_sources([("latency.tasm", assembly)] +
         [(p.as_posix(), p.read_text()) for p in paths if p.suffix == ".tasm"], origin=tas.generated.isa.PROGRAM_BASE)
     import mkimage
-    image = mkimage.build(do.build_texe("sw/kernel")[1], [("sh", do.build_texe("sw/user/sh")[1])],
+    from bench_view import owners
+    _, kernel, kernel_asm = do.build_texe("sw/kernel")
+    kernel_sites = owners(kernel_asm)
+    image = mkimage.build(kernel, [("sh", do.build_texe("sw/user/sh")[1])],
         [(name, data) for name, data in do.system_files() if name in ("screen", "ui.font")])
     image = mkimage.install(image, "latency", tas.to_texe(memory, asm.entry()), True)
     worker_paths = [Path(__file__).with_name("latwork.t27"), ROOT / "sw/ulib/urt.t27"]
@@ -101,8 +104,15 @@ def run(runs=1, varying=False, sectors=0, stagger=False, require_replay=False):
     grid = ",".join(map(str, (*ORIGIN, len(glyph[0]), len(glyph), len(TEXT))))
     host, guest, written, totals = [], [], [], []
     blocked = {"flush": [], "write": [], "sync": []}
+    injections = []
     for trial in range(runs):
-        timings, delays, words, overlaps, charges = measure(disk, after, grid, trial, varying, stagger)
+        timings, delays, words, overlaps, charges, sites = measure(disk, after, grid, trial, varying, stagger)
+        # The PC identifies what was executing at injection, not where
+        # the entire delay was spent. User addresses vary by process.
+        for key, delay in zip(TEXT, delays):
+            pc, mode = sites[ord(key)]
+            injections.append(dict(trial=trial, key=key, delay_ms=delay, pc=pc, mode=mode,
+                                   kernel_site=kernel_sites.get(pc) if mode == "kernel" else None))
         if sectors:
             assert words == sectors * 243, f"trial {trial}: expected {sectors} sectors, wrote {words // 243}"
         host.extend(timings)
@@ -119,7 +129,7 @@ def run(runs=1, varying=False, sectors=0, stagger=False, require_replay=False):
         "clock": "emulated milliseconds", "samples": guest, "worst_ms": max(guest),
         "median_ms": statistics.median(guest), "p95_ms": guest_p95,
         "filler_words_per_run": written,
-        "sector_limit": sectors, "stagger": stagger,
+        "injections": injections, "sector_limit": sectors, "stagger": stagger,
         "keys_overlapping_flush": sum(delay > 0 for delay in blocked["flush"]),
         "keys_during_replay": during_replay,
         "varying_payload": varying, "incremental_flushes_per_run": totals,
@@ -173,7 +183,9 @@ def measure(disk, after, grid, trial, varying, stagger=False):
     # is rounding, not a clock mismatch. Measure completion of actual redraw.
     assert min(delays) > -1 and max(delays) <= 250, delays
     timings, overlaps, charges = presented_delays(trace, shot)
-    return timings, delays, words, overlaps, charges
+    sites = {int(key): (int(pc), mode) for key, pc, mode in re.findall(
+        r"input key=(\d+) frame=\d+ ns=\d+ us=\d+ pc=(-?\d+) mode=(\w+)", trace)}
+    return timings, delays, words, overlaps, charges, sites
 
 
 if __name__ == "__main__":

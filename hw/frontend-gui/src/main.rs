@@ -39,7 +39,7 @@ usage: t27-gui [options]
     --ram <trytes>        RAM size (default 3^16 = 43046721)
     --steps <n>           instructions per turn (100000 live, 500000 scripted)
     --stats               instructions by opcode, frames and framebuffer work on exit
-    --input-trace         report scripted keys and native disk flush intervals
+    --input-trace         report scripted keys, guest PCs and native disk flush intervals
     --trace-cells <grid>  hash a row of guest cells after each successful present
                           (x,y,cell_width,cell_height,count in guest pixels)
     --frames <n>          quit after this many turns of the loop
@@ -397,8 +397,9 @@ impl App {
             return;
         }
         if self.input_trace {
-            eprintln!("input key={key} frame={} ns={} us={}", self.frames,
-                      self.machine.now_ns(), self.started.elapsed().as_micros());
+            let mode = if self.machine.mode() == isa::mmu::USER { "user" } else { "kernel" };
+            eprintln!("input key={key} frame={} ns={} us={} pc={} mode={mode}", self.frames,
+                      self.machine.now_ns(), self.started.elapsed().as_micros(), self.machine.pc);
         }
         if let Some(keyboard) = self.machine.device_as::<Keyboard>(7) {
             // Held while this key is in flight and let go when the next one
