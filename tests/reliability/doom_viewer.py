@@ -94,6 +94,34 @@ def screenshot(rom, disk, palette, name, keys="", label=None, frames=650, *, fre
         return scene.tobytes()
 
 
+def replay(route):
+    """Leave a frame between input batches and allow each shot to recover."""
+    keys = "\0".join(route[i:i + 12] for i in range(0, len(route), 12))
+    return keys.replace("j", "j" + "\0" * 120)
+
+
+def check_nuclear_plant(rom, disk, palette):
+    """Collect the red card, use the lock and fight through both ambushes."""
+    from tfont.reader import read
+
+    east = ("w" * 6 + "dddd" + "w" * 26 + " wwwwwddddwaaaawwwwwddddwwaaaa"
+            + "w" * 10 + "aaaa" + "w" * 16 + "aaaa" + "w" * 9)
+    lock = ("s" * 9 + "dddd" + "s" * 16 + "dddd" + "s" * 10 + "aaaawwaaaawwwwwdddd"
+            + "waaaa" + "w" * 42 + "dddd" + "w" * 13 + "aaaa" + "w" * 9 + " ")
+    lift = ("w" * 10 + "ddddwwwwwaaaa" + "w" * 23 + "dddd" + "w" * 14
+            + "ddddwwwwwwaaaa" + "w" * 27)
+    # Shoot the former human and imp, use the switch, follow the narrow
+    # passage, then open the exit door and shoot the last imp.
+    passage = ("j" * 8 + "wwwwwww ddddwwwwaaaawddddwaaaawddddwaaaawwww"
+               + "ddddwwwddddwaaaa" + "w" * 10 + "aaaawddddwwwwwwaaaawwddddww ")
+    route = east + lock + lift + passage + "wwwww" + "j" * 6 + "wwwwwww "
+    arrival = screenshot(rom, disk, palette, "E1M2", replay(route), "plant", frames=4800,
+                         destination="E1M3")
+    status, = read(do.BUILD / "plant.ppm", ROOT / "sw/font/screen.tfont", at=(60, 520), size=(51, 1))
+    assert status.rstrip() == "HP101 AR000 B061 S020 R000 C000 ------ ------", status
+    assert arrival == screenshot(rom, disk, palette, "E1M3", label="refinery"), "wrong E1M3 spawn"
+
+
 def check_progression(rom, disk, palette):
     """Walk the original E1M1, passing the imp with enemies frozen."""
     from tfont.reader import read
@@ -104,9 +132,6 @@ def check_progression(rom, disk, palette):
              + "w" * 17 + "ddddwwwwaaaa" + "w" * 17 + "ddwwwwwaa" + "w" * 9
              + "dddd" + "w" * 38 + " wwwwwwwaaaawwwdddd" + "w" * 10
              + "ddddwwaaaawww wwwwwddddww ")
-
-    def replay(route):
-        return "\0".join(route[i:i + 12] for i in range(0, len(route), 12))
 
     keys = replay(route)
     arrival = screenshot(rom, disk, palette, "E1M1", keys, "exit", frames=2200, destination="E1M2")
@@ -220,6 +245,7 @@ def main():
     parser.add_argument("--enemies", action="store_true", help="test E2M5 damage, death and restart")
     parser.add_argument("--weapons", action="store_true", help="test drops and weapon selection on E2M5")
     parser.add_argument("--progression", action="store_true", help="walk E1M1 and exit into E1M2")
+    parser.add_argument("--plant", action="store_true", help="walk E1M2 and exit into E1M3")
     args = parser.parse_args()
     do.require_conda_env()
     if not do.build_tag:
@@ -234,12 +260,14 @@ def main():
     assert doom.check_ok(output) and rows == [" ".join(map(str, row)) for row in expected], output
     print("ok", len(rows), "maps and starting sectors", flush=True)
     check_errors(rom, disk, raw)
-    if args.screens or args.pistol or args.enemies or args.weapons or args.progression:
+    if args.screens or args.pistol or args.enemies or args.weapons or args.progression or args.plant:
         _, count, offset = struct.unpack_from("<4sII", raw)
         lumps = {n.rstrip(b"\0"): p for p, _, n in struct.iter_unpack(
             "<II8s", raw[offset:offset + count * 16])}
         p = lumps[b"PLAYPAL"]
         palette = set(struct.iter_unpack("BBB", raw[p:p + 768]))
+        if args.plant:
+            check_nuclear_plant(rom, disk, palette)
         if args.progression:
             check_progression(rom, disk, palette)
         if args.weapons:
