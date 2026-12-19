@@ -30,6 +30,11 @@ def presented_delays(trace, screenshot):
     assert len(final) == len(set(final)) == len(TEXT), (
         f"incomplete native presentation at {last_us} us, "
         f"{len(set(final))} distinct cells, final key at {presses[ord(TEXT[-1])][0]} us")
+    # The editor is idle until A. A title-only repaint here can leave the
+    # first typed character waiting for the end of the frontend turn.
+    first_us, first_ns = presses[ord(TEXT[0])]
+    first_row = next(row for us, ns, row in frames if us >= first_us and ns >= first_ns)
+    assert first_row[0] == final[0], "first edit missed the first presentation"
     flushes = [(int(a), int(b)) for a, b in re.findall(
         r"flush start_us=(\d+) end_us=(\d+)", trace)]
     assert flushes, "disk flush tracing missing"
@@ -130,6 +135,7 @@ def run(runs=1, varying=False, sectors=0, stagger=False, require_replay=False):
         written.append(words)
     # A launches the workers and B may catch the first restricted write.
     sustained = [row for row in injections if row["key"] >= "C"]
+    first = summary([row["present_ms"] for row in injections if row["key"] == TEXT[0]])
     visible_stats = summary([row["present_ms"] for row in sustained])
     rank = (95 * len(host) - 1) // 100
     host_p95 = sorted(host)[rank]
@@ -138,6 +144,7 @@ def run(runs=1, varying=False, sectors=0, stagger=False, require_replay=False):
     (do.BUILD / "latency-result.json").write_text(json.dumps({
         "clock": "emulated milliseconds", "samples": guest, "worst_ms": max(guest),
         "median_ms": statistics.median(guest), "p95_ms": guest_p95,
+        "first_present_ms": first,
         "sustained_ms": {"present": visible_stats,
                          "completion": summary([row["delay_ms"] for row in sustained])},
         "filler_words_per_run": written,
@@ -153,7 +160,7 @@ def run(runs=1, varying=False, sectors=0, stagger=False, require_replay=False):
     if require_replay:
         assert during_replay, "no key was injected and presented between the header and home barriers"
     print(f"ok: {len(host)} keys, {during_replay} during replay, guest completion p95 {guest_p95:.3f}, worst {max(guest):.3f} emulated ms, "
-          f"sustained guest presentation p95 {visible_stats['p95']:.3f} emulated ms, "
+          f"first key presentation median {first['median']:.3f}, sustained guest presentation p95 {visible_stats['p95']:.3f} emulated ms, "
           f"host presentation median {statistics.median(host):.3f}, p95 {host_p95:.3f}, "
           f"worst {max(host):.3f} ms ({blocked['flush'][host.index(max(host))]:.3f} ms flushing), "
           f"filler wrote at least {min(written)} words per run")

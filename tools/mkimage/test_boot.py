@@ -89,6 +89,9 @@ present us=320 cells=aaaaaaaaaaaaaaaabbbbbbbbbbbbbbbb ns=3500000"""
     assert visible == [1.25, 0.5]
     assert totals["keys_during_replay"] == 1
     assert blocked["flush"] == [0, 0.021]
+    title_only = "present us=10 cells=00000000000000000000000000000000 ns=1100000\n"
+    with pytest.raises(AssertionError, match="first edit missed"):
+        latency.presented_delays(trace.replace("present us=106", title_only + "present us=106"), None)
 
 
 @pytest.mark.parametrize("code,blocked", [(5, 2), (32, 1), (5, 100), (1314, 1)])

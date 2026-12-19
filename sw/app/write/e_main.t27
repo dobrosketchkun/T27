@@ -23,8 +23,8 @@ func set_title() {
     } else {
         ui_append(heading, path)
     }
-    window_rename(win_id, heading)
     document_tabs_draw()
+    window_rename(win_id, heading)
 }
 
 // Anything that moves every row: the page scrolled, the number of display
@@ -97,14 +97,13 @@ func redraw_character(before) -> word {
     }
     draw_caret()
     if repaint_column() == 0 { show_where() }
-    present()
     return 1
 }
 
 // After an edit. The expensive thing an editor does is drawing, so this works
 // out how little of the page has to be drawn again: usually the one display
 // line the caret is on, and the one it came from.
-func after_change() {
+func draw_change() {
     let was_count = shown_count
     let was_top = top_shown
     let was_left = left_col
@@ -131,6 +130,10 @@ func after_change() {
         selection_shown = 0
     }
     show_where()
+}
+
+func after_change() {
+    draw_change()
     present()
 }
 

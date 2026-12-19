@@ -202,7 +202,9 @@ Each key has two emulated timings from injection. `present_ms` ends at the
 first successful native presentation matching the final character cell.
 `delay_ms` ends when Write samples the millisecond clock after handling the
 key. A deferred checkpoint can finish between these events. Tick rounding
-can make completion appear slightly earlier. `sustained_ms` summarizes both
+can make completion appear slightly earlier. `first_present_ms` summarizes
+the initial key across runs. The first presentation after that key must
+already contain the character. `sustained_ms` summarizes both timings
 for C through Z, excluding worker launch and the first key after launch.
 `host_present_ms` measures real elapsed time, including host disk waits.
 
