@@ -1,0 +1,44 @@
+// Opening doors move the actual ceiling. Keep only active sectors on
+// the hot input path. Heights can be negative, including a goal of zero.
+var door_goal[MAX_SECTORS]
+var opening[MAX_SECTORS]
+var doors[MAX_SECTORS]
+var door_count = 0
+var door_due = 0
+
+func start_door(i, goal) -> word {
+    if opening[i] || goal <= ceiling_z[i] || goal - floor_z[i] < PLAYER_HEIGHT { return 0 }
+    ceiling_z[i] = ceiling_z[i] + 24
+    if ceiling_z[i] >= goal {
+        ceiling_z[i] = goal
+    } else {
+        opening[i] = 1
+        door_goal[i] = goal
+        doors[door_count] = i
+        door_count = door_count + 1
+        if door_due == 0 { door_due = ticks() + 100 }
+    }
+    return 1
+}
+
+// Input batches can arrive without any intervening wall-clock ticks.
+// A movement or firing command spends one player-height of door travel.
+func advance_doors(stamp, active) -> word {
+    if door_count == 0 || (active == 0 && stamp < door_due) { return 0 }
+    var step = 24
+    if active { step = PLAYER_HEIGHT }
+    var n = 0
+    while n < door_count {
+        let i = doors[n]
+        ceiling_z[i] = ceiling_z[i] + step
+        if ceiling_z[i] >= door_goal[i] {
+            ceiling_z[i] = door_goal[i]
+            opening[i] = 0
+            door_count = door_count - 1
+            doors[n] = doors[door_count]
+        } else { n = n + 1 }
+    }
+    door_due = 0
+    if door_count { door_due = stamp + 100 }
+    return 1
+}

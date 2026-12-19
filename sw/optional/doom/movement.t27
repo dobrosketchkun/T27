@@ -195,8 +195,7 @@ func door_key(action) -> word {
     return -1
 }
 
-// Approximate all manual speeds and timers. Raise the closed sector to the
-// lowest neighbouring ceiling minus four, once, until the map reloads.
+// Manual doors share the tagged door motion and stay open until reload.
 func use_door() -> word {
     door_key_needed = -1
     let fx = cosine[heading]

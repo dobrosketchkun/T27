@@ -1,7 +1,6 @@
 func handle_key(key) -> word {
     door_key_needed = -1
     if episode_done == 0 { exit_message = 0 }
-    if key >= 65 && key <= 90 { key = key + 32 }
     if key == KEY_ESCAPE || key == 113 { return -1 }
     if (health <= 0 || episode_done) && key == 114 {
         load_map(current_map)
@@ -87,6 +86,7 @@ func main() {
         if enemies_enabled() && alert_count { delay = clipped(enemy_due - ticks(), 1, delay) }
         if weapon_stage && view_mode == 3 && textured { delay = clipped(weapon_due - ticks(), 1, delay) }
         if hazard_due { delay = clipped(hazard_due - ticks(), 1, delay) }
+        if door_due { delay = clipped(door_due - ticks(), 1, delay) }
         if rise_due { delay = clipped(rise_due - ticks(), 1, delay) }
         var waiting = 0
         if next_lift {
@@ -104,7 +104,14 @@ func main() {
             if kind == EVENT_RESIZE { changed = 1 }
             if kind == EVENT_KEY {
                 if next_lift && advance_lifts(28) { changed = 1 }
-                let result = handle_key(event[EVENT_OFF_A / 3])
+                var key = event[EVENT_OFF_A / 3]
+                if key >= 65 && key <= 90 { key = key + 32 }
+                if door_count && view_mode == 3 && (key == 119 || key == 115 ||
+                   key == KEY_UP || key == KEY_DOWN || key == 106) {
+                    advance_doors(ticks(), 1)
+                    changed = 1
+                }
+                let result = handle_key(key)
                 if result < 0 { changed = -1 break }
                 if result == 2 { fired = 1 break }
                 if result > 0 { changed = 1 }
@@ -115,6 +122,7 @@ func main() {
         }
         if changed < 0 { break }
         let stamp = ticks()
+        if door_due && advance_doors(stamp, 0) { changed = 1 }
         if rise_due && advance_floors(stamp) { changed = 1 }
         var weapon_change = fired
         if fired == 0 && view_mode == 3 && textured { weapon_change = advance_weapon(stamp) }

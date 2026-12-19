@@ -152,7 +152,9 @@ func check_combat() {
     ceiling_z[1] = 0
     if fire_weapon() == 0 || weapon_result != 1 || ammo[0] != 49 || monster_hp[1] != 20 { fail("closed shot") }
     finish_shot()
-    if use_door() == 0 || weapon_target() != 1 { fail("open shot") }
+    if use_door() == 0 || weapon_target() >= 0 { fail("partly open shot") }
+    while door_count { advance_doors(door_due, 0) }
+    if weapon_target() != 1 { fail("open shot") }
     edge_side[1] = 65535
     if weapon_target() != -1 { fail("solid wall shot") }
     edge_side[1] = 1
@@ -367,10 +369,12 @@ func check_locks() {
         give_item(items[modulo(i + 1, 6)])
         if camera_key(32) == 0 || door_key_needed != colour_slot || ceiling_z[1] { fail("wrong key") }
         give_item(items[i])
-        if use_door() == 0 || door_key_needed >= 0 || ceiling_z[1] != 92 || keys_held[i] == 0 { fail("door unlock") }
+        if use_door() == 0 || door_key_needed >= 0 || ceiling_z[1] != 24 || keys_held[i] == 0 { fail("door unlock") }
+        while door_count { advance_doors(door_due, 0) }
         ceiling_z[1] = 0
         edge_action[0] = actions[modulo(i + 3, 6)]
         if use_door() == 0 { fail("card skull equivalence") }
+        while door_count { advance_doors(door_due, 0) }
         i = i + 1
     }
     reset_inventory()
@@ -382,6 +386,7 @@ func check_locks() {
     if use_door() || door_key_needed >= 0 { fail("non-door action") }
     edge_action[0] = 31
     if use_door() == 0 { fail("open stay door") }
+    while door_count { advance_doors(door_due, 0) }
     edge_action[0] = 1
 }
 
@@ -495,8 +500,9 @@ func check_gun_switch() {
     camera_x = 96
     if use_door() || trace_shot(1024, 0, 72, 0) >= 0 || ceiling_z[2] { fail("gun switch without bullet") }
     thing_x[0] = 192
-    if fire_weapon() == 0 || ceiling_z[2] != 92 || shot_changed_map == 0 ||
+    if fire_weapon() == 0 || ceiling_z[2] != 24 || shot_changed_map == 0 ||
        monster_hp[0] != 60 || ammo[0] != 49 || weapon_result != 5 { fail("shoot door") }
+    while door_count { advance_doors(door_due, 0) }
     shot_changed_map = 0
     if weapon_target() != 0 || shot_changed_map { fail("shot through open door") }
 }
@@ -597,11 +603,13 @@ func check_specials() {
     edge_action[0] = 63
     if use_door() || ceiling_z[2] { fail("untagged switch") }
     edge_tag[0] = 9
-    if use_door() == 0 || ceiling_z[2] != 92 || edge_action[0] != 63 { fail("remote door") }
+    if use_door() == 0 || ceiling_z[2] != 24 || edge_action[0] != 63 { fail("remote door") }
+    while door_count { advance_doors(door_due, 0) }
     ceiling_z[2] = 0
     edge_action[0] = 109
     walk(32)
-    if ceiling_z[2] != 92 || edge_action[0] { fail("walk door") }
+    if ceiling_z[2] != 24 || edge_action[0] { fail("walk door") }
+    while door_count { advance_doors(door_due, 0) }
     floor_z[2] = 80
     edge_action[0] = 36
     walk(32)
@@ -639,6 +647,18 @@ func check_specials() {
     edge_action[0] = 88
     walk(-32)
     if camera_x != 0 || next_lift || floor_z[1] != 40 { fail("leave lift") }
+}
+
+func check_door_group() {
+    ceiling_z[0] = -60 floor_z[0] = -60
+    ceiling_z[1] = 0 floor_z[1] = 0
+    if start_door(0, 0) == 0 || start_door(1, 128) == 0 ||
+       start_door(0, 64) || door_count != 2 { fail("door group") }
+    advance_doors(door_due, 0)
+    advance_doors(door_due, 0)
+    if ceiling_z[0] || ceiling_z[1] != 72 || door_count != 1 { fail("independent doors") }
+    advance_doors(door_due, 1)
+    if door_count || ceiling_z[1] != 128 || door_due { fail("last moving door") }
 }
 
 func check_barons() {
@@ -709,9 +729,19 @@ func main() {
     heading = 0
     walk(32)
     if camera_x != -16 || walk(32) != 0 { fail("closed door") }
-    if use_door() != 1 || ceiling_z[1] != 92 || use_door() != 0 { fail("manual door") }
+    if use_door() != 1 || ceiling_z[1] != 24 || use_door() != 0 { fail("manual door") }
+    if advance_doors(door_due - 1, 0) || walk(32) { fail("early door") }
+    advance_doors(door_due, 0)
+    if ceiling_z[1] != 48 || walk(32) { fail("low door") }
+    advance_doors(door_due, 0)
+    if ceiling_z[1] != 72 || door_count != 1 { fail("door travel") }
+    advance_doors(door_due, 0)
+    if ceiling_z[1] != 92 || door_due || opening[1] || door_count { fail("door end") }
     ceiling_z[1] = 8 edge_action[0] = 31
-    if walk(32) || use_door() != 1 || ceiling_z[1] != 92 { fail("recessed door") }
+    if walk(32) || use_door() != 1 || ceiling_z[1] != 32 { fail("recessed door") }
+    advance_doors(0, 1)
+    if ceiling_z[1] != 88 { fail("queued door travel") }
+    advance_doors(door_due, 0)
     edge_action[0] = 1
     if walk(32) != 1 || camera_x != 16 { fail("open door") }
     player_x = -16
@@ -794,6 +824,7 @@ func main() {
     check_teleports()
     check_switch_texture()
     check_stairs()
+    check_door_group()
     check_barons()
     check_hazards()
     puts("motion passed\n")
