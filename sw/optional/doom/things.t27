@@ -153,10 +153,10 @@ func bearing(dx, dy) -> word {
 func sprite_index(thing) -> word {
     if monster_hp[thing] < 0 {
         let last = corpse_frame(thing_kind[thing])
-        // Only the current kill is falling. Use two intermediate frames
+        // Several monsters can fall together. Use two intermediate frames
         // during the flash and recoil, then leave the final pose in place.
-        if thing == falling {
-            let pose = resolve_frame(thing, last - 5 + pistol_stage * 2)
+        if is_falling(thing) {
+            let pose = resolve_frame(thing, last - 5 + weapon_stage * 2)
             if pose { return pose }
         }
         return resolve_frame(thing, last)

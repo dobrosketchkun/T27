@@ -11,15 +11,7 @@ func handle_key(key) -> word {
     if health <= 0 { return 0 }
     if key == 91 || key == 93 {
         var direction = 1
-        if health <= 0 && key == 114 {
-        load_map(current_map)
-        fit_map()
-        reset_camera()
-        view_mode = 3
-        return 1
-    }
-    if health <= 0 { return 0 }
-    if key == 91 { direction = -1 }
+        if key == 91 { direction = -1 }
         load_map(modulo(current_map + direction, map_count))
         fit_map()
         reset_camera()
@@ -30,8 +22,11 @@ func handle_key(key) -> word {
     if key == 112 { view_mode = 1 return 1 }
     if key == 116 { view_mode = 2 return 1 }
     if key == 118 { view_mode = 3 return 1 }
+    if view_mode == 3 && textured && key >= 49 && key <= 55 {
+        return select_weapon(key - 48)
+    }
     if key == 106 && view_mode == 3 && textured {
-        if fire_pistol() { return 2 }
+        if fire_weapon() { return 2 }
         return 0
     }
     if key == 105 && view_mode == 3 { show_inventory = 1 - show_inventory return 1 }
@@ -82,7 +77,7 @@ func main() {
         let running = enemies_enabled() && animated
         if running { delay = animation_delay(ticks()) }
         if enemies_enabled() && alert_count { delay = clipped(enemy_due - ticks(), 1, delay) }
-        if pistol_stage { delay = clipped(pistol_due - ticks(), 1, delay) }
+        if weapon_stage { delay = clipped(weapon_due - ticks(), 1, delay) }
         var ready = wait_event(event, delay)
         var changed = 0
         var fired = 0
@@ -104,7 +99,7 @@ func main() {
         if changed < 0 { break }
         let stamp = ticks()
         var weapon_change = fired
-        if fired == 0 { weapon_change = advance_pistol(stamp) }
+        if fired == 0 { weapon_change = advance_weapon(stamp) }
         var enemy_change = 0
         if enemies_enabled() == 0 { reset_enemies() }
         else if alert_count && stamp >= enemy_due { enemy_change = enemy_turn() }
@@ -124,7 +119,7 @@ func main() {
         }
         if enemy_change || enemy_due == 0 { schedule_enemies(ticks()) }
         // Start each interval once its picture has reached the window.
-        if weapon_change && pistol_stage { pistol_due = ticks() + 120 }
+        if weapon_change && weapon_stage { weapon_due = ticks() + 120 }
     }
     close(wad_fd)
     exit(0)

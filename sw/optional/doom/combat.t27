@@ -1,9 +1,29 @@
 // Health is map-local. Zero marks scenery, negative marks a corpse.
 var monster_hp[8192]
-var pistol_stage = 0
-var pistol_due = 0
-var pistol_result = 0
-var falling = -1
+var weapon_stage = 0
+var weapon_due = 0
+var weapon_result = 0
+var equipped = 2
+var fall_count = 0
+var fall_ids[7]
+
+func is_falling(i) -> word {
+    var j = 0
+    while j < fall_count {
+        if fall_ids[j] == i { return 1 }
+        j = j + 1
+    }
+    return 0
+}
+
+func select_weapon(number) -> word {
+    if health <= 0 || weapon_stage || number == equipped { return 0 }
+    if number != 2 && (number != 3 || weapons[0] == 0) { return 0 }
+    equipped = number
+    weapon_result = 0
+    show_inventory = 1
+    return 1
+}
 
 func spawn_health(kind) -> word {
     if kind == 3004 { return 20 }
@@ -39,10 +59,9 @@ func stops_bullet(line, z) -> word {
 
 // Trace independently of the last paint. A preceding move or door use
 // can still be waiting for a redraw when the fire key arrives.
-func pistol_target() -> word {
-    let fx = cosine[heading] let fy = cosine[modulo(heading - 4, 16)]
+func trace_shot(fx, fy, reach) -> word {
     let z = floor_z[sector_at(camera_x, camera_y)] + 41
-    var nearest = 1025
+    var nearest = reach + 1
     var target = -1
     var i = 0
     while i < thing_count {
@@ -72,49 +91,80 @@ func pistol_target() -> word {
     return target
 }
 
-func fire_pistol() -> word {
-    if health <= 0 || pistol_stage { return 0 }
+func weapon_target() -> word {
+    return trace_shot(cosine[heading], cosine[modulo(heading - 4, 16)], 1024)
+}
+
+func hit_monster(target, damage) {
+    if target < 0 || monster_hp[target] <= 0 { return }
+    if enemies_enabled() { alert_monster(target) }
+    monster_hp[target] = monster_hp[target] - damage
+    if weapon_result < 2 { weapon_result = 2 }
+    if monster_hp[target] <= 0 {
+        monster_hp[target] = -1
+        if attacker == target { attacker = -1 }
+        fall_ids[fall_count] = target
+        fall_count = fall_count + 1
+        weapon_result = 3
+    }
+}
+
+func shotgun_blast() {
+    // Trace the whole fan before applying damage. A lethal first pellet
+    // must not let the rest pass through to a second monster.
+    var hits[7]
+    let fx = cosine[heading] let fy = cosine[modulo(heading - 4, 16)]
+    var i = 0
+    while i < 7 {
+        let spread = (i - 3) * 44
+        let scale = segment_length(1024, spread)
+        let dx = (fx * 1024 - fy * spread) / scale
+        let dy = (fy * 1024 + fx * spread) / scale
+        hits[i] = trace_shot(dx, dy, 1024)
+        i = i + 1
+    }
+    i = 0
+    while i < 7 { hit_monster(hits[i], 10) i = i + 1 }
+}
+
+func fire_weapon() -> word {
+    if health <= 0 || weapon_stage { return 0 }
     hurt = 0
     show_inventory = 1
-    if ammo[0] <= 0 { pistol_result = 4 return 1 }
-    ammo[0] = ammo[0] - 1
-    pistol_stage = 1
-    pistol_result = 1
-    let target = pistol_target()
-    if target >= 0 {
-        if enemies_enabled() { alert_monster(target) }
-        monster_hp[target] = monster_hp[target] - 10
-        pistol_result = 2
-        if monster_hp[target] <= 0 {
-            monster_hp[target] = -1
-            if attacker == target { attacker = -1 }
-            falling = target
-            pistol_result = 3
-        }
-    }
+    var slot = 0
+    if equipped == 3 { slot = 1 }
+    if ammo[slot] <= 0 { weapon_result = 4 return 1 }
+    ammo[slot] = ammo[slot] - 1
+    weapon_stage = 1
+    weapon_result = 1
+    if equipped == 3 { shotgun_blast() }
+    else { hit_monster(weapon_target(), 10) }
     return 1
 }
 
-func advance_pistol(stamp) -> word {
-    if pistol_stage == 0 || stamp < pistol_due { return 0 }
-    if pistol_stage == 1 { pistol_stage = 2 }
-    else { pistol_stage = 0 falling = -1 }
+func advance_weapon(stamp) -> word {
+    if weapon_stage == 0 || stamp < weapon_due { return 0 }
+    var last = 2
+    if equipped == 3 { last = 5 }
+    if weapon_stage >= 2 { fall_count = 0 }
+    if weapon_stage < last { weapon_stage = weapon_stage + 1 }
+    else { weapon_stage = 0 }
     return 1
 }
 
 // Weapon patches use a 320 by 200 coordinate system with the status
 // strip below row 168. Align that row to the bottom of the full view.
-var pistol_patches[4]
+var weapon_patches[9]
 
-func pistol_patch(which, name) {
-    if pistol_patches[which] == 0 {
+func weapon_patch(which, name) {
+    if weapon_patches[which] == 0 {
         var i = lump_count - 1
         while i > 0 && named(i, name) == 0 { i = i - 1 }
         if i == 0 { i = -1 }
-        pistol_patches[which] = i
+        weapon_patches[which] = i
     }
-    if pistol_patches[which] < 0 { return }
-    let slot = sprite_slot(pistol_patches[which])
+    if weapon_patches[which] < 0 { return }
+    let slot = sprite_slot(weapon_patches[which])
     let left = 0 - sprite_left[slot]
     let top = (32 - sprite_top[slot]) * 2
     let height = sprite_height[slot]
@@ -132,10 +182,20 @@ func pistol_patch(which, name) {
     }
 }
 
-func draw_pistol() {
-    if pistol_stage == 1 {
-        pistol_patch(1, "PISGB0")
-        pistol_patch(2, "PISFA0")
-    } else if pistol_stage == 2 { pistol_patch(3, "PISGC0") }
-    else { pistol_patch(0, "PISGA0") }
+func draw_weapon() {
+    if equipped == 3 {
+        if weapon_stage == 2 || weapon_stage == 5 { weapon_patch(5, "SHTGB0") }
+        else if weapon_stage == 3 { weapon_patch(6, "SHTGC0") }
+        else if weapon_stage == 4 { weapon_patch(7, "SHTGD0") }
+        else {
+            weapon_patch(4, "SHTGA0")
+            if weapon_stage == 1 { weapon_patch(8, "SHTFA0") }
+        }
+        return
+    }
+    if weapon_stage == 1 {
+        weapon_patch(1, "PISGB0")
+        weapon_patch(2, "PISFA0")
+    } else if weapon_stage == 2 { weapon_patch(3, "PISGC0") }
+    else { weapon_patch(0, "PISGA0") }
 }

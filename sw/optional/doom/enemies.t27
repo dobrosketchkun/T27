@@ -94,7 +94,7 @@ func damage_player(amount) {
     health = health - hurt
     show_inventory = 1
     if health == 0 {
-        attacker = -1 pistol_stage = 0 falling = -1
+        attacker = -1 weapon_stage = 0 fall_count = 0
     }
 }
 

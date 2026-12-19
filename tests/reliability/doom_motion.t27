@@ -131,11 +131,11 @@ func check_inventory() {
 }
 
 func finish_shot() {
-    pistol_due = 120
-    if advance_pistol(119) || fire_pistol() { fail("premature refire") }
-    if advance_pistol(120) == 0 || pistol_stage != 2 || fire_pistol() { fail("recoil") }
-    pistol_due = 240
-    if advance_pistol(240) == 0 || pistol_stage { fail("recovery") }
+    weapon_due = 120
+    if advance_weapon(119) || fire_weapon() { fail("premature refire") }
+    if advance_weapon(120) == 0 || weapon_stage != 2 || fire_weapon() { fail("recoil") }
+    weapon_due = 240
+    if advance_weapon(240) == 0 || weapon_stage { fail("recovery") }
 }
 
 // Use the same doorway as the movement fixture. Put the farther target
@@ -150,33 +150,33 @@ func check_combat() {
     thing_kind[0] = 9 thing_kind[1] = 3004
     monster_hp[0] = spawn_health(9) monster_hp[1] = spawn_health(3004)
     ceiling_z[1] = 0
-    if fire_pistol() == 0 || pistol_result != 1 || ammo[0] != 49 || monster_hp[1] != 20 { fail("closed shot") }
+    if fire_weapon() == 0 || weapon_result != 1 || ammo[0] != 49 || monster_hp[1] != 20 { fail("closed shot") }
     finish_shot()
-    if use_door() == 0 || pistol_target() != 1 { fail("open shot") }
+    if use_door() == 0 || weapon_target() != 1 { fail("open shot") }
     edge_side[1] = 65535
-    if pistol_target() != -1 { fail("solid wall shot") }
+    if weapon_target() != -1 { fail("solid wall shot") }
     edge_side[1] = 1
     floor_z[1] = 48
-    if pistol_target() != -1 { fail("raised target") }
+    if weapon_target() != -1 { fail("raised target") }
     floor_z[1] = 0
     heading = 4
-    if fire_pistol() == 0 || pistol_result != 1 || ammo[0] != 48 { fail("miss") }
+    if fire_weapon() == 0 || weapon_result != 1 || ammo[0] != 48 { fail("miss") }
     finish_shot()
     heading = 0
-    fire_pistol()
-    if monster_hp[1] != 10 || monster_hp[0] != 30 || pistol_result != 2 { fail("nearest hit") }
+    fire_weapon()
+    if monster_hp[1] != 10 || monster_hp[0] != 30 || weapon_result != 2 { fail("nearest hit") }
     finish_shot()
-    fire_pistol()
-    if falling != 1 || pistol_result != 3 || monster_hp[1] >= 0 || ammo[0] != 46 { fail("lethal shot") }
+    fire_weapon()
+    if is_falling(1) == 0 || weapon_result != 3 || monster_hp[1] >= 0 || ammo[0] != 46 { fail("lethal shot") }
     finish_shot()
-    if falling != -1 || pistol_target() != 0 { fail("shot past corpse") }
+    if fall_count != 0 || weapon_target() != 0 { fail("shot past corpse") }
     nearby_things()
     if object_blocks(40, 0, 0) { fail("solid corpse") }
     ammo[0] = 0
-    fire_pistol()
-    if pistol_result != 4 || pistol_stage || ammo[0] || monster_hp[0] != 30 { fail("dry fire") }
+    fire_weapon()
+    if weapon_result != 4 || weapon_stage || ammo[0] || monster_hp[0] != 30 { fail("dry fire") }
     reset_inventory()
-    if pistol_result || ammo[0] != 50 { fail("pistol reset") }
+    if weapon_result || ammo[0] != 50 { fail("pistol reset") }
 }
 
 // A visible sliver behind a closed portal can enter the candidate
@@ -204,6 +204,48 @@ func check_alert_limit() {
     if alert_count || attacker >= 0 { fail("blocked reacquisition") }
     ceiling_z[1] = 92
     visible_count = 0
+}
+
+func finish_cycle() {
+    var steps = 0
+    while weapon_stage {
+        weapon_due = 100
+        if advance_weapon(100) == 0 || steps >= 6 { fail("weapon stuck") }
+        steps = steps + 1
+    }
+}
+
+func check_shotgun() {
+    reset_inventory()
+    if select_weapon(3) || equipped != 2 { fail("unowned shotgun") }
+    give_item(2001)
+    if select_weapon(3) == 0 || equipped != 3 { fail("equip shotgun") }
+    camera_x = -64 camera_y = 0 heading = 0
+    thing_count = 2
+    thing_kind[0] = 3004 thing_kind[1] = 9
+    thing_x[0] = 48 thing_x[1] = 144
+    thing_y[0] = 0 thing_y[1] = 0
+    thing_sector[0] = 1 thing_sector[1] = 1
+    monster_hp[0] = 20 monster_hp[1] = 30
+    ceiling_z[1] = 0
+    fire_weapon()
+    if weapon_result != 1 || ammo[1] != 7 || ammo[0] != 50 { fail("blocked pellets") }
+    if select_weapon(2) || fire_weapon() { fail("pump lock") }
+    finish_cycle()
+    ceiling_z[1] = 92
+    fire_weapon()
+    if monster_hp[0] >= 0 || monster_hp[1] != 30 { fail("pellet penetration") }
+    finish_cycle()
+    thing_x[0] = 256 thing_x[1] = 256
+    thing_y[0] = -34 thing_y[1] = 34
+    monster_hp[0] = 20
+    fire_weapon()
+    if fall_count != 2 || weapon_result != 3 || ammo[1] != 5 { fail("pellet spread") }
+    finish_cycle()
+    ammo[1] = 0
+    fire_weapon()
+    if weapon_result != 4 || weapon_stage || ammo[0] != 50 { fail("dry shotgun") }
+    if select_weapon(2) == 0 || equipped != 2 { fail("reequip pistol") }
 }
 
 func check_enemies() {
@@ -238,7 +280,7 @@ func check_enemies() {
     heading = 0
     enemy_turn()
     monster_hp[0] = 10
-    fire_pistol()
+    fire_weapon()
     if attacker >= 0 || monster_hp[0] >= 0 { fail("interrupt attack") }
     enemy_turn()
     if health != 68 || alert_count { fail("corpse attacks") }
@@ -261,7 +303,7 @@ func check_enemies() {
     camera_x = -64
     health = 5
     enemy_turn() enemy_turn()
-    if health || fire_pistol() || enemies_enabled() { fail("player death") }
+    if health || fire_weapon() || enemies_enabled() { fail("player death") }
     reset_inventory()
     if health != 100 || ammo[0] != 50 || attacker >= 0 || alert_count || hurt { fail("restart") }
 }
@@ -331,6 +373,7 @@ func main() {
     walk(32)
     if camera_x != -8 { fail("monster collision") }
     check_combat()
+    check_shotgun()
     check_enemies()
     check_alert_limit()
     puts("motion passed\n")

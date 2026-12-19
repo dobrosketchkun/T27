@@ -136,7 +136,8 @@ func paint_footer() {
         var message = "W/S Move  A/D Turn  Space Use  J Fire  0 Reset"
         var heading_ink = text
         if frozen { message = "Enemies paused    F Resume    J Fire" }
-        if textured == 0 { message = "Geometry    X Textures    0 Reset" }
+        if equipped == 3 { message = "Shotgun    J Fire   2 Pistol   I Inventory" }
+            if textured == 0 { message = "Geometry    X Textures    0 Reset" }
         if health <= 0 || attacker >= 0 || hurt {
             heading_ink = colour(255, 105, 74)
             if health <= 0 { message = "You died" }
@@ -157,10 +158,10 @@ func paint_footer() {
             copy_line(status + 135, " -000", 7)
             status_number(status + 141, hurt)
         }
-        else if pistol_result == 1 { copy_line(status + 135, " MISS", 7) }
-        else if pistol_result == 2 { copy_line(status + 135, " HIT", 7) }
-        else if pistol_result == 3 { copy_line(status + 135, " KILL", 7) }
-        else if pistol_result == 4 { copy_line(status + 135, " EMPTY", 7) }
+        else if weapon_result == 1 { copy_line(status + 135, " MISS", 7) }
+        else if weapon_result == 2 { copy_line(status + 135, " HIT", 7) }
+        else if weapon_result == 3 { copy_line(status + 135, " KILL", 7) }
+        else if weapon_result == 4 { copy_line(status + 135, " EMPTY", 7) }
         var ink = accent
         if attacker >= 0 || hurt { ink = colour(255, 92, 68) }
         draw_text(origin_x + 8, origin_y + VIEW_H + 6, status, ink, paper)

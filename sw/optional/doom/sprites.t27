@@ -162,5 +162,5 @@ func paint_sprites() {
         draw_thing(visible_id[i], visible_side[i], visible_z[i])
         i = i + 1
     }
-    if health > 0 { draw_pistol() }
+    if health > 0 { draw_weapon() }
 }
