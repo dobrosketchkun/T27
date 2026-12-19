@@ -15,7 +15,9 @@ func choose_file(how, suggestion) -> word {
 
 var title_dirty = 0
 
-func set_title() {
+func set_title() { update_title(1) }
+
+func update_title(paint_tabs) {
     title_dirty = changed
     ui_copy(heading, "")
     if changed != 0 {
@@ -26,7 +28,7 @@ func set_title() {
     } else {
         ui_append(heading, path)
     }
-    document_tabs_draw()
+    document_tabs_update(paint_tabs)
     window_rename(win_id, heading)
 }
 
@@ -53,7 +55,6 @@ func page_moved(was_count, was_top, was_left) -> word {
 // one before it, and a new file with the same number of display lines as the
 // old one would slip through that as "nothing moved".
 func redraw_all() {
-    document_tabs_draw()
     relayout()
     scroll_into_view()
     draw_page()

@@ -4,14 +4,20 @@ var line_numbers = 1
 var auto_indent = 1
 var recovery_button = -1
 
-func document_tabs_draw() {
+func document_tabs_update(paint) {
     if document_tabs[0] <= 0 { return }
     var b = 0
     while b < 3 {
         let id = document_tabs[b]
         let label = document_labels + b * 81 * 3
-        if buffer_text[b] == 0 && b != active_buffer { ui_hide(id) }
-        else {
+        if buffer_text[b] == 0 && b != active_buffer {
+            if ui_hidden(id) == 0 {
+                ui_hide(id)
+                // Hiding removes the widget from hit testing. Erase its
+                // old button too when the rest of the window stays put.
+                if paint { ui_paint(id) }
+            }
+        } else {
             var name = buffer_paths + b * PATH_MAX_WORDS * 3
             var dirty = buffer_state[b * 15 + 8]
             if b == active_buffer { name = path dirty = changed }
@@ -20,7 +26,8 @@ func document_tabs_draw() {
             ui_copy(label, "") if dirty { ui_append(label, "* ") }
             if @leaf == 0 { ui_append(label, "Untitled") } else { ui_append(label, leaf) }
             wid_label[id] = label wid_value[id] = b == active_buffer
-            ui_unhide(id) ui_paint(id)
+            ui_unhide(id)
+            if paint { ui_paint(id) }
         }
         b = b + 1
     }

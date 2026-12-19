@@ -310,7 +310,8 @@ func main() {
             ui_copy(path, wanted)
         }
     }
-    set_title()
+    // ui_draw paints the initial tabs along with the other widgets.
+    update_title(0)
     relayout()
     if requested_line > 0 {
         caret_line = requested_line - 1
