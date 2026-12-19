@@ -162,3 +162,13 @@ copy_post:
         br3 a2, patch_done, patch_done, copy_post
 patch_done:
         jr ra, 0
+
+; sprite_copy(from, to, positive row count), one horizontal pair per row.
+sprite_copy:
+        ldw t0, a0, 0
+        stw t0, a1, 0
+        stw t0, a1, 3
+        addi a0, a0, 1920
+        addi a1, a1, 1920
+        addi a2, a2, -1
+        br3 a2, sprite_done, sprite_done, sprite_copy

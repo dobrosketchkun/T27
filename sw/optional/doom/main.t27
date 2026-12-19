@@ -14,6 +14,11 @@ func handle_key(key) -> word {
     if key == 112 { view_mode = 1 return 1 }
     if key == 116 { view_mode = 2 return 1 }
     if key == 118 { view_mode = 3 return 1 }
+    if key == 102 && view_mode == 3 {
+        frozen = 1 - frozen
+        clock_start = ticks()
+        return 1
+    }
     if key == 120 { view_mode = 3 textured = 1 - textured return 1 }
     if view_mode == 3 { return camera_key(key) }
     if view_mode == 0 { return map_key(key) }
@@ -46,17 +51,41 @@ func main() {
     dimensions[0] = VIEW_W dimensions[1] = VIEW_H + 60
     window_control(win, 7, dimensions)
     draw_on(win)
+    clock_start = ticks()
     paint_view()
     var event[EVENT_WORDS]
     while 1 {
-        if wait_event(event, 1000) <= 0 { continue }
-        let kind = event[EVENT_OFF_KIND / 3]
-        if kind == EVENT_CLOSE { break }
-        if kind == EVENT_RESIZE { paint_view() }
-        if kind == EVENT_KEY {
-            let result = handle_key(event[EVENT_OFF_A / 3])
-            if result < 0 { break }
-            if result > 0 { paint_view() }
+        var delay = 1000
+        let running = view_mode == 3 && textured && animated && frozen == 0
+        if running {
+            let stamp = ticks()
+            delay = FRAME_MS - modulo(stamp - clock_start, FRAME_MS)
+            if phase_at(stamp) != animation_phase { delay = 1 }
+        }
+        var ready = wait_event(event, delay)
+        var changed = 0
+        var budget = 16
+        while ready > 0 {
+            let kind = event[EVENT_OFF_KIND / 3]
+            if kind == EVENT_CLOSE { changed = -1 break }
+            if kind == EVENT_RESIZE { changed = 1 }
+            if kind == EVENT_KEY {
+                let result = handle_key(event[EVENT_OFF_A / 3])
+                if result < 0 { changed = -1 break }
+                if result > 0 { changed = 1 }
+            }
+            budget = budget - 1
+            if budget == 0 { break }
+            ready = window_event(event)
+        }
+        if changed < 0 { break }
+        let next = phase_at(ticks())
+        if changed {
+            animation_phase = next
+            paint_view()
+        } else if running && next != animation_phase {
+            animation_phase = next
+            animate_scene()
         }
     }
     close(wad_fd)

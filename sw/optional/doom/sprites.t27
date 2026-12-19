@@ -82,6 +82,7 @@ func draw_thing(thing, side, z) {
     if bottom <= top || bottom <= 0 || top >= 400 { return }
     let shade = clipped((255 - light[sector]) / 8 + z / 84, 0, 31)
     sprite_light = shade_table + shade * 768
+    let cycling = frame_count(kind) > 1
     var x = clipped(start, 0, 320)
     while x < end && x < 320 {
         let opening = aperture(x, z)
@@ -95,6 +96,10 @@ func draw_thing(thing, side, z) {
             if flip { source = width - 1 - u }
             let pixels = sprite_pixels[slot] + source * height * 3
             let out = canvas + (low * VIEW_W + x * 2) * 3
+            if frozen == 0 {
+                remember_strip(x, low, high)
+                if cycling { animated = 1 }
+            }
             sprite_span(out, high - low, (low - top) * height, height, bottom - top, pixels)
         }
         x = x + 1
@@ -144,8 +149,14 @@ func draw_sprites(forward, right) {
         }
         i = i + 1
     }
-    i = 0
-    while i < count {
+    visible_count = count
+    begin_scene()
+    paint_sprites()
+}
+
+func paint_sprites() {
+    var i = 0
+    while i < visible_count {
         draw_thing(visible_id[i], visible_side[i], visible_z[i])
         i = i + 1
     }

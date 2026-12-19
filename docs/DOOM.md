@@ -32,6 +32,7 @@ shell, type `doom E1M1` to start again.
 | Arrows, +, - | Pan and zoom the overhead map |
 | V | Return to the first-person view |
 | X | Toggle textured scenery with sprites and flat geometry |
+| F | Freeze sprites on their first frame or resume animation |
 | P / T | Palette / title picture |
 | Esc or Q | Exit the viewer |
 
@@ -45,8 +46,8 @@ nor its data is installed on the normal desktop disk.
 
 The textured view shows monsters, pickups and decorations using the
 single-player placements for medium difficulty. The viewer selects a sprite rotation
-based on the direction from each object to the camera. Objects are
-static and you can walk through them. The flat view shows just the geometry.
+based on the direction from each object to the camera. Monsters and some
+items and decorations cycle through idle frames. The flat view shows just the geometry.
 
 This is an interactive walkthrough. Movement is discrete. A 16-unit radius,
 56-unit height and 24-unit step limit approximate a player. Manual doors
@@ -83,6 +84,12 @@ draws the rest from far to near through the openings in front of them.
 The 24-entry sprite cache uses a separate transparency value so palette
 index zero remains visible.
 
+The guest clock selects an idle frame every 250 ms. While the camera
+is still, the renderer restores the geometry under the previous sprites,
+repaints the visible list in depth order and uploads the changed column
+groups. Views without animated objects sleep until input or a timeout.
+Up to 16 queued events share one redraw.
+
 The T27 assembly loops in `columns.tasm` assume a
 640 by 400 canvas, 320 column pairs and three trytes per word. Keep those
 strides synchronized with `display.t27`.
@@ -102,6 +109,6 @@ clipping through portals. The third reads every episode map
 in the guest. The last compares map counts, player positions and sectors
 against independent host parsing, checks damaged copies and captures each
 start. Omit `--screens` for the headless checks alone. The screen tests
-assume the default display and font. They check the map label, palette
+freeze animation for repeatable comparisons and assume the default display and font. They check the map label, palette
 membership, movement of the view on rotation, and reset. They don't
 establish pixel parity with the original engine.

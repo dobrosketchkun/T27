@@ -78,7 +78,7 @@ def screenshot(rom, disk, palette, name, keys="", label=None):
     shot = do.BUILD / f"{label or name}.ppm"
     command = [str(do.FAST_GUI), "--rom", str(rom), "--disk", str(disk), "--mouse", "",
                "--frames", "650", "--screenshot", str(shot), "--stats"]
-    result = subprocess.run(command, input=(f"doom {name}\n" + "\0" * 200 + keys).encode(),
+    result = subprocess.run(command, input=(f"doom {name}\n" + "\0" * 200 + "f" + keys).encode(),
                             capture_output=True, timeout=180, check=True)
     (shot.with_suffix(".log")).write_bytes(result.stderr)
     font = ROOT / "sw/font/screen.tfont"

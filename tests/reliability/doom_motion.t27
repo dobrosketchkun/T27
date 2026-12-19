@@ -83,6 +83,16 @@ func check_sprites() {
     let p = canvas + 159 * 6
     if @p != 42 || @(p + 1920) != 12 || @(p + 3840) != 10 || @(p + 5760) != 42 { fail("vertical clip") }
     if @(p + 6) != 42 || @(p + 1926) != 42 || @(p + 3846) != 11 || @(p + 5769) != 11 { fail("transparent pair") }
+    // Extending a saved strip must never overwrite the original
+    // background with a nearer or farther sprite.
+    remember_strip(159, 0, 4)
+    restore_scene()
+    if @(p + 1920) != 42 || @(p + 3840) != 42 || @(p + 5769) != 42 { fail("sprite restore") }
+    clock_start = 100
+    if phase_at(349) != 0 || phase_at(350) != 1 || phase_at(1850) != 3 { fail("animation clock") }
+    frozen = 1
+    if phase_at(350) != 0 { fail("animation freeze") }
+    frozen = 0
     record_opening(159, 100, 0, 0)
     clear_patch(canvas, 5 * 640, 42)
     draw_thing(0, 0, 160)

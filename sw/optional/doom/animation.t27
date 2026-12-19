@@ -1,0 +1,128 @@
+extern func sprite_copy
+// Derive animation phase from guest milliseconds. Skip missed frames
+// when loading a new view takes longer than one interval.
+const FRAME_MS = 250
+var clock_start = 0
+var animation_phase = 0
+var frozen = 0
+var animated = 0
+var visible_count = 0
+var background = 0
+var transfer = 0
+var saved_top[320]
+var saved_bottom[320]
+var changed_top[320]
+var changed_bottom[320]
+var dirty_left = 320
+var dirty_right = 0
+
+func phase_at(ms) -> word {
+    if frozen { return 0 }
+    return modulo(divide(ms - clock_start, FRAME_MS), 4)
+}
+
+func frame_count(kind) -> word {
+    if (kind >= 44 && kind <= 46) || (kind >= 55 && kind <= 57) ||
+       (kind >= 2013 && kind <= 2015) { return 4 }
+    if kind == 2035 || kind == 2018 || kind == 2019 || kind == 7 || kind == 9 ||
+       kind == 16 || kind == 58 || (kind >= 3001 && kind <= 3004) || kind == 3006 { return 2 }
+    return 1
+}
+
+func reset_dirty() {
+    dirty_left = 320 dirty_right = 0
+}
+
+func begin_scene() {
+    animated = 0
+    reset_dirty()
+    var x = 0
+    while x < 320 { saved_bottom[x] = 0 x = x + 1 }
+}
+
+// Each pair of columns has identical pixels. Save the geometry once,
+// extending the interval as nearer sprites overlap farther ones.
+func save_strip(x, low, high) {
+    if high <= low { return }
+    let p = (low * VIEW_W + x * 2) * 3
+    sprite_copy(canvas + p, background + p, high - low)
+}
+
+func remember_strip(x, low, high) {
+    if background == 0 { background = alloc(VIEW_W * VIEW_H * 3) }
+    if saved_bottom[x] == 0 {
+        save_strip(x, low, high)
+        saved_top[x] = low saved_bottom[x] = high
+    } else {
+        if low < saved_top[x] { save_strip(x, low, saved_top[x]) saved_top[x] = low }
+        if high > saved_bottom[x] { save_strip(x, saved_bottom[x], high) saved_bottom[x] = high }
+    }
+    if x < dirty_left { dirty_left = x }
+    if x >= dirty_right { dirty_right = x + 1 }
+}
+
+func restore_scene() {
+    var x = dirty_left
+    while x < dirty_right {
+        if saved_bottom[x] > 0 {
+            let p = (saved_top[x] * VIEW_W + x * 2) * 3
+            sprite_copy(background + p, canvas + p, saved_bottom[x] - saved_top[x])
+            saved_bottom[x] = 0
+        }
+        x = x + 1
+    }
+}
+
+func upload_group(x, end, y, limit) {
+    if transfer == 0 { transfer = alloc(VIEW_W * VIEW_H * 3) }
+    let width = (end - x) * 2
+    let height = limit - y
+    var row = 0
+    while row < height {
+        copy_post(transfer + row * width * 3, canvas + ((y + row) * VIEW_W + x * 2) * 3, width)
+        row = row + 1
+    }
+    if draw_image(origin_x + x * 2, origin_y + y, width, height, transfer) < 0 { fail("animation upload failed") }
+}
+
+func animate_scene() {
+    // Include both old and new bounds, including any uncovered pixels.
+    let left = dirty_left let right = dirty_right
+    var x = left
+    while x < right {
+        changed_top[x] = saved_top[x] changed_bottom[x] = saved_bottom[x]
+        x = x + 1
+    }
+    restore_scene()
+    reset_dirty()
+    paint_sprites()
+    x = dirty_left
+    var end = dirty_right
+    if left < x { x = left }
+    if right > end { end = right }
+    var start = -1 var last = 0
+    var top = 400 var bottom = 0
+    while x < end {
+        if changed_bottom[x] || saved_bottom[x] {
+            // Avoid uploading the gaps between distant objects.
+            if start >= 0 && x - last > 8 {
+                upload_group(start, last + 1, top, bottom)
+                start = -1 top = 400 bottom = 0
+            }
+            if start < 0 { start = x }
+            last = x
+            if changed_bottom[x] {
+                if changed_top[x] < top { top = changed_top[x] }
+                if changed_bottom[x] > bottom { bottom = changed_bottom[x] }
+                changed_bottom[x] = 0
+            }
+            if saved_bottom[x] {
+                if saved_top[x] < top { top = saved_top[x] }
+                if saved_bottom[x] > bottom { bottom = saved_bottom[x] }
+            }
+        }
+        x = x + 1
+    }
+    if start >= 0 { upload_group(start, last + 1, top, bottom) }
+    present()
+}

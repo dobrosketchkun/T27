@@ -150,9 +150,16 @@ func bearing(dx, dy) -> word {
 
 // A negative index selects the mirrored second frame in a paired lump.
 func sprite_index(thing) -> word {
+    let delta = modulo(animation_phase, frame_count(thing_kind[thing]))
+    let index = resolve_frame(thing, delta)
+    if index == 0 && delta != 0 { return resolve_frame(thing, 0) }
+    return index
+}
+
+func resolve_frame(thing, delta) -> word {
     let name = frame_name[thing_kind[thing]]
     let key = u32(name)
-    let frame = @(name + 12)
+    let frame = @(name + 12) + delta
     let view = bearing(camera_x - thing_x[thing], camera_y - thing_y[thing])
     let rotation = 49 + modulo(view - thing_angle[thing], 8)
     var i = sprite_head[modulo(key, 257)]
