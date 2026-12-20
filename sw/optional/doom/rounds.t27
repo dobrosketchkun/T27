@@ -60,7 +60,7 @@ func bfg_spray(angle) {
 func missile_speed(kind) -> word {
     if kind == 16 || kind == 5 { return 20 }
     if kind == 6 || kind == 7 { return 25 }
-    if difficulty == 4 { return 20 }
+    if fast_enemies() { return 20 }
     if kind == 3003 { return 15 }
     return 10
 }

@@ -34,7 +34,10 @@ func main() {
     open_wad() index_maps() load_palette() prepare_textures()
     game_mode = 1 canvas = alloc(VIEW_W * VIEW_H * 3)
     timed_title(0, 170)
+    rule_flags[0] = 1 rule_flags[1] = 1 rule_flags[2] = 1
+    launch_rules()
     demo_page("E1M5", 1710)
+    if fast_monsters || respawn_monsters || no_monsters { fail("demo inherited launch options") }
     advance_title()
     if title_part != 2 || menu_page != TITLE_SCREEN { fail("credits") }
     demo_page("E2M2", 2347)
@@ -48,6 +51,7 @@ func main() {
     if demo_active || menu_page || in_level == 0 || difficulty != 2 || same_line(level_name, "E1M1") == 0 {
         fail("demo affected new game")
     }
+    if fast_monsters == 0 || respawn_monsters == 0 || no_monsters == 0 { fail("lost launch options") }
     close(wad_fd)
     puts("demo passed\n") exit(0)
 }

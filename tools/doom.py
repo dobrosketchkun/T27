@@ -241,6 +241,9 @@ def main():
     start_mode.add_argument("-episode", type=int, choices=range(1, 5))
     start_mode.add_argument("-loadgame", type=int, choices=range(6), help="load a slot numbered 0 through 5")
     parser.add_argument("-skill", type=int, choices=range(1, 6), help="start at skill 1 through 5")
+    parser.add_argument("-fast", action="store_true", help="use fast monsters")
+    parser.add_argument("-respawn", action="store_true", help="respawn dead monsters")
+    parser.add_argument("-nomonsters", action="store_true", help="omit monsters at level start")
     parser.add_argument("--music", action="store_true", help="enable music through the Windows MIDI device")
     parser.add_argument("--sound", action="store_true", help="play WAD effects via Windows loopback audio")
     mode = parser.add_mutually_exclusive_group()
@@ -259,6 +262,8 @@ def main():
         if not 1 <= episode <= 4 or not 1 <= level <= 9:
             parser.error("-warp expects episode 1..4 and map 1..9")
         start = [episode, level, args.skill or 3, 0]
+    if args.fast or args.respawn or args.nomonsters:
+        start = (start or [0, 0, 0, 0]) + [int(args.fast), int(args.respawn), int(args.nomonsters)]
     if start and (args.map or args.check):
         parser.error("game start options require the player app")
     do.require_conda_env()

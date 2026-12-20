@@ -204,6 +204,7 @@ func slot_action(loading) {
     if loading {
         if persistent && open_slot() != 1 { controls_note = "BAD SAVEGAME" return }
         if saved_map < 0 { return }
+        launch_rules()
         load_checkpoint() resume_level()
         clock_start = clock_start - saved_elapsed
     } else {
@@ -370,17 +371,34 @@ func direct_start() {
     if fd < 0 { return }
     var launch[4]
     let result = read_slot(fd, launch, 4)
+    if read_slot(fd, rule_flags, 3) < 0 { clear_patch(rule_flags, 3, 0) }
     close(fd)
     if result < 0 { controls_note = "BAD START OPTIONS" return }
     if launch[3] >= 1 && launch[3] <= 6 {
         slot_number = launch[3] - 1
         slot_action(1)
-    } else if launch[3] || warp_game(launch[0], launch[1], launch[2]) == 0 {
+    } else if launch[0] == 0 && launch[3] == 0 { return }
+    else if launch[3] || warp_game(launch[0], launch[1], launch[2]) == 0 {
         controls_note = "EPISODE UNAVAILABLE"
     }
 }
 
+var rule_flags[3]
+var fast_monsters = 0
+var respawn_monsters = 0
+var no_monsters = 0
+
+func launch_rules() {
+    fast_monsters = rule_flags[0] == 1
+    respawn_monsters = rule_flags[1] == 1
+    no_monsters = rule_flags[2] == 1
+}
+
+func fast_enemies() -> word { return difficulty == 4 || fast_monsters }
+func can_respawn() -> word { return difficulty == 4 || respawn_monsters }
+
 func begin_episode() {
+    launch_rules()
     game_index = 0
     passed_secret = 0
     difficulty = chosen_difficulty

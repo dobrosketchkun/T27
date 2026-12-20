@@ -151,6 +151,7 @@ func actor_hurt(i) {
     var duration = 6
     enemy_pose[i] = 6
     if kind == 3001 || kind == 3002 || kind == 58 || kind == 3003 { duration = 4 enemy_pose[i] = 7 }
+    if fast_enemies() && (kind == 3002 || kind == 58) { duration = 2 }
     if kind == 3005 { duration = 12 enemy_pose[i] = 4 }
     if kind == 3006 { enemy_pose[i] = 4 }
     if kind == 16 { duration = 10 }
@@ -166,7 +167,7 @@ func chase_delay(kind) -> word {
     if kind == 3004 { return 4 }
     if kind == 3006 { return 6 }
     if kind == 3002 || kind == 58 {
-        if difficulty == 4 { return 1 }
+        if fast_enemies() { return 1 }
         return 2
     }
     return 3
@@ -228,7 +229,7 @@ func actor_attack(slot, i, kind) -> word {
             fire = 1
             if kind == 3001 || kind == 3003 { duration = 6 }
         }
-        if difficulty == 4 && (kind == 3002 || kind == 58) { duration = duration / 2 }
+        if fast_enemies() && (kind == 3002 || kind == 58) { duration = duration / 2 }
     }
     if duration {
         enemy_state[i] = enemy_state[i] + 1
@@ -240,7 +241,7 @@ func actor_attack(slot, i, kind) -> word {
     enemy_state[i] = 0 enemy_pose[i] = -1 aiming[slot] = 0
     if after_shot[i] {
         after_shot[i] = 0
-        if difficulty != 4 { moved_enemy = new_direction(i) }
+        if fast_enemies() == 0 { moved_enemy = new_direction(i) }
     }
     return chase_delay(kind)
 }
@@ -258,7 +259,7 @@ func actor_think(slot, i, sight) -> word {
         else if delta { thing_angle[i] = modulo(thing_angle[i] - 1, 8) }
     }
     let close = close_attack(kind) && dist < 44 + opponent_radius(i)
-    if sight && (close || (reaction[i] == 0 && (difficulty == 4 || chase_left[i] == 0) && missile_range(kind, dist))) {
+    if sight && (close || (reaction[i] == 0 && (fast_enemies() || chase_left[i] == 0) && missile_range(kind, dist))) {
         after_shot[i] = 1 - close
         aiming[slot] = 1 enemy_state[i] = 1
         return actor_attack(slot, i, kind)

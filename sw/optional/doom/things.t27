@@ -158,6 +158,10 @@ func collect_things(count) {
             if counted_bonus(kind) { bonus_total = bonus_total + 1 }
             dropped[slot] = 0
             monster_hp[slot] = spawn_health(kind)
+            // Keep stable save indices even for things omitted by -nomonsters.
+            if no_monsters && monster_hp[slot] && kind != 2035 {
+                thing_kind[slot] = 0 monster_hp[slot] = 0
+            }
             thing_sector[slot] = -1
         }
         p = p + 30

@@ -242,7 +242,7 @@ var saved_elapsed = 0
 func snapshot_returns() {
     if restoring && save_extras == 0 {
         game_index = 0 saved_elapsed = saved_seconds * 1000
-        if game_mode && difficulty == 4 {
+        if game_mode && can_respawn() {
             var old = 0
             while old < thing_count {
                 if monster_hp[old] < 0 && thing_kind[old] != 3006 && thing_kind[old] != 2035 {
@@ -260,7 +260,7 @@ func snapshot_returns() {
     var i = 0
     if restoring {
         while i < thing_count {
-            if return_tic[i] && monster_hp[i] < 0 && difficulty == 4 { plan_return(i, return_tic[i]) }
+            if return_tic[i] && monster_hp[i] < 0 && can_respawn() { plan_return(i, return_tic[i]) }
             else { return_tic[i] = 0 }
             i = i + 1
         }

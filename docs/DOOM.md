@@ -52,6 +52,10 @@ from 1 to 5 and save slots from 0 to 5. A skill alone starts E1M1. Omit
 these arguments for the title sequence. The separate `--map` option opens
 the developer viewer.
 
+Add `-fast`, `-respawn` or `-nomonsters` to change monster speed, enable
+monster returns or omit enemies on fresh levels. Explosive barrels remain.
+These options apply to the launch session. Title demos use their own flags.
+
 Leave the title idle to watch the WAD's single-player 1.9 demos and
 credit pages. The guest reads [recorded commands](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/g_game.c)
 in [title sequence order](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/d_main.c).

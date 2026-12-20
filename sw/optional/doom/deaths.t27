@@ -89,7 +89,7 @@ func begin_death(i, remaining) {
     let now = ticks()
     queue_death(i, first, now * 35 + duration * 1000)
     if kind == 7 { death_sound(i, kind, 0) }
-    if difficulty == 4 && kind != 3006 {
+    if can_respawn() && kind != 3006 {
         var length = death_tics(kind)
         if extreme { length = (20 - first) * 5 }
         plan_return(i, level_tic(now) + length - shorten + 420)
