@@ -69,6 +69,7 @@ func main() {
         update_music()
         if menu_page {
             var pause = 1000
+            if menu_page == DEAD_MENU && dying_due { pause = clipped(dying_due - ticks(), 1, pause) }
             if menu_page == TITLE_SCREEN { pause = clipped(page_due - ticks(), 1, pause) }
             if menu_page == END_MENU && finale_due { pause = clipped(finale_due - ticks(), 1, pause) }
             if (menu_page == LEVEL_MENU || menu_page == ENTERING) && tally_due {
@@ -99,6 +100,7 @@ func main() {
                     } else if choice { paint_menu() }
                 }
             }
+            if menu_page == DEAD_MENU && death_view(ticks()) { paint_view() }
             if menu_page == TITLE_SCREEN && ticks() >= page_due {
                 advance_title()
                 if demo_active { paint_view() acquire_enemies() schedule_enemies(ticks()) }

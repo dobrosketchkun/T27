@@ -58,6 +58,12 @@ var skull = 0
 var skull_due = 0
 
 func open_menu(page) {
+    if menu_page == DEAD_MENU && page != DEAD_MENU { paused_at = ticks() }
+    if page == DEAD_MENU && menu_page && dying_due {
+        let elapsed = ticks() - paused_at
+        dying_at = dying_at + elapsed dying_due = dying_due + elapsed
+        clock_start = clock_start + elapsed
+    }
     if menu_page == 0 { paused_at = ticks() pointer_mode(0) }
     firing = 0
     last_row[menu_page] = menu_row

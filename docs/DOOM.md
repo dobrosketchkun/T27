@@ -308,7 +308,9 @@ same 96 slots as player projectiles. A wall, barrel or another monster
 can intercept them. A projectile survives the death of its shooter.
 
 Green armour absorbs a third of damage and blue armour half, rounded
-down and limited by the remaining armour. Press Space after death to
+down and limited by the remaining armour. On death the weapon lowers, the
+view drops to six units above the floor and turns toward the attacker at
+five degrees per tic. Press Space after death to
 restart the map. The developer viewer uses R and retains stationary
 ranged attacks and fixed damage for route replays.
 

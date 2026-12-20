@@ -532,7 +532,10 @@ func weapon_patch(which, name) {
 }
 
 func draw_weapon() {
-    if game_mode { draw_hand() return }
+    if game_mode {
+        if health > 0 || hand_step < 16 { draw_hand() }
+        return
+    }
     if equipped == 5 {
         if weapon_stage == 1 {
             weapon_patch(20, "MISGB0")

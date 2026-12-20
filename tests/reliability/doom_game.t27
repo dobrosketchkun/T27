@@ -282,8 +282,17 @@ func main() {
     menu_key(110) menu_key(13) menu_key(KEY_DOWN) menu_key(13)
     menu_key(117) menu_key(13)
     if same_line(level_name, "E2M1") == 0 || menu_page || difficulty != 3 { fail("next episode") }
-    damage_player(1000)
-    open_menu(DEAD_MENU) menu_key(32)
+    thing_x[0] = camera_x - 100 thing_y[0] = camera_y
+    heading = 0 fine_angle = 0
+    damage_from(0, 1000)
+    open_menu(DEAD_MENU)
+    if death_view(dying_at + 28) || death_view(dying_at + 29) == 0 ||
+       fine_angle != 14 || eye_offset != -65536 { fail("first death tic") }
+    death_view(dying_at + 1000)
+    if eye_offset != -2293760 || hand_step != 16 || heading != 8 || fine_angle != -15 { fail("fallen view") }
+    death_view(dying_at + 1030)
+    if heading != 8 || fine_angle || dying_turn { fail("face killer") }
+    menu_key(32)
     if health != 100 || menu_page { fail("restart") }
     game_key(KEY_ESCAPE) menu_key(113) menu_key(13)
     if menu_page != CONFIRM_MENU { fail("quit warning") }

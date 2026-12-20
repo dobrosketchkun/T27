@@ -33,6 +33,48 @@ func climb_step(rise) {
     eye_speed = divide(0 - eye_offset, 8)
 }
 
+// P_DeathThink lowers the eye one unit per tic and turns towards the
+// killer by five degrees. Accumulate the turn before quantizing it to
+// the 1024 directions supported by the renderer.
+var dying_at = 0
+var dying_tic = 0
+var dying_due = 0
+var dying_turn = 0
+
+func begin_fall(source) {
+    dying_at = ticks() dying_tic = 0 dying_due = dying_at + 29
+    dying_turn = 0
+    if source >= 0 {
+        let target = point_angle(thing_x[source] - camera_x, thing_y[source] - camera_y)
+        dying_turn = modulo(target - heading * 64 - fine_angle + 512, 1024) - 512
+        if dying_turn == -512 { dying_turn = 512 }
+    }
+    eye_speed = 0
+    hand_step = magnitude(hand_step)
+    weapon_due = 0
+    view_mode = 3
+}
+
+func death_view(stamp) -> word {
+    if dying_due == 0 || stamp < dying_due { return 0 }
+    let end = clipped(divide((stamp - dying_at) * 35, 1000), 0, 160)
+    while dying_tic < end {
+        let old_turn = divide(dying_tic * 1024, 72)
+        dying_tic = dying_tic + 1
+        eye_offset = clipped(eye_offset - 65536, -2293760, 0)
+        if hand_step < 16 { hand_step = hand_step + 1 }
+        let step = divide(dying_tic * 1024, 72) - old_turn
+        let delta = clipped(dying_turn, 0 - step, step)
+        turn_mouse(delta)
+        dying_turn = dying_turn - delta
+        if dying_turn { red_until = red_until + 1 }
+    }
+    feedback(stamp)
+    dying_due = dying_at + divide((dying_tic + 1) * 1000 + 34, 35)
+    if dying_tic >= 160 || (dying_tic >= 36 && flash_due == 0) { dying_due = 0 }
+    return 1
+}
+
 func stop_player() {
     eye_offset = 0 eye_speed = 0
     velocity_x = 0 velocity_y = 0 fraction_x = 0 fraction_y = 0

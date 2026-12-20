@@ -171,6 +171,7 @@ func impact_player(source, amount, x, y, push) {
     show_inventory = 1
     if health == 0 {
         attacker = -1 weapon_stage = 0 fall_count = 0
+        if game_mode { begin_fall(source) }
         sound("DSPLDETH")
     } else { sound("DSPLPAIN") }
 }
