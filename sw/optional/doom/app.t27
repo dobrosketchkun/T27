@@ -87,7 +87,7 @@ func open_menu(page) {
 // time, which stops naturally while the menu owns the event loop.
 func shift_deadlines(elapsed) {
     clock_start = clock_start + elapsed
-    if demo_active || recording { demo_due = demo_due + elapsed }
+    if clocked_play() { demo_due = demo_due + elapsed }
     if recoil_due { recoil_due = recoil_due + elapsed }
     if look_due { look_due = look_due + elapsed }
     pause_barrels(elapsed)
@@ -121,6 +121,7 @@ func resume_level() {
     demo_active = 0 finale_active = 0 in_level = 1 menu_page = 0 title_ready = 0
     frozen = 0 textured = 1 view_mode = 3
     forced_notice = 0 message_due = 0 clock_start = ticks()
+    if interactive { start_demo_clock() demo_use = 0 }
     if exit_message { message_due = clock_start + 2000 }
 }
 

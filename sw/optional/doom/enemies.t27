@@ -75,7 +75,7 @@ func alert_monster(i) {
 func acquire_enemies() {
     if enemies_enabled() == 0 { return }
     if game_mode {
-        if demo_active == 0 && recording == 0 { look_for_player() }
+        if clocked_play() == 0 { look_for_player() }
         return
     }
     var n = visible_count

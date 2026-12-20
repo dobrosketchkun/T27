@@ -389,7 +389,7 @@ func build_command() -> word {
     side = side + accumulated_x * 8 / 10
     accumulated_y = 0 accumulated_x = 0
     clear_patch(tapped, MOVEMENT_KEYS, 0)
-    if recording {
+    if recording || interactive {
         let result = record_command(clipped(forward, -50, 50), clipped(side, -50, 50), turn)
         if result { return result }
         return pan

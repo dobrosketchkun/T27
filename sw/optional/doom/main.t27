@@ -19,6 +19,7 @@ func main() {
     arg(2, mode, 16)
     let managed = private_files()
     var slot = 0
+    interactive = game_mode
     if game_mode { read_options() if gamma_level { load_palette() } }
     if game_mode || same_line(mode, "persist") { slot = open_slot() }
     arg(3, mode, 16)
@@ -111,7 +112,7 @@ func main() {
             if menu_page == DEAD_MENU && death_view(ticks()) { paint_view() }
             if menu_page == TITLE_SCREEN && ticks() >= page_due {
                 advance_title()
-                if demo_active { paint_view() acquire_enemies() schedule_enemies(ticks()) }
+                if demo_active { paint_view() }
                 else { paint_menu() }
             }
             if menu_page == ENTERING && ticks() >= entering_due {
@@ -154,15 +155,15 @@ func main() {
         if floor_due { delay = clipped(floor_due - ticks(), 1, delay) }
         if step_due { delay = clipped(step_due - ticks(), 1, delay) }
         if game_mode && (screen_size < 11 || view_mode == 0) { delay = clipped(face_due - ticks(), 1, delay) }
-        if demo_active || recording { delay = clipped(demo_due - ticks(), 1, 1000) }
+        if clocked_play() { delay = clipped(demo_due - ticks(), 1, 1000) }
         var waiting = 0
-        if next_lift && demo_active == 0 && recording == 0 {
+        if next_lift && clocked_play() == 0 {
             delay = clipped(next_lift - lift_clock, 1, delay)
             waiting = ticks()
         }
         var ready = wait_event(event, delay)
         var changed = 0
-        if next_lift && demo_active == 0 && recording == 0 { changed = advance_lifts(ticks() - waiting) }
+        if next_lift && clocked_play() == 0 { changed = advance_lifts(ticks() - waiting) }
         var fired = 0
         ammo_changed = 0
         var budget = 16
@@ -200,9 +201,14 @@ func main() {
         if changed < 0 { break }
         if menu_page { paint_menu() continue }
         begin_frame()
-        let clocked = demo_active || recording
+        let clocked = clocked_play()
         if clocked {
             let now = ticks()
+            // Bound input latency after a long redraw without skipping
+            // commands in recorded or supplied demos.
+            if demo_active == 0 && recording == 0 && now - demo_due > 200 {
+                shift_deadlines(now - demo_due - 200)
+            }
             var commands = 0
             while now >= demo_due && commands < 8 {
                 let result_demo = command_tic()
@@ -211,7 +217,7 @@ func main() {
                     advance_title() changed = 1 break
                 }
                 if result_demo { changed = 1 }
-                if menu_page || health <= 0 || (demo_active == 0 && recording == 0) { break }
+                if menu_page || health <= 0 || clocked_play() == 0 { break }
             }
         } else {
             if held_step(ticks()) { changed = 1 }

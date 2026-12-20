@@ -77,8 +77,8 @@ func advance_world(stamp, fired) -> word {
 func command_tic() -> word {
     simulation_stamp = demo_due
     var result = 0
-    if recording { result = build_command() }
-    else { result = demo_command() }
+    if demo_active { result = demo_command() }
+    else { result = build_command() }
     if result >= 0 && menu_page == 0 {
         let lift = next_lift && advance_lifts(demo_due - simulation_stamp)
         if advance_world(simulation_stamp, result == 2) || lift { result = 1 }

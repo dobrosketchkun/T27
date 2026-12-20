@@ -144,6 +144,24 @@ func main() {
         if n == 210 && (edge_action[1446] || floor_motion[196] == 0) { fail("crate switch") }
     }
     if floor_z[196] || equipped != 3 || weapons[0] == 0 { fail("crate pickup") }
+    // Desktop uses the same thinker ordering with full turn precision.
+    interactive = 1
+    warp_game(1, 1, 3)
+    pointer_mode(1)
+    let angle = heading * 64 + fine_angle
+    sensitivity = 5
+    mouse_play(2, 0, 0)
+    key_event(119, 0, 0) key_event(119, 0, -1)
+    if heading * 64 + fine_angle != angle || velocity_x || velocity_y { fail("early input") }
+    command_tic()
+    if modulo(angle - heading * 64 - fine_angle, 1024) != 1 ||
+       (velocity_x == 0 && velocity_y == 0) || demo_due - clock_start != 29 { fail("live input") }
+    n = 0
+    while n < 35 { command_tic() n = n + 1 }
+    key_event(KEY_CONTROL, 0, 0) key_event(KEY_CONTROL, 0, -1)
+    n = 0
+    while n < 35 { command_tic() n = n + 1 }
+    if ammo[0] != 49 || firing || record_attack || record_held { fail("live tap") }
     close(wad_fd)
     puts("demo passed\n") exit(0)
 }
