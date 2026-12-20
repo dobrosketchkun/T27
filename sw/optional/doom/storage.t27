@@ -215,3 +215,37 @@ func save_temp() -> word {
     if managed_files { return "doom.tmp" }
     return "/apps/doom.tmp"
 }
+
+// Separate from the legacy keyboard bindings file.
+func preferences() -> word {
+    if managed_files { return "options.cfg" }
+    return "/apps/options.cfg"
+}
+
+func read_options() {
+    let fd = open(preferences(), OPEN_READ)
+    if fd < 0 { return }
+    var data[8]
+    let ok = read(fd, data, 8) == 8
+    close(fd)
+    if ok && data[0] == 1 {
+        messages = clipped(data[1], 0, 1)
+        low_detail = clipped(data[2], 0, 1)
+        screen_size = clipped(data[3], 3, 11)
+        sensitivity = clipped(data[4], 0, 9)
+        sfx_volume = clipped(data[5], 0, 15)
+        music_volume = clipped(data[6], 0, 15)
+        gamma_level = clipped(data[7], 0, 4)
+    }
+}
+
+func write_options() {
+    var data[8]
+    data[0] = 1 data[1] = messages data[2] = low_detail data[3] = screen_size
+    data[4] = sensitivity data[5] = sfx_volume data[6] = music_volume data[7] = gamma_level
+    let fd = open(preferences(), OPEN_WRITE)
+    if fd < 0 { return }
+    write(fd, data, 8)
+    close(fd)
+    sync()
+}

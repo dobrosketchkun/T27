@@ -14,10 +14,17 @@ class Sequencer:
         self.incoming = None
         self.track = None
         self.closed = False
+        self.volume = 15
 
     def packet(self, data):
         op = data[1]
         tick = int.from_bytes(data[2:5], "little")
+        if op == 4:
+            with self.changes:
+                self.volume = min(15, data[6])
+                if not self.volume:
+                    self.reset()
+            return
         if op == 1:
             self.incoming = []
             self.replace(None)
@@ -69,7 +76,11 @@ class Sequencer:
                         index = 0
                         start = monotonic()
                     else:
-                        self.send(messages[index][1])
+                        message = messages[index][1]
+                        if message & 0xf0 == 0x90:
+                            velocity = (message >> 16) * self.volume // 15
+                            message = message & 0xffff | velocity << 16
+                        self.send(message)
                         index += 1
                 self.reset()
 

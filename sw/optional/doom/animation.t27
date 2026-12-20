@@ -113,6 +113,9 @@ func animate_scene() {
     reset_dirty()
     if moved_enemy { draw_sprites(aim_axis(heading), aim_axis(modulo(heading - 4, 16))) }
     else { paint_sprites() }
+    if game_mode && (low_detail || screen_size < 10) {
+        compose_play() show_panel() return
+    }
     x = dirty_left
     var end = dirty_right
     if left < x { x = left }

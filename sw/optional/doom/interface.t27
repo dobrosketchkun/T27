@@ -143,8 +143,58 @@ func game_hud() {
     draw_image(origin_x, origin_y + 336, 640, 64, panel_pixels + 336 * 1920)
 }
 
+extern func scaled_row
+var border_pixels = 0
+var border_ready = 0
+
+func draw_border() {
+    if border_ready == 0 {
+        if border_pixels == 0 { border_pixels = alloc(128 * 128 * 3) }
+        border_ready = 1
+        let size = load_lump(find_lump("FLOOR7_2"))
+        if size != 4096 { fail("bad border tile") }
+        var i = 0
+        while i < 4096 {
+            let x = modulo(i, 64) let y = divide(i, 64)
+            let out = border_pixels + (y * 128 + x) * 6
+            let ink = palette[@(bytes_at + i * 3)]
+            @out = ink @(out + 3) = ink @(out + 384) = ink @(out + 387) = ink
+            i = i + 1
+        }
+    }
+    var row = 0
+    while row < 336 {
+        var col = 0
+        while col < 640 {
+            copy_post(panel_pixels + row * 1920 + col * 3, border_pixels + modulo(row, 128) * 384, 128)
+            col = col + 128
+        }
+        row = row + 1
+    }
+}
+
+func scaled_play() {
+    var width = 320 var height = 400
+    var top = 0 var offset = 0 var source = 400
+    if screen_size < 11 {
+        width = screen_size * 32
+        height = divide(screen_size * 168, 80) * 16
+        top = (336 - height) / 2
+        source = 336 offset = 32
+        if width < 320 { draw_border() }
+    }
+    var row = 0
+    while row < height {
+        let dest = panel_pixels + (row + top) * 1920 + (320 - width) * 3
+        scaled_row(dest, canvas + (offset + divide(row * source, height)) * 1920, width, low_detail)
+        row = row + 1
+    }
+    if screen_size < 11 { bar_art() }
+}
+
 func compose_play() {
-    if screen_size == 11 && view_mode != 0 { copy_post(panel_pixels, canvas, 640 * 400) }
+    if view_mode == 3 && (low_detail || screen_size < 10) { scaled_play() }
+    else if screen_size == 11 && view_mode != 0 { copy_post(panel_pixels, canvas, 640 * 400) }
     else {
         copy_post(panel_pixels, canvas + 32 * 1920, 640 * 336)
         bar_art()

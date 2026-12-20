@@ -141,7 +141,16 @@ func level_music() -> word {
     return music_lump(name)
 }
 
+var last_sfx_volume = -1
+var last_music_volume = -1
+
 func update_music() {
+    if game_mode && sound_link && modem_state_raw() == 1 &&
+       (sfx_volume != last_sfx_volume || music_volume != last_music_volume) {
+        midi_packet(4, sfx_volume, music_volume, 0)
+        flush_music()
+        last_sfx_volume = sfx_volume last_music_volume = music_volume
+    }
     if music_enabled == 0 || sound_link == 0 || modem_state_raw() != 1 { return }
     var track = current_map
     if menu_page == TITLE_SCREEN || menu_page == TITLE_MENU { track = 100 }

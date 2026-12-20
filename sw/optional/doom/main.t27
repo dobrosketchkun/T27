@@ -19,6 +19,7 @@ func main() {
     arg(2, mode, 16)
     let managed = private_files()
     var slot = 0
+    if game_mode { read_options() if gamma_level { load_palette() } }
     if game_mode || same_line(mode, "persist") { slot = open_slot() }
     arg(3, mode, 16)
     start_sound(number_of(mode))
@@ -200,6 +201,7 @@ func main() {
         if bolt_count && (bolt_change || bolt_due == 0) { bolt_due = ticks() + 120 }
         if weapon_change && weapon_stage { weapon_due = ticks() + 120 }
     }
+    if game_mode { write_options() }
     if sound_link { modem_hangup_raw() }
     close(wad_fd)
     exit(0)

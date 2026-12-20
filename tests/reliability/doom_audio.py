@@ -39,6 +39,11 @@ def check_sequencer():
         assert played.wait(2) and sent[0] == 0x643c90
         device.packet(start)
         assert reset.wait(2)
+        played.clear()
+        device.packet(bytes([255, 4, 0, 0, 0, 15, 6, 0]))
+        device.packet(note)
+        device.packet(end)
+        assert played.wait(2) and sent[-1] == 0x283c90
     finally:
         device.close()
         worker.join(2)
@@ -54,6 +59,10 @@ def main():
     raw = (ROOT / "_local/DOOM.WAD").read_bytes()
     sounds = doom_sound.effects(raw)
     assert not doom_sound.effects(raw[:20])
+    shot = sounds[b"DSPISTOL"]
+    assert doom_sound.attenuate(shot, 15) == shot
+    assert set(doom_sound.attenuate(shot, 0)[44:]) == {128}
+    assert doom_sound.attenuate(shot, 8) != shot
     for key in b"DSPISTOL DSSHOTGN DSRLAUNC DSPLASMA DSBFG DSITEMUP DSDOROPN DSTELEPT".split():
         with wave.open(BytesIO(sounds[key])) as sample:
             assert sample.getnchannels() == sample.getsampwidth() == 1

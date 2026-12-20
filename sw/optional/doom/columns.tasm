@@ -294,3 +294,30 @@ ui_skip:
         addi a1, a1, 3
         addi a2, a2, -1
         br3 a2, patch_done, patch_done, ui_pixel
+
+; scaled_row(destination, source, pairs, low_detail)
+; Pick the nearest original pair from a 320-column row. Low detail
+; shares that sample with its neighbour.
+scaled_row:
+        li t0, 0
+        li t1, 320
+        li t2, 6
+scale_sample:
+        div t3, t0, a2
+        mul t3, t3, t2
+        add t3, t3, a1
+        ldw t4, t3, 0
+        stw t4, a0, 0
+        stw t4, a0, 3
+        addi a0, a0, 6
+        add t0, t0, t1
+        br3 a3, scale_test, scale_test, scale_duplicate
+scale_duplicate:
+        stw t4, a0, 0
+        stw t4, a0, 3
+        addi a0, a0, 6
+        add t0, t0, t1
+scale_test:
+        mul t3, t1, a2
+        sub t3, t3, t0
+        br3 t3, patch_done, patch_done, scale_sample

@@ -19,6 +19,7 @@ func gamma_channel(c) -> word {
 }
 
 func cycle_gamma() {
+    border_ready = 0
     gamma_level = modulo(gamma_level + 1, 5)
     load_palette()
     let table = load_lump(find_lump("COLORMAP"))

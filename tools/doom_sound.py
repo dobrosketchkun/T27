@@ -29,6 +29,14 @@ def effects(wad):
     return sounds
 
 
+def attenuate(sound, volume):
+    """effects() produces canonical 44-byte WAV headers and unsigned 8-bit PCM."""
+    if volume == 15:
+        return sound
+    table = bytes(128 + round((sample - 128) * volume / 15) for sample in range(256))
+    return sound[:44] + sound[44:].translate(table)
+
+
 def serve(listener, sounds, play, stop, midi):
     # A desktop relaunch creates a new guest connection.
     listener.settimeout(0.2)
@@ -41,6 +49,7 @@ def serve(listener, sounds, play, stop, midi):
             return
         with connection:
             connection.settimeout(0.2)
+            volume = 15
             pending = b""
             while not stop.is_set():
                 try:
@@ -58,14 +67,18 @@ def serve(listener, sounds, play, stop, midi):
                 sound = None
                 for i in range(0, end, 8):
                     packet = pending[i:i + 8]
-                    if packet[0] == 255:
+                    if packet[:2] == bytes([255, 4]):
+                        volume = min(15, packet[5])
+                        if midi:
+                            midi(packet)
+                    elif packet[0] == 255:
                         if midi:
                             midi(packet)
                     else:
                         sound = sounds.get(packet.rstrip(b"\0"), sound)
                 pending = pending[end:]
-                if sound:
-                    play(sound)
+                if sound and volume:
+                    play(attenuate(sound, volume))
         if midi:
             midi(bytes([255, 1, 0, 0, 0, 0, 0, 0]))
 
