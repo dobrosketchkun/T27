@@ -20,6 +20,7 @@ var step_due = 0
 
 func key_event(key, mods, action) -> word {
     held_mods = mods
+    if action == 0 && in_level && menu_page == 0 && type_code(key) { return 1 }
     if key == KEY_MODIFIERS {
         if action < 0 {
             clear_patch(held_keys, MOVEMENT_KEYS, 0)
@@ -85,6 +86,7 @@ var run_click = 0
 var menu_buttons = 0
 
 func pointer_mode(play) {
+    typed_length = 0
     clear_patch(held_keys, MOVEMENT_KEYS, 0)
     held_mods = 0 step_due = 0
     mouse_x = 0 mouse_y = 0 mouse_fire = 0 mouse_side = 0 mouse_run = 0

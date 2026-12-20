@@ -314,6 +314,7 @@ func sector_hazard(kind, stamp) -> word {
 
 func update_hazard(kind, stamp) -> word {
     if game_mode && fall_height { hazard_due = 0 return 0 }
+    if game_mode && kind == 11 { god_mode = 0 }
     // An enemy attack in the final room can also end the episode.
     if kind == 11 && health <= 10 && episode_done == 0 && frozen == 0 && live_view() {
         finish_episode()

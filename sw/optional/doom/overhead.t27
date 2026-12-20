@@ -90,8 +90,8 @@ func visit_sector(i) {
 func map_colour(i) -> word {
     if game_mode == 0 { return edge_kind[i] }
     // Hidden lines stay hidden. Secret doors look like ordinary walls.
-    if modulo(divide(edge_flags[i], 128), 2) { return -1 }
-    if seen_edge[i] == 0 {
+    if map_reveal == 0 && modulo(divide(edge_flags[i], 128), 2) { return -1 }
+    if map_reveal == 0 && seen_edge[i] == 0 {
         if full_map { return 0 }
         return -1
     }
@@ -102,6 +102,7 @@ func map_colour(i) -> word {
     let front = side_sector[a] let back = side_sector[b]
     if floor_z[front] != floor_z[back] { return 2 }
     if ceiling_z[front] != ceiling_z[back] { return 3 }
+    if map_reveal { return 5 }
     return -1
 }
 
@@ -191,19 +192,38 @@ func arrow_line(x, y, a, b, c, d) {
            x + (c * dx - d * dy) / unit, y - (c * dy + d * dx) / unit, palette[209])
 }
 
+func map_objects(factor) {
+    var i = 0
+    while i < thing_count + loose_count {
+        if thing_kind[i] && (monster_hp[i] >= 0 || thing_kind[i] != 2035) {
+            let x = 320 + (thing_x[i] - centre_x) * factor / 65536
+            let y = 200 - (thing_y[i] - centre_y) * factor / 65536
+            let angle = thing_angle[i] * 128
+            let dx = bob_axis(angle) * factor / 4194304
+            let dy = 0 - bob_axis(angle - 256) * factor / 4194304
+            let a = x - dx / 2 let b = y - dy / 2
+            let u = dy * 7 / 10 let v = dx * 7 / 10
+            stroke(x + dx, y + dy, a + u, b - v, palette[112])
+            stroke(x + dx, y + dy, a - u, b + v, palette[112])
+            stroke(a + u, b - v, a - u, b + v, palette[112])
+        }
+        i = i + 1
+    }
+}
+
 func draw_map() {
     if game_mode {
         clear_patch(canvas, VIEW_W * VIEW_H, palette[0])
         if map_follow { centre_x = camera_x centre_y = camera_y }
     } else { clear_view(colour(9, 13, 19)) }
-    var ink[5]
+    var ink[6]
     ink[0] = colour(82, 98, 113)
     ink[1] = colour(246, 93, 67)
     ink[2] = colour(255, 190, 69)
     let factor = map_factor()
     if game_mode {
         ink[0] = palette[99] ink[1] = palette[176] ink[2] = palette[64]
-        ink[3] = palette[231] ink[4] = palette[184]
+        ink[3] = palette[231] ink[4] = palette[184] ink[5] = palette[96]
         if map_grid { grid_lines(factor) }
     }
     var i = 0
@@ -230,6 +250,7 @@ func draw_map() {
         arrow_line(x, y, -7, 0, -9, -2)
         arrow_line(x, y, -5, 0, -7, 2)
         arrow_line(x, y, -5, 0, -7, -2)
+        if map_reveal == 2 { map_objects(factor) }
         stroke(320, 200, 320, 200, palette[96])
         return
     }

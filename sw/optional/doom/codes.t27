@@ -1,0 +1,162 @@
+// ST_Responder and AM_Responder see key-down events before movement.
+// Preserve prefixes as normal input (including WASD) until a code matches.
+var typed_code[13]
+var typed_length = 0
+var god_mode = 0
+var no_clip = 0
+var map_reveal = 0
+var music_override = -1
+var position_text[64]
+
+func code_message(text) -> word {
+    typed_length = 0
+    exit_message = text message_due = ticks() + 4000 door_key_needed = -1
+    return 1
+}
+
+func cheat_arsenal(keys) -> word {
+    armour = 200 blue_armour = 1
+    var i = 0
+    while i < 6 {
+        weapons[i] = 1
+        if i < 4 { ammo[i] = capacity[i] }
+        if keys { keys_held[i] = 1 }
+        i = i + 1
+    }
+    if keys { return code_message("Very Happy Ammo Added") }
+    return code_message("Ammo (no keys) Added")
+}
+
+func toggle_power(key) -> word {
+    if key == 97 { full_map = 1 - full_map }
+    else if key == 115 {
+        if berserk { berserk = 0 strength_at = -1 }
+        else { power_pickup(2023) strength_at = level_tic(ticks()) }
+    } else {
+        var slot = -1 var seconds = 60
+        if key == 118 { slot = INVULNERABLE seconds = 30 }
+        if key == 105 { slot = PARTIAL_INVIS }
+        if key == 114 { slot = SUIT }
+        if key == 108 { slot = GOGGLES seconds = 120 }
+        if slot < 0 { return 0 }
+        if powers[slot] { powers[slot] = 1 }
+        else { timed_power(slot, seconds) }
+    }
+    return code_message("Power-up Toggled")
+}
+
+func position_hex(out, value) -> word {
+    var shift = 268435456
+    var started = 0
+    value = modulo(value, 4294967296)
+    while shift {
+        let digit = modulo(divide(value, shift), 16)
+        if started || digit || shift == 1 {
+            @out = @("0123456789abcdef" + digit * 3)
+            out = out + 3 started = 1
+        }
+        shift = divide(shift, 16)
+    }
+    return out
+}
+
+func report_position() -> word {
+    copy_line(position_text, "ang=0x", 64)
+    let a = position_hex(position_text + 18, (heading * 64 + fine_angle) * 4194304)
+    copy_line(a, ";x,y=(0x", 12)
+    let x = position_hex(a + 24, camera_x * 65536 + fraction_x)
+    copy_line(x, ",0x", 4)
+    let y = position_hex(x + 9, camera_y * 65536 + fraction_y)
+    @y = 41 @(y + 3) = 0
+    return code_message(position_text)
+}
+
+func music_number(ep, map) -> word {
+    if ep < 49 || ep > 52 || map < 49 || map > 57 { return -1 }
+    if ep == 52 {
+        if map == 49 { return music_lump("D_INTER") }
+        if map == 50 { return music_lump("D_INTRO") }
+        if map == 51 { return music_lump("D_BUNNY") }
+        if map == 52 { return music_lump("D_VICTOR") }
+        if map == 53 { return music_lump("D_INTROA") }
+        return -1
+    }
+    var name[8]
+    copy_line(name, "D_E1M1", 8)
+    name[3] = ep name[5] = map
+    return music_lump(name)
+}
+
+func warp_level(ep, map) -> word {
+    var name[5]
+    copy_line(name, "E1M1", 5)
+    name[1] = ep name[3] = map
+    var i = 0
+    while i < map_count && named(maps[i], name) == 0 { i = i + 1 }
+    if i == map_count { return 0 }
+    chosen_map = i chosen_difficulty = difficulty chosen_skill = skill_mask
+    begin_episode()
+    pointer_mode(1)
+    return code_message("Changing Level...")
+}
+
+func type_code(key) -> word {
+    if key >= 65 && key <= 90 { key = key + 32 }
+    if key < 48 || key > 122 { typed_length = 0 return 0 }
+    if typed_length && typed_code[typed_length - 1] == 105 && key == 100 {
+        typed_code[0] = 105 typed_length = 1
+    }
+    if typed_length >= 11 { typed_length = 0 }
+    if typed_length == 0 && key != 105 { return 0 }
+    typed_code[typed_length] = key typed_length = typed_length + 1
+    typed_code[typed_length] = 0
+    if typed_length < 4 { return 0 }
+    if same_line(typed_code, "iddqd") {
+        god_mode = 1 - god_mode
+        if god_mode { health = 100 return code_message("Degreelessness Mode On") }
+        return code_message("Degreelessness Mode Off")
+    }
+    if same_line(typed_code, "idfa") { return cheat_arsenal(0) }
+    if same_line(typed_code, "idkfa") { return cheat_arsenal(1) }
+    if same_line(typed_code, "idclip") || same_line(typed_code, "idspispopd") {
+        no_clip = 1 - no_clip
+        if no_clip { return code_message("No Clipping Mode ON") }
+        return code_message("No Clipping Mode OFF")
+    }
+    if same_line(typed_code, "idmypos") { return report_position() }
+    if same_line(typed_code, "idchoppers") {
+        weapons[4] = 1 powers[INVULNERABLE] = 1
+        return code_message("... doesn't suck - GM")
+    }
+    if same_line(typed_code, "idbehold") {
+        code_message("inVuln, Str, Inviso, Rad, Allmap, or Lite-amp")
+        typed_length = 8
+        return 1
+    }
+    if typed_length == 9 {
+        typed_code[8] = 0
+        if same_line(typed_code, "idbehold") { return toggle_power(key) }
+        typed_code[8] = key
+    }
+    if view_mode == 0 && same_line(typed_code, "iddt") {
+        map_reveal = modulo(map_reveal + 1, 3) typed_length = 0 return 1
+    }
+    if typed_length == 7 {
+        let episode = typed_code[5]
+        typed_code[5] = 0
+        if same_line(typed_code, "idmus") {
+            let track = music_number(episode, key)
+            if track < 0 { return code_message("IMPOSSIBLE SELECTION") }
+            music_override = track
+            return code_message("Music Change")
+        }
+        typed_code[5] = episode
+    }
+    if typed_length == 8 {
+        let number = typed_code[6]
+        typed_code[6] = 0
+        if same_line(typed_code, "idclev") { return warp_level(number, key) }
+        typed_code[6] = number
+    }
+    return 0
+}

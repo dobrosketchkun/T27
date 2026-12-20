@@ -26,6 +26,7 @@ func reset_level_state() {
 }
 
 func reset_inventory() {
+    god_mode = 0 no_clip = 0
     reset_level_state()
     blue_armour = 0
     equipped = 2

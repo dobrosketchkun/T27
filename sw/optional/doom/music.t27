@@ -162,10 +162,12 @@ func update_music() {
     else if menu_page == TITLE_SCREEN || menu_page == TITLE_MENU { track = 100 }
     else if menu_page == LEVEL_MENU { track = 101 }
     else if menu_page { return }
+    else if music_override >= 0 { track = 200 + music_override }
     if track == last_track { return }
     last_track = track
     var index = -1
-    if track == 100 { index = music_lump("D_INTRO") }
+    if track >= 200 { index = track - 200 }
+    else if track == 100 { index = music_lump("D_INTRO") }
     else if track == 101 { index = music_lump("D_INTER") }
     else if track == 102 { index = music_lump("D_VICTOR") }
     else if track == 103 { index = music_lump("D_BUNNY") }

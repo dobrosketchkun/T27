@@ -34,7 +34,14 @@ func snapshot_player() {
     blue_armour = snapshot_value(blue_armour)
     backpack = snapshot_value(backpack)
     equipped = snapshot_value(equipped)
-    frozen = snapshot_value(frozen)
+    // The player has no viewer freeze key. Preserve the low bit for
+    // older files and store the two persistent player flags above it.
+    let flags = snapshot_value(frozen + 2 * god_mode + 4 * no_clip)
+    frozen = modulo(flags, 2)
+    if game_mode {
+        god_mode = modulo(divide(flags, 2), 2)
+        no_clip = modulo(divide(flags, 4), 2)
+    }
     show_inventory = snapshot_value(show_inventory)
     berserk = snapshot_value(berserk)
     snapshot_words(ammo, 4)

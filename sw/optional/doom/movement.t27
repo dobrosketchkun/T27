@@ -200,6 +200,11 @@ func try_position(x, y) -> word {
 func try_step(x, y, foot, airborne) -> word {
     if x < -32768 || x > 32767 || y < -32768 || y > 32767 { return 0 }
     let sector = sector_at(x, y)
+    if game_mode && no_clip {
+        camera_x = x camera_y = y
+        visit_sector(sector)
+        return 1
+    }
     if floor_z[sector] > foot + MAX_STEP || ceiling_z[sector] - floor_z[sector] < PLAYER_HEIGHT { return 0 }
     // On narrow stairs the leading edge reaches the next riser as the
     // centre steps up. Check that riser from the newly accepted height.

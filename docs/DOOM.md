@@ -65,7 +65,7 @@ The menu uses the IWAD's original lettering, skull cursor and pictures.
 | Shift | Run while moving |
 | Ctrl or left mouse button | Fire, hold for repeated fire with most weapons |
 | Space | Use a door or switch, restart after death |
-| 1?7 | Select weapon, with 1 switching fists and chainsaw |
+| 1 to 7 | Select weapon, with 1 switching fists and chainsaw |
 | Mouse left / right | Turn, or strafe while holding the middle button or Alt |
 | Mouse forward / back | Move forward / backward |
 | Right mouse button | Move forward |
@@ -131,6 +131,23 @@ shortens enemy delays. On Nightmare, dead monsters that count toward kills
 can return at their original positions. After the death animation and 12
 seconds, each gets a 5 in 256 chance every 32 ticks. Occupied spots block
 the return. A guard's dropped weapon or clip stays where it fell.
+
+## Classic typed codes
+
+Type these during play. The game reads the sequence on key-down.
+WASD still moves and turns while a code is being entered.
+
+| Code | Effect |
+| --- | --- |
+| `iddqd` | Toggle god mode |
+| `idfa`, `idkfa` | Fill weapons, ammo and armor, with keys for `idkfa` |
+| `idspispopd`, `idclip` | Toggle passing through walls |
+| `idbehold` | Follow with V, S, I, R, A or L to toggle a power |
+| `idchoppers` | Give the chainsaw and one tic of invulnerability |
+| `idclev21` | Start E2M1 with the current difficulty. Replace 21 with the episode and map |
+| `idmus23` | Play the E2M3 track when music is enabled |
+| `idmypos` | Show heading and fixed-point coordinates |
+| `iddt` | With the automap open, cycle through revealed lines, objects and normal view |
 
 ## Developer viewer
 
@@ -209,8 +226,8 @@ damage while leaving movement, pickups and weapon controls available.
 | --- | --- | --- | --- |
 | 1 | Fists or chainsaw | None | Roll 2 to 20 damage in even steps. Punch within 64 units or saw within 65. Press 1 again to toggle once you have the saw. |
 | 2 | Pistol | 1 bullet | 5, 10 or 15 damage |
-| 3 | Shotgun | 1 shell | Seven pellets, 5?15 damage each, followed by a pump cycle |
-| 4 | Chaingun | Up to 2 bullets | Two shots of 5?15 damage each. The second follows your current aim. |
+| 3 | Shotgun | 1 shell | Seven pellets, 5 to 15 damage each, followed by a pump cycle |
+| 4 | Chaingun | Up to 2 bullets | Two shots of 5 to 15 damage each. The second follows your current aim. |
 | 5 | Rocket launcher | 1 rocket | 20 to 160 direct damage plus a 128-unit blast. Nearby blasts can hurt you and push you across gaps. |
 | 6 | Plasma rifle | 1 cell | 5 to 40 damage on contact |
 | 7 | BFG | 40 cells | 100 to 800 direct damage, followed by 40 rays from the player. |

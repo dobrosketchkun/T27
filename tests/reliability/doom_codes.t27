@@ -1,0 +1,56 @@
+func type_keys(keys) {
+    while @keys {
+        key_event(@keys, 0, 0)
+        key_event(@keys, 0, -1)
+        keys = keys + 3
+    }
+}
+
+func main() {
+    open_wad() index_maps() load_palette()
+    game_mode = 1 begin_episode()
+    health = 20
+    type_keys("IDdQd") damage_player(25)
+    if god_mode == 0 || health != 100 { fail("god") }
+    type_keys("idspispopd")
+    if no_clip == 0 { fail("no clip") }
+    save_checkpoint() load_checkpoint()
+    if no_clip == 0 || god_mode == 0 { fail("saved flags") }
+    type_keys("idclipiddqd")
+    damage_player(25)
+    if god_mode || no_clip || health != 75 { fail("toggles") }
+    type_keys("idfa")
+    if armour != 200 || blue_armour == 0 || ammo[3] != capacity[3] ||
+       weapons[5] == 0 || keys_held[0] { fail("arsenal") }
+    type_keys("idkfa")
+    if keys_held[0] == 0 || keys_held[5] == 0 { fail("keys") }
+    type_keys("idbeholdvidbeholdridbeholdiidbeholdlidbeholdaidbeholds")
+    if powers[SUIT] != 2100 || powers[INVULNERABLE] != 1050 ||
+       powers[PARTIAL_INVIS] != 2100 || powers[GOGGLES] != 4200 ||
+       berserk == 0 || full_map == 0 || health != 100 { fail("power codes") }
+    type_keys("idbeholdsidbeholdv")
+    if berserk || powers[INVULNERABLE] != 1 { fail("power off") }
+    type_keys("idmus23")
+    if music_override != music_lump("D_E2M3") { fail("track") }
+    type_keys("idmus99")
+    if music_override != music_lump("D_E2M3") { fail("invalid track") }
+    type_keys("idclev99")
+    if current_map { fail("invalid warp") }
+    type_keys("idclev21")
+    if same_line(level_name, "E2M1") == 0 || weapons[4] || armour || powers[SUIT] { fail("warp") }
+    type_keys("idchoppers")
+    if weapons[4] == 0 || powers[INVULNERABLE] != 1 { fail("choppers") }
+    type_keys("iddt")
+    if map_reveal { fail("map only") }
+    game_input(9, 0, 0)
+    type_keys("iddtiddt")
+    if map_reveal != 2 { fail("things") }
+    canvas = alloc(VIEW_W * VIEW_H * 3)
+    draw_map()
+    type_keys("iddt")
+    if map_reveal { fail("map reset") }
+    camera_x = 1 camera_y = -1 heading = 4 fine_angle = 0
+    type_keys("idmypos")
+    if same_line(position_text, "ang=0x40000000;x,y=(0x10000,0xffff0000)") == 0 { fail("position") }
+    close(wad_fd) puts("codes passed\n") exit(0)
+}

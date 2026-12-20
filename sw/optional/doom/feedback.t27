@@ -123,7 +123,7 @@ func face_art() {
         face[5] = pain
     } else if pain_until > tic || (attack_since >= 0 && tic - attack_since >= 70) {
         copy_line(face, "STFKILL0", 9) face[7] = pain
-    } else if powers[INVULNERABLE] { copy_line(face, "STFGOD0", 9) }
+    } else if god_mode || powers[INVULNERABLE] { copy_line(face, "STFGOD0", 9) }
     else {
         if tic >= glance_until { glance = modulo(visual_random(), 3) glance_until = tic + 17 }
         copy_line(face, "STFST00", 9)
