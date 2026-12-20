@@ -94,7 +94,10 @@ func digits(prefix, number, right, y) {
     }
 }
 
+var face_due = 0
+
 func bar_art() {
+    face_due = ticks() + 500
     patch("STBAR", 0, 168)
     patch("STARMS", 104, 168)
     var slot = 0
@@ -130,8 +133,10 @@ func bar_art() {
     else if powers[INVULNERABLE] { patch("STFGOD0", 143, 168) }
     else {
         if hurt || firing || mouse_fire {
-            face[3] = 75 face[4] = 73 face[5] = 76
-            face[6] = 48 + divide((100 - clipped(health, 0, 100)) * 5, 101)
+            let pain = face[5]
+            if hurt >= 20 { copy_line(face, "STFOUCH0", 9) }
+            else { copy_line(face, "STFKILL0", 9) }
+            face[7] = pain
         }
         patch(face, 143, 168)
     }

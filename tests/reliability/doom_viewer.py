@@ -782,6 +782,10 @@ def check_app(raw):
     shot = boot("mouse", load + fire, 2300, mouse=";".join(aim))
     expect(shot, "STTNUM4", 16, 171)
     expect(shot, "STTNUM8", 30, 171)
+    # A missing expression patch leaves a solid black hole in STBAR.
+    with Image.open(shot) as frame:
+        face = frame.crop((348, 472, 396, 526))
+        assert len(set(face.getdata())) > 12, "missing face after firing"
 
     def tap(code):
         # Leave room for rendering between pairs of device transitions.

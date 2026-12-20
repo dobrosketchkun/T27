@@ -9,6 +9,12 @@ func main() {
        liquid_count[find_lump("FWATER3")] != 4 || liquid_count[find_lump("LAVA4")] != 4 {
         fail("liquid sequences")
     }
+    panel_pixels = alloc(640 * 400 * 3)
+    firing = 1 bar_art()
+    if art("STFKILL0") == 0 { fail("attack expression") }
+    let eye_pixel = @(panel_pixels + (180 * 640 + 160) * 6)
+    if eye_pixel == palette[0] { fail("empty face") }
+    firing = 0
     open_menu(TITLE_SCREEN)
     menu_key(KEY_ESCAPE)
     if menu_page != TITLE_MENU { fail("title") }

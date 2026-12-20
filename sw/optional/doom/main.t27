@@ -114,6 +114,7 @@ func main() {
         if door_due { delay = clipped(door_due - ticks(), 1, delay) }
         if floor_due { delay = clipped(floor_due - ticks(), 1, delay) }
         if step_due { delay = clipped(step_due - ticks(), 1, delay) }
+        if game_mode && screen_size < 11 { delay = clipped(face_due - ticks(), 1, delay) }
         var waiting = 0
         if next_lift {
             delay = clipped(next_lift - lift_clock, 1, delay)
@@ -199,6 +200,9 @@ func main() {
             animate_scene()
             let done = ticks()
             refresh_after = done + 2 * (done - stamp)
+        }
+        if game_mode && screen_size < 11 && ticks() >= face_due {
+            game_hud() present()
         }
         schedule_hazard(ground, ticks())
         schedule_powers(ticks())
