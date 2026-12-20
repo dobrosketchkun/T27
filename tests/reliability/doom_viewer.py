@@ -729,10 +729,10 @@ def check_app(raw):
     previous = disk.with_name("player-out.timg")
     app.write_bytes(disk.read_bytes())
 
-    def boot(label, keys, frames, save=False):
+    def boot(label, keys, frames, save=False, mouse=""):
         shot = do.BUILD / f"app-{label}.ppm"
         command = [str(do.FAST_GUI), "--rom", str(rom), "--disk", str(app),
-                   "--mouse", "", "--frames", str(frames), "--screenshot", str(shot)]
+                   "--mouse", mouse, "--frames", str(frames), "--screenshot", str(shot)]
         if save:
             command += ["--disk-out", str(previous)]
         subprocess.run(command, input=("\0" * 400 + keys).encode(),
@@ -761,7 +761,13 @@ def check_app(raw):
     expect(result, 196, 222, "LEVEL COMPLETE")
     expect(result, 196, 280, "Items")
     expect(result, 196, 306, "Secrets")
-    next_map = boot("next", play + "\0" * 150 + " ", 3600)
+    # Continue, quit from the pause menu and open the desktop launcher.
+    # Search by name, then continue the same save in the new process.
+    mouse = ["0,0,-"] * 1700 + ["76,23,l"] * 6 + ["76,23,-"] * 6
+    quit_game = "s " + "\0" * 800 + "\x1bw s "
+    relaunch = quit_game.ljust(1550, "\0") + "doom\n" + "\0" * 600
+    next_map = boot("next", relaunch + play + "\0" * 150 + " ", 5900,
+                    mouse=";".join(mouse))
     expect(next_map, 62, 90, "E1M2")
     expect(next_map, 60, 520, "Health")
 
