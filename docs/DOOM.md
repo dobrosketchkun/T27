@@ -114,8 +114,9 @@ pauses gameplay deadlines while the image changes.
 Episode endings use the [original finale sequence](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/f_finale.c).
 To include the English story screens, put id's
 [d_englsh.h](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/d_englsh.h)
-in `_local/linuxdoom-1.10/` before building. The build reads only the four
-episode strings. Without them, the ending goes directly to the WAD artwork.
+in `_local/linuxdoom-1.10/` before building. The build reads the four episode stories
+and the automap level titles. Without the stories, the ending goes directly
+to the WAD artwork.
 Episode 3 scrolls across the two panorama patches and plays the END frames.
 Esc opens the main menu over the finale.
 
@@ -124,8 +125,8 @@ The [original key and button defaults](https://github.com/id-Software/DOOM/blob/
 [status bar](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/st_stuff.c)
 and [world map layout](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/wi_stuff.c)
 guide the T27 player. The renderer, movement, monster behavior and timing
-still differ. Finale transitions lack the original screen melt. Mouse aim has 1,024 directions. The five
-skill choices use the three IWAD placement masks. The easiest skill
+still differ. Mouse aim has 1,024 directions. The five skill choices use
+the three IWAD placement masks. The easiest skill
 reduces damage, the two extreme skills give extra ammo and Nightmare
 shortens enemy delays. On Nightmare, dead monsters that count toward kills
 can return at their original positions. After the death animation and 12
