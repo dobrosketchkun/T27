@@ -149,7 +149,8 @@ Walls and closed doors block them. All pellets in a blast select targets
 before damage is applied, so a lethal pellet cannot open a path for
 others in the same blast. A burst or spread can drop several monsters.
 The footer reports MISS, HIT, KILL, EMPTY or OPEN. A pistol, shotgun
-or chaingun round can activate a type 46 gun switch. A nearer enemy
+or chaingun round can open a type 46 door, raise a type 24 floor, or
+raise and retexture a type 47 platform. A nearer enemy
 or solid wall blocks it. The opening round stops at a closed door.
 
 Launchers support one projectile in flight at a time. A projectile
@@ -259,6 +260,11 @@ sides of a transition. Lift timers keep running. The three-second lift
 wait begins at the bottom and counts time spent waiting for input plus 28 ms per key. Drawing
 the scene and processing the input do not use up the wait.
 
+The action numbers follow the original [line triggers](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/p_spec.c),
+[switches](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/p_switch.c)
+and [floor actions](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/p_floor.c).
+T27 resolves surface transfers when the motion starts.
+
 | Action | Switch types | Walk-over types |
 | --- | --- | --- |
 | Open tagged doors | 29, 61, 63, 103, 111, 112, 114, 115 | 2, 4, 86, 90, 105, 106, 108, 109 |
@@ -274,7 +280,12 @@ the scene and processing the input do not use up the wait.
 | Start normal or fast crushers | | 25, 73 / 6, 77 |
 | Stop crushers, retaining direction | | 57, 74 |
 | Lower ceiling once to eight units above floor | | 44, 72 |
-| Dim tagged sectors | | 35 |
+| Raise by 24 / 32 units and copy the floor | 14 (32) | 59 (24) |
+| Raise by 24 units | | 58 |
+| Raise by shortest lower texture | | 30 |
+| Lower and copy the adjoining surface | | 37 |
+| Raise ceiling to highest neighbor | | 40 |
+| Brighten / dim / match darkest neighbor | | 13 / 35 / 104 |
 | Lower pillar and raise ring to match surrounding floor | 9 | |
 | Player or monster teleport, once / repeat | | 39 / 97 |
 | Monster-only teleport, once / repeat | | 125 / 126 |

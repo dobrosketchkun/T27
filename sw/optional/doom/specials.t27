@@ -31,13 +31,14 @@ func switch_effect(k) -> word {
 }
 
 func switch_action(k) -> word {
-    return k == 7 || k == 127 || k == 18 || k == 20 || k == 101 || k == 9 || k == 11 || k == 51 || switch_effect(k)
+    return k == 14 || k == 7 || k == 127 || k == 18 || k == 20 || k == 101 || k == 9 || k == 11 || k == 51 || switch_effect(k)
 }
 
 func use_switch(edge, k) -> word {
     if k == 11 || k == 51 { pending_exit = 1 + (k == 51) return 1 }
-    if k == 7 || k == 127 || k == 18 || k == 20 || k == 101 || k == 9 {
+    if k == 14 || k == 7 || k == 127 || k == 18 || k == 20 || k == 101 || k == 9 {
         var moved = 0
+        if k == 14 { moved = raise_by(edge, k) }
         if k == 9 { moved = move_donuts(edge_tag[edge]) }
         if k == 7 { moved = build_stairs(edge_tag[edge], 8) }
         if k == 127 { moved = build_stairs(edge_tag[edge], 16) }
@@ -113,10 +114,20 @@ func cross_line(edge, k) {
         if raise_tagged(edge, k) && k != 91 { edge_action[edge] = 0 }
         return
     }
-    if k == 35 && edge_tag[edge] {
+    if k == 58 || k == 59 {
+        if raise_by(edge, k) { edge_action[edge] = 0 }
+        return
+    }
+    if k == 30 || k == 37 || k == 40 || k == 104 {
+        if change_surface(edge_tag[edge], k) { edge_action[edge] = 0 }
+        return
+    }
+    if (k == 35 || k == 13) && edge_tag[edge] {
+        var brightness = 35
+        if k == 13 { brightness = 255 }
         var i = 0
         while i < sector_count {
-            if sector_tag[i] == edge_tag[edge] { light[i] = 35 }
+            if sector_tag[i] == edge_tag[edge] { light[i] = brightness }
             i = i + 1
         }
         edge_action[edge] = 0
@@ -260,4 +271,87 @@ func update_hazard(kind, stamp) -> word {
     damage_player(damage)
     if kind == 11 && health <= 10 { finish_episode() }
     return 1
+}
+
+// Actions whose destination is defined by the adjoining surface.
+// Sample before moving any sector in a tagged group.
+func sample_surface(i, j, action, right, left) {
+    if action == 104 {
+        if light[j] < target_z[i] { target_z[i] = light[j] }
+    } else if action == 40 {
+        if ceiling_z[j] > target_z[i] { target_z[i] = ceiling_z[j] }
+    } else if action == 30 {
+        if side_data == 0 || sector_tag[i] == 0 { return }
+        let a = texture_definition(side_data + right * 90 + 36)
+        let b = texture_definition(side_data + left * 90 + 36)
+        if a && u16(a + 42) < target_z[i] { target_z[i] = u16(a + 42) }
+        if b && u16(b + 42) < target_z[i] { target_z[i] = u16(b + 42) }
+    } else if floor_z[j] < target_z[i] {
+        target_z[i] = floor_z[j]
+        surface_model[i] = j
+    }
+}
+
+var surface_model[MAX_SECTORS]
+
+func change_surface(tag, action) -> word {
+    if tag == 0 { return 0 }
+    var i = 0
+    while i < sector_count {
+        target_z[i] = 32768
+        if action == 40 { target_z[i] = ceiling_z[i] }
+        if action == 104 { target_z[i] = light[i] }
+        i = i + 1
+    }
+    i = 0
+    while i < edge_count {
+        let right = edge_side[i * 2] let left = edge_side[i * 2 + 1]
+        if right < side_count && left < side_count {
+            let a = side_sector[right] let b = side_sector[left]
+            if a != b {
+                if sector_tag[a] == tag { sample_surface(a, b, action, right, left) }
+                if sector_tag[b] == tag { sample_surface(b, a, action, left, right) }
+            }
+        }
+        i = i + 1
+    }
+    var changed = 0
+    i = 0
+    while i < sector_count {
+        if sector_tag[i] == tag && target_z[i] != 32768 {
+            let z = target_z[i]
+            if action == 104 {
+                light[i] = z changed = 1
+            } else if action == 40 {
+                if raise_door(i, z, 24, 0) { changed = 1 }
+            } else if action == 30 {
+                if raise_floor(i, floor_z[i] + z) { changed = 1 }
+            } else if z <= floor_z[i] && floor_motion[i] == 0 && lift_due[i] == 0 {
+                if z < floor_z[i] { start_floor(i, z, DESCEND) }
+                copy_floor(i, surface_model[i])
+                sector_special[i] = sector_special[surface_model[i]]
+                changed = 1
+            }
+        }
+        i = i + 1
+    }
+    return changed
+}
+
+func raise_by(edge, action) -> word {
+    let tag = edge_tag[edge]
+    let front = edge_side[edge * 2]
+    if tag == 0 || front >= side_count { return 0 }
+    var i = 0 var changed = 0
+    var step = 24
+    if action == 14 { step = 32 }
+    while i < sector_count {
+        if sector_tag[i] == tag && raise_floor(i, floor_z[i] + step) {
+            if action != 58 { copy_floor(i, side_sector[front]) }
+            if action == 59 { sector_special[i] = sector_special[side_sector[front]] }
+            changed = 1
+        }
+        i = i + 1
+    }
+    return changed
 }

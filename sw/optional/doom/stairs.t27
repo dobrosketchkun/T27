@@ -138,14 +138,22 @@ func raise_tagged(edge, action) -> word {
     let front = edge_side[edge * 2]
     if tag == 0 || front >= side_count { return 0 }
     var sample = NEXT_FLOOR
-    if action == 5 || action == 91 || action == 101 { sample = OPEN_DOOR }
+    if action == 5 || action == 24 || action == 91 || action == 101 { sample = OPEN_DOOR }
     let initial = sample_neighbours(sample)
     var i = 0
     var changed = 0
     while i < sector_count {
-        if sector_tag[i] == tag && target_z[i] != initial && move_tagged_floor(i, target_z[i], sample) {
-            if action == 20 || action == 22 { copy_floor(i, side_sector[front]) }
-            changed = 1
+        if sector_tag[i] == tag && target_z[i] != initial {
+            if action == 24 {
+                let goal = clipped(target_z[i], floor_z[i], ceiling_z[i])
+                if goal > floor_z[i] && floor_motion[i] == 0 && lift_due[i] == 0 {
+                    start_floor(i, goal, RAISE)
+                    changed = 1
+                }
+            } else if move_tagged_floor(i, target_z[i], sample) {
+                if action == 20 || action == 22 || action == 47 { copy_floor(i, side_sector[front]) }
+                changed = 1
+            }
         }
         i = i + 1
     }

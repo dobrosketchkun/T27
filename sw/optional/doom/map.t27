@@ -156,7 +156,7 @@ func enter_map(which) {
         seen_edge[i] = modulo(divide(edge_flags[i], 256), 2)
         edge_action[i] = u16(line + 18)
         edge_tag[i] = u16(line + 24)
-        if edge_action[i] == 46 {
+        if edge_action[i] == 46 || edge_action[i] == 24 || edge_action[i] == 47 {
             gun_lines[gun_count] = i
             gun_count = gun_count + 1
         }

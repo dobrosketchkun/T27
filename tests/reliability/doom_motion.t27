@@ -751,6 +751,40 @@ func check_donut() {
     if flat_names[23] != 65 || flat_names[24] != 67 || flat_id[2] != -1 { fail("donut texture") }
 }
 
+func check_surface_triggers() {
+    edge_tag[0] = 9
+    light[1] = 128 light[2] = 80
+    edge_action[0] = 13 cross_line(0, 13)
+    if light[2] != 255 || edge_action[0] { fail("light on") }
+    edge_action[0] = 104 cross_line(0, 104)
+    if light[2] != 128 || edge_action[0] { fail("adjacent light") }
+    floor_z[2] = 24 floor_z[1] = 0 ceiling_z[2] = 0
+    edge_action[0] = 40 cross_line(0, 40)
+    while door_count { advance_doors(door_due, 0) }
+    if ceiling_z[2] != 96 || edge_action[0] { fail("raise ceiling") }
+    sector_special[1] = 7 flat_names[16] = 70
+    edge_action[0] = 37 cross_line(0, 37)
+    if floor_z[2] || sector_special[2] != 7 || flat_names[32] != 70 { fail("lower and change") }
+    sector_special[1] = 0
+    edge_action[0] = 59 cross_line(0, 59)
+    while moving_count { move_floors(floor_due) }
+    if floor_z[2] != 24 || sector_special[2] || edge_action[0] { fail("raise and change") }
+    floor_z[2] = 0
+    edge_action[0] = 14
+    if use_switch(0, 14) == 0 || floor_goal[2] != 32 || edge_action[0] { fail("raise 32") }
+    while moving_count { move_floors(floor_due) }
+    var sides[90] var texture[22]
+    side_data = sides
+    copy_line(sides + 216, "FLOOR", 9)
+    copy_line(texture, "FLOOR", 9)
+    texture[14] = 8 texture[15] = 0
+    texture_count = 1 definitions[0] = texture
+    edge_action[0] = 30 cross_line(0, 30)
+    while moving_count { move_floors(floor_due) }
+    side_data = 0 texture_count = 0
+    if floor_z[2] != 40 || edge_action[0] { fail("texture height") }
+}
+
 func check_gun_switch() {
     reset_inventory()
     camera_x = -32 heading = 0 camera_y = 0
@@ -771,6 +805,15 @@ func check_gun_switch() {
     while door_count { advance_doors(door_due, 0) }
     shot_changed_map = 0
     if weapon_target() != 0 || shot_changed_map { fail("shot through open door") }
+    edge_action[1] = 47 floor_z[2] = -24
+    weapon_target()
+    if edge_action[1] || floor_motion[2] != RAISE || shot_changed_map == 0 { fail("shoot platform") }
+    while moving_count { move_floors(floor_due) }
+    edge_action[1] = 24
+    weapon_target()
+    if edge_action[1] || floor_goal[2] != 92 { fail("shoot raise") }
+    while moving_count { move_floors(floor_due) }
+    floor_z[2] = 0 shot_changed_map = 0
 }
 
 func check_teleports() {
@@ -1381,6 +1424,7 @@ func main() {
     }
     check_specials()
     check_donut()
+    check_surface_triggers()
     check_gun_switch()
     check_teleports()
     check_switch_texture()

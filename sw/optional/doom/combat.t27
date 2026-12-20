@@ -126,6 +126,15 @@ func trace_actor(sx, sy, fx, fy, z, reach) -> word {
 
 // A miss normally needs no wall scan. Only test cover if a bullet
 // could hit an actor or a gun switch. Melee cannot activate switches.
+func gun_switch(edge) -> word {
+    let action = edge_action[edge]
+    if action == 46 { return change_sectors(edge_tag[edge], -1, OPEN_DOOR) }
+    if action != 24 && action != 47 { return 0 }
+    if raise_tagged(edge, action) == 0 { return 0 }
+    edge_action[edge] = 0
+    return 1
+}
+
 var shot_changed_map = 0
 func trace_shot(fx, fy, reach, bullet) -> word {
     let z = floor_z[sector_at(camera_x, camera_y)] + 41
@@ -137,7 +146,7 @@ func trace_shot(fx, fy, reach, bullet) -> word {
         while i < gun_count {
             let edge = gun_lines[i]
             let d = use_distance(edge, fx, fy)
-            if d >= 0 && d < limit { trigger = edge limit = d }
+            if edge_action[edge] && d >= 0 && d < limit { trigger = edge limit = d }
             i = i + 1
         }
     }
@@ -156,7 +165,7 @@ func trace_shot(fx, fy, reach, bullet) -> word {
         }
         i = i + 1
     }
-    if trigger >= 0 && change_sectors(edge_tag[trigger], -1, OPEN_DOOR) {
+    if trigger >= 0 && gun_switch(trigger) {
         press_switch(trigger)
         shot_changed_map = 1
         if weapon_result == 1 { weapon_result = 5 }
