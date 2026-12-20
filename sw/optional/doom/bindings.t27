@@ -3,7 +3,7 @@ var firing = 0
 var mouse_fire = 0
 
 // Track chords independently of the desktop's single-key repeat delay.
-const MOVEMENT_KEYS = 10
+const MOVEMENT_KEYS = 12
 var held_keys[MOVEMENT_KEYS]
 var tapped[MOVEMENT_KEYS]
 
@@ -32,6 +32,10 @@ func key_event(key, mods, action) -> word {
     if key <= KEY_UP && key >= KEY_RIGHT { slot = KEY_UP - key }
     if key == 44 || key == 60 { slot = 4 }
     if key == 46 || key == 62 { slot = 5 }
+    if view_mode == 0 || action < 0 {
+        if key == 45 { slot = 10 }
+        if key == 61 || key == 43 { slot = 11 }
+    }
     let mapped = movement_alias(key)
     if mapped != key { slot = 6 + KEY_UP - mapped }
     if slot >= 0 {
@@ -61,7 +65,6 @@ func game_input(key, mods, repeated) -> word {
     if key == 9 {
         if repeated { return 0 }
         if view_mode == 0 { return dispatch_key(118) }
-        if map_follow && zoom == 1 { zoom = 2 }
         return dispatch_key(109)
     }
     if key >= 49 && key <= 55 { return dispatch_key(key) }

@@ -126,11 +126,12 @@ func build_command() -> word {
     var left = pressed(KEY_UP - KEY_LEFT)
     var right = pressed(KEY_UP - KEY_RIGHT)
     var pan = 0
+    if view_mode == 0 { pan = zoom_map(pressed(11) - pressed(10)) }
     if view_mode == 0 && map_follow == 0 {
-        let step = 1 + divide(8 * 65536, scale * zoom)
+        let step = 1 + divide(8 * 65536, map_factor())
         centre_x = centre_x + (right - left) * step
         centre_y = centre_y + (up - down) * step
-        pan = right != left || up != down
+        pan = pan || right != left || up != down
         left = 0 right = 0 up = 0 down = 0
     }
     var forward = (up - down + mouse_run) * speed

@@ -91,6 +91,9 @@ F toggles follow mode, G toggles the grid, M marks a spot, C clears marks,
 0 toggles the overview and minus / equals change zoom. Turn follow off to
 pan with the arrows or WASD. In follow mode the same keys move the player.
 Combat, mouse movement, weapons and hazards continue with the map open.
+The grid uses the level's BLOCKMAP origin. Holding a zoom key changes
+scale by a factor of 1.02 per tic. With the optional English source header
+installed, the map shows the original level title beside its marker.
 
 F1 opens help, F2 saves, F3 loads and F4 opens sound volume. F5 toggles
 detail. F6 and F9 quicksave and quickload using the last selected slot.

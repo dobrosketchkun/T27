@@ -105,13 +105,19 @@ def episode_text(header):
         return {}
     lines = header.read_text(encoding="latin1").replace("\\\n", "").splitlines()
     stories = {}
+    titles = [""] * 36
     for line in lines:
+        title = re.fullmatch(r'#define\s+HUSTR_E([1-4])M([1-9])\s+"([ -~]{1,47})"\s*', line)
+        if title and title[3].startswith(f"E{title[1]}M{title[2]}: "):
+            titles[(int(title[1]) - 1) * 9 + int(title[2]) - 1] = title[3]
         match = re.fullmatch(r'#define\s+E([1-4])TEXT\s+((?:\s*"(?:[^"\\]|\\.)*")+\s*)', line)
         if match:
             parts = re.findall(r'"(?:[^"\\]|\\.)*"', match[2])
             story = "".join(json.loads(part) for part in parts)
             if 0 < len(story) < 1024 and all(c == "\n" or " " <= c <= "~" for c in story):
                 stories["doom.e" + match[1]] = text_entry(story)
+    if any(titles):
+        stories["doom.map"] = text_entry("".join(title.ljust(48, "\0") for title in titles))
     return stories
 
 

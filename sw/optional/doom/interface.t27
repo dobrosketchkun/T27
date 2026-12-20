@@ -194,7 +194,7 @@ func compose_play() {
         copy_post(panel_pixels, canvas + 32 * 1920, 640 * 336)
         bar_art()
     }
-    if view_mode == 0 { mark_positions() lettering(level_name, 0, 158) }
+    if view_mode == 0 { mark_positions() lettering(automap_title(), 0, 158) }
     if messages && exit_message { lettering(exit_message, 0, 0) }
     if door_key_needed == 0 { lettering("YOU NEED A BLUE KEY", 0, 0) }
     if door_key_needed == 1 { lettering("YOU NEED A YELLOW KEY", 0, 0) }

@@ -118,6 +118,7 @@ func enter_map(which) {
     mark_count = 0 next_mark = 0 old_zoom = 0 map_follow = 1
     let base = maps[which]
     copy_line(level_name, lump_name(base), 5)
+    if game_mode { grid_origin(base) }
     let things = records(base + 1, "THINGS", 10, 8192)
     var i = 0
     while i < things {

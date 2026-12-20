@@ -142,6 +142,15 @@ func main() {
     game_input(9, 0, 1)
     if view_mode || game_input(KEY_ESCAPE, 0, 1) || menu_page { fail("repeat toggle") }
     if enemies_enabled() == 0 { fail("automap freeze") }
+    let initial_scale = map_factor()
+    key_event(61, 0, 0) held_step(step_due) held_step(step_due)
+    key_event(61, 0, -1) held_step(step_due)
+    if zoom <= initial_scale || zoom >= initial_scale * 2 { fail("automap gradual zoom") }
+    let close_scale = zoom
+    game_key(48)
+    if map_follow || zoom != scale { fail("map overview") }
+    game_key(48)
+    if map_follow == 0 || zoom != close_scale { fail("map restore") }
     key_event(119, 0, 0) held_step(step_due)
     if velocity_y != 46400 { fail("automap thrust") }
     key_event(119, 0, -1)
