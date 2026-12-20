@@ -35,7 +35,7 @@ func switch_action(k) -> word {
 }
 
 func use_switch(edge, k) -> word {
-    if k == 11 || k == 51 { pending_exit = 1 + (k == 51) return 1 }
+    if k == 11 || k == 51 { if game_mode { press_switch(edge) } pending_exit = 1 + (k == 51) return 1 }
     if k == 42 || k == 65 {
         var started = 0
         if k == 42 { started = close_tagged(edge_tag[edge], 0) }
@@ -58,7 +58,7 @@ func use_switch(edge, k) -> word {
     if missing_key(door_key(k)) { return 0 }
     let effect = switch_effect(k)
     if trigger_sectors(edge_tag[edge], -1, effect, k) == 0 { return 0 }
-    if effect != LIFT { press_switch(edge) }
+    if game_mode || effect != LIFT { press_switch(edge) }
     if k == 21 || k == 23 || k == 29 || k == 71 || k == 102 || k == 103 || k == 111 || k == 112 || k == 122 ||
        k == 133 || k == 135 || k == 137 {
         edge_action[edge] = 0

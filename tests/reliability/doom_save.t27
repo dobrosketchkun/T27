@@ -55,6 +55,9 @@ func main() {
                 health = 90 + n fine_angle = n - 3
                 if n == 2 { weapon_stage = 1 attack_clock = ticks() hand_state() }
                 if n == 3 { advance_weapon(weapon_due) game_index = 187 }
+                let field = side_data + 184 * 90 + 42
+                @field = 50 button_count = 0 next_button = 0
+                start_button(field, 49, level_tic(ticks()) + 35)
                 save_checkpoint()
                 if same_line(exit_message, "Checkpoint saved") == 0 { fail("slot write") }
                 if barrel_count { advance_barrels(barrel_due) }
@@ -73,6 +76,9 @@ func main() {
                 let before_step = floor_z[3]
                 advance_floors(floor_due)
                 if floor_z[3] != before_step + 1 || floor_motion[2] != FAST_WAIT + 10 { fail("mover phase") }
+                let button = side_data + 184 * 90 + 42
+                if @button != 50 || button_count != 1 || next_button <= lamp_clock ||
+                   release_buttons(next_button) == 0 || @button != 49 { fail("saved button") }
                 if light[64] != lamp_min[64] || lamp_at[64] != lamp_clock + 33 { fail("strobe restore") }
                 if j < 2 && alert_count { fail("older saves have no active actors") }
                 if j >= 2 {

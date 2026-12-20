@@ -81,16 +81,42 @@ func snapshot_lights() {
     }
 }
 
+// Sidedef bytes use only the low 8 bits. While a button is down, keep
+// the original switch digit and its remaining tics above that byte.
+func switch_digit(field, tic) {
+    var value = @field
+    if restoring == 0 {
+        var n = 0
+        while n < button_count {
+            if button_field[n] == field {
+                let left = clipped(button_tic[n] - tic, 1, 35)
+                value = value + 256 * (left + 64 * (button_back[n] - 49))
+                break
+            }
+            n = n + 1
+        }
+    }
+    let digit = snapshot_value(value)
+    if restoring {
+        @field = modulo(digit, 256)
+        if game_mode && digit >= 256 && digit < 25600 && (@field == 49 || @field == 50) {
+            let remaining = modulo(divide(digit, 256), 64)
+            if remaining && remaining <= 35 { start_button(field, 49 + divide(digit, 16384), remaining) }
+        }
+    }
+}
+
 func snapshot_level() {
     snapshot_words(edge_action, edge_count)
     // Only the third character of each upper, lower or middle texture
     // can change when a switch is pressed.
     var i = 0
+    let tic = level_tic(ticks())
     while i < side_count {
-        var p = side_data + i * 90 + 18
-        @p = snapshot_value(@p)
-        @(p + 24) = snapshot_value(@(p + 24))
-        @(p + 48) = snapshot_value(@(p + 48))
+        let p = side_data + i * 90 + 18
+        switch_digit(p, tic)
+        switch_digit(p + 24, tic)
+        switch_digit(p + 48, tic)
         i = i + 1
     }
     snapshot_words(thing_x, thing_count)
@@ -394,6 +420,12 @@ func load_checkpoint() {
     restoring = 0
     if game_mode {
         lamp_clock = divide(saved_elapsed * 35, 1000)
+        var b = 0
+        while b < button_count {
+            button_tic[b] = button_tic[b] + lamp_clock
+            b = b + 1
+        }
+        if next_button { next_button = next_button + lamp_clock }
         var n = 0
         while n < lamp_count {
             let id = lamp_id[n]

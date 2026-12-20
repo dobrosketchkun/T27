@@ -385,7 +385,9 @@ the scene and processing the input do not use up the wait.
 The action numbers follow the original [line triggers](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/p_spec.c),
 [switches](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/p_switch.c)
 and [floor actions](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/p_floor.c).
-T27 resolves surface transfers when the motion starts.
+T27 resolves surface transfers when the motion starts. Repeatable buttons
+restore their original texture after 35 tics. A second press keeps the
+first deadline. One-shot switches stay pressed.
 
 | Action | Switch types | Walk-over types |
 | --- | --- | --- |

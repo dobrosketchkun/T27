@@ -140,19 +140,73 @@ func paint_patch(pixels, width, height, dx, dy, size) {
     }
 }
 
-// Change the local sidedef only. Some WADs have no matching pressed
-// texture, so leave the original intact unless the pair exists.
+// P_StartButton keeps at most sixteen pending returns. A second use
+// may change the picture again but never extends the first deadline.
+const MAX_BUTTONS = 16
+var button_field[MAX_BUTTONS]
+var button_back[MAX_BUTTONS]
+var button_tic[MAX_BUTTONS]
+var button_count = 0
+var next_button = 0
+
+func repeat_button(k) -> word {
+    return k == 42 || k == 45 || k == 46 || (k >= 60 && k <= 63) ||
+           k == 65 || k == 70 || k == 99 || k == 114 || k == 115 || k == 123 ||
+           k == 134 || k == 136 || k == 138 || k == 139
+}
+
+func start_button(field, back, tic) {
+    var n = 0
+    while n < button_count {
+        if button_field[n] == field { return }
+        n = n + 1
+    }
+    if n == MAX_BUTTONS { @field = back return }
+    button_field[n] = field button_back[n] = back button_tic[n] = tic
+    button_count = n + 1
+    if next_button == 0 || tic < next_button { next_button = tic }
+}
+
+func release_buttons(tic) -> word {
+    if next_button == 0 || tic < next_button { return 0 }
+    next_button = 0
+    var n = 0
+    while n < button_count {
+        if tic >= button_tic[n] {
+            @(button_field[n]) = button_back[n]
+            sound("DSSWTCHN")
+            button_count = button_count - 1
+            button_field[n] = button_field[button_count]
+            button_back[n] = button_back[button_count]
+            button_tic[n] = button_tic[button_count]
+        } else {
+            if next_button == 0 || button_tic[n] < next_button { next_button = button_tic[n] }
+            n = n + 1
+        }
+    }
+    return 1
+}
+
 func press_switch(edge) {
     let side = edge_side[edge * 2]
     if side_data == 0 || side >= side_count { return }
     var part = 0
     while part < 3 {
         let name = side_data + side * 90 + part * 24 + 12
-        if @name == 83 && @(name + 3) == 87 && @(name + 6) == 49 {
+        let old = @(name + 6)
+        if @name == 83 && @(name + 3) == 87 && (old == 49 || (game_mode && old == 50)) {
             prepare_textures()
-            @(name + 6) = 50
-            if texture_definition(name) { return }
-            @(name + 6) = 49
+            @(name + 6) = 99 - old
+            if texture_definition(name) {
+                if game_mode {
+                    let k = edge_action[edge]
+                    if repeat_button(k) { start_button(name + 6, old, level_tic(ticks()) + 35) }
+                    if k == 11 || k == 51 { sound("DSSWTCHX") }
+                    else { sound("DSSWTCHN") }
+                }
+                return
+            }
+            @(name + 6) = old
         }
         part = part + 1
     }

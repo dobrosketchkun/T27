@@ -124,6 +124,9 @@ func main() {
         if enemies_enabled() && look_pending { delay = clipped(look_due - ticks(), 1, delay) }
         if enemies_enabled() && alert_count { delay = clipped(enemy_due - ticks(), 1, delay) }
         if enemies_enabled() && bolt_count { delay = clipped(bolt_due - ticks(), 1, delay) }
+        if next_button {
+            delay = clipped(clock_start + divide(next_button * 1000 + 34, 35) - ticks(), 1, delay)
+        }
         if next_return {
             delay = clipped(clock_start + divide(next_return * 1000 + 34, 35) - ticks(), 1, delay)
         }
@@ -201,7 +204,10 @@ func main() {
         if message_due && stamp >= message_due {
             message_due = 0 exit_message = 0 door_key_needed = -1 changed = 1
         }
-        if game_mode { advance_lamps(level_tic(stamp)) }
+        if game_mode {
+            advance_lamps(level_tic(stamp))
+            if next_button && release_buttons(level_tic(stamp)) { changed = 1 }
+        }
         if death_due && advance_deaths(stamp) { changed = 1 }
         if menu_page { paint_menu() continue }
         if next_return && check_returns(stamp) { changed = 1 }

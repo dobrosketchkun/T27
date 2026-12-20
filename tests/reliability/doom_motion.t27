@@ -832,6 +832,15 @@ func check_switch_texture() {
     texture_count = 1 definitions[0] = pair
     press_switch(0)
     if name_equal(side + 36, pair) == 0 { fail("pressed switch") }
+    game_mode = 1 edge_action[0] = 62 side[14] = 49 clock_start = ticks()
+    press_switch(0)
+    let deadline = next_button
+    if button_count != 1 || deadline < 35 || release_buttons(deadline - 1) || side[14] != 50 { fail("button hold") }
+    start_button(side + 42, 49, deadline + 10)
+    if release_buttons(deadline) == 0 || next_button || side[14] != 49 { fail("button return") }
+    edge_action[0] = 23 press_switch(0)
+    if button_count || side[14] != 50 { fail("permanent switch") }
+    game_mode = 0
     side_data = 0 texture_count = 0 shade_table = 0
 }
 
