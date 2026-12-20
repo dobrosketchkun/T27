@@ -26,7 +26,7 @@ func distance_squared(i) -> word {
 }
 
 func alert_monster(i) {
-    if alert_count >= MAX_ALERT || monster_hp[i] <= 0 || distance_squared(i) > 768 * 768 { return }
+    if thing_kind[i] == 2035 || alert_count >= MAX_ALERT || monster_hp[i] <= 0 || distance_squared(i) > 768 * 768 { return }
     var j = 0
     while j < alert_count {
         if alert_id[j] == i { return }

@@ -35,7 +35,7 @@ func select_weapon(number) -> word {
 }
 
 func spawn_health(kind) -> word {
-    if kind == 3004 { return 20 }
+    if kind == 3004 || kind == 2035 { return 20 }
     if kind == 9 { return 30 }
     if kind == 3001 { return 60 }
     if kind == 3006 { return 100 }
@@ -159,7 +159,7 @@ func boss_fell(kind) {
     } else if change_sectors(666, -1, effect) { shot_changed_map = 1 }
 }
 
-func hit_monster(target, damage) {
+func damage_actor(target, damage) {
     if target < 0 || monster_hp[target] <= 0 { return }
     if enemies_enabled() { alert_monster(target) }
     monster_hp[target] = monster_hp[target] - damage

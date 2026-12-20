@@ -166,7 +166,7 @@ func check_objects(x, y, foot, landing) -> word {
             let dx = x - thing_x[i] let dy = y - thing_y[i]
             let limit = r + PLAYER_RADIUS
             if base < foot + PLAYER_HEIGHT && base + 56 > foot && dx * dx + dy * dy < limit * limit {
-                if landing && monster_hp[i] > 0 {
+                if landing && monster_hp[i] > 0 && thing_kind[i] != 2035 {
                     if landing == 2 { hit_monster(i, monster_hp[i]) }
                 } else {
                     let ox = camera_x - thing_x[i] let oy = camera_y - thing_y[i]

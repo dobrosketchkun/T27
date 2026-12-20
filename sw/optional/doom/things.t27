@@ -164,6 +164,10 @@ func bearing(dx, dy) -> word {
 // A negative index selects the mirrored second frame in a paired lump.
 func sprite_index(thing) -> word {
     if monster_hp[thing] < 0 {
+        if thing_kind[thing] == 2035 {
+            if is_falling(thing) { return lookup_frame(thing, "BEXPA", clipped(weapon_stage - 1, 0, 4)) }
+            return 0
+        }
         let last = corpse_frame(thing_kind[thing])
         // Several monsters can fall together. Use two intermediate frames
         // during the flash and recoil, then leave the final pose in place.

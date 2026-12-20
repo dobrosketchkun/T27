@@ -51,15 +51,57 @@ func launch_projectile() -> word {
 }
 
 // Reject cover between the blast and each target, including the player.
+var blast_x = 0 var blast_y = 0 var blast_z = 0
 func blast_damage(x, y, foot, radius, power) -> word {
-    let dx = x - missile_x let dy = y - missile_y
-    if dx * dx + dy * dy >= radius * radius || missile_z < foot || missile_z >= foot + 56 { return 0 }
+    let dx = x - blast_x let dy = y - blast_y
+    if dx * dx + dy * dy >= radius * radius || blast_z < foot || blast_z >= foot + 56 { return 0 }
     var line = 0
     while line < edge_count {
-        if ray_distance(line, missile_x, missile_y, dx, dy) >= 0 && stops_bullet(line, missile_z) { return 0 }
+        if ray_distance(line, blast_x, blast_y, dx, dy) >= 0 && stops_bullet(line, blast_z) { return 0 }
         line = line + 1
     }
     return power * (radius - segment_length(dx, dy)) / radius
+}
+
+func splash(sx, sy, sz, target, radius, power) {
+    blast_x = sx blast_y = sy blast_z = sz
+    var i = 0
+    while i < thing_count {
+        if monster_hp[i] > 0 && i != target {
+            let dx = thing_x[i] - blast_x let dy = thing_y[i] - blast_y
+            if dx * dx + dy * dy < radius * radius {
+                if thing_sector[i] < 0 { thing_sector[i] = sector_at(thing_x[i], thing_y[i]) }
+                let damage = blast_damage(thing_x[i], thing_y[i], floor_z[thing_sector[i]], radius, power)
+                if damage > 0 { damage_actor(i, damage) }
+            }
+        }
+        i = i + 1
+    }
+}
+
+// New barrel deaths append to the same list. Drain it iteratively so
+// a chain cannot exhaust the guest stack or revisit a dead barrel.
+func hit_monster(target, damage) {
+    let first = fall_count
+    damage_actor(target, damage)
+    explode_barrels(first)
+}
+
+func explode_barrels(first) {
+    var j = first
+    while j < fall_count {
+        let i = fall_ids[j]
+        if thing_kind[i] == 2035 {
+            let x = thing_x[i] let y = thing_y[i]
+            if thing_sector[i] < 0 { thing_sector[i] = sector_at(x, y) }
+            let z = floor_z[thing_sector[i]] + 24
+            sound("DSRXPLOD")
+            splash(x, y, z, i, 128, 128)
+            damage_player(blast_damage(camera_x, camera_y,
+                                      floor_z[sector_at(camera_x, camera_y)], 128, 128))
+        }
+        j = j + 1
+    }
 }
 
 func detonate(target) {
@@ -68,28 +110,19 @@ func detonate(target) {
     if equipped == 6 { hit_monster(target, 25) return }
     var radius = 128 var power = 80
     if equipped == 7 { radius = 256 power = 200 }
-    hit_monster(target, power)
-    var i = 0
-    while i < thing_count {
-        if monster_hp[i] > 0 && i != target {
-            let dx = thing_x[i] - missile_x let dy = thing_y[i] - missile_y
-            if dx * dx + dy * dy < radius * radius {
-                if thing_sector[i] < 0 { thing_sector[i] = sector_at(thing_x[i], thing_y[i]) }
-                let damage = blast_damage(thing_x[i], thing_y[i], floor_z[thing_sector[i]], radius, power)
-                if damage > 0 { hit_monster(i, damage) }
-            }
-        }
-        i = i + 1
-    }
+    let first = fall_count
+    damage_actor(target, power)
+    splash(missile_x, missile_y, missile_z, target, radius, power)
     if equipped == 5 {
         let foot = floor_z[sector_at(camera_x, camera_y)]
         let recoil = blast_damage(camera_x, camera_y, foot, radius, power)
         damage_player(recoil)
         if recoil {
             blast_push(camera_x - missile_x, camera_y - missile_y, recoil)
-            if pending_exit { follow_exit() }
         }
     }
+    explode_barrels(first)
+    if pending_exit { follow_exit() }
 }
 
 func advance_projectile() -> word {

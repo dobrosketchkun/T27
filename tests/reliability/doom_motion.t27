@@ -354,6 +354,28 @@ func check_burst_and_melee() {
     if select_weapon(1) == 0 || equipped != 1 { fail("toggle fists") }
 }
 
+func check_barrels() {
+    reset_inventory()
+    camera_x = -96 camera_y = 0 heading = 0
+    thing_count = 2 fall_count = 0
+    thing_x[0] = -16 thing_y[0] = 0 thing_sector[0] = 0
+    thing_x[1] = 64 thing_y[1] = 0 thing_sector[1] = 1
+    thing_kind[0] = 2035 thing_kind[1] = 2035
+    monster_hp[0] = spawn_health(2035) monster_hp[1] = spawn_health(2035)
+    reset_enemies()
+    alert_monster(0)
+    fire_weapon() finish_cycle()
+    if alert_count || monster_hp[0] != 10 || health != 100 { fail("barrel hit") }
+    ceiling_z[1] = 0
+    fire_weapon() finish_cycle()
+    if monster_hp[0] != -1 || monster_hp[1] != 20 || health != 52 { fail("barrel cover") }
+    ceiling_z[1] = 92
+    monster_hp[0] = 20
+    hit_monster(0, 20)
+    if monster_hp[1] != -1 || fall_count != 2 || health != 4 { fail("barrel chain") }
+    fall_count = 0
+}
+
 func check_launchers() {
     reset_inventory()
     camera_x = -64 camera_y = 0 heading = 0
@@ -1097,6 +1119,7 @@ func main() {
     check_shotgun()
     check_drops()
     check_burst_and_melee()
+    check_barrels()
     check_launchers()
     check_bolts()
     check_enemies()
