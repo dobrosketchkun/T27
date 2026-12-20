@@ -55,6 +55,32 @@ func snapshot_player() {
     }
 }
 
+// Active lamps use the high part of the saved light word so old slots
+// with plain brightness still load. Time is relative to the saved tic.
+func snapshot_lights() {
+    if game_mode == 0 { snapshot_words(light, sector_count) return }
+    var i = 0
+    while i < sector_count {
+        var value = light[i]
+        if restoring == 0 && lamp_at[i] {
+            let wait = clipped(lamp_at[i] - lamp_clock, 1, 65)
+            let state = wait + 128 * lamp_rising[i]
+            value = value + 512 * (lamp_min[i] + 512 * (lamp_max[i] + 512 * state))
+        }
+        let word_value = snapshot_value(value)
+        if restoring {
+            light[i] = modulo(word_value, 512)
+            if lamp_at[i] && word_value >= 134217728 {
+                lamp_min[i] = modulo(divide(word_value, 512), 512)
+                lamp_max[i] = modulo(divide(word_value, 262144), 512)
+                lamp_rising[i] = modulo(divide(word_value, 17179869184), 2)
+                lamp_at[i] = clipped(modulo(divide(word_value, 134217728), 128), 1, 65)
+            }
+        }
+        i = i + 1
+    }
+}
+
 func snapshot_level() {
     snapshot_words(edge_action, edge_count)
     // Only the third character of each upper, lower or middle texture
@@ -126,7 +152,7 @@ func snapshot_level() {
     }
 
     snapshot_words(flat_names, sector_count * 16)
-    snapshot_words(light, sector_count)
+    snapshot_lights()
     snapshot_words(floor_z, sector_count)
     snapshot_words(ceiling_z, sector_count)
     snapshot_words(lift_home, sector_count)
@@ -366,6 +392,15 @@ func load_checkpoint() {
     snapshot_exploration()
     if game_mode { snapshot_flight() snapshot_returns() snapshot_hand() snapshot_actors() }
     restoring = 0
+    if game_mode {
+        lamp_clock = divide(saved_elapsed * 35, 1000)
+        var n = 0
+        while n < lamp_count {
+            let id = lamp_id[n]
+            lamp_at[id] = lamp_at[id] + lamp_clock
+            n = n + 1
+        }
+    }
     // Rebuild the floor and door work lists.
     // The relative lift clock preserves time remaining at the bottom.
     var i = 0

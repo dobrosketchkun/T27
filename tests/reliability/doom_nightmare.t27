@@ -24,8 +24,9 @@ func main() {
     open_wad() index_maps() load_palette()
     game_mode = 1 chosen_skill = 4 chosen_map = 0 chosen_difficulty = 4
     begin_episode()
-    let first = play_random()
-    if have_bytes && (first != 8 || play_random() != 109 || play_random() != 220) { fail("game bytes") }
+    // The Hangar's random flash consumes the first roll during setup.
+    if have_bytes && (game_index != 1 || game_bytes[1] != 8 || lamp_at[30] != 1 ||
+       play_random() != 109 || play_random() != 220) { fail("game bytes") }
     var i = 0
     while i < thing_count && thing_kind[i] != 3004 && thing_kind[i] != 9 { i = i + 1 }
     if i >= thing_count { fail("guard") }

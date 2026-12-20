@@ -201,6 +201,7 @@ func main() {
         if message_due && stamp >= message_due {
             message_due = 0 exit_message = 0 door_key_needed = -1 changed = 1
         }
+        if game_mode { advance_lamps(level_tic(stamp)) }
         if death_due && advance_deaths(stamp) { changed = 1 }
         if menu_page { paint_menu() continue }
         if next_return && check_returns(stamp) { changed = 1 }

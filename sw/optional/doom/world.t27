@@ -1,12 +1,8 @@
-// Visual effects share one time sample per picture. They never change
-// the light levels used by switches or the flat names stored in a save.
+// Surface translations share the level clock and leave flat names intact.
 var surface_due = 0
 var surface_visible = 0
-var world_tic = 0
 var surface_tic = 0
 var world_frame = 0
-var light_frame[MAX_SECTORS]
-var frame_light[MAX_SECTORS]
 var ui_images[MAX_LUMPS]
 var liquid_first[MAX_LUMPS]
 var liquid_count[MAX_LUMPS]
@@ -120,36 +116,103 @@ func scene_tile(id, index) -> word {
     return frame_tile[id]
 }
 
-// Approximate glow, fire and flashes at the guest's refresh cadence.
-// Synchronized strobes share a phase. The other effects use sector offsets.
-func scene_light(i) -> word {
-    if game_mode == 0 || frozen { return light[i] }
-    if light_frame[i] == world_frame { return frame_light[i] }
-    light_frame[i] = world_frame
-    let base = light[i]
-    let k = sector_special[i]
-    var dim = 0
-    if k == 8 {
-        let wave = modulo(world_tic, 8)
-        dim = wave * 12
-        if wave > 4 { dim = (8 - wave) * 12 }
-    } else if k == 1 || k == 17 {
-        let seed = modulo(world_tic * 37 + i * 13, 67)
-        if k == 1 && seed < 13 { dim = 80 }
-        if k == 17 { dim = modulo(seed, 4) * 12 }
-    } else if k == 2 || k == 3 || k == 4 || k == 12 || k == 13 {
-        var phase = world_tic
-        if k < 12 { phase = phase + i }
-        var period = 2
-        if k == 3 || k == 12 { period = 4 }
-        if modulo(phase, period) { dim = 96 }
-    } else {
-        frame_light[i] = base
-        return base
+// p_lights.c. Keep timers in level tics. An unseen sector advances in
+// the same order and consumes the same random rolls as a visible one.
+var lamp_id[MAX_SECTORS]
+var lamp_count = 0
+var lamp_clock = 0
+var lamp_at[MAX_SECTORS]
+var lamp_min[MAX_SECTORS]
+var lamp_max[MAX_SECTORS]
+var lamp_rising[MAX_SECTORS]
+
+func flash_wait() -> word { return 1 + 64 * modulo(divide(play_random(), 64), 2) }
+
+func init_lamps() {
+    lamp_count = 0 lamp_clock = 0
+    var i = 0
+    while i < sector_count {
+        let k = sector_special[i]
+        lamp_at[i] = 0 lamp_min[i] = light[i] lamp_max[i] = light[i] lamp_rising[i] = 0
+        if k == 1 || k == 2 || k == 3 || k == 4 || k == 8 || k == 12 || k == 13 || k == 17 {
+            lamp_id[lamp_count] = i lamp_count = lamp_count + 1
+        }
+        i = i + 1
     }
-    surface_visible = 1
-    frame_light[i] = clipped(base - dim, 0, 255)
-    return frame_light[i]
+    if lamp_count == 0 { return }
+    i = 0
+    while i < edge_count {
+        let right = edge_side[i * 2] let left = edge_side[i * 2 + 1]
+        if right < side_count && left < side_count {
+            let a = side_sector[right] let b = side_sector[left]
+            if light[b] < lamp_min[a] { lamp_min[a] = light[b] }
+            if light[a] < lamp_min[b] { lamp_min[b] = light[a] }
+        }
+        i = i + 1
+    }
+    i = 0
+    while i < lamp_count {
+        let id = lamp_id[i] let kind = sector_special[id]
+        lamp_at[id] = 1
+        if kind == 1 { lamp_at[id] = flash_wait() }
+        else if kind == 17 { lamp_min[id] = lamp_min[id] + 16 lamp_at[id] = 4 }
+        else if kind != 8 {
+            if lamp_min[id] == light[id] { lamp_min[id] = 0 }
+            if kind < 12 { lamp_at[id] = 1 + modulo(play_random(), 8) }
+        }
+        i = i + 1
+    }
+}
+
+func lamp_step(i) -> word {
+    let kind = sector_special[i]
+    let low = lamp_min[i] let high = lamp_max[i]
+    if kind == 8 {
+        if lamp_rising[i] {
+            if light[i] + 8 >= high { lamp_rising[i] = 0 }
+            else { light[i] = light[i] + 8 }
+        } else {
+            if light[i] - 8 <= low { lamp_rising[i] = 1 }
+            else { light[i] = light[i] - 8 }
+        }
+        return 1
+    }
+    if kind == 17 {
+        let amount = modulo(play_random(), 4) * 16
+        if light[i] - amount < low { light[i] = low }
+        else { light[i] = high - amount }
+        return 4
+    }
+    if kind == 1 {
+        if light[i] == high {
+            light[i] = low
+            return 1 + modulo(play_random(), 8)
+        }
+        light[i] = high
+        return flash_wait()
+    }
+    if light[i] == low { light[i] = high return 5 }
+    light[i] = low
+    if kind == 3 || kind == 12 { return 35 }
+    return 15
+}
+
+func advance_lamps(tic) {
+    if lamp_count == 0 || frozen { return }
+    while lamp_clock < tic {
+        lamp_clock = lamp_clock + 1
+        var n = 0
+        while n < lamp_count {
+            let i = lamp_id[n]
+            if lamp_at[i] <= lamp_clock { lamp_at[i] = lamp_clock + lamp_step(i) }
+            n = n + 1
+        }
+    }
+}
+
+func scene_light(i) -> word {
+    if game_mode && frozen == 0 && lamp_at[i] { surface_visible = 1 }
+    return light[i]
 }
 
 // The independent weapon flash changes the light of the world, but not
@@ -193,7 +256,7 @@ func wall_bias(i) -> word {
 func start_surfaces(stamp) {
     if game_mode { extra_light = gun_light() }
     surface_tic = level_tic(stamp)
-    world_tic = divide(stamp - clock_start, FRAME_MS)
+    if game_mode { advance_lamps(surface_tic) }
     world_frame = world_frame + 1
     surface_visible = 0 surface_due = 0
 }

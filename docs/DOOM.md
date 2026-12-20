@@ -559,8 +559,9 @@ and any remaining wait. Rising crushing floors stop eight units below
 the target ceiling.
 In the game, walls marked 48 scroll one texel per tic. Liquid surfaces
 and animated walls advance every eight tics, including the fire, slime,
-blood, rock and fountain sequences present in the IWAD. Sectors can glow, flicker
-or flash. Visible effects schedule a new scene after at least 250 guest
+blood, rock and fountain sequences present in the IWAD. Sector lights use the neighboring minimum brightness and 35 Hz
+timers for glow, fire, flashing and synchronized or staggered strobes.
+The current brightness and time to the next change survive a save. Visible effects schedule a new scene after at least 250 guest
 milliseconds, leaving more time after an expensive frame. Weapon and
 enemy events take priority. The developer renderer uses static surfaces.
 The game samples the sky by viewing angle, with texture row 100 at the

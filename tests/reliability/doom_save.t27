@@ -14,6 +14,8 @@ func main() {
             while guard < thing_count && thing_kind[guard] != 3004 && thing_kind[guard] != 9 { guard = guard + 1 }
             if guard == thing_count { fail("guard missing") }
             damage_actor(guard, 999)
+            advance_lamps(3)
+            if lamp_count != 4 || lamp_at[64] != 36 { fail("initial strobe timer") }
             game_index = 187
             opening[1] = BLAZE + TOP_TICS + 32
             door_goal[1] = ceiling_z[1]
@@ -71,6 +73,7 @@ func main() {
                 let before_step = floor_z[3]
                 advance_floors(floor_due)
                 if floor_z[3] != before_step + 1 || floor_motion[2] != FAST_WAIT + 10 { fail("mover phase") }
+                if light[64] != lamp_min[64] || lamp_at[64] != lamp_clock + 33 { fail("strobe restore") }
                 if j < 2 && alert_count { fail("older saves have no active actors") }
                 if j >= 2 {
                     let actor = alert_id[0]
@@ -94,6 +97,8 @@ func main() {
                     while weapon_stage { advance_weapon(weapon_due) }
                     if ammo[0] != 49 { fail("pending shot repeated or lost") }
                 }
+                advance_lamps(lamp_clock + 33)
+                if light[64] != 255 { fail("strobe deadline") }
                 if j < 5 {
                     if barrel_count != 1 || barrel_frame[barrel_ids[0]] != j + 1 { fail("saved explosion phase") }
                 } else if barrel_count || barrel_due { fail("spent barrel restored") }

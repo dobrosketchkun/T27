@@ -133,20 +133,33 @@ func check_resources() {
 
 func check_surfaces() {
     game_mode = 1 frozen = 0 clock_start = 0
+    sector_count = 2 side_count = 2 edge_count = 1
+    edge_side[0] = 0 edge_side[1] = 1 side_sector[0] = 0 side_sector[1] = 1
     light[0] = 192 sector_special[0] = 8
+    light[1] = 128 sector_special[1] = 0
+    init_lamps()
     liquid_count[8] = 3 liquid_first[8] = 7 first_flat = 7
     start_surfaces(0)
     if scene_light(0) != 192 || scene_tile(0, 8) != 8 { fail("scene start") }
+    start_surfaces(200)
+    if scene_light(0) != 136 { fail("glow descent") }
+    start_surfaces(258)
+    if scene_light(0) != 144 { fail("glow reversal") }
     start_surfaces(1000)
-    if scene_light(0) != 144 || light[0] != 192 || scene_tile(0, 8) != 9 { fail("scene phase") }
+    if scene_tile(0, 8) != 9 { fail("liquid phase") }
     finish_surfaces(1000, 1400)
     if surface_due != 2200 { fail("scene recovery") }
-    sector_special[0] = 13 light[1] = 192 sector_special[1] = 13
-    start_surfaces(1250)
-    if scene_light(0) != 96 || scene_light(1) != 96 { fail("synchronized flash") }
-    frozen = 1
+    sector_special[0] = 13 sector_special[1] = 12 light[0] = 192 light[1] = 192
+    init_lamps()
+    start_surfaces(29)
+    if scene_light(0) || scene_light(1) { fail("synchronized flash") }
+    start_surfaces(458)
+    if scene_light(0) != 192 || scene_light(1) { fail("fast strobe") }
+    frozen = 1 start_surfaces(1000)
     if scene_light(0) != 192 { fail("frozen light") }
-    game_mode = 0 frozen = 0
+    frozen = 0 start_surfaces(1029)
+    if scene_light(0) != 192 || scene_light(1) != 192 { fail("slow strobe") }
+    game_mode = 0 lamp_count = 0
     sector_special[0] = 0 sector_special[1] = 0 liquid_count[8] = 0 first_flat = 0
     start_surfaces(1500) finish_surfaces(1500, 1600)
     if surface_due { fail("static scene wakeup") }

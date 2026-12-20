@@ -168,6 +168,7 @@ func enter_map(which) {
     }
     load_geometry(base)
     load_reject(base)
+    if game_mode { init_lamps() }
 }
 
 func check_maps() {
