@@ -688,7 +688,8 @@ def benchmark_frames(rom, disk):
     out = do.BUILD / "frame-result.timg"
     bench.write_bytes(mkimage.install(disk.read_bytes(), "bench", program, True))
     run = subprocess.run([str(do.FAST_GUI), "--rom", str(rom), "--disk", str(bench),
-                          "--disk-out", str(out), "--frames", "1150", "--input-trace",
+                          "--disk-out", str(out), "--steps", "100000", "--time", "now",
+                          "--frames", "3900", "--input-trace",
                           "--screenshot", str(do.BUILD / "frame.ppm")],
                          input=b" bench\n", capture_output=True, timeout=180, check=True)
     (do.BUILD / "frame.log").write_bytes(run.stderr)

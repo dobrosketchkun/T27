@@ -923,7 +923,8 @@ does not test the sound of the MIDI device or speakers.
 & $python tests/reliability/doom_viewer.py --render-check
 ```
 
-The `--frame-bench` test warms the texture cache, turns through 16 headings
+The `--frame-bench` test uses the interactive GUI budget of 100,000 guest
+instructions per turn. It warms the texture cache, turns through 16 headings
 in Hangar at each of two window sizes and checks sampled surface pixels.
 It prints guest milliseconds for rendering, composition and presentation.
 The game is frozen during these turns. A third batch runs 16 live frames
