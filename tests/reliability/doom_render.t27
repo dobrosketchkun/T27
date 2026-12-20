@@ -1,4 +1,4 @@
-// Rotate through four views at each Episode 1 player start. Textures
+// Rotate through four views at each start in one episode. Textures
 // stay cached between turns and maps as they do in the desktop guest.
 func main() {
     open_wad()
@@ -7,11 +7,13 @@ func main() {
     canvas = alloc(VIEW_W * VIEW_H * 3)
     frozen = 1
     var name[5]
-    copy_line(name, "E1M1", 5)
+    arg(1, name, 5)
+    let verify = name[0]
+    if verify == 0 { copy_line(name, "E1M1", 5) }
     while name[3] <= 57 {
         var i = 0
         while i < map_count && named(maps[i], name) == 0 { i = i + 1 }
-        if i == map_count { fail("missing Episode 1 map") }
+        if i == map_count { fail("missing render map") }
         load_map(i)
         reset_camera()
         puts(level_name)
@@ -20,7 +22,15 @@ func main() {
             let before = ticks()
             draw_preview()
             let elapsed = ticks() - before
-            space() putnum(elapsed)
+            space()
+            if verify {
+                // Fold every pixel using the guest's 27-trit wraparound.
+                var p = canvas
+                let end = canvas + VIEW_W * VIEW_H * 3
+                var sum = 0
+                while p < end { sum = sum * 31 + @p p = p + 3 }
+                putnum(sum)
+            } else { putnum(elapsed) }
             heading = modulo(heading + 4, 16)
             turn = turn + 1
         }

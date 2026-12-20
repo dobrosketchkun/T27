@@ -328,19 +328,20 @@ def check_anomaly(rom, disk, palette):
     check_ending("anomaly", "B050 S038")
 
 
-def run_fixture(rom, disk, label, extra=()):
+def run_fixture(rom, disk, label, extra=(), *, argument=None):
     from doom_motion import compile_fixture
 
     if label in ("campaign", "finales", "shores", "inferno", "flesh"):
         replay = Path(__file__).with_name("doom_replay.t27").read_text()
         extra = [*extra, ("replay.t27", replay)]
     program = compile_fixture(Path(__file__).with_name(f"doom_{label}.t27"), extra)
+    command = f"{label} {argument}" if argument else label
     fixture = disk.with_name(f"{label}.timg")
     fixture.write_bytes(mkimage.install(disk.read_bytes(), label, program, True))
     result = subprocess.run([str(do.FAST_CLI), "--rom", str(rom), "--disk", str(fixture),
                              "--max-steps", "1000000000", "--stats"], capture_output=True,
-                            input=f" {label}\n exit\n".encode(), timeout=300, check=True)
-    (do.BUILD / f"{label}-cli.log").write_bytes(result.stdout + result.stderr)
+                            input=f" {command}\n exit\n".encode(), timeout=300, check=True)
+    (do.BUILD / f"{command.replace(' ', '-')}-cli.log").write_bytes(result.stdout + result.stderr)
     assert f"{label} passed".encode() in result.stdout.splitlines(), result.stdout
     assert b"died:" not in result.stdout and b"bye" in result.stdout.splitlines(), result.stdout
     steps = re.search(rb"(\d+) instructions", result.stderr)
@@ -609,6 +610,20 @@ def check_finale_screen(rom, disk, palette, name):
                 at=(128, 90), size=(16, 1)) == ["Episode complete"], name
 
 
+def check_views(rom, disk):
+    """Compare all four headings at every start against the classic IWAD baseline."""
+    baseline = Path(__file__).with_name("doom_views.txt").read_text().splitlines()
+    assert len(baseline) == 36
+    for episode in range(1, 5):
+        output = run_fixture(rom, disk, "render", argument=f"E{episode}M1")
+        rows = [line for line in output.decode().splitlines() if line.startswith(f"E{episode}M")]
+        assert len(rows) == 9, rows
+        for index, row in enumerate(rows):
+            expected = baseline[9 * (episode - 1) + index]
+            assert row == expected, (expected, row)
+    print("ok 144 starting views", flush=True)
+
+
 def benchmark_views(rom, disk):
     output = run_fixture(rom, disk, "render")
     rows = re.findall(rb"^E1M[1-9](?: \d+){4}$", output, re.MULTILINE)
@@ -805,6 +820,7 @@ def main():
     parser.add_argument("--enemies", action="store_true", help="test E2M5 damage, death and restart")
     parser.add_argument("--weapons", action="store_true", help="test drops and weapon selection on E2M5")
     parser.add_argument("--teleport", action="store_true", help="compare E2M1 teleport with its destination")
+    parser.add_argument("--render-check", action="store_true", help="compare 144 classic IWAD view checksums")
     parser.add_argument("--render-bench", action="store_true", help="measure 36 Episode 1 first-person views")
     parser.add_argument("--flesh", action="store_true", help="play all nine episode four maps on the headless guest")
     parser.add_argument("--inferno", action="store_true", help="play all nine episode three maps on the headless guest")
@@ -842,6 +858,8 @@ def main():
     assert doom.check_ok(output) and rows == [" ".join(map(str, row)) for row in expected], output
     print("ok", len(rows), "maps and starting sectors", flush=True)
     check_errors(rom, disk, raw)
+    if args.render_check:
+        check_views(rom, disk)
     if args.render_bench:
         benchmark_views(rom, disk)
     if args.finales:
