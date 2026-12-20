@@ -1,0 +1,51 @@
+func check_strip(i, rows) {
+    var y = 0
+    while y < 400 {
+        var x = 0
+        while x < 4 {
+            let pixel_offset = y * 640 + i * 4 + x
+            var expected = pixel_offset - rows * 640
+            if y < rows { expected = 1000000 + pixel_offset }
+            if @(melt_pixels + pixel_offset * 3) != expected { fail("melt strip") }
+            x = x + 1
+        }
+        y = y + 1
+    }
+}
+
+func main() {
+    panel_pixels = alloc(640 * 400 * 3)
+    var p = 0
+    while p < 640 * 400 { @(panel_pixels + p * 3) = p p = p + 1 }
+    capture_transition()
+    if melt_pending { fail("startup wipe") }
+    in_level = 1 capture_transition()
+    if melt_pending == 0 { fail("level wipe") }
+    p = 0
+    while p < 640 * 400 { @(panel_pixels + p * 3) = 1000000 + p p = p + 1 }
+    have_bytes = 1 game_index = 111
+    clear_patch(game_bytes, 256, 1)
+    game_bytes[1] = 0
+    start_melt()
+    if visual_index != 64 || game_index != 111 { fail("visual random stream") }
+    melt_y[159] = -15
+    melt_step(1) check_strip(0, 2) check_strip(159, 0)
+    melt_step(4) check_strip(0, 62) check_strip(159, 0)
+    melt_step(11) check_strip(0, 238) check_strip(159, 2)
+    if melt_step(11) == 0 { fail("unfinished strips") }
+    check_strip(0, 400)
+    if melt_step(15) { fail("melt duration") }
+    check_strip(159, 400)
+    melt_pending = 0 menu_page = PAUSE_MENU capture_transition()
+    if melt_pending { fail("menu wipe") }
+    menu_page = LEVEL_MENU capture_transition()
+    if melt_pending == 0 { fail("results wipe") }
+    melt_pending = 0 menu_page = ENTERING capture_transition()
+    if melt_pending { fail("entering wipe") }
+    menu_page = 0 in_level = 1 capture_transition()
+    clock_start = ticks() weapon_due = clock_start + 50
+    let old_clock = clock_start
+    shift_deadlines(1200)
+    if clock_start != old_clock + 1200 || weapon_due != clock_start + 50 { fail("wipe duration") }
+    puts("melt passed\n") exit(0)
+}

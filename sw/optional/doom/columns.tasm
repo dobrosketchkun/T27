@@ -332,3 +332,36 @@ expand_row:
         addi a2, a2, 3
         addi a3, a3, -1
         br3 a3, patch_done, patch_done, expand_row
+
+; Move one strip down from the bottom to preserve overlapping pixels,
+; then reveal the new image in the gap. Both passes run bottom up.
+; a0 output, a1 old source, a2 old rows, a3 new source, a4 new rows.
+melt_strip:
+        li t4, 1920
+        br3 a2, melt_reveal, melt_reveal, melt_move
+melt_move:
+        ldw t0, a1, 0
+        ldw t1, a1, 3
+        ldw t2, a1, 6
+        ldw t3, a1, 9
+        stw t0, a0, 0
+        stw t1, a0, 3
+        stw t2, a0, 6
+        stw t3, a0, 9
+        sub a0, a0, t4
+        sub a1, a1, t4
+        addi a2, a2, -1
+        br3 a2, melt_reveal, melt_reveal, melt_move
+melt_reveal:
+        ldw t0, a3, 0
+        ldw t1, a3, 3
+        ldw t2, a3, 6
+        ldw t3, a3, 9
+        stw t0, a0, 0
+        stw t1, a0, 3
+        stw t2, a0, 6
+        stw t3, a0, 9
+        sub a0, a0, t4
+        sub a3, a3, t4
+        addi a4, a4, -1
+        br3 a4, patch_done, patch_done, melt_reveal

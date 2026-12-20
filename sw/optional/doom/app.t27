@@ -74,8 +74,7 @@ func open_menu(page) {
 
 // Deadlines are absolute guest times. Lift travel uses its own elapsed
 // time, which stops naturally while the menu owns the event loop.
-func resume_game() {
-    let elapsed = ticks() - paused_at
+func shift_deadlines(elapsed) {
     clock_start = clock_start + elapsed
     if demo_active { demo_due = demo_due + elapsed }
     pause_barrels(elapsed)
@@ -92,6 +91,10 @@ func resume_game() {
     if crusher_due { crusher_due = crusher_due + elapsed }
     if door_due { door_due = door_due + elapsed }
     if message_due { message_due = message_due + elapsed }
+}
+
+func resume_game() {
+    shift_deadlines(ticks() - paused_at)
     menu_page = 0
     if velocity_x || velocity_y || fall_height { start_motion(ticks()) }
 }

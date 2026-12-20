@@ -259,9 +259,11 @@ func locate_panel() {
         fill(0, 0, client_w, client_h, rgb(-364, -364, -364))
     }
     if panel_pixels == 0 { panel_pixels = alloc(640 * 400 * 3) }
+    capture_transition()
 }
 
 func show_panel() {
+    if melt_pending { run_melt() }
     upload_panel(0, 0, VIEW_W, VIEW_H, panel_pixels)
     present()
 }

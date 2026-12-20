@@ -102,6 +102,11 @@ Answer confirmation prompts with Y or N. Use Space or Ctrl to finish
 the running tally, then press again to show the next map. After four
 seconds or another press, the level begins.
 
+Changes between title pages, play, level results and finales use the
+[original melt](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/f_wipe.c).
+The guest shifts adjacent pairs of source columns on a 35 Hz clock and
+pauses gameplay deadlines while the image changes.
+
 Episode endings use the [original finale sequence](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/f_finale.c).
 To include the English story screens, put id's
 [d_englsh.h](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/d_englsh.h)

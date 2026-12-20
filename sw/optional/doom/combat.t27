@@ -379,7 +379,7 @@ var game_bytes[256]
 var game_index = 0
 var have_bytes = -1
 
-func play_random() -> word {
+func load_random_table() {
     if have_bytes < 0 {
         have_bytes = 0
         let fd = open("/apps/doom.rnd", OPEN_READ)
@@ -388,6 +388,10 @@ func play_random() -> word {
             close(fd)
         }
     }
+}
+
+func play_random() -> word {
+    if have_bytes < 0 { load_random_table() }
     if have_bytes == 0 { return modulo(random_word(), 256) }
     game_index = modulo(game_index + 1, 256)
     return game_bytes[game_index]
