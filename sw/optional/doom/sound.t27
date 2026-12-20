@@ -26,8 +26,7 @@ func sound(name) {
 
 // S_AdjustSoundParams. Prefix the usual name with an optional position
 // packet so the mixer can replace a voice from the same origin.
-func positional_sound(name, id, x, y) {
-    if effects_enabled == 0 || sound_link == 0 || modem_state_raw() != 1 { return }
+func send_position(command, id, x, y) -> word {
     let dx = x - camera_x let dy = y - camera_y
     let distance = approx_distance(dx, dy)
     var gain = 127 var separation = 128
@@ -35,20 +34,91 @@ func positional_sound(name, id, x, y) {
         let scale = clipped(1200 - distance, 0, 1040)
         gain = divide(127 * scale, 1040)
         if level_name[3] == 56 { gain = 15 + divide(112 * scale, 1040) }
-        if gain == 0 { return }
+        if gain == 0 && command == 254 { return 0 }
     }
     if dx || dy {
         let angle = point_angle(dx, dy) - heading * 64 - fine_angle
         separation = clipped(128 - 96 * bob_axis(angle - 256) / 1024, 0, 255)
     }
     var packet[8]
-    packet[0] = 254 packet[1] = modulo(id, 256) packet[2] = divide(id, 256)
+    packet[0] = command packet[1] = modulo(id, 256) packet[2] = divide(id, 256)
     packet[3] = separation packet[4] = gain
     packet[5] = 0 packet[6] = 0 packet[7] = 0
     if modem_send_raw(packet, 8) != 8 {
-        sound_link = 0 modem_hangup_raw() return
+        sound_link = 0 modem_hangup_raw() return 0
     }
+    return gain
+}
+
+// Track only origins whose DMX samples can still be playing. The mixer
+// ignores updates for voices that have already finished or been replaced.
+const TRACKED_SOUNDS = 64
+var voice_id[TRACKED_SOUNDS]
+var voice_x[TRACKED_SOUNDS]
+var voice_y[TRACKED_SOUNDS]
+var voice_end[TRACKED_SOUNDS]
+var voice_count = 0
+var voice_serial = 0
+var listener_x = 0 var listener_y = 0 var listener_angle = 0
+
+func effect_duration(name) -> word {
+    var key[9]
+    clear_patch(key, 9, 0) copy_line(key, name, 9)
+    let index = exact_resource(key)
+    if index < 0 || lump_size(index) < 8 { return 0 }
+    if sound_ms[index] { return sound_ms[index] }
+    var header[8]
+    unpack_range(u32(lump(index)), 8, header)
+    let rate = u16(header + 6) let count = u32(header + 12)
+    if u16(header) != 3 || rate < 4000 || rate > 48000 || count <= 32 ||
+       count > lump_size(index) - 8 || count > rate * 5 { return 0 }
+    sound_ms[index] = divide((count - 32) * 1000 + rate - 1, rate)
+    return sound_ms[index]
+}
+
+func positional_sound(name, id, x, y) {
+    if effects_enabled == 0 || sound_link == 0 || modem_state_raw() != 1 { return }
+    if id == 0 {
+        voice_serial = modulo(voice_serial + 1, 32768)
+        id = 32768 + voice_serial
+    }
+    if send_position(254, id, x, y) == 0 { return }
     sound(name)
+    let duration = effect_duration(name)
+    if duration == 0 { return }
+    let now = ticks()
+    var n = 0 var slot = voice_count
+    while n < voice_count {
+        if voice_id[n] == id { slot = n break }
+        if voice_end[n] <= now { slot = n }
+        n = n + 1
+    }
+    if slot == TRACKED_SOUNDS { return }
+    if slot == voice_count { voice_count = voice_count + 1 }
+    voice_id[slot] = id voice_x[slot] = x voice_y[slot] = y voice_end[slot] = now + duration
+}
+
+func update_positions(stamp) {
+    if sound_link == 0 || voice_count == 0 || modem_state_raw() != 1 { return }
+    let angle = heading * 64 + fine_angle
+    let moved = camera_x != listener_x || camera_y != listener_y || angle != listener_angle
+    listener_x = camera_x listener_y = camera_y listener_angle = angle
+    var slot = 0 var kept = 0
+    while slot < voice_count {
+        let id = voice_id[slot]
+        if stamp < voice_end[slot] {
+            var x = voice_x[slot] var y = voice_y[slot]
+            if id <= thing_count { x = thing_x[id - 1] y = thing_y[id - 1] }
+            if moved || x != voice_x[slot] || y != voice_y[slot] {
+                if send_position(253, id, x, y) == 0 { slot = slot + 1 continue }
+            }
+            voice_id[kept] = id voice_end[kept] = voice_end[slot]
+            voice_x[kept] = x voice_y[kept] = y
+            kept = kept + 1
+        }
+        slot = slot + 1
+    }
+    voice_count = kept
 }
 
 func actor_sound(i, name) {

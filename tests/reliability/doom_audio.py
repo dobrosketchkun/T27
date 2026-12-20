@@ -64,6 +64,12 @@ def check_mixer(sounds):
     assert mixer.voices[1].left > mixer.voices[1].right
     mixer.start(b"DSPISTOL", 15, 2, 224)
     assert mixer.voices[1].right > mixer.voices[1].left
+    mixer.mix(8)
+    mixer.reposition(15, 2, 32, 127)
+    assert mixer.voices[1].position == 8 and mixer.voices[1].left > mixer.voices[1].right
+    mixer.reposition(15, 2, 32, 0)
+    mixer.reposition(15, 2, 128, 127)
+    assert [v.origin for v in mixer.voices] == [4, 3]
     mixer.mix(6 * doom_mix.RATE)
     assert not mixer.voices and not any(mixer.mix(8))
     # A short synthetic peak should saturate without wrapping.
@@ -97,7 +103,13 @@ def main():
     disk.write_bytes(mkimage.install(disk.read_bytes(), "audio", program, True))
     received = threading.Event()
 
+    updates = []
+
     class Capture(doom_mix.Mixer):
+        def reposition(self, volume, origin, separation, gain):
+            super().reposition(volume, origin, separation, gain)
+            updates.append((origin, separation, gain))
+
         def start(self, *args):
             super().start(*args)
             if len(self.voices) == 3:
@@ -121,11 +133,13 @@ def main():
                               "--max-steps", "100000000"], input=f" audio {port}\n exit\n".encode(),
                              capture_output=True, timeout=60, check=True)
         assert b"audio passed" in run.stdout and received.wait(2), run.stdout
+        assert ready.wait(2), 'incomplete MIDI stream'
         centre, left, right = mixer.voices
         assert centre.samples == doom_mix.samples(shot)
         assert left.origin == 1 and left.left > left.right
-        assert right.origin == 502 and right.left < right.right < left.left
-        assert ready.wait(2), "incomplete MIDI stream"
+        assert right.origin == 502 and right.right < right.left < left.left
+        assert [origin for origin, _, _ in updates] == [1, 1, 502], updates
+        assert updates[0][1] > 128 and updates[1][1] < 128 and updates[2][1] < 128
         events, duration = tracks[0]
         assert f"{len(events)} {duration}".encode() in run.stdout.splitlines()
         assert any(msg & 0xf0 == 0x90 for _, msg in events)

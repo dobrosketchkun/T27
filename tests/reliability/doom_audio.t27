@@ -1,6 +1,7 @@
 func main() {
     var port[16]
     arg(1, port, 16)
+    open_wad() index_maps() index_resources()
     start_sound(number_of(port))
     let deadline = ticks() + 3000
     while modem_state_raw() != 1 {
@@ -13,7 +14,14 @@ func main() {
     positional_sound("DSPISTOL", 1, 0, 100)
     positional_sound("DSPISTOL", 502, 0, -680)
     positional_sound("DSPISTOL", 503, 0, 1250)
-    open_wad() index_maps()
+    if voice_count != 2 { fail("tracked sound count") }
+    let moment = ticks()
+    thing_count = 1 thing_x[0] = 0 thing_y[0] = -100
+    update_positions(moment)
+    turn_mouse(512)
+    update_positions(moment)
+    update_positions(moment + 5001)
+    if voice_count { fail("expired sound") }
     copy_line(level_name, "E1M8", 5)
     music_enabled = 1
     update_music()

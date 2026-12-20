@@ -77,6 +77,7 @@ func lump_size(index) -> word { return u32(lump(index) + 12) }
 // Prepend entries in directory order so a later duplicate still wins.
 // Store index + 1 to leave zero as the end of a chain.
 const RESOURCE_BUCKETS = 1021
+var sound_ms[MAX_LUMPS]
 var resource_next[MAX_LUMPS]
 var resource_head[RESOURCE_BUCKETS]
 

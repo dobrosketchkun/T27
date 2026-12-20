@@ -73,6 +73,9 @@ def serve(listener, sounds, play, stop, midi, mixer):
                     elif packet[0] == 255:
                         if midi:
                             midi(packet)
+                    elif packet[0] == 253:
+                        if mixer:
+                            mixer.reposition(volume, *struct.unpack_from("<HBB", packet, 1))
                     elif packet[0] == 254:
                         spatial = struct.unpack_from("<HBB", packet, 1)
                     else:

@@ -32,8 +32,9 @@ DMX samples in memory and listens on a temporary loopback port. The
 guest sends effect names over the modem. The Windows PCM mixer plays
 three simultaneous voices at 11,025 Hz, using the original channel
 priorities for common effects. Monster attacks, wakeup calls, deaths and
-explosions use distance and stereo separation at the start of playback.
-The mix doesn't track moving sources after a sound starts.
+explosions use distance and stereo separation. Moving or turning updates
+active voices without restarting the sample. The guest tracks up to 64
+recent sound origins for the duration of their WAD samples.
 
 For music the guest selects a track, parses the MUS events and sends
 timestamped MIDI messages over the same connection. The launcher loops

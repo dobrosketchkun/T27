@@ -54,13 +54,31 @@ class Mixer:
         self.voices = []
         self.lock = Lock()
 
-    def start(self, name, volume, origin=0, separation=128, gain=127):
-        if not volume or not gain or name not in self.sounds:
-            return
+    @staticmethod
+    def levels(volume, separation, gain):
         level = min(127, gain) * min(15, volume) // 15
         # Quadratic pan law in i_sound.c, with a centre separation of 128.
         left = level - ((level * (separation + 1)**2) >> 16)
         right = level - ((level * (separation - 256)**2) >> 16)
+        return left, right
+
+    def reposition(self, volume, origin, separation, gain):
+        """Change an existing voice without rewinding or reviving it."""
+        if not origin:
+            return
+        with self.lock:
+            for voice in self.voices:
+                if voice.origin == origin:
+                    if not gain:
+                        self.voices.remove(voice)
+                    else:
+                        voice.left, voice.right = self.levels(volume, separation, gain)
+                    break
+
+    def start(self, name, volume, origin=0, separation=128, gain=127):
+        if not volume or not gain or name not in self.sounds:
+            return
+        left, right = self.levels(volume, separation, gain)
         priority = PRIORITY.get(name, 70)
         voice = Voice(origin, priority, self.sounds[name], left, right)
         with self.lock:
