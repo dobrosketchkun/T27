@@ -1,6 +1,6 @@
 // Versioned guest-word file. The launcher keeps separate disks per IWAD.
 // The checksum detects incomplete or corrupted files, not hostile edits.
-const SLOT_VERSION = 1
+const SLOT_VERSION = 2
 const SLOT_HEADER = 6
 
 func slot_sum(which, count) -> word {
@@ -17,7 +17,9 @@ func store_slot() -> word {
     let count = (saved_cursor - saved_data) / 3
     var header[SLOT_HEADER]
     header[0] = 270027 header[1] = SLOT_VERSION header[2] = wad_size
-    header[3] = saved_map header[4] = count header[5] = slot_sum(saved_map, count)
+    // The checksum covers both the map and the placement mask.
+    header[3] = saved_map * 8 + saved_skill
+    header[4] = count header[5] = slot_sum(header[3], count)
     let temp = "/apps/doom.tmp"
     let fd = open(temp, OPEN_WRITE)
     if fd < 0 { return 0 }
@@ -48,14 +50,24 @@ func read_slot(fd, dest, count) -> word {
 func decode_slot(fd) -> word {
     var header[SLOT_HEADER]
     if read_slot(fd, header, SLOT_HEADER) < 0 || header[0] != 270027 ||
-       header[1] != SLOT_VERSION || header[2] != wad_size { return 0 }
-    let which = header[3] let count = header[4]
+       (header[1] != 1 && header[1] != SLOT_VERSION) || header[2] != wad_size { return 0 }
+    var which = header[3] let count = header[4]
+    var mask = 2
+    if header[1] == SLOT_VERSION {
+        if which < 0 { return 0 }
+        mask = modulo(which, 8)
+        if mask != 1 && mask != 2 && mask != 4 { return 0 }
+        which = divide(which, 8)
+    }
     if which < 0 || which >= map_count || count < FIXED_WORDS || count > SLOT_LIMIT { return 0 }
     reserve_slot()
     var extra[1]
     if read_slot(fd, saved_data, count) < 0 || read(fd, extra, 1) != 0 ||
-       slot_sum(which, count) != header[5] { return 0 }
+       slot_sum(header[3], count) != header[5] { return 0 }
+    let original = skill_mask
+    skill_mask = mask
     load_map(which)
+    skill_mask = original
     if count != FIXED_WORDS + edge_count + side_count * 3 + thing_count * 6 + sector_count * 25 { return 0 }
     let angle = @(saved_data + 6) let weapon = @(saved_data + 21)
     if angle < 0 || angle >= 16 || weapon < 1 || weapon > 8 { return 0 }
@@ -68,7 +80,7 @@ func decode_slot(fd) -> word {
     }
     let bolt = saved_data + (count - 8) * 3
     if @bolt && (throws_bolt(@bolt) == 0 || (@(bolt + 12) == 0 && @(bolt + 15) == 0)) { return 0 }
-    saved_map = which
+    saved_map = which saved_skill = mask
     return 1
 }
 

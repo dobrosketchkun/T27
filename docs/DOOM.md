@@ -304,7 +304,9 @@ An unavailable destination leaves you on the current map.
 ## Scope and limits
 
 The textured view shows monsters, pickups and decorations using the
-single-player placements for medium difficulty. The angle from each
+single-player placement flags for easy, medium or hard. The developer
+viewer defaults to medium. Saves retain the chosen placements and
+version 1 checkpoints load on medium. The angle from each
 object to the camera determines its sprite rotation. Monsters and some
 items and decorations cycle through idle frames. The flat view hides
 sprites but keeps the same movement and pickup rules.

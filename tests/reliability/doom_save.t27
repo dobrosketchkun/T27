@@ -7,8 +7,9 @@ func main() {
     let status = open_slot()
     if same_line(mode, "bad") {
         if status != -1 || saved_map >= 0 { fail("invalid slot accepted") }
-    } else if same_line(mode, "save") {
+    } else if same_line(mode, "save") || same_line(mode, "medium") {
         if status != 0 { fail("unexpected save") }
+        if same_line(mode, "save") { skill_mask = 4 }
         load_map(1)
         fit_map() reset_camera()
         give_weapon(2001)
@@ -19,6 +20,16 @@ func main() {
         bolt_kind = 3001 bolt_dx = 64 bolt_left = 7
         save_checkpoint()
         if same_line(exit_message, "Checkpoint saved    L Restore") == 0 { fail("writing save") }
+        if same_line(mode, "medium") {
+            // Version 1 encoded just the map and always loaded medium placements.
+            let count = (saved_cursor - saved_data) / 3
+            var old[6]
+            old[0] = 270027 old[1] = 1 old[2] = wad_size
+            old[3] = saved_map old[4] = count old[5] = slot_sum(saved_map, count)
+            let fd = open("/apps/doom.sav", OPEN_WRITE)
+            if fd < 0 || write(fd, old, 6) != 6 || write(fd, saved_data, count) != count ||
+               close(fd) < 0 || sync() < 0 { fail("legacy fixture") }
+        }
     } else {
         if status != 1 { fail("missing save") }
         load_map(0)
@@ -30,7 +41,9 @@ func main() {
         let before = ceiling_z[0]
         advance_crushers(100) advance_crushers(200)
         if ceiling_z[0] != before + 8 { fail("restored crusher direction") }
-        if current_map != 1 || weapons[0] == 0 || heading != 11 || health != 46 ||
+        var expected = 4
+        if same_line(mode, "legacy") { expected = 2 }
+        if skill_mask != expected || current_map != 1 || weapons[0] == 0 || heading != 11 || health != 46 ||
            bolt_kind != 3001 || bolt_dx != 64 || bolt_left != 7 { fail("restore") }
     }
     close(wad_fd)

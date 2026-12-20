@@ -120,6 +120,9 @@ func index_sprites() {
     }
 }
 
+// The three single-player placement masks in a classic THINGS record.
+var skill_mask = 2
+
 func collect_things(count) {
     index_sprites()
     invalidate_positions()
@@ -128,9 +131,8 @@ func collect_things(count) {
     while p < bytes_at + count * 30 {
         let kind = u16(p + 18)
         let flags = u16(p + 24)
-        // Medium difficulty, single player.
         if (kind == 14 || (kind <= 3006 && frame_name[kind])) &&
-           modulo(divide(flags, 2), 2) && modulo(divide(flags, 16), 2) == 0 {
+           modulo(divide(flags, skill_mask), 2) && modulo(divide(flags, 16), 2) == 0 {
             var slot = thing_count
             if kind == 14 {
                 marker_start = marker_start - 1

@@ -2,6 +2,7 @@
 // immutable map data from the same WAD before restoring mutable state.
 // No disk paths, texture cache pointers or absolute clock times are saved.
 var saved_map = -1
+var saved_skill = 2
 var saved_data = 0
 var saved_cursor = 0
 var restoring = 0
@@ -104,7 +105,7 @@ func snapshot_bolt() {
 func save_checkpoint() {
     if weapon_stage { exit_message = "Finish firing before saving" return }
     reserve_slot()
-    saved_map = current_map
+    saved_map = current_map saved_skill = skill_mask
     restoring = 0 saved_cursor = saved_data
     snapshot_player()
     snapshot_level()
@@ -115,6 +116,7 @@ func save_checkpoint() {
 
 func load_checkpoint() {
     if saved_map < 0 { exit_message = "No checkpoint this session" return }
+    skill_mask = saved_skill
     load_map(saved_map)
     fit_map()
     reset_camera()
