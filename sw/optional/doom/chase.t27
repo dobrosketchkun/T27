@@ -174,7 +174,7 @@ func actor_hurt(i) {
     if kind == 7 { enemy_pose[i] = 8 }
     enemy_pain[i] = 1 aiming[n] = 0 enemy_state[i] = PAIN_SOUND
     if kind == 16 { enemy_state[i] = 0 monster_pain_sound(i, kind) }
-    actor_delay(n, pain_duration(kind) * 1000 / 35)
+    actor_delay(n, actor_span(world_time(), pain_duration(kind)))
     update_warning()
 }
 

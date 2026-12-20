@@ -21,7 +21,7 @@ func add_round(kind, x, y, z, angle, slope) -> word {
     round_x[i] = x * 1024 round_y[i] = y * 1024 round_z[i] = z * 1024
     round_angle[i] = angle round_slope[i] = slope
     round_age[i] = 0 round_hit[i] = 0
-    if i == 0 { round_due = world_time() + 29 round_phase = 15 }
+    if i == 0 { round_due = tic_deadline(world_time(), 1) round_phase = 15 }
     round_count = i + 1
     return i
 }
@@ -239,6 +239,7 @@ func advance_rounds(now) {
             i = i - 1
             if tick_round(i) { remove_round(i) }
         }
+        if simulation_stamp { round_due = tic_deadline(round_due, 1) continue }
         round_phase = round_phase + 1000
         round_due = round_due + divide(round_phase, 35)
         round_phase = modulo(round_phase, 35)

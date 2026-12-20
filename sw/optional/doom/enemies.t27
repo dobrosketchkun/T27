@@ -54,7 +54,7 @@ func alert_monster(i) {
     alert_wait[alert_count] = 1000 + 300 * alert_count
     if game_mode {
         actor_start(i)
-        alert_wait[alert_count] = chase_delay(thing_kind[i]) * 1000 / 35
+        alert_wait[alert_count] = actor_span(world_time(), chase_delay(thing_kind[i]))
     }
     if reaction_until[i] {
         // A respawn starts with an 18-tic delay.
@@ -254,7 +254,7 @@ func advance_enemies(stamp) -> word {
             if alert_wait[slot] == 0 {
                 let sight = enemy_sight(i)
                 if enemy_state[i] == 0 { aiming[slot] = 0 }
-                alert_wait[slot] = actor_think(slot, i, sight) * 1000 / 35
+                alert_wait[slot] = actor_span(deadline, actor_think(slot, i, sight))
                 if moved_enemy { moved = 1 }
             }
             slot = slot + 1

@@ -12,6 +12,20 @@ func world_time() -> word {
     return ticks()
 }
 
+// Deadlines started between whole seconds must keep the level's
+// fractional phase. Rounding each duration adds a tic on some starts.
+func tic_deadline(start, duration) -> word {
+    if simulation_stamp {
+        return clock_start + divide((level_tic(start) + duration) * 1000 + 34, 35)
+    }
+    return start + divide(duration * 1000 + 34, 35)
+}
+
+func actor_span(start, duration) -> word {
+    if simulation_stamp { return tic_deadline(start, duration) - start }
+    return duration * 1000 / 35
+}
+
 func begin_frame() {
     bolts_changed = 0 actors_changed = 0 hands_changed = 0 shot_fired = 0
 }

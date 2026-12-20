@@ -17,7 +17,7 @@ var door_fraction = 0
 func schedule_door(now) {
     door_fraction = 0
     door_due = now + 100
-    if game_mode { door_due = now + 29 }
+    if game_mode { door_due = tic_deadline(now, 1) }
 }
 
 func door_mode(value) -> word {
@@ -142,6 +142,7 @@ func advance_doors(stamp, active) -> word {
     while door_count && stamp >= door_due {
         if door_step(0) { redraw = 1 }
         if door_count {
+            if simulation_stamp { door_due = tic_deadline(door_due, 1) continue }
             door_fraction = door_fraction + 4
             door_due = door_due + 28
             if door_fraction >= 7 { door_fraction = door_fraction - 7 door_due = door_due + 1 }

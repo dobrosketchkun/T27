@@ -119,5 +119,10 @@ func look_through(tic) {
 func look_for_player() {
     let now = world_time()
     if look_due && now < look_due { return }
-    look_through(level_tic(now))
+    // The first P_RunThinkers call decrements spawn tics while
+    // leveltime is still zero.
+    if simulation_stamp {
+        look_through(level_tic(now) + 1)
+        look_due = clock_start + divide(look_tic * 1000 + 34, 35)
+    } else { look_through(level_tic(now)) }
 }

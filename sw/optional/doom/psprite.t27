@@ -33,7 +33,7 @@ var hand_step = 0
 func bring_up(stamp) {
     hand_step = -15
     attack_clock = stamp
-    weapon_due = stamp + 29
+    weapon_due = tic_deadline(stamp, 1)
     if equipped == 8 { sound("DSSAWUP") }
 }
 
@@ -49,7 +49,7 @@ func equip_pending() {
     }
     hand_step = 1
     attack_clock = world_time()
-    weapon_due = attack_clock + 29
+    weapon_due = tic_deadline(attack_clock, 1)
 }
 
 func move_hand(stamp) -> word {
@@ -65,7 +65,7 @@ func move_hand(stamp) -> word {
         } else {
             var count = hand_step
             if count < 0 { count = 16 + count }
-            weapon_due = attack_clock + divide(count * 1000 + 34, 35)
+            weapon_due = tic_deadline(attack_clock, count)
         }
     }
     return 1
@@ -166,7 +166,7 @@ func launcher_state() {
     }
     if duration <= 0 { finish_attack() return }
     attack_tics = attack_tics + duration
-    weapon_due = attack_clock + divide(attack_tics * 1000 + 34, 35)
+    weapon_due = tic_deadline(attack_clock, attack_tics)
 }
 
 func hand_state() {
@@ -186,7 +186,7 @@ func hand_state() {
         finish_attack() return
     }
     attack_tics = attack_tics + duration - 48
-    weapon_due = attack_clock + divide(attack_tics * 1000 + 34, 35)
+    weapon_due = tic_deadline(attack_clock, attack_tics)
     if weapon_stage == 2 || equipped == 4 || equipped == 8 { hand_round() }
 }
 

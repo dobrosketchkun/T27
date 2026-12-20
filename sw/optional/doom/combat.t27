@@ -394,7 +394,7 @@ func actor_impact(target, damage, source, x, y) {
         if thing_kind[target] == 2035 {
             var duration = 5
             if game_mode { duration = duration - modulo(play_random(), 4) }
-            queue_barrel(target, 1, barrel_deadline(world_time(), duration))
+            queue_barrel(target, 1, tic_deadline(world_time(), duration))
             return
         }
         if game_mode { begin_death(target, remaining) weapon_result = 3 return }
