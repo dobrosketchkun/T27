@@ -2,9 +2,9 @@
 // inventory, monster or map edits. Each input runs a complete 35 Hz tic.
 var played_tics = 0
 func step_cmd(forward, side, angle, buttons) {
-    // In the refinery, turn toward the closest visible attacker.
+    // From the refinery onward, turn toward the closest visible attacker.
     // Turning is still limited to the running keyboard rate.
-    if current_map == 2 && buttons == 1 {
+    if current_map >= 2 && buttons == 1 {
         var near = 640 * 640
         var n = 0
         while n < alert_count {
@@ -241,6 +241,67 @@ func main() {
     go(692, -1740, 768, 0)
     press_door(768)
     continue_to("E1M4")
+    // Open the supply room south of the start before taking the main door.
+    go(1936, 1120, 768, 0)
+    press_door(768)
+    go(1936, 928, 768, 0)
+    go(1904, 1120, 512, 0)
+    press_door(512)
+    go(1424, 1120, 512, 1)
+    go(1184, 1360, 384, 1)
+    go(1184, 1488, 256, 1)
+    go(896, 1776, 384, 1)
+    go(320, 1776, 512, 1)
+    // Approach blue from the west to avoid the barrel.
+    go(-96, 1616, 512, 1)
+    go(-288, 1632, 512, 1)
+    go(-240, 1264, 768, 1)
+    go(-96, 1024, 768, 1)
+    go(80, 864, 768, 1)
+    go(152, 792, 896, 1)
+    go(-16, 624, 640, 1)
+    go(-624, 624, 512, 1)
+    go(-624, 608, 768, 1)
+    go(-720, 528, 640, 1)
+    // Clear the bend ahead of the blue lock from a distance.
+    go(-688, 224, 768, 1)
+    var shoot = 0
+    while shoot < 115 { step_cmd(0, 0, 768, 1) shoot = shoot + 1 }
+    go(-720, -176, 768, 1)
+    go(-792, -248, 640, 1)
+    press_door(640)
+    go(-816, -272, 640, 1)
+    go(-976, -272, 512, 1)
+    go(-1120, -128, 384, 1)
+    go(-1120, 640, 256, 1)
+    go(-1000, 760, 128, 1)
+    go(-1000, 888, 256, 1)
+    go(-1160, 888, 512, 1)
+    // Pick up armour and yellow, then raise the crossing.
+    go(-1280, 1008, 384, 1)
+    go(-1328, 1136, 256, 1)
+    go(-1280, 1264, 256, 1)
+    go(-1256, 1288, 128, 1)
+    go(-1400, 1432, 384, 1)
+    go(-1328, 1504, 128, 1)
+    go(-1104, 1504, 0, 1)
+    press_door(256)
+    go(-1072, 1504, 0, 1)
+    go(-1048, 1528, 128, 1)
+    press_door(128)
+    go(-1024, 1552, 128, 1)
+    go(-1024, 1584, 256, 1)
+    go(-832, 1776, 128, 1)
+    go(-672, 1776, 0, 1)
+    go(-672, 1840, 256, 1)
+    go(-1248, 1840, 512, 1)
+    go(-1296, 1888, 384, 1)
+    // Unlock the exit.
+    go(-1392, 1888, 512, 1)
+    press_door(512)
+    go(-1552, 1888, 512, 1)
+    press_door(512)
+    continue_to("E1M5")
     close(wad_fd)
     puts("journey passed\n")
     exit(0)
