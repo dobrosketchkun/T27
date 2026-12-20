@@ -3,6 +3,7 @@
 var surface_due = 0
 var surface_visible = 0
 var world_tic = 0
+var surface_tic = 0
 var world_frame = 0
 var light_frame[MAX_SECTORS]
 var frame_light[MAX_SECTORS]
@@ -32,7 +33,76 @@ func add_liquid(name, digit, count) {
     }
 }
 
+// P_InitPicAnims uses texture-directory order, including irregular names
+// such as FIREWALA, FIREWALB, FIREWALL. Only index definitions present.
+var first_flat = 0
+var cycle_head[RESOURCE_BUCKETS]
+var cycle_link[1024]
+var cycle_base[1024]
+var cycle_count[1024]
+
+func wall_number(text) -> word {
+    var name[9]
+    clear_patch(name, 9, 0)
+    copy_line(name, text, 9)
+    var i = 0
+    while i < texture_count {
+        if name_equal(definitions[i], name) { return i }
+        i = i + 1
+    }
+    return -1
+}
+
+func wall_cycle(begin, end) {
+    let first = wall_number(begin)
+    if first < 0 { return }
+    let last = wall_number(end)
+    if last <= first { return }
+    var i = first
+    while i <= last {
+        if cycle_count[i] == 0 {
+            let bucket = resource_bucket(definitions[i])
+            cycle_link[i] = cycle_head[bucket]
+            cycle_head[bucket] = i + 1
+            cycle_base[i] = first cycle_count[i] = last - first + 1
+        }
+        i = i + 1
+    }
+}
+
+func init_wall_cycles() {
+    wall_cycle("BLODGR1", "BLODGR4")
+    wall_cycle("SLADRIP1", "SLADRIP3")
+    wall_cycle("BLODRIP1", "BLODRIP4")
+    wall_cycle("FIREWALA", "FIREWALL")
+    wall_cycle("GSTFONT1", "GSTFONT3")
+    wall_cycle("FIRELAV3", "FIRELAVA")
+    wall_cycle("FIREMAG1", "FIREMAG3")
+    wall_cycle("FIREBLU1", "FIREBLU2")
+    wall_cycle("ROCKRED1", "ROCKRED3")
+    wall_cycle("BFALL1", "BFALL4")
+    wall_cycle("SFALL1", "SFALL4")
+    wall_cycle("WFALL1", "WFALL4")
+    wall_cycle("DBRAIN1", "DBRAIN4")
+}
+
+func wall_frame(name) -> word {
+    var link = cycle_head[resource_bucket(name)]
+    while link {
+        let i = link - 1
+        if name_equal(definitions[i], name) {
+            surface_visible = 1
+            return definitions[cycle_base[i] + modulo(i + divide(surface_tic, 8), cycle_count[i])]
+        }
+        link = cycle_link[i]
+    }
+    return name
+}
+
 func init_liquids() {
+    var marker[9]
+    clear_patch(marker, 9, 0) copy_line(marker, "F_START", 9)
+    first_flat = exact_resource(marker) + 1
     add_liquid("NUKAGE1", 6, 3)
     add_liquid("FWATER1", 6, 4)
     add_liquid("SWATER1", 6, 4)
@@ -45,7 +115,7 @@ func scene_tile(id, index) -> word {
     tile_frame[id] = world_frame
     let first = liquid_first[index]
     let count = liquid_count[index]
-    frame_tile[id] = first + modulo(index - first + world_tic, count)
+    frame_tile[id] = first + modulo(index - first_flat + divide(surface_tic, 8), count)
     surface_visible = 1
     return frame_tile[id]
 }
@@ -122,6 +192,7 @@ func wall_bias(i) -> word {
 
 func start_surfaces(stamp) {
     if game_mode { extra_light = gun_light() }
+    surface_tic = level_tic(stamp)
     world_tic = divide(stamp - clock_start, FRAME_MS)
     world_frame = world_frame + 1
     surface_visible = 0 surface_due = 0

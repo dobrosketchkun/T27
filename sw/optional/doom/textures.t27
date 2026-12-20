@@ -74,6 +74,7 @@ func prepare_textures() {
         i = i - 1
         if named(i, "TEXTURE2") { add_textures(i) break }
     }
+    init_wall_cycles()
 }
 
 func patch_letter(c) -> word {
@@ -170,6 +171,7 @@ func texture_slot(name) -> word { return composite_slot(name, 0) }
 
 func composite_slot(name, masked) -> word {
     if @name == 45 && @(name + 3) == 0 { return -1 }
+    if game_mode && frozen == 0 { name = wall_frame(name) }
     var i = 0
     while i < CACHE_SIZE {
         if cache_def[i] != 0 && cache_mask[i] == masked && name_equal(cache_def[i], name) { return i }

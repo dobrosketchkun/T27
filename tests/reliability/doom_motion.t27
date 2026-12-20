@@ -134,7 +134,7 @@ func check_resources() {
 func check_surfaces() {
     game_mode = 1 frozen = 0 clock_start = 0
     light[0] = 192 sector_special[0] = 8
-    liquid_count[8] = 3 liquid_first[8] = 7
+    liquid_count[8] = 3 liquid_first[8] = 7 first_flat = 7
     start_surfaces(0)
     if scene_light(0) != 192 || scene_tile(0, 8) != 8 { fail("scene start") }
     start_surfaces(1000)
@@ -147,7 +147,7 @@ func check_surfaces() {
     frozen = 1
     if scene_light(0) != 192 { fail("frozen light") }
     game_mode = 0 frozen = 0
-    sector_special[0] = 0 sector_special[1] = 0 liquid_count[8] = 0
+    sector_special[0] = 0 sector_special[1] = 0 liquid_count[8] = 0 first_flat = 0
     start_surfaces(1500) finish_surfaces(1500, 1600)
     if surface_due { fail("static scene wakeup") }
 }

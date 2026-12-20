@@ -179,7 +179,7 @@ func project_segment(i) {
     if game_mode {
         seen_edge[seg_edge[i]] = 1
         if edge_action[seg_edge[i]] == 48 && frozen == 0 {
-            offset = offset + world_tic * 8
+            offset = offset + surface_tic
             surface_visible = 1
         }
     }

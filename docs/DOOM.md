@@ -557,8 +557,9 @@ skip walk-over traps that close doors, raise crushing floors or start
 cycling platforms. In live play a stopped platform remembers its direction
 and any remaining wait. Rising crushing floors stop eight units below
 the target ceiling.
-In the game, walls marked 48 scroll and liquid surfaces cycle through
-the IWAD's water, slime, lava and blood tiles. Sectors can glow, flicker
+In the game, walls marked 48 scroll one texel per tic. Liquid surfaces
+and animated walls advance every eight tics, including the fire, slime,
+blood, rock and fountain sequences present in the IWAD. Sectors can glow, flicker
 or flash. Visible effects schedule a new scene after at least 250 guest
 milliseconds, leaving more time after an expensive frame. Weapon and
 enemy events take priority. The developer renderer uses static surfaces.

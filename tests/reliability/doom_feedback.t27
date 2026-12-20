@@ -13,6 +13,17 @@ func check_colour(row) {
 func main() {
     open_wad() index_maps() load_palette() prepare_textures()
     game_mode = 1 begin_episode()
+    let blue = wall_number("FIREBLU1")
+    let fire = wall_number("FIREWALA")
+    if blue < 0 || fire < 0 || cycle_count[blue] != 2 || cycle_count[fire] != 3 { fail("wall cycles") }
+    start_surfaces(clock_start + 228)
+    let initial = wall_frame(definitions[blue])
+    if initial != definitions[blue + 1] || wall_frame(definitions[fire]) != definitions[fire + 1] {
+        fail("initial wall translation")
+    }
+    start_surfaces(clock_start + 229)
+    if wall_frame(definitions[blue]) != definitions[blue] || wall_frame(definitions[fire]) != definitions[fire + 2] ||
+       wall_frame(definitions[0]) != definitions[0] { fail("wall translation tic") }
     if scale_shade(160, 0, 160) != 12 || scale_shade(160, -1, 160) != 16 ||
        scale_shade(160, 1, 160) != 8 || scale_shade(128, 0, 16) != 5 ||
        scale_shade(0, 0, 4096) != 31 { fail("wall lighting") }
