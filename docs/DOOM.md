@@ -210,7 +210,10 @@ door actions 1, 31, 117 and 118 and locked actions 26 through 28 and 32 through 
 use the same opening speed. Switches 99 and 133 through 137 check the
 matching colour before opening tagged doors. The gap grows as the ceiling rises.
 You can shoot through it once the shot clears the door, then walk
-through when the gap is tall enough.
+through when the gap is tall enough. In the game, raise-and-return doors
+hold for four seconds of simulation time, then close. They reopen for a
+player on the sill or a live monster in the sector. Saving retains the
+remaining hold time. Open-stay doors and developer replay doors stay up.
 
 Backpacks double ammunition capacity once. Health and armour bonuses
 can take you above 100. Power-ups reset between maps. Returning to
@@ -253,7 +256,7 @@ the scene and processing the input do not use up the wait.
 
 | Action | Switch types | Walk-over types |
 | --- | --- | --- |
-| Open tagged doors | 29, 61, 63, 103, 112, 114, 115 | 2, 4, 86, 90, 105, 106, 108, 109 |
+| Open tagged doors | 29, 61, 63, 103, 111, 112, 114, 115 | 2, 4, 86, 90, 105, 106, 108, 109 |
 | Lower floors to lowest neighbour | 23, 60 | 38, 82 |
 | Lower floors to highest neighbour | 45, 102 | 19, 83 |
 | Leave an eight-unit lip | 70, 71 | 36, 98 |

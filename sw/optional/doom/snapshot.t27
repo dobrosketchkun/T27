@@ -149,7 +149,7 @@ func load_checkpoint() {
             moving_count = moving_count + 1
         }
         if active_crusher(opening[i]) { crusher_count = crusher_count + 1 }
-        if opening[i] == 1 {
+        if door_travel(opening[i]) {
             doors[door_count] = i
             door_count = door_count + 1
         }

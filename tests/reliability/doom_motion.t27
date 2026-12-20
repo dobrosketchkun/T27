@@ -944,11 +944,51 @@ func check_platform() {
     if floor_z[1] != 120 || moving_count || floor_due { fail("platform home") }
 }
 
+func wait_door() {
+    var n = 0
+    while n < 40 {
+        if advance_doors(door_due, 0) { fail("redraw during door hold") }
+        n = n + 1
+    }
+    if opening[1] != DOOR_DOWN { fail("door wait") }
+}
+
+func check_return_door() {
+    game_mode = 1
+    camera_x = -32
+    if use_door() == 0 { fail("timed manual door") }
+    advance_doors(door_due, 1) advance_doors(door_due, 1)
+    let hold = opening[1]
+    advance_doors(door_due, 1)
+    if hold != DOOR_WAIT + 40 || opening[1] != hold { fail("queued hold") }
+    wait_door()
+    camera_x = -8
+    advance_doors(door_due, 0)
+    if opening[1] != DOOR_RAISE || ceiling_z[1] != 92 { fail("sill clearance") }
+    advance_doors(door_due, 0)
+    camera_x = -32
+    wait_door()
+    thing_count = 1 monster_hp[0] = 1 thing_sector[0] = 1
+    advance_doors(door_due, 0)
+    if opening[1] != DOOR_RAISE { fail("occupied by enemy") }
+    thing_count = 0 monster_hp[0] = 0
+    advance_doors(door_due, 0)
+    wait_door()
+    advance_doors(door_due, 0) advance_doors(door_due, 0)
+    if ceiling_z[1] != 44 || use_door() == 0 || opening[1] != DOOR_RAISE { fail("reopen") }
+    advance_doors(door_due, 1)
+    wait_door()
+    var n = 0
+    while n < 4 { advance_doors(door_due, 0) n = n + 1 }
+    if ceiling_z[1] || opening[1] || door_count || door_due { fail("door close") }
+    game_mode = 0
+}
+
 func check_door_group() {
     ceiling_z[0] = -60 floor_z[0] = -60
     ceiling_z[1] = 0 floor_z[1] = 0
-    if start_door(0, 0, 24) == 0 || start_door(1, 128, 24) == 0 ||
-       start_door(0, 64, 24) || door_count != 2 { fail("door group") }
+    if raise_door(0, 0, 24, 0) == 0 || raise_door(1, 128, 24, 0) == 0 ||
+       raise_door(0, 64, 24, 0) || door_count != 2 { fail("door group") }
     advance_doors(door_due, 0)
     advance_doors(door_due, 0)
     if ceiling_z[0] || ceiling_z[1] != 72 || door_count != 1 { fail("independent doors") }
@@ -1191,6 +1231,7 @@ func main() {
     edge_action[0] = 1
     player_x = -80
     reset_camera()
+    check_return_door() reset_camera()
     if camera_key(103) == 0 || camera_x != -20 { fail("run into closed door") }
     camera_x = -224
     if camera_key(103) == 0 || camera_x != -32 { fail("run distance") }

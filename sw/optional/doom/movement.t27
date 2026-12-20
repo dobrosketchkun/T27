@@ -337,7 +337,6 @@ func missing_key(required) -> word {
     return 1
 }
 
-// Manual doors share the tagged door motion and stay open until reload.
 // A recessed control can sit behind an opening above eye height.
 // Reject one-sided lines and closed portals even when both sides
 // have space individually but their vertical spans do not overlap.
@@ -384,5 +383,5 @@ func use_door() -> word {
     // A recessed sill can leave a small gap under a closed door (E1M5).
     if ceiling_z[door] - floor_z[door] >= PLAYER_HEIGHT { return 0 }
     if missing_key(required) { return 0 }
-    return change_sectors(0, door, OPEN_DOOR)
+    return trigger_sectors(0, door, OPEN_DOOR, action)
 }
