@@ -667,7 +667,9 @@ the switch and raises the bridge to the exit.
 run southwest from the island onto the smaller pad for the normal
 route. Collect the blue skull, use the western switch and return to
 the pad room to leave through the east opening. The secret route uses
-rocket recoil to reach E3M9.
+rocket recoil to reach E3M9. When returning to the exit passage in
+E3M9, use the switch, step past its line, then press Use again to
+open the red door.
 
 `--flesh` plays all nine Episode 4 maps from pistol starts and again
 with inventory carried through E4M2's secret exit to E4M9, then from

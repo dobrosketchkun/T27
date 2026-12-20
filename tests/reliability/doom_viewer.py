@@ -523,7 +523,8 @@ INFERNO = {
         "2a4w2a24w15j8w2d6w2a14w2dw2a[1]15j6w4d 18w 18w4aw4d13w4dw4aw [2]12j8w 2w.5w."
         "22w4a2w4d29w2d4ww5s2a29s4a2s4d13s15s8a 11w4a36w3s4a8w4a[1]3w10j2w10j5w4dw4d3wj"
         "2wj5w4d8w2d7w10j13w2d4w2a4w2aw2a2w2d2w4a46w2d10w2d11w4d 15w4a11w 16w4d8w4a7wa"
-        "4jd14w2a16w2a16w2d3w4w4j2w4j2a48w6dw2d36w2a20w2a26w2d3w2d12w2aw4d30w2aw4d 3w2d"
+        # Use the close switch, step across its line and use the red door behind it.
+        "4jd14w2a16w2a16w2d3w4w4j2w4j2a48w6dw2d36w2a20w2a26w2d3w2d12w2aw4d30w2aw4d w 2w2d"
         "w2aww"
     ),
     # Limbo, raise the bridges via the red teleport rooms
