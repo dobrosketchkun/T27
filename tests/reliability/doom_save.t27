@@ -11,6 +11,11 @@ func main() {
             load_map(0) fit_map() reset_camera()
             difficulty = 2
             game_index = 187
+            opening[1] = BLAZE + TOP_TICS + 32
+            door_goal[1] = ceiling_z[1]
+            floor_motion[2] = FAST_WAIT + 11
+            floor_goal[2] = floor_z[2] lift_home[2] = floor_z[2] + 64
+            floor_motion[3] = QUARTER_STEP + 3 floor_goal[3] = floor_z[3] + 8
             add_round(6, player_x, player_y, 32, 256, -1024)
             leave_drop(2007, player_x, player_y)
             clock_start = ticks() - 47000
@@ -40,6 +45,11 @@ func main() {
                 slot_number = j
                 if @(slot_label(j) + 15) != 49 + j || open_slot() != 1 { fail("slot name") }
                 load_checkpoint()
+                if door_count != 1 || opening[1] != BLAZE + TOP_TICS + 32 ||
+                   moving_count != 2 || floor_motion[2] != FAST_WAIT + 11 { fail("saved movers") }
+                let before_step = floor_z[3]
+                advance_floors(floor_due)
+                if floor_z[3] != before_step + 1 || floor_motion[2] != FAST_WAIT + 10 { fail("mover phase") }
                 if round_count != 1 || round_kind[0] != 6 || round_slope[0] != -1024 { fail("missile restore") }
                 if game_index != 187 || loose_count != 1 || thing_kind[thing_count] != 2007 { fail("slot extras") }
                 if health != 90 + j || fine_angle != j - 3 || saved_seconds < 47 ||

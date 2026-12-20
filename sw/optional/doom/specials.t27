@@ -97,8 +97,13 @@ func move_donuts(tag) -> word {
                     let height = floor_z[outer]
                     if floor_z[ring] <= height && height <= floor_z[pillar] &&
                        ceiling_z[ring] - height >= PLAYER_HEIGHT {
-                        floor_z[pillar] = height
-                        floor_z[ring] = height
+                        if game_mode {
+                            start_floor(pillar, height, HALF_STEP)
+                            start_floor(ring, height, HALF_STEP)
+                        } else {
+                            floor_z[pillar] = height
+                            floor_z[ring] = height
+                        }
                         copy_floor(ring, outer)
                         changed = 1
                     }
@@ -225,8 +230,10 @@ func trigger_sectors(tag, single, effect, action) -> word {
                 if z < floor_z[i] {
                     if effect == LIFT {
                         lift_home[i] = floor_z[i]
-                        start_floor(i, z, LIFT_DOWN)
-                    } else { start_floor(i, z, DESCEND) }
+                        if game_mode && action >= 120 && action <= 123 { start_floor(i, z, FAST_DOWN) }
+                        else { start_floor(i, z, LIFT_DOWN) }
+                    } else if game_mode && effect == LOWER_LIP { start_floor(i, z, FAST_FLOOR) }
+                    else { start_floor(i, z, DESCEND) }
                     changed = 1
                 }
             }
@@ -368,6 +375,7 @@ func raise_by(edge, action) -> word {
     if action == 14 { step = 32 }
     while i < sector_count {
         if sector_tag[i] == tag && raise_floor(i, floor_z[i] + step) {
+            if game_mode && action == 14 { floor_motion[i] = HALF_STEP }
             if action != 58 { copy_floor(i, side_sector[front]) }
             if action == 59 { sector_special[i] = sector_special[side_sector[front]] }
             changed = 1

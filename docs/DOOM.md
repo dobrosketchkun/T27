@@ -470,6 +470,12 @@ and a common 56-unit height. Pickups normally require a clear path and at most
 can be reached from below if they are at most 56 units up and less
 than 36 units away horizontally.
 
+The game moves floors on the same 35 Hz clock as doors. Lifts move
+4 units per tic (8 for blazing lifts), wait 105 tics at the bottom
+and reverse if the rider runs out of headroom. Normal stairs move a
+quarter unit per tic, turbo stairs 4, and the pillar and ring each move
+half a unit. Fractional movement accumulates until a whole unit is visible.
+
 In the developer viewer, doors, lifts and floors update every 100 ms while
 idle. Walking or firing also advances travel so a queue of keys can
 cross a doorway or board a lift between redraws. Stairs and rising

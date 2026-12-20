@@ -7,6 +7,18 @@ const LIFT_UP = 4
 const FLOOR_CRUSH = 5
 const CYCLE_UP = 100
 const CYCLE_DOWN = 200
+// Fractional travel and waits live in floor_motion so saves resume
+// mid-step. The two original cycle ranges remain valid for viewer saves.
+const FAST_FLOOR = 6
+const FAST_DOWN = 7
+const FAST_UP = 8
+const HALF_STEP = 10
+const QUARTER_STEP = 12
+const WAIT_UP = 300
+const WAIT_DOWN = 500
+const LIFT_WAIT = 700
+const FAST_WAIT = 900
+var floor_fraction = 0
 var floor_goal[MAX_SECTORS]
 var floor_motion[MAX_SECTORS]
 var moving_floors[MAX_SECTORS]
@@ -39,14 +51,24 @@ func step_floor(i, step) {
     floor_motion[i] = 0
 }
 
+func schedule_floor(now) {
+    floor_fraction = 0
+    floor_due = now + 100
+    if game_mode { floor_due = now + 29 }
+}
+
 func start_floor(i, goal, mode) {
     floor_goal[i] = goal
+    // Legacy bottom waits resume through return_lifts.
+    if game_mode && mode == LIFT_UP { floor_goal[i] = floor_z[i] }
     floor_motion[i] = mode
-    if mode != RAISE && mode != FLOOR_CRUSH { step_floor(i, 40) }
+    if game_mode {
+        if mode == LIFT_DOWN || mode == FAST_DOWN { sound("DSPSTART") }
+    } else if mode != RAISE && mode != FLOOR_CRUSH { step_floor(i, 40) }
     if floor_motion[i] {
         moving_floors[moving_count] = i
         moving_count = moving_count + 1
-        if floor_due == 0 { floor_due = ticks() + 100 }
+        if floor_due == 0 { schedule_floor(ticks()) }
     }
 }
 
@@ -66,7 +88,7 @@ func cycle_platforms(tag, stop) {
     if stop {
         while n < moving_count {
             let sector = moving_floors[n]
-            if sector_tag[sector] == tag && floor_motion[sector] >= CYCLE_UP {
+            if sector_tag[sector] == tag && floor_motion[sector] >= CYCLE_UP && floor_motion[sector] < LIFT_WAIT {
                 floor_motion[sector] = 0 - floor_motion[sector]
                 moving_count = moving_count - 1
                 moving_floors[n] = moving_floors[moving_count]
@@ -105,7 +127,7 @@ func cycle_platforms(tag, stop) {
             if start {
                 moving_floors[moving_count] = i
                 moving_count = moving_count + 1
-                if floor_due == 0 { floor_due = ticks() + 100 }
+                if floor_due == 0 { schedule_floor(ticks()) }
             }
         }
         i = i + 1
@@ -128,9 +150,92 @@ func cycle_step(i) {
     } else { floor_motion[i] = mode - 1 }
 }
 
+// T_PlatRaise waits 35*PLATWAIT tics at the bottom. Keep the lower
+// endpoint while rising so a blocked platform can return to it.
+func platform_tic(i, mode) {
+    if mode > LIFT_WAIT {
+        floor_motion[i] = mode - 1
+        if mode == LIFT_WAIT + 1 || mode == FAST_WAIT + 1 {
+            floor_motion[i] = LIFT_UP
+            if mode > FAST_WAIT { floor_motion[i] = FAST_UP }
+            sound("DSPSTART")
+        }
+        return
+    }
+    let fast = mode == FAST_UP || mode == FAST_DOWN
+    let step = 4 + 4 * fast
+    if mode == LIFT_DOWN || mode == FAST_DOWN {
+        floor_z[i] = floor_z[i] - step
+        if floor_z[i] < floor_goal[i] {
+            floor_z[i] = floor_goal[i]
+            floor_motion[i] = LIFT_WAIT + 105
+            if fast { floor_motion[i] = FAST_WAIT + 105 }
+            sound("DSPSTOP")
+        }
+    } else {
+        let z = clipped(floor_z[i] + step, floor_z[i], lift_home[i])
+        if ceiling_z[i] - z < PLAYER_HEIGHT && occupied_door(i) {
+            floor_motion[i] = LIFT_DOWN
+            if fast { floor_motion[i] = FAST_DOWN }
+            sound("DSPSTART")
+        } else {
+            if floor_z[i] + step > lift_home[i] {
+                floor_motion[i] = 0 sound("DSPSTOP")
+            }
+            floor_z[i] = z
+        }
+    }
+}
+
+func floor_tic(i, stamp) {
+    let mode = floor_motion[i]
+    if mode == LIFT_UP || mode == LIFT_DOWN || mode == FAST_DOWN || mode == FAST_UP || mode > LIFT_WAIT {
+        platform_tic(i, mode)
+        return
+    }
+    if mode >= CYCLE_UP {
+        if mode == CYCLE_UP {
+            if ceiling_z[i] - floor_z[i] <= PLAYER_HEIGHT && occupied_door(i) { floor_motion[i] = CYCLE_DOWN }
+            else if floor_z[i] >= lift_home[i] { floor_motion[i] = WAIT_DOWN + 105 }
+            else { floor_z[i] = floor_z[i] + 1 }
+        } else if mode == CYCLE_DOWN {
+            if floor_z[i] <= floor_goal[i] { floor_motion[i] = WAIT_UP + 105 }
+            else { floor_z[i] = floor_z[i] - 1 }
+        } else if mode == WAIT_UP + 1 { floor_motion[i] = CYCLE_UP }
+        else if mode == WAIT_DOWN + 1 { floor_motion[i] = CYCLE_DOWN }
+        else { floor_motion[i] = mode - 1 }
+        return
+    }
+    if modulo(level_tic(stamp), 8) == 0 { sound("DSSTNMOV") }
+    var step = 1
+    if mode == FAST_FLOOR { step = 4 }
+    if mode >= HALF_STEP {
+        if mode == HALF_STEP + 1 { floor_motion[i] = HALF_STEP }
+        else if mode == QUARTER_STEP + 3 { floor_motion[i] = QUARTER_STEP }
+        else { floor_motion[i] = mode + 1 return }
+    }
+    let distance = floor_goal[i] - floor_z[i]
+    if distance >= step { floor_z[i] = floor_z[i] + step }
+    else if distance <= 0 - step { floor_z[i] = floor_z[i] - step }
+    else { floor_z[i] = floor_goal[i] floor_motion[i] = 0 sound("DSPSTOP") }
+    if mode == FLOOR_CRUSH && ceiling_z[i] - floor_z[i] < PLAYER_HEIGHT &&
+       modulo(level_tic(stamp), 4) == 0 { crush_occupants(i) }
+}
+
 func advance_floors(stamp) -> word {
     if moving_count == 0 || stamp < floor_due { return 0 }
-    return move_floors(stamp)
+    if game_mode == 0 { return move_floors(stamp) }
+    var redraw = 0
+    while moving_count && stamp >= floor_due {
+        let due = floor_due
+        if move_floors(due) { redraw = 1 }
+        if moving_count {
+            floor_due = due + 28
+            floor_fraction = floor_fraction + 4
+            if floor_fraction >= 7 { floor_due = floor_due + 1 floor_fraction = floor_fraction - 7 }
+        }
+    }
+    return redraw
 }
 
 func move_floors(stamp) -> word {
@@ -142,7 +247,8 @@ func move_floors(stamp) -> word {
         if floor_motion[i] == RAISE { step = 16 }
         let crushing = floor_motion[i] == FLOOR_CRUSH
         if crushing { step = 4 }
-        if floor_motion[i] >= CYCLE_UP {
+        if game_mode { floor_tic(i, stamp) }
+        else if floor_motion[i] >= CYCLE_UP {
             if frozen == 0 { cycle_step(i) }
         } else if crushing == 0 || frozen == 0 {
             step_floor(i, step)
@@ -156,7 +262,7 @@ func move_floors(stamp) -> word {
         }
     }
     floor_due = 0
-    if moving_count { floor_due = stamp + 100 }
+    if moving_count && game_mode == 0 { floor_due = stamp + 100 }
     return changed
 }
 
@@ -184,6 +290,10 @@ func build_stairs(tag, step) -> word {
             var s = i
             var height = floor_z[s] + step
             while s >= 0 && raise_floor(s, height) {
+                if game_mode {
+                    floor_motion[s] = QUARTER_STEP
+                    if step == 16 { floor_motion[s] = FAST_FLOOR }
+                }
                 changed = 1
                 height = height + step
                 s = stair_next[s]
@@ -237,7 +347,10 @@ func raise_tagged(edge, action) -> word {
                     changed = 1
                 }
             } else if move_tagged_floor(i, target_z[i], sample) {
-                if action == 20 || action == 22 || action == 47 { copy_floor(i, side_sector[front]) }
+                if action == 20 || action == 22 || action == 47 {
+                    if game_mode { floor_motion[i] = HALF_STEP }
+                    copy_floor(i, side_sector[front])
+                }
                 changed = 1
             }
         }

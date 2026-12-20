@@ -1201,6 +1201,52 @@ func check_noise() {
     game_mode = 0
 }
 
+func floor_tics(count) {
+    var j = 0
+    while j < count { advance_floors(floor_due) j = j + 1 }
+}
+
+func check_platforms() {
+    game_mode = 1
+    camera_x = -32
+    ceiling_z[1] = 128
+    floor_z[1] = 64 lift_home[1] = 64
+    start_floor(1, 0, LIFT_DOWN)
+    let start = floor_due
+    if floor_z[1] != 64 || advance_floors(start - 1) { fail("instant lift") }
+    advance_floors(start + 199)
+    if floor_z[1] != 36 || floor_due != start + 200 { fail("lift speed") }
+    floor_tics(10)
+    if floor_z[1] || floor_motion[1] != LIFT_WAIT + 105 { fail("lift bottom") }
+    floor_tics(105)
+    if floor_z[1] || floor_motion[1] != LIFT_UP { fail("lift wait") }
+    floor_tics(17)
+    if floor_z[1] != 64 || moving_count || floor_due { fail("lift return") }
+    start_floor(1, 0, FAST_DOWN)
+    floor_tics(9)
+    if floor_z[1] || floor_motion[1] != FAST_WAIT + 105 { fail("blaze descent") }
+    floor_tics(106)
+    if floor_z[1] != 8 { fail("blaze return") }
+    camera_x = 32 ceiling_z[1] = 68
+    floor_tics(1)
+    if floor_z[1] != 8 || floor_motion[1] != FAST_DOWN { fail("blocked lift") }
+    camera_x = -32 ceiling_z[1] = 128
+    floor_tics(116)
+    if floor_z[1] != 64 || moving_count { fail("lift retry") }
+    start_floor(1, 72, QUARTER_STEP)
+    floor_tics(15)
+    if floor_z[1] != 67 { fail("quarter stair") }
+    floor_tics(21)
+    start_floor(1, 80, HALF_STEP)
+    floor_tics(4)
+    if floor_z[1] != 74 { fail("half floor") }
+    floor_tics(14)
+    start_floor(1, 0, FAST_FLOOR)
+    floor_tics(21)
+    if moving_count || floor_z[1] { fail("turbo lower") }
+    ceiling_z[1] = 0 lift_home[1] = 0 game_mode = 0
+}
+
 func check_return_door() {
     game_mode = 1
     camera_x = -32
@@ -1504,6 +1550,7 @@ func main() {
     edge_action[0] = 1
     player_x = -80
     reset_camera()
+    check_platforms() reset_camera()
     check_return_door() reset_camera()
     check_sight() reset_camera()
     check_noise() reset_camera()
