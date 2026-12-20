@@ -92,7 +92,7 @@ func draw_patch_at(thing, side, z, entry) {
         let kind = thing_kind[thing]
         anchor = floor_z[sector]
         if (kind >= 49 && kind <= 53) || (kind >= 59 && kind <= 63) { anchor = ceiling_z[sector] - height }
-        if powers[GOGGLES] == 0 { shade = clipped((255 - scene_light(sector)) / 8 + z / 84, 0, 31) }
+        if game_mode || powers[GOGGLES] == 0 { shade = clipped((255 - scene_light(sector)) / 8 + z / 84, 0, 31) }
         if barrel_frame[thing] || (kind == 3006 && death_frame[thing] && death_frame[thing] < 9) { shade = 0 }
         cycling = monster_hp[thing] >= 0 && frame_count(kind) > 1
     }
@@ -116,7 +116,9 @@ func draw_patch_at(thing, side, z, entry) {
             remember_strip(x, low, high)
             if thing >= 0 && projected[thing] == 0 { projected[thing] = 1 }
             if cycling { animated = 1 }
-            sprite_span(out, high - low, (low - top) * height, height, bottom - top, pixels)
+            if game_mode && thing >= 0 && thing_kind[thing] == 58 {
+                fuzz_span(out, high - low, (low - top) * height, height, bottom - top, pixels)
+            } else { sprite_span(out, high - low, (low - top) * height, height, bottom - top, pixels) }
             if mask_count[x] { draw_masks(x, z, low, high) }
         }
         x = x + 1

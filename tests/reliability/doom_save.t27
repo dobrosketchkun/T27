@@ -35,6 +35,8 @@ func main() {
                 slot_number = n
                 copy_line(slot_label(n), "SLOT 1", 24)
                 @(slot_label(n) + 15) = 49 + n
+                powers[SUIT] = 1453
+                if n == 0 { powers[SUIT] = 41 }
                 health = 90 + n fine_angle = n - 3
                 save_checkpoint()
                 if same_line(exit_message, "Checkpoint saved") == 0 { fail("slot write") }
@@ -54,6 +56,8 @@ func main() {
                 let before_step = floor_z[3]
                 advance_floors(floor_due)
                 if floor_z[3] != before_step + 1 || floor_motion[2] != FAST_WAIT + 10 { fail("mover phase") }
+                if j == 0 && powers[SUIT] != 1435 { fail("old power seconds") }
+                if j && powers[SUIT] != 1453 { fail("saved power tics") }
                 if death_count != 1 || death_frame[death_id[0]] != 12 || monster_hp[death_id[0]] != -2 {
                     fail("saved guard death")
                 }

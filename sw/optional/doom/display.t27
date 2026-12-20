@@ -33,6 +33,7 @@ func cycle_gamma() {
 }
 
 func load_palette() {
+    fuzz_ready = 0
     let index = find_lump("PLAYPAL")
     if lump_size(index) < 768 { fail("short palette") }
     unpack_range(u32(lump(index)), 768, bytes_at)

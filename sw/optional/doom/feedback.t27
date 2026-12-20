@@ -4,6 +4,7 @@
 var play_colours = 0
 var light_indices = 0
 var inverse_available = 0
+var cloak = 0
 var active_palette = 0
 var fixed_light = 0
 var red_until = 0
@@ -18,6 +19,7 @@ var glance = 0
 var glance_until = 0
 
 func reset_feedback() {
+    cloak = 0
     red_until = 0 gold_until = 0 strength_at = -1 flash_due = 0
     grin_until = 0 pain_until = 0 face_side = 0 attack_since = -1
     glance = 0 glance_until = 0
@@ -33,7 +35,7 @@ func apply_colours(index, fixed) {
         play_colours = alloc(14 * 768 * 3)
         unpack_range(u32(lump(resource)), 14 * 768, play_colours)
     }
-    active_palette = index fixed_light = fixed border_ready = 0
+    active_palette = index fixed_light = fixed border_ready = 0 fuzz_ready = 0
     var p = play_colours + index * 768 * 3
     var i = 0
     while i < 256 {
@@ -58,9 +60,8 @@ func apply_colours(index, fixed) {
     }
 }
 
-func show_power(slot, now) -> word {
-    if powers[slot] == 0 { return 0 }
-    let remaining = (powers[slot] - 1) * 35 + clipped(divide((power_due - now) * 35, 1000), 0, 35)
+func show_power(slot) -> word {
+    let remaining = powers[slot]
     return remaining > 128 || modulo(divide(remaining, 8), 2)
 }
 
@@ -78,15 +79,14 @@ func feedback(now) -> word {
     var index = 0 var fixed = 0
     if red > 0 { index = 1 + clipped(divide(red + 7, 8), 0, 7) }
     else if gold_until > tic { index = 9 + clipped(divide(gold_until - tic + 7, 8), 0, 3) }
-    else if show_power(SUIT, now) { index = 13 }
-    if inverse_available && show_power(INVULNERABLE, now) { fixed = 32 }
-    else if powers[INVULNERABLE] == 0 && show_power(GOGGLES, now) { fixed = 1 }
+    else if show_power(SUIT) { index = 13 }
+    if inverse_available && show_power(INVULNERABLE) { fixed = 32 }
+    else if powers[INVULNERABLE] == 0 && show_power(GOGGLES) { fixed = 1 }
     flash_due = 0
-    if red > 0 || gold_until > tic || (powers[SUIT] && powers[SUIT] <= 4) ||
-       (powers[INVULNERABLE] && powers[INVULNERABLE] <= 4) || (powers[GOGGLES] && powers[GOGGLES] <= 4) {
-        flash_due = now + 29
-    }
-    if active_palette == index && fixed_light == fixed { return 0 }
+    if red > 0 || gold_until > tic { flash_due = now + 29 }
+    let shadow = show_power(PARTIAL_INVIS)
+    if active_palette == index && fixed_light == fixed && cloak == shadow { return 0 }
+    cloak = shadow
     apply_colours(index, fixed)
     return 1
 }

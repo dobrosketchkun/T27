@@ -20,9 +20,9 @@ func main() {
     damage_player(80)
     feedback(ticks()) check_colour(8)
     feedback(start + 3000) check_colour(0)
-    powers[SUIT] = 60 power_due = start + 4000
+    power_pickup(2025)
     feedback(start + 3100) check_colour(13)
-    powers[INVULNERABLE] = 30
+    power_pickup(2022)
     feedback(start + 3200)
     if fixed_light != 32 { fail("inverse palette") }
     var i = 0
@@ -32,9 +32,35 @@ func main() {
         }
         i = i + 1
     }
-    powers[INVULNERABLE] = 0 powers[GOGGLES] = 120 powers[SUIT] = 0
+    powers[INVULNERABLE] = 0 power_pickup(2045) powers[SUIT] = 0
     feedback(start + 3300)
     if fixed_light != 1 { fail("goggles") }
+    if powers[GOGGLES] != 4200 { fail("light duration") }
+    schedule_powers(start + 4000)
+    advance_powers(start + 12000)
+    if powers[GOGGLES] != 3920 { fail("power catchup") }
+    powers[GOGGLES] = 128
+    feedback(start + 12000)
+    if fixed_light { fail("light blink off") }
+    advance_powers(start + 12029)
+    feedback(start + 12029)
+    if fixed_light != 1 { fail("light blink on") }
+    advance_powers(start + 16000)
+    if powers[GOGGLES] || power_due { fail("light expiry") }
+    power_pickup(2024)
+    feedback(start + 16000)
+    if cloak == 0 { fail("partial invisibility") }
+    canvas = alloc(VIEW_W * VIEW_H * 3)
+    clear_patch(canvas, VIEW_W * VIEW_H, palette[100])
+    var mask[200]
+    clear_patch(mask, 200, 1)
+    mask[2] = -1
+    fuzz_phase = 0
+    fuzz_span(canvas, 400, 0, 1, 2, mask)
+    let shadow = palette[@(light_indices + (6 * 256 + 100) * 3)]
+    if @canvas != palette[100] || @(canvas + 3840) != shadow || @(canvas + 5763) != shadow ||
+       @(canvas + 7680) != palette[100] || @(canvas + 398 * 1920) != palette[100] ||
+       fuzz_phase != 47 { fail("fuzz column boundaries") }
     begin_episode()
     if active_palette || fixed_light || pain_until || grin_until { fail("stale effects") }
     if art("STFTL00") == 0 || art("STFTR00") == 0 || art("STFEVL0") == 0 { fail("status expressions") }

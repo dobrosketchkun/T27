@@ -1,0 +1,55 @@
+// R_DrawFuzzColumn samples the previous or next screen row and maps
+// the colour through COLORMAP row six. The canvas stores packed RGB,
+// so build a reverse index only when the effect is visible.
+var fuzz_index[521]
+var fuzz_ready = 0
+var fuzz_phase = 0
+
+func prepare_fuzz() {
+    clear_patch(fuzz_index, 521, 0)
+    var i = 0
+    while i < 256 {
+        var slot = modulo(palette[i], 521)
+        while fuzz_index[slot] && palette[fuzz_index[slot] - 1] != palette[i] {
+            slot = slot + 1
+            if slot == 521 { slot = 0 }
+        }
+        if fuzz_index[slot] == 0 { fuzz_index[slot] = i + 1 }
+        i = i + 1
+    }
+    fuzz_ready = 1
+}
+
+func fuzz_colour(pixel) -> word {
+    var slot = modulo(pixel, 521)
+    while fuzz_index[slot] {
+        let index = fuzz_index[slot] - 1
+        if palette[index] == pixel { return palette[@(light_indices + (1536 + index) * 3)] }
+        slot = slot + 1
+        if slot == 521 { slot = 0 }
+    }
+    return pixel
+}
+
+func fuzz_span(out, rows, v, step, extent, pixels) {
+    if fuzz_ready == 0 { prepare_fuzz() }
+    let pattern = "+-+-++-++-+++-+++----+--++++-+-++--++----++++-++-+"
+    animated = 1
+    // Each logical sprite pixel spans two display rows. Clip at both
+    // image boundaries before sampling a neighbour or writing its pair.
+    let bottom = canvas + (VIEW_H - 2) * 1920
+    while rows > 0 && out < bottom {
+        if out >= canvas + 3840 && @(pixels + divide(v, extent) * 3) >= 0 {
+            var offset = 3840
+            if @(pattern + fuzz_phase * 3) == 45 { offset = -3840 }
+            fuzz_phase = fuzz_phase + 1
+            if fuzz_phase == 50 { fuzz_phase = 0 }
+            let colour_value = fuzz_colour(@(out + offset))
+            @out = colour_value @(out + 3) = colour_value
+            if rows > 1 {
+                @(out + 1920) = colour_value @(out + 1923) = colour_value
+            }
+        }
+        out = out + 3840 rows = rows - 2 v = v + 2 * step
+    }
+}

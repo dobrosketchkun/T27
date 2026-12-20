@@ -1,5 +1,4 @@
-// Seconds of active play. The timer is armed after a frame has been
-// presented and pauses along with enemies and hazardous floors.
+// Player powers count down in 35 Hz tics. Viewer replays use seconds.
 const SUIT = 0
 const INVULNERABLE = 1
 const PARTIAL_INVIS = 2
@@ -15,6 +14,7 @@ func clear_powers() {
 }
 
 func timed_power(slot, seconds) -> word {
+    if game_mode { seconds = seconds * 35 }
     if powers[slot] == seconds { return 0 }
     powers[slot] = seconds
     return 1
@@ -39,22 +39,28 @@ func timed_powers() -> word {
 }
 
 func schedule_powers(stamp) {
-    if power_due == 0 && timed_powers() && enemies_enabled() { power_due = stamp + 1000 }
+    if power_due == 0 && timed_powers() && enemies_enabled() {
+        if game_mode { power_due = next_world_tic(stamp) }
+        else { power_due = stamp + 1000 }
+    }
 }
 
 func advance_powers(stamp) -> word {
     if enemies_enabled() == 0 { power_due = 0 return 0 }
     if power_due == 0 || stamp < power_due { return 0 }
+    var count = 1
+    if game_mode { count = level_tic(stamp) - level_tic(power_due) + 1 }
     power_due = 0
     var changed = 0
     var i = 0
     while i < 4 {
         if powers[i] {
-            powers[i] = powers[i] - 1
+            powers[i] = clipped(powers[i] - count, 0, powers[i])
             if powers[i] == 0 { changed = 1 }
         }
         i = i + 1
     }
+    if game_mode { schedule_powers(stamp) }
     return changed
 }
 

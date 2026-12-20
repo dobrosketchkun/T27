@@ -523,7 +523,8 @@ func weapon_patch(which, name) {
         let source = sprite_pixels[slot] + (x - left) * height * 3
         let out = canvas + (low * VIEW_W + x * 2) * 3
         remember_strip(x, low, high)
-        sprite_span(out, high - low, low - top, 1, 2, source)
+        if game_mode && cloak { fuzz_span(out, high - low, low - top, 1, 2, source) }
+        else { sprite_span(out, high - low, low - top, 1, 2, source) }
         x = x + 1
     }
 }

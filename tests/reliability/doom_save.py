@@ -51,6 +51,12 @@ def main():
     boot("slots", "--disk-out", str(previous))
     doom.build(wad, incremental=True, previous=previous)
     disk.write_bytes(mkimage.install(disk.read_bytes(), "slot", program, True))
+    # The v7 layout and checksum are unchanged. Its first slot stores
+    # 41 seconds, while v8 stores 1453 tics in all remaining slots.
+    data = mkimage.read_tree(disk.read_bytes())[mkimage.ADDED][1]["doom.sav"][1]
+    assert data[6:12] == mkimage._words([8])
+    legacy = data[:6] + mkimage._words([7]) + data[12:]
+    disk.write_bytes(mkimage.install(disk.read_bytes(), "doom.sav", legacy, False))
     boot("restore")
 
 

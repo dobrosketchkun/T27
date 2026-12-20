@@ -1,6 +1,7 @@
 // One checkpoint with optional persistence on the play disk. Reload the
 // immutable map data from the same WAD before restoring mutable state.
 // No disk paths, texture cache pointers or absolute clock times are saved.
+var saved_power_tics = 0
 var saved_seconds = 0
 var saved_secret = 0
 var saved_angle = 0
@@ -41,6 +42,10 @@ func snapshot_player() {
     snapshot_words(weapons, 6)
     snapshot_words(keys_held, 6)
     snapshot_words(powers, 4)
+    if game_mode && restoring && saved_power_tics == 0 {
+        var i = 0
+        while i < 4 { powers[i] = powers[i] * 35 i = i + 1 }
+    }
 }
 
 func snapshot_level() {
@@ -265,6 +270,7 @@ func save_checkpoint() {
     snapshot_level()
     snapshot_bolts()
     snapshot_exploration()
+    saved_power_tics = game_mode
     save_extras = 0 saved_flight = 0
     if game_mode { snapshot_flight() snapshot_returns() }
     exit_message = "Checkpoint saved    L Restore"

@@ -207,6 +207,7 @@ func main() {
         if advance_barrels(stamp) { changed = 1 }
         if advance_crushers(stamp) { changed = 1 }
         if power_due && advance_powers(stamp) { changed = 1 }
+        if game_mode { schedule_powers(stamp) }
         if door_due && advance_doors(stamp, 0) { changed = 1 }
         if floor_due && advance_floors(stamp) { changed = 1 }
         var weapon_change = fired
@@ -263,7 +264,7 @@ func main() {
             }
         }
         schedule_hazard(ground, ticks())
-        schedule_powers(ticks())
+        if game_mode == 0 { schedule_powers(ticks()) }
         if enemy_change || enemy_due == 0 { schedule_enemies(ticks()) }
         // Start each interval once its picture has reached the window.
         if bolt_count && (enemy_flight || bolt_due == 0) { bolt_due = ticks() + 120 }

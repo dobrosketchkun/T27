@@ -171,9 +171,10 @@ nor its data is installed on the normal desktop disk.
 Press F2 between shots, select one of six slots, enter a name and press
 Enter. In the viewer use K to save
 and L to restore, including after death or changing maps. A save keeps
-the player, inventory, remaining power-up seconds, actors, pickups,
+the player, inventory, remaining power-up time, actors, pickups,
 switches, moving sectors, map exploration, secrets and enemy projectiles
-in flight. Player saves use version 7, including the name, difficulty,
+in flight. Player saves use version 8 with power-up times in game tics.
+Older saves convert remaining seconds to tics on load. Player saves include the name, difficulty,
 fine aim, level time, gameplay random index, respawn timers, loose drops, movement and active missiles. The viewer writes version 4. Both read older files,
 with fresh exploration for versions 1 through 3. Enemy alerts restart
 when you return.
@@ -470,6 +471,11 @@ In the viewer an ordinary exit on M8 displays an episode completion message.
 Press N to start the next episode with a fresh inventory when available.
 R restarts the current map.
 An unavailable destination leaves you on the current map.
+
+Spectres and the partially invisible weapon use the original 50-step
+sequence of neighbouring pixels darkened through COLORMAP row six.
+The renderer maps packed display colours back to palette entries, so
+duplicate colours can resolve to the first matching index.
 
 The game uses the IWAD's PLAYPAL damage, berserk, pickup and radiation
 palettes. Invulnerability and light amplification select fixed COLORMAP
