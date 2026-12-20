@@ -287,7 +287,9 @@ use the same opening speed. Switches 99 and 133 through 137 check the
 matching colour before opening tagged doors. The gap grows as the ceiling rises.
 You can shoot through it once the shot clears the door, then walk
 through when the gap is tall enough. In the game, raise-and-return doors
-hold for four seconds of simulation time, then close. They reopen for a
+hold for 150 tics (about 4.3 seconds), then close. Normal doors move
+2 units per tic and fast doors move 8. Using a manual raise door again
+reverses its direction. They reopen for a
 player on the sill or a live monster in the sector. Saving retains the
 remaining hold time. Open-stay doors and developer replay doors stay up.
 
@@ -460,7 +462,7 @@ object to the camera determines its sprite rotation. Monsters and some
 items and decorations cycle through idle frames. The flat view hides
 sprites but keeps the same movement and pickup rules.
 
-Movement is discrete. A 16-unit radius,
+The developer viewer uses discrete movement. A 16-unit radius,
 56-unit height and 24-unit step limit approximate a player. Monsters,
 barrels and selected decorations block movement using approximate radii
 and a common 56-unit height. Pickups normally require a clear path and at most
@@ -468,7 +470,7 @@ and a common 56-unit height. Pickups normally require a clear path and at most
 can be reached from below if they are at most 56 units up and less
 than 36 units away horizontally.
 
-Doors, lifts and floors update their actual heights every 100 ms while
+In the developer viewer, doors, lifts and floors update every 100 ms while
 idle. Walking or firing also advances travel so a queue of keys can
 cross a doorway or board a lift between redraws. Stairs and rising
 floors advance 16 units per step, descending floors and lifts 40.

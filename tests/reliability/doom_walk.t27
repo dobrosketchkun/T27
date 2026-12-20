@@ -26,7 +26,7 @@ func main() {
             }
             game_input(32, 0, 0)
             var i = 0
-            while i < 8 && door_count { advance_doors(door_due, 0) i = i + 1 }
+            while i < 64 && door_count { advance_doors(door_due, 0) i = i + 1 }
         } else {
             var delta = n * 64
             if cmd == 100 { delta = 0 - delta }

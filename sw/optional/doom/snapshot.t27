@@ -287,7 +287,7 @@ func load_checkpoint() {
     }
     clock_start = ticks()
     if moving_count { floor_due = clock_start + 100 }
-    if door_count { door_due = clock_start + 100 }
+    if door_count { schedule_door(clock_start) }
     view_mode = 3 textured = 1
     exit_message = "Checkpoint restored"
 }

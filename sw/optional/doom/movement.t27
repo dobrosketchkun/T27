@@ -371,6 +371,7 @@ func use_door() -> word {
         let special = edge_action[i]
         if distance >= 0 && distance < nearest &&
            (switch_action(special) || (special && blocked_edge(i, foot)) ||
+            (game_mode && (special == 1 || special == 117 || (special >= 26 && special <= 28))) ||
             closed_portal(i)) {
             nearest = distance hit = i
         }
@@ -384,6 +385,13 @@ func use_door() -> word {
     let side = edge_side[hit * 2 + 1]
     if side >= side_count { return 0 }
     let door = side_sector[side]
+    if game_mode && timed_action(action) && door_travel(opening[door]) {
+        if missing_key(required) { return 0 }
+        let mode = door_mode(opening[door])
+        if mode == DOOR_DOWN { opening[door] = opening[door] - mode + DOOR_RAISE }
+        else { opening[door] = opening[door] - mode + DOOR_DOWN }
+        return 1
+    }
     // A recessed sill can leave a small gap under a closed door (E1M5).
     if ceiling_z[door] - floor_z[door] >= PLAYER_HEIGHT { return 0 }
     if missing_key(required) { return 0 }

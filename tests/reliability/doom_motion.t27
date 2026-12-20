@@ -1111,9 +1111,14 @@ func check_platform() {
     if floor_z[1] != 120 || moving_count || floor_due { fail("platform home") }
 }
 
+func door_tics(count) {
+    var j = 0
+    while j < count { advance_doors(door_due, 0) j = j + 1 }
+}
+
 func wait_door() {
     var n = 0
-    while n < 40 {
+    while n < 150 {
         if advance_doors(door_due, 0) { fail("redraw during door hold") }
         n = n + 1
     }
@@ -1187,7 +1192,7 @@ func check_noise() {
     edge_action[0] = 1 camera_x = 144
     enemy_turn()
     if opening[1] != DOOR_RAISE || last_x[0] != 96 || attacker >= 0 { fail("search door") }
-    advance_doors(door_due, 1) advance_doors(door_due, 1)
+    door_tics(46)
     enemy_turn()
     if alert_count != 1 || last_x[0] != 144 || reaction[0] != 7 { fail("search reacquire") }
     reset_enemies()
@@ -1200,46 +1205,53 @@ func check_return_door() {
     game_mode = 1
     camera_x = -32
     if use_door() == 0 { fail("timed manual door") }
-    advance_doors(door_due, 1) advance_doors(door_due, 1)
+    let start = door_due
+    if advance_doors(start, 1) || ceiling_z[1] { fail("queued door") }
+    advance_doors(start + 999, 0)
+    if ceiling_z[1] != 70 || door_due != start + 1000 { fail("normal door speed") }
+    door_tics(12)
     let hold = opening[1]
     advance_doors(door_due, 1)
-    if hold != DOOR_WAIT + 40 || opening[1] != hold { fail("queued hold") }
+    if hold != TOP_TICS + 150 || opening[1] != hold { fail("queued hold") }
     wait_door()
     camera_x = -8
-    advance_doors(door_due, 0)
-    if opening[1] != DOOR_RAISE || ceiling_z[1] != 92 { fail("sill clearance") }
-    advance_doors(door_due, 0)
+    door_tics(19)
+    if opening[1] != DOOR_RAISE || ceiling_z[1] != 56 { fail("sill clearance") }
+    door_tics(19)
     camera_x = -32
     wait_door()
     thing_count = 1 monster_hp[0] = 1 thing_sector[0] = 1
-    advance_doors(door_due, 0)
+    door_tics(19)
     if opening[1] != DOOR_RAISE { fail("occupied by enemy") }
     thing_count = 0 monster_hp[0] = 0
-    advance_doors(door_due, 0)
+    door_tics(19)
     wait_door()
-    advance_doors(door_due, 0) advance_doors(door_due, 0)
-    if ceiling_z[1] != 44 || use_door() == 0 || opening[1] != DOOR_RAISE { fail("reopen") }
-    advance_doors(door_due, 1)
+    door_tics(2)
+    if ceiling_z[1] != 88 || use_door() == 0 || opening[1] != DOOR_RAISE { fail("reopen") }
+    door_tics(3)
     wait_door()
-    var n = 0
-    while n < 4 { advance_doors(door_due, 0) n = n + 1 }
+    door_tics(47)
     if ceiling_z[1] || opening[1] || door_count || door_due { fail("door close") }
     edge_action[0] = 16 edge_tag[0] = 17 sector_tag[1] = 17 ceiling_z[1] = 96
     cross_line(0, 16)
-    n = 0
-    while n < 4 { advance_doors(door_due, 0) n = n + 1 }
-    if edge_action[0] || opening[1] != CLOSED_WAIT - 300 || ceiling_z[1] { fail("trap close") }
-    n = 0
-    while n < 300 { advance_doors(door_due, 0) n = n + 1 }
+    door_tics(49)
+    if edge_action[0] || opening[1] != TRAP_TICS - 1050 || ceiling_z[1] { fail("trap close") }
+    door_tics(1050)
     if opening[1] != DOOR_UP || ceiling_z[1] { fail("trap wait") }
     while door_count { advance_doors(door_due, 0) }
     if ceiling_z[1] != 96 || use_switch(0, 42) == 0 { fail("close switch") }
     camera_x = 32
-    advance_doors(door_due, 0)
-    if ceiling_z[1] != 96 { fail("close on player") }
+    door_tics(21)
+    if ceiling_z[1] != 56 { fail("close on player") }
     camera_x = -32
     while door_count { advance_doors(door_due, 0) }
     if ceiling_z[1] { fail("close only") }
+    edge_action[0] = 117
+    if use_door() == 0 { fail("fast door") }
+    door_tics(3)
+    if ceiling_z[1] != 24 || use_door() == 0 { fail("fast reversal") }
+    door_tics(4)
+    if door_count || ceiling_z[1] { fail("fast close") }
     edge_action[0] = 1 edge_tag[0] = 0 sector_tag[1] = 0
     game_mode = 0
 }
