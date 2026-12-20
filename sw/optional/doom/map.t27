@@ -165,6 +165,7 @@ func enter_map(which) {
         i = i + 1
     }
     load_geometry(base)
+    load_reject(base)
 }
 
 func check_maps() {

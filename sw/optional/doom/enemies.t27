@@ -1,6 +1,7 @@
-// Each alerted enemy has an independent countdown. Acquire from the
-// projected list, then use map geometry even if the player turns away.
-const MAX_ALERT = 4
+// Every placement can own a countdown. The developer viewer retains
+// its original four actors for deterministic route playback.
+const MAX_ALERT = 8192
+var alerted[MAX_ALERT]
 var alert_id[MAX_ALERT]
 var alert_count = 0
 var alert_wait[MAX_ALERT]
@@ -16,6 +17,11 @@ var moved_enemy = 0
 var blue_armour = 0
 
 func reset_enemies() {
+    while alert_count {
+        alert_count = alert_count - 1
+        alerted[alert_id[alert_count]] = 0
+    }
+    look_due = 0
     alert_count = 0 attacker = -1 enemy_due = 0
     hurt = 0 moved_enemy = 0
 }
@@ -30,15 +36,13 @@ func distance_squared(i) -> word {
 }
 
 func alert_monster(i) {
-    if thing_kind[i] == 2035 || alert_count >= MAX_ALERT || monster_hp[i] <= 0 || distance_squared(i) > 768 * 768 { return }
-    var j = 0
-    while j < alert_count {
-        if alert_id[j] == i { return }
-        j = j + 1
-    }
+    if thing_kind[i] == 2035 || alert_count >= MAX_ALERT || monster_hp[i] <= 0 || alerted[i] { return }
+    if game_mode == 0 && (alert_count >= 4 || distance_squared(i) > 768 * 768) { return }
+    alerted[i] = 1
     remember_target(alert_count)
     alert_id[alert_count] = i
     alert_wait[alert_count] = 1000 + 300 * alert_count
+    if game_mode { alert_wait[alert_count] = 229 }
     if reaction_until[i] {
         // Nightmare halves scheduled waits. Honor all 18 tics before attacking.
         let remaining = clipped(reaction_until[i] - level_tic(ticks()), 0, 18)
@@ -56,8 +60,9 @@ func remember_target(slot) {
 
 func acquire_enemies() {
     if enemies_enabled() == 0 { return }
+    if game_mode { look_for_player() return }
     var n = visible_count
-    while n > 0 && alert_count < MAX_ALERT {
+    while n > 0 && alert_count < 4 {
         n = n - 1
         let i = visible_id[n]
         if projected[i] == 1 { alert_monster(i) }
@@ -65,6 +70,7 @@ func acquire_enemies() {
 }
 
 func forget_enemy(slot) {
+    alerted[alert_id[slot]] = 0
     alert_count = alert_count - 1
     alert_id[slot] = alert_id[alert_count]
     alert_wait[slot] = alert_wait[alert_count]
@@ -74,7 +80,9 @@ func forget_enemy(slot) {
 }
 
 func enemy_sight(i) -> word {
-    if monster_hp[i] <= 0 || distance_squared(i) > 768 * 768 { return 0 }
+    if monster_hp[i] <= 0 { return 0 }
+    if game_mode && map_count { return sees_player(i) }
+    if distance_squared(i) > 768 * 768 { return 0 }
     let dx = thing_x[i] - camera_x let dy = thing_y[i] - camera_y
     let z = floor_z[sector_at(camera_x, camera_y)] + 41
     if thing_sector[i] < 0 { thing_sector[i] = sector_at(thing_x[i], thing_y[i]) }
@@ -179,8 +187,7 @@ func enemy_turn() -> word {
     let kind = thing_kind[i]
     let sight = enemy_sight(i)
     if sight { remember_target(slot) }
-    if sight == 0 && game_mode && monster_hp[i] > 0 && search_steps[slot] &&
-       distance_squared(i) <= 768 * 768 {
+    if sight == 0 && game_mode && monster_hp[i] > 0 && search_steps[slot] {
         aiming[slot] = 0
         search_steps[slot] = search_steps[slot] - 1
         moved_enemy = head_toward(i, last_x[slot], last_y[slot])

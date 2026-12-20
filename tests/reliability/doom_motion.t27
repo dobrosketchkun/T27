@@ -1120,6 +1120,35 @@ func wait_door() {
     if opening[1] != DOOR_DOWN { fail("door wait") }
 }
 
+func check_sight() {
+    game_mode = 1 frozen = 0 textured = 1 view_mode = 3
+    reset_inventory()
+    camera_x = 96 camera_y = 0
+    thing_count = 1 thing_kind[0] = 3004 monster_hp[0] = 20 thing_sector[0] = 0
+    thing_x[0] = -32 thing_y[0] = 0 thing_angle[0] = 0
+    leaf_start[2] = 2 seg_edge[0] = 0 seg_edge[1] = 0
+    if sees_player(0) { fail("sight through door") }
+    ceiling_z[1] = 192 floor_z[1] = 64
+    // At the portal the guard's horizontal eye ray is below floor
+    // level. At a shallower step the top of the player is still visible.
+    if sees_player(0) { fail("blocked by ledge") }
+    floor_z[1] = 48
+    if sees_player(0) == 0 { fail("player above ledge") }
+    floor_z[1] = 0
+    thing_angle[0] = 4
+    if facing_player(0) { fail("rear sight") }
+    camera_x = 16
+    if facing_player(0) == 0 { fail("near rear sight") }
+    var reject[1] reject[0] = 2 reject_size = 1 reject_data = reject
+    if sees_player(0) { fail("REJECT pair") }
+    reject_size = 0 reject_data = 0
+    camera_x = 96 thing_angle[0] = 0 visible_count = 0
+    look_for_player()
+    if alert_count != 1 { fail("offscreen observer") }
+    reset_enemies()
+    ceiling_z[1] = 0 thing_count = 0 game_mode = 0
+}
+
 func check_noise() {
     game_mode = 1 frozen = 0 textured = 1 view_mode = 3
     reset_inventory()
@@ -1131,10 +1160,24 @@ func check_noise() {
     if alert_count { fail("shot through closed door") }
     ceiling_z[1] = 96 ambush[0] = 1
     gun_noise()
-    if alert_count { fail("ambush heard gun") }
+    if alert_count != 1 { fail("ambush sees shooter") }
+    reset_enemies()
     ambush[0] = 0 edge_flags[0] = 68 sound_ready = 0
     gun_noise()
-    if alert_count { fail("sound barrier") }
+    if alert_count != 1 || sound_seen[0] != 2 { fail("single sound barrier") }
+    reset_enemies()
+    // Two sound-blocking lines in series silence a shot. A parallel
+    // unblocked path to the first sector must reopen the far sector.
+    sector_count = 3 side_count = 3 side_sector[2] = 2 ceiling_z[2] = 96
+    edge_count = 2 edge_side[2] = 0 edge_side[3] = 2 edge_flags[1] = 68
+    thing_sector[0] = 2 sound_ready = 0
+    gun_noise()
+    if alert_count || sound_seen[2] { fail("second sound barrier") }
+    edge_count = 3 edge_side[4] = 1 edge_side[5] = 0 edge_flags[2] = 4
+    sound_ready = 0 gun_noise()
+    if alert_count != 1 || sound_seen[0] != 1 || sound_seen[2] != 2 { fail("shorter sound path") }
+    reset_enemies()
+    sector_count = 2 side_count = 2 edge_count = 1 thing_sector[0] = 0
     edge_flags[0] = 4 sound_ready = 0
     gun_noise()
     if alert_count != 1 || last_x[0] != 96 { fail("shot through portal") }
@@ -1450,6 +1493,7 @@ func main() {
     player_x = -80
     reset_camera()
     check_return_door() reset_camera()
+    check_sight() reset_camera()
     check_noise() reset_camera()
     if camera_key(103) == 0 || camera_x != -20 { fail("run into closed door") }
     camera_x = -224

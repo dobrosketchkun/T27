@@ -242,14 +242,14 @@ a drop to take it. Picking it up leaves the corpse in place.
 
 ## Enemy encounters
 
-In textured first-person view, up to four nearby monsters can be alert
-at once. A monster can join this group when it comes into view or takes
-a hit within 768 map units. In the game gunfire also alerts monsters
-within that range through connected, open passages. Closed doors, sound
-barriers and ambush flags prevent sound alerts. Once alerted a monster
-can attack from behind.
-Switching to another view or pressing F clears the group and cancels
-pending attacks. Returning to live play lets visible monsters alert again.
+In the player app, monsters check their own field of view, including
+when behind the player. [Sight](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/p_sight.c)
+uses the WAD's REJECT matrix and BSP to test visibility through openings.
+[Gunfire](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/p_enemy.c)
+can cross one sound-blocking line along an open path. Closed doors stop
+sound. Ambush monsters require sight before reacting to gunfire.
+The developer viewer retains four alert slots and a 768-unit range
+for its route replays. Leaving first person clears active alerts.
 
 Each monster winds up independently. The HUD warns about the next
 attacker, and several monsters can aim at once. You have

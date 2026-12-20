@@ -3,7 +3,7 @@
 var sound_head[MAX_SECTORS]
 var sound_next[MAX_EDGES * 2]
 var sound_seen[MAX_SECTORS]
-var sound_queue[MAX_SECTORS]
+var sound_queue[MAX_SECTORS * 2]
 var sound_ready = 0
 var ambush[8192]
 
@@ -18,7 +18,7 @@ func sound_graph() {
     while i < edge_count {
         let a = edge_side[i * 2] let b = edge_side[i * 2 + 1]
         if a < side_count && b < side_count && side_sector[a] != side_sector[b] &&
-           modulo(divide(edge_flags[i], 64), 2) == 0 {
+           modulo(divide(edge_flags[i], 4), 2) {
             connect_sound(side_sector[a], i * 2 + 1)
             connect_sound(side_sector[b], i * 2)
         }
@@ -35,12 +35,17 @@ func gun_noise() {
     sound_queue[0] = start sound_seen[start] = 1
     var n = 0 var end = 1
     while n < end {
+        let depth = sound_seen[sound_queue[n]]
         var link = sound_head[sound_queue[n]]
         while link {
             let side = link - 1
             let dest = side_sector[edge_side[side]]
-            if sound_seen[dest] == 0 && closed_portal(divide(side, 2)) == 0 {
-                sound_seen[dest] = 1
+            let line = divide(side, 2)
+            // A shorter route can revisit a sector first reached through
+            // a sound block. A sector therefore enters the queue at most twice.
+            let cost = depth + modulo(divide(edge_flags[line], 64), 2)
+            if cost <= 2 && (sound_seen[dest] == 0 || sound_seen[dest] > cost) && closed_portal(line) == 0 {
+                sound_seen[dest] = cost
                 sound_queue[end] = dest end = end + 1
             }
             link = sound_next[side]
@@ -49,9 +54,9 @@ func gun_noise() {
     }
     var i = 0
     while i < thing_count && alert_count < MAX_ALERT {
-        if monster_hp[i] > 0 && thing_kind[i] != 2035 && ambush[i] == 0 && distance_squared(i) <= 768 * 768 {
+        if monster_hp[i] > 0 && thing_kind[i] != 2035 && alerted[i] == 0 {
             if thing_sector[i] < 0 { thing_sector[i] = sector_at(thing_x[i], thing_y[i]) }
-            if sound_seen[thing_sector[i]] { alert_monster(i) }
+            if sound_seen[thing_sector[i]] && (ambush[i] == 0 || enemy_sight(i)) { alert_monster(i) }
         }
         i = i + 1
     }

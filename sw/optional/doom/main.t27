@@ -121,6 +121,7 @@ func main() {
         let running = enemies_enabled() && animated
         if running { delay = animation_delay(ticks()) }
         if enemies_enabled() && surface_due { delay = clipped(surface_due - ticks(), 1, delay) }
+        if enemies_enabled() && look_pending { delay = clipped(look_due - ticks(), 1, delay) }
         if enemies_enabled() && alert_count { delay = clipped(enemy_due - ticks(), 1, delay) }
         if enemies_enabled() && bolt_count { delay = clipped(bolt_due - ticks(), 1, delay) }
         if next_return {
@@ -219,6 +220,7 @@ func main() {
             enemy_flight = 1 bolt_change = 1
         }
         var enemy_change = 0
+        if enemies_enabled() && look_pending && stamp >= look_due { look_for_player() }
         if enemies_enabled() == 0 { reset_enemies() }
         else if alert_count && stamp >= enemy_due { enemy_change = enemy_turn() }
         if shot_changed_map { changed = 1 shot_changed_map = 0 }

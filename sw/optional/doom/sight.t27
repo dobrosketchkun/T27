@@ -1,0 +1,90 @@
+// P_CheckSight first tests the sector REJECT matrix, then walks only
+// BSP branches crossed by the segment. A portal narrows the interval
+// of slopes to the player's feet and head, even on stairs or balconies.
+var reject_data = 0
+var reject_size = 0
+var sight_stack[MAX_LEAVES]
+var sight_tested[MAX_EDGES]
+var sight_pass = 0
+var look_due = 0
+var look_pending = 0
+
+func load_reject(base) {
+    reject_size = 0 look_due = 0 look_pending = 0
+    if game_mode == 0 || named(base + 9, "REJECT") == 0 { return }
+    let size = divide(sector_count * sector_count + 7, 8)
+    if lump_size(base + 9) < size { return }
+    if reject_data == 0 { reject_data = alloc(MAX_SECTORS * MAX_SECTORS * 3 / 8) }
+    reject_size = size
+    unpack_range(u32(lump(base + 9)), size, reject_data)
+}
+
+func sector_reject(from, to) -> word {
+    let bit = from * sector_count + to
+    let index = divide(bit, 8)
+    if index < 0 || index >= reject_size { return 0 }
+    var mask = 1 var n = modulo(bit, 8)
+    while n { mask = mask * 2 n = n - 1 }
+    return modulo(divide(@(reject_data + index * 3), mask), 2)
+}
+
+func sees_player(i) -> word {
+    let x = thing_x[i] let y = thing_y[i]
+    let foot = target_floor(i)
+    let sector = sector_at(camera_x, camera_y)
+    if sector_reject(thing_sector[i], sector) { return 0 }
+    let z = foot + target_height(thing_kind[i]) * 3 / 4
+    slope_low = (floor_z[sector] + fall_height - z) * 64
+    slope_high = slope_low + PLAYER_HEIGHT * 64
+    let dx = camera_x - x let dy = camera_y - y
+    sight_pass = sight_pass + 1
+    var count = 1
+    sight_stack[0] = root_node
+    while count {
+        count = count - 1
+        var node = sight_stack[count]
+        while node >= 0 {
+            let left = left_of(node, x, y)
+            let other = left_of(node, camera_x, camera_y)
+            if left != other {
+                if left { sight_stack[count] = right_node[node] }
+                else { sight_stack[count] = left_node[node] }
+                count = count + 1
+            }
+            if left { node = left_node[node] } else { node = right_node[node] }
+        }
+        let leaf = -1 - node
+        var seg = leaf_start[leaf]
+        while seg < leaf_start[leaf + 1] {
+            let line = seg_edge[seg]
+            seg = seg + 1
+            if sight_tested[line] != sight_pass {
+                sight_tested[line] = sight_pass
+                let d = ray_distance(line, x, y, dx, dy)
+                if d >= 0 && (shoot_opening(line, d, z) == 0 || slope_low >= slope_high) { return 0 }
+            }
+        }
+    }
+    return 1
+}
+
+// P_LookForPlayers ignores the rear half-plane beyond melee range.
+func facing_player(i) -> word {
+    let dx = camera_x - thing_x[i] let dy = camera_y - thing_y[i]
+    let direction = modulo(thing_angle[i] * 2, 16)
+    if dx * cosine[direction] + dy * cosine[modulo(direction - 4, 16)] >= 0 { return 1 }
+    let x = magnitude(dx) let y = magnitude(dy)
+    return x + y - divide(clipped(x, 0, y), 2) <= 64
+}
+
+func look_for_player() {
+    let now = ticks()
+    if look_due && now < look_due { look_pending = 1 return }
+    look_pending = 0 look_due = now + 286
+    var i = 0
+    while i < thing_count {
+        if monster_hp[i] > 0 && thing_kind[i] != 2035 && alerted[i] == 0 &&
+           facing_player(i) && sees_player(i) { alert_monster(i) }
+        i = i + 1
+    }
+}
