@@ -17,6 +17,7 @@ func main() {
     }
     var mode[16]
     arg(2, mode, 16)
+    let managed = private_files()
     var slot = 0
     if game_mode || same_line(mode, "persist") { slot = open_slot() }
     arg(3, mode, 16)
@@ -24,6 +25,17 @@ func main() {
     arg(4, mode, 16)
     music_enabled = same_line(mode, "music") || same_line(mode, "both")
     effects_enabled = same_line(mode, "music") == 0
+    if managed {
+        let fd = open("/apps/doom.audio", OPEN_READ)
+        if fd >= 0 {
+            var settings[3]
+            if read(fd, settings, 3) == 3 {
+                effects_enabled = settings[1] music_enabled = settings[2]
+                start_sound(settings[0])
+            }
+            close(fd)
+        }
+    }
     load_map(which)
     if slot < 0 { exit_message = "Invalid save ignored" }
     if slot > 0 { exit_message = "L Restore saved game" }

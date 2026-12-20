@@ -30,7 +30,7 @@ def effects(wad):
 
 
 def serve(listener, sounds, play, stop, midi):
-    # Only one guest per launch. Unknown names never reach the audio API.
+    # A desktop relaunch creates a new guest connection.
     listener.settimeout(0.2)
     while not stop.is_set():
         try:
@@ -48,9 +48,9 @@ def serve(listener, sounds, play, stop, midi):
                 except TimeoutError:
                     continue
                 except OSError:
-                    return
+                    break
                 if not data:
-                    return
+                    break
                 pending += data
                 # Keep every MIDI packet in order. Effects use a single
                 # voice, so only play the most recent one in each batch.
@@ -66,7 +66,8 @@ def serve(listener, sounds, play, stop, midi):
                 pending = pending[end:]
                 if sound:
                     play(sound)
-        return
+        if midi:
+            midi(bytes([255, 1, 0, 0, 0, 0, 0, 0]))
 
 
 @contextmanager

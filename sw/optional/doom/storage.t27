@@ -1,5 +1,13 @@
 // Versioned guest-word file. The launcher keeps separate disks per IWAD.
 // The checksum detects incomplete or corrupted files, not hostile edits.
+var managed_files = 0
+
+func private_files() -> word {
+    var cwd[PATH_MAX_WORDS]
+    managed_files = getcwd(cwd, PATH_MAX_WORDS) >= 0 && same_line(cwd, "/data/apps/doom")
+    return managed_files
+}
+
 const SLOT_VERSION = 3
 const SLOT_HEADER = 6
 
@@ -20,7 +28,7 @@ func store_slot() -> word {
     // The checksum covers both the map and the placement mask.
     header[3] = saved_map * 8 + saved_skill
     header[4] = count header[5] = slot_sum(header[3], count)
-    let temp = "/apps/doom.tmp"
+    let temp = save_temp()
     let fd = open(temp, OPEN_WRITE)
     if fd < 0 { return 0 }
     var ok = write(fd, header, SLOT_HEADER) == SLOT_HEADER
@@ -31,7 +39,7 @@ func store_slot() -> word {
         else { done = done + n }
     }
     if close(fd) < 0 { ok = 0 }
-    if ok == 0 || rename(temp, "/apps/doom.sav") < 0 { delete(temp) return 0 }
+    if ok == 0 || rename(temp, save_path()) < 0 { delete(temp) return 0 }
     return sync() >= 0
 }
 
@@ -97,10 +105,20 @@ func decode_slot(fd) -> word {
 
 func open_slot() -> word {
     persistent = 1
-    let fd = open("/apps/doom.sav", OPEN_READ)
+    let fd = open(save_path(), OPEN_READ)
     if fd < 0 { return 0 }
     let loaded = decode_slot(fd)
     close(fd)
     if loaded { return 1 }
     return -1
+}
+
+func save_path() -> word {
+    if managed_files { return "doom.sav" }
+    return "/apps/doom.sav"
+}
+
+func save_temp() -> word {
+    if managed_files { return "doom.tmp" }
+    return "/apps/doom.tmp"
 }

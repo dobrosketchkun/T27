@@ -17,10 +17,14 @@ $python = 'C:/anaconda3/envs/general_env_2/python.exe'
 & $python tools/doom.py --sound --music
 ```
 
-The first command uses `_local/DOOM.WAD` and opens the game menu. The
-second starts the developer viewer at a specific map. The launcher types
-the command in the guest shell. Allow time for the initial texture loads.
-From the guest shell on that disk, type `doom` to reopen the game.
+The first command uses `_local/DOOM.WAD` and boots a dedicated T27
+desktop with the game open. After quitting, choose **Applications** and
+open **DOOM** to play again. The game runs as a restricted application
+with private storage. Its manifest requests network access only when
+you enable loopback audio. Allow time for the initial texture loads.
+
+The second command starts a separate developer viewer at a specific
+map using the terminal. The default T27 system image stays unchanged.
 
 On Windows the third command enables effects and music. You can use
 either flag alone. The default launch is silent. The launcher decodes
@@ -107,8 +111,10 @@ restart when you return.
 
 The launcher keeps a play disk at `_local/doom-saves/<SHA-256 of IWAD>.timg`.
 Exit the emulator normally to keep changes. On the next launch with the
-same IWAD it copies `/apps/doom.sav` and the controls in `/apps/doom.cfg`
-onto the freshly built disk. Choose Continue to resume. The guest checks the format version, length and checksum.
+same IWAD it copies `doom.sav` and `doom.cfg` onto the freshly built
+disk. The desktop uses `/data/apps/doom/` and the standalone developer
+viewer uses `/apps/`. The launcher transfers these files between both
+layouts. Choose Continue to resume. The guest checks the format version, length and checksum.
 A failed disk write leaves the in-memory checkpoint available. The play
 disk contains game data, so keep it private. A plain guest command such
 as `doom E1M1` keeps the checkpoint in memory for that session only.

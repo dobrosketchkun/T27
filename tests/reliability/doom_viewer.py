@@ -710,10 +710,11 @@ def progression_keys(exposure=0):
     return replay(route)
 
 
-def check_app(rom, disk):
+def check_app(raw):
     """Boot the player UI, save, rebuild, continue and finish a live level."""
     from tfont.reader import read
 
+    rom, disk = doom.build(raw, desktop=True, filename="game-desktop.timg")
     app = disk.with_name("player.timg")
     previous = disk.with_name("player-out.timg")
     app.write_bytes(disk.read_bytes())
@@ -724,12 +725,12 @@ def check_app(rom, disk):
                    "--mouse", "", "--frames", str(frames), "--screenshot", str(shot)]
         if save:
             command += ["--disk-out", str(previous)]
-        subprocess.run(command, input=("doom\n" + "\0" * 260 + keys).encode(),
+        subprocess.run(command, input=("\0" * 400 + keys).encode(),
                        capture_output=True, timeout=240, check=True)
         return shot
 
     def expect(shot, x, y, text):
-        row, = read(shot, ROOT / "sw/font/screen.tfont", at=(x, y), size=(len(text), 1))
+        row, = read(shot, ROOT / "sw/font/screen.tfont", at=(x, y + 48), size=(len(text), 1))
         assert row == text, (shot, row, text)
         print("ok", shot.stem, row, flush=True)
 
@@ -739,7 +740,7 @@ def check_app(rom, disk):
     keys = "ss " + "s" * 6 + " b\x1b   " + "\0" * 300 + "]\x1bs "
     shot = boot("save", keys, 2300, save=True)
     expect(shot, 62, 90, "E1M1")
-    entries = mkimage.read_tree(previous.read_bytes())[mkimage.ADDED][1]
+    entries = mkimage.read_tree(previous.read_bytes())["data"][1]["apps"][1]["doom"][1]
     assert "doom.sav" in entries and "doom.cfg" in entries
     doom.carry_save(app, previous)
     expect(boot("bindings", "ss ", 1300), 466, 342, "B")
@@ -964,7 +965,7 @@ def main():
         selected.append(check_campaign)
     if args.app:
         run_fixture(rom, disk, "game")
-        check_app(rom, disk)
+        check_app(raw)
     if args.live or args.finale_screen or selected or args.screens or args.pistol or args.enemies or args.weapons or args.teleport:
         _, count, offset = struct.unpack_from("<4sII", raw)
         lumps = {n.rstrip(b"\0"): p for p, _, n in struct.iter_unpack(

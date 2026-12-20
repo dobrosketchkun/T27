@@ -28,7 +28,7 @@ func valid_key(k) -> word {
 
 func read_bindings() {
     default_keys()
-    let fd = open("/apps/doom.cfg", OPEN_READ)
+    let fd = open(keys_path(), OPEN_READ)
     if fd < 0 { return }
     var data[BIND_COUNT + 1]
     let got = read(fd, data, BIND_COUNT + 1)
@@ -48,11 +48,11 @@ func read_bindings() {
 }
 
 func write_bindings() -> word {
-    let temp = "/apps/keys.tmp"
+    let temp = keys_temp()
     let fd = open(temp, OPEN_WRITE)
     if fd < 0 { return 0 }
     let wrote = write(fd, bindings, BIND_COUNT)
-    if close(fd) < 0 || wrote != BIND_COUNT || rename(temp, "/apps/doom.cfg") < 0 {
+    if close(fd) < 0 || wrote != BIND_COUNT || rename(temp, keys_path()) < 0 {
         delete(temp)
         return 0
     }
@@ -89,4 +89,14 @@ func game_key(key) -> word {
         i = i + 1
     }
     return 0
+}
+
+func keys_path() -> word {
+    if managed_files { return "doom.cfg" }
+    return "/apps/doom.cfg"
+}
+
+func keys_temp() -> word {
+    if managed_files { return "keys.tmp" }
+    return "/apps/keys.tmp"
 }

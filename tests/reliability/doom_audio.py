@@ -71,9 +71,12 @@ def main():
     ready = threading.Event()
     midi = Sequencer(lambda msg: None, lambda: None)
 
+    tracks = []
+
     def packet(data):
         midi.packet(data)
         if midi.track:
+            tracks.append(midi.track)
             ready.set()
 
     with doom_sound.player(raw, capture, packet) as port:
@@ -82,7 +85,7 @@ def main():
                              capture_output=True, timeout=60, check=True)
         assert b"audio passed" in run.stdout and received.wait(2), run.stdout
         assert ready.wait(2), "incomplete MIDI stream"
-        events, duration = midi.track
+        events, duration = tracks[0]
         assert f"{len(events)} {duration}".encode() in run.stdout.splitlines()
         assert any(msg & 0xf0 == 0x90 for _, msg in events)
         print("ok MIDI score", len(events), "events over", duration, "ticks")

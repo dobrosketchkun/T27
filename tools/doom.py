@@ -24,18 +24,36 @@ def pack(data):
     return bytes(out)
 
 
-def build(wad):
+def text_entry(value):
+    return ("file", mkimage._words([ord(c) for c in value]), False)
+
+
+def build(wad, *, desktop=False, audio=False, filename="doom.timg"):
     do.BUILD.mkdir(parents=True, exist_ok=True)
     rom = do.build_rom()
     kernel = do.build_texe("sw/kernel")[1]
-    shell = do.build_texe("sw/user/sh")[1]
-    viewer = do.build_texe("sw/optional/doom")[1]
-    files = [(name, data) for name, data in do.system_files() if name in ("screen", "ui.font")]
-    image = mkimage.build(kernel, [("sh", shell)], files)
-    image = mkimage.install(image, "doom", viewer, True)
-    image = mkimage.install(image, "doom.wad", pack(wad), False)
-    disk = do.BUILD / "doom.timg"
-    disk.write_bytes(image)
+    commands = ["user/sh"]
+    wanted = {"screen", "ui.font"}
+    if desktop:
+        commands += ["user/session", "user/runapp", "user/term",
+                     "app/panel", "app/launcher", "app/settings", "app/files", "user/docopen"]
+        wanted.update(("launcher.app", "term.app", "panel.app", "settings.app",
+                       "term.desktop", "settings.desktop", "files.app", "files.desktop", "openwith"))
+    programs = [(source.split("/")[1], do.build_texe("sw/" + source)[1]) for source in commands]
+    files = [(name, data) for name, data in do.system_files() if name in wanted]
+    tree = mkimage._system_tree(programs, files, {})
+    apps = tree[mkimage.ADDED][1]
+    apps["doom"] = ("file", mkimage._sectored(do.build_texe("sw/optional/doom")[1]), True)
+    apps["doom.wad"] = ("file", pack(wad), False)
+    if desktop:
+        apps["doom.desktop"] = text_entry("DOOM\nPlay the four classic episodes\n")
+        access = "network" if audio else "offline"
+        apps["doom.app"] = text_entry(f"app 1 {access} 4096 9 6 private restricted\n")
+        # Restore a normal managed application on the dedicated disk.
+        workspace = "0 0 0 0 0 0 runapp /apps/doom\n"
+        tree["settings"] = ("dir", {"workspace": text_entry(workspace)})
+    disk = do.BUILD / filename
+    disk.write_bytes(mkimage.build_tree(kernel, tree))
     return rom, disk
 
 
@@ -48,15 +66,29 @@ def carry_save(disk, previous):
     """Carry the guest checkpoint and control bindings onto the fresh disk."""
     if not previous.exists():
         return
-    apps = mkimage.read_tree(previous.read_bytes())[mkimage.ADDED][1]
-    image = disk.read_bytes()
+    old = mkimage.read_tree(previous.read_bytes())
+    reader = mkimage._Reader(disk.read_bytes())
+    tree = reader.tree()
+
+    def storage(root):
+        if "session" not in root[mkimage.SYSTEM][1]:
+            return root[mkimage.ADDED][1]
+        for folder in ("data", "apps", "doom"):
+            entry = root.setdefault(folder, ("dir", {}))
+            if entry[0] != "dir":
+                raise mkimage.ImageError("invalid game storage")
+            root = entry[1]
+        return root
+
+    source = storage(old)
+    target = storage(tree)
     for name, limit in (("doom.sav", 600000), ("doom.cfg", 60)):
-        if name in apps:
-            entry = apps[name]
+        if name in source:
+            entry = source[name]
             if entry[0] != "file" or entry[2] or len(entry[1]) > limit:
                 raise mkimage.ImageError(f"invalid {name} entry")
-            image = mkimage.install(image, name, entry[1], False)
-    disk.write_bytes(image)
+            target[name] = entry
+    disk.write_bytes(mkimage.build_tree(reader.kernel(), tree))
 
 
 def check_ok(output):
@@ -86,7 +118,8 @@ def main():
         parser.error("IWAD exceeds the optional disk budget")
     try:
         wad = args.wad.read_bytes()
-        rom, disk = build(wad)
+        desktop = not args.check and args.map is None
+        rom, disk = build(wad, desktop=desktop, audio=args.sound or args.music)
         if not args.check and not args.build_only:
             previous = play_disk(wad)
             previous.parent.mkdir(parents=True, exist_ok=True)
@@ -107,7 +140,7 @@ def main():
         print("Developer viewer. F freezes enemies, Esc exits.", flush=True)
     else:
         print("Choose New game or Continue. Esc opens the pause menu.", flush=True)
-    flags.extend(["--disk-out", str(previous)])
+    flags.extend(["--disk-out", str(previous), "--time", "now"])
     import doom_sound
     import doom_midi
     try:
@@ -118,6 +151,11 @@ def main():
                 if not midi:
                     mode = "effects"
                 command = f"doom {args.map or 'play'} persist {port} {mode}\n"
+                if desktop:
+                    if port:
+                        config = mkimage._words([port, int(args.sound), int(args.music)])
+                        disk.write_bytes(mkimage.install(disk.read_bytes(), "doom.audio", config, False))
+                    command = ""
                 return subprocess.run([str(do.FAST_GUI), *flags], input=command.encode()).returncode
     except (ImportError, OSError, ValueError) as exc:
         parser.error(str(exc))
