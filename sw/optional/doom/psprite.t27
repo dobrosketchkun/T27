@@ -75,14 +75,12 @@ func melee_attack() {
     var damage = 2 * (1 + modulo(play_random(), 10))
     if berserk && equipped == 1 { damage = damage * 10 }
     let first = play_random()
-    let delta = (first - play_random()) / 16
+    let angle = spread_angle(first - play_random())
     var reach = 64
     if equipped == 8 { reach = 65 }
-    turn_mouse(delta)
-    let fx = aim_axis(heading) let fy = aim_axis(modulo(heading - 4, 16))
+    let fx = fine_sine[angle + 2048] / 64 let fy = fine_sine[angle] / 64
     let target = trace_shot(fx, fy, reach, 0)
     shot_effect(fx, fy, target, damage, reach == 64)
-    turn_mouse(0 - delta)
     if target < 0 {
         if equipped == 8 { sound("DSSAWFUL") }
         return

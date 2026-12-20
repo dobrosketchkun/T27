@@ -19,6 +19,17 @@ func main() {
     let records_count = thing_count
     shooter(3004)
     stop_player()
+    let center = spread_angle(0)
+    if spread_angle(-1) != modulo(center - 1, 8192) || spread_angle(7) != modulo(center + 3, 8192) {
+        fail("signed fine spread")
+    }
+    bullet_pitch = 0
+    if shoot_ray(0, 1024, 256, 0) != 0 { fail("level shot") }
+    fall_height = 24
+    if shoot_ray(0, 1024, 256, 0) != -1 { fail("shot above target") }
+    aim_weapon(0, 1024, 256, 0)
+    if bullet_pitch >= 0 || shoot_ray(0, 1024, 256, 0) != 0 { fail("airborne autoaim") }
+    fall_height = 0
     god_mode = 1
     damage_from(0, 8)
     if health != 100 || velocity_y != -65535 || step_due == 0 { fail("guard thrust through god mode") }

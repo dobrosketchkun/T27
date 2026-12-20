@@ -16,10 +16,14 @@ func missile_range(kind, distance) -> word {
 func face_angle(i) -> word {
     let dx = opponent_x(i) - thing_x[i] let dy = opponent_y(i) - thing_y[i]
     thing_angle[i] = bearing(dx, dy)
-    var angle = point_angle(dx, dy)
+    if movement_ready == 0 { load_movement() }
+    var x = dx * 65536 - chase_fx[i] var y = dy * 65536 - chase_fy[i]
+    if rival[i] == 0 { x = x + fraction_x y = y + fraction_y }
+    else { x = x + chase_fx[rival[i] - 1] y = y + chase_fy[rival[i] - 1] }
+    var angle = divide(binary_angle(x, y), 524288)
     if (rival[i] == 0 && powers[PARTIAL_INVIS]) || (rival[i] && thing_kind[rival[i] - 1] == 58) {
         let first = play_random()
-        angle = angle + (first - play_random()) / 2
+        angle = angle + (first - play_random()) * 4
     }
     return angle
 }
@@ -28,9 +32,9 @@ func face_angle(i) -> word {
 // Unlike the player trace this starts at the shooter's coordinates.
 func enemy_pellet(i, angle, pitch) {
     let first = play_random()
-    angle = angle + (first - play_random()) / 4
+    angle = modulo(angle + (first - play_random()) * 2, 8192)
     let damage = (1 + modulo(play_random(), 5)) * 3
-    let fx = bob_axis(angle) let fy = bob_axis(angle - 256)
+    let fx = fine_sine[angle + 2048] / 64 let fy = fine_sine[angle] / 64
     let x = thing_x[i] let y = thing_y[i]
     let z = target_floor(i) + target_height(thing_kind[i]) / 2 + 8
     var depth_hit = 2049 var victim = -1
@@ -102,7 +106,7 @@ func monster_attack(i) {
     if throws_bolt(kind) { enemy_missile(i) return }
     if kind == 3002 || kind == 58 { return }
     if kind == 3006 {
-        actor_sound(i, "DSSKLATK") charge_angle[i] = angle
+        actor_sound(i, "DSSKLATK") charge_angle[i] = modulo(angle / 8, 1024)
         return
     }
     let z = target_floor(i) + target_height(kind) / 2 + 8

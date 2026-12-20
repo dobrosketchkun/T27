@@ -255,7 +255,7 @@ func aim_shot(fx, fy, z, reach) -> word {
 // vertical slope is borrowed. The bullet still travels along its own ray.
 func aim_weapon(fx, fy, reach, bullet) {
     bullet_pitch = 0
-    let z = floor_z[sector_at(camera_x, camera_y)] + 36
+    let z = floor_z[sector_at(camera_x, camera_y)] + fall_height + 36
     if aim_shot(fx, fy, z, reach) || bullet == 0 { return }
     if aim_shot((fx * 1019 - fy * 100) / 1024, (fy * 1019 + fx * 100) / 1024, z, reach) { return }
     aim_shot((fx * 1019 + fy * 100) / 1024, (fy * 1019 - fx * 100) / 1024, z, reach)
@@ -287,7 +287,7 @@ func shot_effect(fx, fy, target, damage, punch) {
 
 func shoot_ray(fx, fy, reach, bullet) -> word {
     shot_wall = -1
-    let z = floor_z[sector_at(camera_x, camera_y)] + 36
+    let z = floor_z[sector_at(camera_x, camera_y)] + fall_height + 36
     var target = -1
     shot_depth = reach + 1
     prepare_actors(camera_x, camera_y, fx, fy, reach)
@@ -439,30 +439,41 @@ func play_random() -> word {
 }
 
 var refiring = 0
+// The player spread is shifted left by 18 binary angle bits. Keep
+// the signed difference until shifting down to the 8192-entry table.
+func spread_angle(difference) -> word {
+    if movement_ready == 0 { load_movement() }
+    return modulo((heading * 64 + fine_angle) * 8 + divide(difference, 2), 8192)
+}
+
 func player_bullet(spread) {
     let damage = 5 * (1 + modulo(play_random(), 3))
     var delta = 0
     if spread {
         let first = play_random()
-        delta = (first - play_random()) / 16
-        turn_mouse(delta)
+        delta = first - play_random()
     }
-    let fx = aim_axis(heading) let fy = aim_axis(modulo(heading - 4, 16))
-    if delta { turn_mouse(0 - delta) }
+    let angle = spread_angle(delta)
+    let fx = fine_sine[angle + 2048] / 64 let fy = fine_sine[angle] / 64
     let target = shoot_ray(fx, fy, 2048, 1)
     shot_effect(fx, fy, target, damage, 0)
     hit_monster(target, damage)
 }
 
+func aim_bullets() {
+    let angle = spread_angle(0)
+    aim_weapon(fine_sine[angle + 2048] / 64, fine_sine[angle] / 64, 1024, 1)
+}
+
 func single_round() {
     if game_mode == 0 { hit_monster(weapon_target(), 10) return }
-    aim_weapon(aim_axis(heading), aim_axis(modulo(heading - 4, 16)), 1024, 1)
+    aim_bullets()
     player_bullet(refiring)
 }
 
 func shotgun_blast() {
     if game_mode {
-        aim_weapon(aim_axis(heading), aim_axis(modulo(heading - 4, 16)), 1024, 1)
+        aim_bullets()
         var pellet = 0
         while pellet < 7 { player_bullet(1) pellet = pellet + 1 }
         return
