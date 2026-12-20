@@ -1,9 +1,10 @@
-// A small round-robin group shares one wind-up. Acquire from the
+// Each alerted enemy has an independent countdown. Acquire from the
 // projected list, then use map geometry even if the player turns away.
 const MAX_ALERT = 4
 var alert_id[MAX_ALERT]
 var alert_count = 0
-var next_alert = 0
+var alert_wait[MAX_ALERT]
+var aiming[MAX_ALERT]
 var attacker = -1
 var enemy_due = 0
 var hurt = 0
@@ -12,7 +13,7 @@ var moved_enemy = 0
 var blue_armour = 0
 
 func reset_enemies() {
-    alert_count = 0 next_alert = 0 attacker = -1 enemy_due = 0
+    alert_count = 0 attacker = -1 enemy_due = 0
     hurt = 0 moved_enemy = 0
 }
 
@@ -33,6 +34,8 @@ func alert_monster(i) {
         j = j + 1
     }
     alert_id[alert_count] = i
+    alert_wait[alert_count] = 1000 + 300 * alert_count
+    aiming[alert_count] = 0
     alert_count = alert_count + 1
 }
 
@@ -49,7 +52,8 @@ func acquire_enemies() {
 func forget_enemy(slot) {
     alert_count = alert_count - 1
     alert_id[slot] = alert_id[alert_count]
-    if next_alert >= alert_count { next_alert = 0 }
+    alert_wait[slot] = alert_wait[alert_count]
+    aiming[slot] = aiming[alert_count]
 }
 
 func enemy_sight(i) -> word {
@@ -101,52 +105,87 @@ func damage_player(amount) {
     } else { sound("DSPLPAIN") }
 }
 
-// The event loop starts the next interval after presenting the warning.
-// A slow render cannot deliver several overdue attacks in one batch.
+func attack_wait(i) -> word {
+    if powers[PARTIAL_INVIS] && melee(thing_kind[i]) == 0 { return 3000 }
+    return 1500
+}
+
+func aiming_at_player(i) -> word {
+    var n = 0
+    while n < alert_count {
+        if alert_id[n] == i { return aiming[n] }
+        n = n + 1
+    }
+    return 0
+}
+
+// The HUD warns about the nearest deadline. Every aiming enemy still
+// gets its attack pose. Interruptions affect only the monster that died.
+func update_warning() {
+    attacker = -1
+    var earliest = 4000
+    var n = 0
+    while n < alert_count {
+        let i = alert_id[n]
+        if monster_hp[i] <= 0 { aiming[n] = 0 }
+        if aiming[n] && alert_wait[n] < earliest {
+            earliest = alert_wait[n]
+            attacker = i
+        }
+        n = n + 1
+    }
+}
+
+func first_enemy() -> word {
+    var slot = 0 var i = 1
+    while i < alert_count {
+        if alert_wait[i] < alert_wait[slot] { slot = i }
+        i = i + 1
+    }
+    return slot
+}
+
+// Spend only the interval due for this event. Rendering a slow frame
+// cannot cause several overdue hits before the player can react.
 func enemy_turn() -> word {
     hurt = 0
-    if attacker >= 0 {
-        let source = attacker
-        attacker = -1
-        let kind = thing_kind[source]
-        if enemy_sight(source) && (melee(kind) == 0 || distance_squared(source) <= 72 * 72) {
-            if throws_bolt(kind) && distance_squared(source) > 72 * 72 {
-                launch_bolt(source)
-            } else { damage_player(attack_damage(kind)) }
-        }
-        return 1
-    }
     if alert_count == 0 { return 0 }
-    let slot = next_alert
+    let slot = first_enemy()
+    let elapsed = alert_wait[slot]
+    var n = 0
+    while n < alert_count {
+        alert_wait[n] = alert_wait[n] - elapsed
+        n = n + 1
+    }
     let i = alert_id[slot]
+    let kind = thing_kind[i]
     if enemy_sight(i) == 0 {
         forget_enemy(slot)
-        // A sprite can peek over a ledge without a clear eye-level ray.
-        // Suppress it until the next projection, even across idle frames.
         projected[i] = -1
         acquire_enemies()
-        return 1
+    } else if aiming[slot] {
+        aiming[slot] = 0
+        alert_wait[slot] = 1000
+        if throws_bolt(kind) && distance_squared(i) > 72 * 72 { launch_bolt(i) }
+        else if melee(kind) == 0 || distance_squared(i) <= 72 * 72 { damage_player(attack_damage(kind)) }
+    } else {
+        thing_angle[i] = bearing(camera_x - thing_x[i], camera_y - thing_y[i])
+        if melee(kind) && distance_squared(i) > 72 * 72 {
+            moved_enemy = pursue(i)
+            alert_wait[slot] = 350
+        } else {
+            aiming[slot] = 1
+            alert_wait[slot] = attack_wait(i)
+            show_inventory = 1
+        }
     }
-    next_alert = modulo(next_alert + 1, alert_count)
-    thing_angle[i] = bearing(camera_x - thing_x[i], camera_y - thing_y[i])
-    if melee(thing_kind[i]) && distance_squared(i) > 72 * 72 {
-        moved_enemy = pursue(i)
-        return 1
-    }
-    attacker = i
-    show_inventory = 1
+    if health > 0 { update_warning() }
     return 1
 }
 
 func schedule_enemies(stamp) {
-    if attacker >= 0 {
-        enemy_due = stamp + 1500
-        if powers[PARTIAL_INVIS] && melee(thing_kind[attacker]) == 0 {
-            enemy_due = stamp + 3000
-        }
-    }
-    else if moved_enemy { enemy_due = stamp + 350 }
-    else { enemy_due = stamp + 1000 }
+    enemy_due = 0
+    if alert_count { enemy_due = stamp + alert_wait[first_enemy()] }
     moved_enemy = 0
 }
 

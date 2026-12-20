@@ -161,7 +161,8 @@ a hit within 768 map units. Once alerted it can attack from behind.
 Switching to another view or pressing F clears the group and cancels
 pending attacks. Returning to live play lets visible monsters alert again.
 
-The group takes turns. Watch the red warning above the view. You have
+Each monster winds up independently. The HUD warns about the next
+attacker, and several monsters can aim at once. You have
 at least 1.5 guest seconds to get behind cover or kill the attacker.
 The guest checks line of sight again when the attacker fires. Imps,
 barons and cacodemons throw fireballs at range. Cyberdemons fire rockets.
@@ -182,7 +183,7 @@ the health lost. At zero health, R reloads the current map and resets
 your position, health, inventory, enemies, pickups and doors. Esc exits.
 
 This is a simplified encounter model. It uses eye-level sight checks,
-a shared attack timer and direct hits for enemy rockets. Monsters do
+staggered attack timers and direct hits for enemy rockets. Monsters do
 not open doors, hear distant shots or fight each other.
 
 ## Inventory

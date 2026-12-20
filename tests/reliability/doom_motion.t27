@@ -574,6 +574,32 @@ func check_bolts() {
     if bolt_count || bolt_kind[0] || bolt_kind[1] { fail("bolt reset") }
 }
 
+func check_crossfire() {
+    reset_inventory()
+    camera_x = -64 camera_y = 0 heading = 0
+    thing_count = 2
+    var i = 0
+    while i < 2 {
+        thing_kind[i] = 3001 monster_hp[i] = 60 thing_sector[i] = 1
+        thing_x[i] = 200 thing_y[i] = i * 64
+        alert_monster(i)
+        i = i + 1
+    }
+    enemy_turn() enemy_turn()
+    if attacker != 0 || aiming_at_player(1) == 0 { fail("overlap warnings") }
+    enemy_turn() enemy_turn()
+    if bolt_count != 2 || attacker >= 0 { fail("crossfire") }
+    enemy_turn() enemy_turn()
+    damage_actor(0, 60)
+    if attacker != 1 || aiming_at_player(0) { fail("independent interrupt") }
+    enemy_turn()
+    if alert_count != 1 || attacker != 1 || bolt_count != 2 { fail("dead slot removal") }
+    enemy_turn()
+    if bolt_count != 3 { fail("surviving shot") }
+    reset_inventory()
+    thing_count = 0
+}
+
 func check_crushers() {
     reset_inventory()
     camera_x = -64 camera_y = 0
@@ -999,9 +1025,8 @@ func check_powers() {
     if advance_powers(10000) == 0 || powers[INVULNERABLE] { fail("power expiry") }
     damage_player(10)
     if health != 90 { fail("expired protection") }
-    attacker = 0 thing_kind[0] = 9
-    schedule_enemies(200)
-    if enemy_due != 3200 { fail("partial invisibility") }
+    thing_kind[0] = 9
+    if attack_wait(0) != 3000 { fail("partial invisibility") }
     reset_level_state()
     if timed_powers() || power_due || berserk { fail("power carry") }
 }
@@ -1271,6 +1296,7 @@ func main() {
     check_launchers()
     check_bolts()
     check_enemies()
+    check_crossfire()
     check_crushers()
     check_alert_limit()
     check_locks()

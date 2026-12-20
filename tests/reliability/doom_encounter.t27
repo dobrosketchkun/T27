@@ -16,9 +16,15 @@ func doorway() {
     enemy_turn()
     let guard = attacker
     if guard < 0 || thing_kind[guard] != 9 || health != 100 { fail("missing warning") }
-    enemy_turn()
-    if health != 80 { fail("shotgun damage") }
     var turns = 0
+    var waited = 0
+    while aiming_at_player(guard) && turns < 16 {
+        waited = waited + alert_wait[first_enemy()]
+        enemy_turn()
+        turns = turns + 1
+    }
+    if waited != 1500 || health != 80 { fail("shotgun damage") }
+    turns = 0
     while attacker != guard && turns < 10 {
         enemy_turn()
         turns = turns + 1
@@ -55,7 +61,11 @@ func fireball(dodge) {
     enemy_turn()
     let imp = attacker
     if imp < 0 || thing_kind[imp] != 3001 || weapon_target() != imp { fail("imp warning") }
-    enemy_turn()
+    var pending = 0
+    while aiming_at_player(imp) && pending < 16 {
+        enemy_turn()
+        pending = pending + 1
+    }
     if bolt_kind[0] != 3001 || health != 100 { fail("imp launch") }
     advance_bolts()
     if dodge {

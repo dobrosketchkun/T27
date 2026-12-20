@@ -181,7 +181,7 @@ func sprite_index(thing) -> word {
         }
         return resolve_frame(thing, last)
     }
-    if thing == attacker {
+    if alert_count && aiming_at_player(thing) {
         let ready = resolve_frame(thing, attack_frame(thing_kind[thing]))
         if ready { return ready }
     }

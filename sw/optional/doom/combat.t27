@@ -200,7 +200,7 @@ func damage_actor(target, damage) {
         monster_hp[target] = -1
         if thing_kind[target] == 9 { dropped[target] = 2001 }
         if thing_kind[target] == 3004 { dropped[target] = 2007 }
-        if attacker == target { attacker = -1 }
+        if alert_count { update_warning() }
         fall_ids[fall_count] = target
         fall_count = fall_count + 1
         weapon_result = 3
