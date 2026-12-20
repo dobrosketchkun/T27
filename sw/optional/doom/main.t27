@@ -69,7 +69,10 @@ func main() {
                 if menu_event == EVENT_CLOSE { break }
                 if menu_event == EVENT_RESIZE { paint_menu() }
                 if menu_event == EVENT_KEY {
-                    let choice = menu_key(event[EVENT_OFF_A / 3])
+                    let press = event[EVENT_OFF_A / 3]
+                    if event[EVENT_OFF_C / 3] && (capture_key || (press != KEY_UP && press != KEY_DOWN &&
+                       press != 119 && press != 115)) { continue }
+                    let choice = menu_key(press)
                     if choice < 0 { break }
                     if menu_page == 0 {
                         paint_view() acquire_enemies()
@@ -107,7 +110,9 @@ func main() {
             if kind == EVENT_RESIZE { changed = 1 }
             if kind == EVENT_KEY {
                 var result = 0
-                if game_mode { result = game_key(event[EVENT_OFF_A / 3]) }
+                if game_mode {
+                    result = game_input(event[EVENT_OFF_A / 3], event[EVENT_OFF_B / 3], event[EVENT_OFF_C / 3])
+                }
                 else { result = dispatch_key(event[EVENT_OFF_A / 3]) }
                 if menu_page { break }
                 if result < 0 { changed = -1 break }

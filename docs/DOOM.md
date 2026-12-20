@@ -51,17 +51,19 @@ simulation. Use the pause menu to resume, save, load or quit.
 | W / S | Forward / backward |
 | A / D | Strafe left / right |
 | Q / E or left / right arrows | Turn |
+| Shift + movement | Double step, including backward and sideways |
+| Ctrl + movement or turn | Fire while moving or turning |
 | G | Run forward across a short gap |
 | Space | Use |
 | J | Fire |
-| 1?7 | Select weapon |
+| 1-7 | Select weapon |
 | M | Open or close the automap |
 
 Choose **Controls** on the title or pause menu to change a binding.
 Select an action and press a letter or Space. Assigning an existing
 binding swaps the two actions. Arrow keys and weapon numbers stay
 available. The guest processes key presses and repeats individually.
-The map supports arrow panning, +/? zoom and 0 to fit.
+The map supports arrow panning, +/- zoom and 0 to fit.
 
 The HUD shows health, armor, current ammo, weapon and colored keys.
 Each intermission shows kills and the destination. After a death,

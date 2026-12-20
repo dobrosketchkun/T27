@@ -116,7 +116,7 @@ func paint_menu() {
         row = row + 1 y = y + 28
     }
     var hint = "W/S or arrows    Enter select    Esc back"
-    if menu_page == CONTROLS_MENU { hint = "Enter rebind    1-7 weapons    Esc back" }
+    if menu_page == CONTROLS_MENU { hint = "Enter rebind  1-7 weapons  Shift fast  Ctrl fire  Esc back" }
     if controls_note { hint = controls_note }
     draw_text(origin_x + 24, origin_y + VIEW_H + 6, hint, gold, dark)
     present()

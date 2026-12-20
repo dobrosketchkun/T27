@@ -5,6 +5,7 @@ from contextlib import nullcontext
 import hashlib
 from pathlib import Path
 import re
+import struct
 import subprocess
 import sys
 
@@ -12,6 +13,28 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import do
 import mkimage
+
+
+def validate_game(wad):
+    """Explain common data mistakes before opening a desktop with no terminal."""
+    if len(wad) < 12 or wad[:4] != b"IWAD":
+        raise ValueError("choose a complete DOOM IWAD, such as DOOM.WAD")
+    count, offset = struct.unpack_from("<II", wad, 4)
+    if not 1 <= count <= 8192 or offset + 16 * count > len(wad):
+        raise ValueError("the IWAD directory is incomplete or too large for T27")
+    entries = {}
+    for pos, size, name in struct.iter_unpack("<II8s", wad[offset:offset + 16 * count]):
+        if pos + size > len(wad):
+            raise ValueError("the IWAD contains data outside the file")
+        entries[name.rstrip(b"\0")] = pos, size
+    if b"E1M1" not in entries:
+        raise ValueError("choose an episode-based DOOM IWAD containing E1M1")
+    for name, minimum in [(b"PLAYPAL", 768), (b"TITLEPIC", 1288),
+                          (b"PNAMES", 4), (b"TEXTURE1", 4)]:
+        if entries.get(name, (0, 0))[1] < minimum:
+            raise ValueError(f"the IWAD has missing or incomplete {name.decode()} data")
+    if struct.unpack_from("<HH", wad, entries[b"TITLEPIC"][0]) != (320, 200):
+        raise ValueError("the IWAD needs a 320 by 200 title picture")
 
 
 def pack(data):
@@ -119,12 +142,14 @@ def main():
     try:
         wad = args.wad.read_bytes()
         desktop = not args.check and args.map is None
+        if desktop:
+            validate_game(wad)
         rom, disk = build(wad, desktop=desktop, audio=args.sound or args.music)
         if not args.check and not args.build_only:
             previous = play_disk(wad)
             previous.parent.mkdir(parents=True, exist_ok=True)
             carry_save(disk, previous)
-    except mkimage.ImageError as exc:
+    except (mkimage.ImageError, OSError, ValueError) as exc:
         parser.error(str(exc))
     print(f"Local disk {disk}", flush=True)
     if args.build_only:

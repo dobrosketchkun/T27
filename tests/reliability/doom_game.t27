@@ -1,4 +1,6 @@
 // Exercise the player controller independently of GUI event timing.
+func game_key(key) -> word { return game_input(key, 0, 0) }
+
 func main() {
     open_wad() index_maps() load_palette()
     game_mode = 1
@@ -20,7 +22,10 @@ func main() {
     game_key(93) game_key(91) game_key(48) game_key(102) game_key(120) game_key(116) game_key(112)
     if camera_y != moved || moved == start_y || frozen || view_mode != 3 || textured == 0 ||
        same_line(level_name, "E1M1") == 0 { fail("viewer shortcut") }
-    game_key(109) game_key(109)
+    game_key(109)
+    game_input(109, 0, 1)
+    if view_mode || game_input(KEY_ESCAPE, 0, 1) || menu_page { fail("repeat toggle") }
+    game_key(109)
     if view_mode != 3 { fail("map toggle") }
     game_key(KEY_ESCAPE)
     if menu_page != PAUSE_MENU { fail("escape") }
@@ -38,6 +43,12 @@ func main() {
     if menu_page != PAUSE_MENU { fail("cancel") }
     menu_key(115) menu_key(115) menu_key(13) menu_key(115) menu_key(13)
     if menu_page || camera_y != moved { fail("load") }
+    let bullets = ammo[0]
+    shot_changed_map = 0
+    if game_input(65, 4, 1) != 2 || camera_x != start - 64 ||
+       ammo[0] != bullets - 1 || shot_changed_map == 0 { fail("fast strafe and fire") }
+    game_input(100, 1, 0)
+    if camera_x != start { fail("fast return") }
     pending_exit = 1 follow_exit()
     if menu_page != LEVEL_MENU || same_line(finished_map, "E1M1") == 0 ||
        same_line(level_name, "E1M2") == 0 { fail("intermission") }

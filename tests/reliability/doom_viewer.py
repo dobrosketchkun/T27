@@ -51,7 +51,17 @@ def guest(rom, disk):
 
 
 def check_errors(rom, disk, raw):
-    # Exercise errors in the guest instead of rejecting them in the packer.
+    doom.validate_game(raw)
+    for invalid, message in [(b"PWAD", "complete DOOM IWAD"), (raw[:12], "directory"),
+                             (raw.replace(b"E1M1\0", b"MAP1\0"), "episode-based"),
+                             (raw.replace(b"TITLEPIC", b"TITLEBAD"), "TITLEPIC")]:
+        try:
+            doom.validate_game(invalid)
+        except ValueError as exc:
+            assert message in str(exc), exc
+        else:
+            raise AssertionError(message)
+    # Exercise errors in the guest independently of the desktop launcher.
     image = disk.read_bytes()
     broken = disk.with_name("invalid.timg")
     offset = struct.unpack_from("<I", raw, 8)[0]
