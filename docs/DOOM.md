@@ -209,7 +209,7 @@ the scene and processing the input do not use up the wait.
 | Lower lifts and return after three seconds | 21, 62, 122, 123 | 10, 88, 120, 121 |
 | Build eight-unit stairs | 7 | 8 |
 | Build sixteen-unit stairs | 127 | |
-| Raise to lowest adjacent ceiling | | 5, 91 |
+| Move floor to lowest adjacent ceiling | 101 | 5, 91 |
 | Raise to next higher floor | 18 | |
 | Raise and copy the switch-side floor texture | 20 | 22 |
 | Dim tagged sectors | | 35 |
@@ -217,6 +217,10 @@ the scene and processing the input do not use up the wait.
 | Player or monster teleport, once / repeat | | 39 / 97 |
 | Monster-only teleport, once / repeat | | 125 / 126 |
 | Exit / secret exit | 11 / 51 | 52 / 124 |
+
+The lowest adjacent ceiling can be below the current floor. In E4M7
+this lets a raised platform drop to the height of the opening. To use
+a recessed switch, face it through the opening between the sectors.
 
 On E1M2, head east for the red card, then return west through the
 locked door. Take the north lift down, clear the room and press the
@@ -324,8 +328,7 @@ switch when a matching SW2 texture exists.
 In E2M8 and E3M8, defeating the last cyberdemon or spider mastermind
 respectively ends the episode. In E4M6, the last cyberdemon opens
 the tagged doors. In E4M8, the last spider mastermind lowers the exit
-floor. Crushers and intermissions remain unsupported. Episode 4 still
-needs a continuous replay from E4M3 through the finale.
+floor. Crushers and intermissions remain unsupported.
 Lighting, sky projection and texture alignment are
 approximations. Masked middle textures are omitted.
 
@@ -433,7 +436,8 @@ scene and inventory with a fresh start.
 The headless `--encounter` test keeps enemies active and advances
 their turns explicitly. It checks that the closed door hides the player,
 takes one shotgun hit, interrupts the guard's next attack with pistol
-fire and equips the dropped shotgun.
+fire and equips the dropped shotgun. In E4M8 it repeats an imp attack
+twice. Standing still takes a hit and a sidestep avoids the fireball.
 
 ### Weapon checks
 
@@ -532,13 +536,30 @@ the switch and raises the bridge to the exit.
 `--inferno` plays Episode 3 from pistol starts and continuously. In E3M6
 the route uses rocket recoil to reach the secret exit to E3M9.
 
-`--flesh` follows E4M1, E4M2 and E4M9 into E4M3 under both starting
-conditions. In E4M2, run from the stair landings to reach the skull
+`--flesh` plays all nine Episode 4 maps from pistol starts and again
+with inventory carried through E4M2's secret exit to E4M9, then from
+E4M3 through E4M8. In E4M2, run from the stair landings to reach the skull
 switches. Shoot the barrel on the narrow staircase. Cross the upper
 platform to open the central pad, then return to it to telefrag the
 Cyberdemon. Use the switch there and hurry southwest to the temporary
 opening in the lava pit. In E4M9, run south from the east side of the
 starting room to reach the yellow skull walkway.
+
+- **E4M3** Use the west switch under the red skull pillar. Return to
+  the west pad, collect the blue skull to the north and exit east.
+- **E4M4** Cross the trigger in the southeast to lower the red skull
+  gates. Ride the lift twice.
+- **E4M5** Collect all three skulls. Walk along the narrow path and
+  use G for the last stretch.
+- **E4M6** Press Space against the central lift. The side you approach
+  determines the destination. Start west and run the gap for blue. Go
+  north for yellow, using the blue switch to the east and the pillar
+  switch to the west. Approach from the east for the yellow lock,
+  bridge and stairs to red. Take the south route for the Cyberdemon
+  and pick up plasma and cells along the way.
+- **E4M7** Approach the red key ledge from the east. Go through the
+  red door and take the west lift. The recessed switch behind the
+  baron raises the bridge.
 
 `--finales` plays E2M8, E3M8 and E4M8 from pistol starts. Use
 `--finale-screen` with one of those names for a desktop replay.
@@ -555,11 +576,20 @@ a silent receiver. It does not test speakers.
 
 ```powershell
 & $python tests/reliability/doom_viewer.py --render-bench
+& $python tests/reliability/doom_viewer.py --render-check
 ```
 
-This draws the start of each Episode 1 map at four headings with
+`--render-bench` draws the start of each Episode 1 map at four headings with
 the real guest renderer. The table reports guest milliseconds spent
 drawing each view, including texture cache misses. The total instruction
 count also includes startup and loading the maps. The benchmark skips
 desktop composition and writes `render-cli.log` in the test directory.
 Use the same IWAD for comparisons.
+
+`--render-check` compares 144 framebuffer checksums with
+`tests/reliability/doom_views.txt`. Each row records the starting view
+and the next three quarter turns for one map. The baseline uses the
+12,408,292-byte four-episode IWAD. Different releases or intentional
+changes to the renderer can produce different pixels. Review the
+affected views before changing the baseline. The guest writes separate
+logs for each episode so checksum work stays out of the benchmark.
