@@ -117,7 +117,9 @@ func attack_damage(kind) -> word {
     return 15
 }
 
-func damage_player(amount) {
+func damage_player(amount) { damage_from(-1, amount) }
+
+func damage_from(source, amount) {
     if episode_done || powers[INVULNERABLE] || health <= 0 || amount <= 0 { return }
     if game_mode && difficulty == 0 { amount = divide(amount, 2) }
     var absorb = divide(amount, 3)
@@ -126,6 +128,7 @@ func damage_player(amount) {
     armour = armour - absorb
     if armour == 0 { blue_armour = 0 }
     hurt = clipped(amount - absorb, 0, health)
+    if game_mode && hurt { pain_flash(hurt, source) }
     health = health - hurt
     show_inventory = 1
     if health == 0 {

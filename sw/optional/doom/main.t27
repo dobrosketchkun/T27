@@ -131,6 +131,7 @@ func main() {
         if round_count { delay = clipped(round_due - ticks(), 1, delay) }
         if barrel_due { delay = clipped(barrel_due - ticks(), 1, delay) }
         if weapon_stage && view_mode == 3 && textured { delay = clipped(weapon_due - ticks(), 1, delay) }
+        if flash_due { delay = clipped(flash_due - ticks(), 1, delay) }
         if power_due { delay = clipped(power_due - ticks(), 1, delay) }
         if hazard_due { delay = clipped(hazard_due - ticks(), 1, delay) }
         if crusher_due { delay = clipped(crusher_due - ticks(), 1, delay) }
@@ -226,6 +227,7 @@ func main() {
         if shot_changed_map { changed = 1 shot_changed_map = 0 }
         let ground = sector_special[sector_at(camera_x, camera_y)]
         if update_hazard(ground, stamp) { changed = 1 }
+        if game_mode && menu_page == 0 && feedback(stamp) { changed = 1 }
         if demo_active && (health <= 0 || menu_page) { advance_title() changed = 1 }
         else if game_mode && health <= 0 && menu_page == 0 { open_menu(DEAD_MENU) }
         if menu_page { paint_menu() continue }

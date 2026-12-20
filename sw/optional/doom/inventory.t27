@@ -9,6 +9,7 @@ var backpack = 0
 var show_inventory = 0
 
 func reset_level_state() {
+    reset_feedback()
     round_count = 0 round_due = 0
     fog_count = 0 fog_due = 0
     pending_weapon = 0
@@ -254,8 +255,10 @@ func collect_nearby(foot) {
         let dz = floor_z[thing_sector[i]] - foot
         var item = thing_kind[i]
         if dropped[i] { item = dropped[i] }
+        var new_weapon = 0
+        if game_mode && item >= 2001 && item <= 2006 { new_weapon = 1 - weapons[item - 2001] }
         if item && pickup_reach(dx, dy, foot, dz) && take_pickup(i) {
-            if game_mode { pickup_message(item) }
+            if game_mode { pickup_flash(item, new_weapon) pickup_message(item) }
             sound("DSITEMUP")
             show_inventory = 1
         }

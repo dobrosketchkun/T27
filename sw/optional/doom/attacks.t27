@@ -61,7 +61,7 @@ func enemy_pellet(i, angle, pitch) {
         if at >= 0 && stops_bullet(line, z + pitch * depth_hit * at / 67108864) { return }
         j = j + 1
     }
-    if victim == -2 { damage_player(damage) }
+    if victim == -2 { damage_from(i, damage) }
     else {
         damage_actor(victim, damage)
         if weapon_stage == 0 { fall_count = 0 }
@@ -73,10 +73,10 @@ func monster_attack(i) {
     let angle = face_angle(i)
     let dist = approx_distance(camera_x - thing_x[i], camera_y - thing_y[i])
     if close_attack(kind) && dist < 60 {
-        if kind == 3001 { sound("DSCLAW") damage_player((1 + modulo(play_random(), 8)) * 3) }
-        else if kind == 3003 { sound("DSCLAW") damage_player((1 + modulo(play_random(), 8)) * 10) }
-        else if kind == 3005 { damage_player((1 + modulo(play_random(), 6)) * 10) }
-        else { damage_player((1 + modulo(play_random(), 10)) * 4) }
+        if kind == 3001 { sound("DSCLAW") damage_from(i, (1 + modulo(play_random(), 8)) * 3) }
+        else if kind == 3003 { sound("DSCLAW") damage_from(i, (1 + modulo(play_random(), 8)) * 10) }
+        else if kind == 3005 { damage_from(i, (1 + modulo(play_random(), 6)) * 10) }
+        else { damage_from(i, (1 + modulo(play_random(), 10)) * 4) }
         return
     }
     if throws_bolt(kind) { enemy_missile(i, angle) return }

@@ -1,0 +1,43 @@
+func check_colour(row) {
+    if active_palette != row { fail("selected palette") }
+    let start = u32(lump(find_lump("PLAYPAL"))) + row * 768
+    unpack_range(start, 768, bytes_at)
+    var i = 0
+    while i < 256 {
+        let p = bytes_at + i * 9
+        if palette[i] != colour(@p, @(p + 3), @(p + 6)) { fail("palette colour") }
+        i = i + 1
+    }
+}
+
+func main() {
+    open_wad() index_maps() load_palette() prepare_textures()
+    game_mode = 1 begin_episode()
+    let start = clock_start
+    pickup_flash(2001, 1)
+    feedback(ticks()) check_colour(10)
+    if grin_until < 70 { fail("grin") }
+    damage_player(80)
+    feedback(ticks()) check_colour(8)
+    feedback(start + 3000) check_colour(0)
+    powers[SUIT] = 60 power_due = start + 4000
+    feedback(start + 3100) check_colour(13)
+    powers[INVULNERABLE] = 30
+    feedback(start + 3200)
+    if fixed_light != 32 { fail("inverse palette") }
+    var i = 0
+    while i < 8192 {
+        if @(shade_table + i * 3) != palette[@(light_indices + (8192 + modulo(i, 256)) * 3)] {
+            fail("inverse row")
+        }
+        i = i + 1
+    }
+    powers[INVULNERABLE] = 0 powers[GOGGLES] = 120 powers[SUIT] = 0
+    feedback(start + 3300)
+    if fixed_light != 1 { fail("goggles") }
+    begin_episode()
+    if active_palette || fixed_light || pain_until || grin_until { fail("stale effects") }
+    if art("STFTL00") == 0 || art("STFTR00") == 0 || art("STFEVL0") == 0 { fail("status expressions") }
+    close(wad_fd)
+    puts("feedback passed\n") exit(0)
+}

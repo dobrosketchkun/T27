@@ -58,7 +58,7 @@ func charge_step(i) -> word {
     let x = thing_x[i] + 20 * bob_axis(angle) / 1024
     let y = thing_y[i] + 20 * bob_axis(angle - 256) / 1024
     if magnitude(x - camera_x) < 32 && magnitude(y - camera_y) < 32 {
-        damage_player((1 + modulo(play_random(), 8)) * 3)
+        damage_from(i, (1 + modulo(play_random(), 8)) * 3)
         return 0
     }
     if enemy_position(i, x, y) == 0 { return 0 }

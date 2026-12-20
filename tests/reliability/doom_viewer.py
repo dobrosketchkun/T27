@@ -1095,6 +1095,7 @@ def main():
         run_fixture(rom, disk, "nightmare")
         run_fixture(rom, disk, "arsenal")
         run_fixture(rom, disk, "attacks")
+        run_fixture(rom, disk, "feedback")
         run_fixture(rom, disk, "demo")
         run_fixture(rom, disk, "tally")
         check_app(raw, walk_to_exit(rom, disk))

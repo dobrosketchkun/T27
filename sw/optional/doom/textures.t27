@@ -54,7 +54,10 @@ func prepare_textures() {
     init_liquids()
     let colours = find_lump("COLORMAP")
     if lump_size(colours) < 8192 { fail("short colour table") }
-    shade_table = keep_resource(colours)
+    light_indices = keep_resource(colours)
+    inverse_available = lump_size(colours) >= 33 * 256
+    shade_table = alloc(8192 * 3)
+    copy_post(shade_table, light_indices, 8192)
     // Resolve palette indices once for the two raster loops.
     var at = shade_table
     while at < shade_table + 8192 * 3 {

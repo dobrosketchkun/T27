@@ -1,0 +1,133 @@
+// ST_doPaletteStuff selects complete PLAYPAL palettes. Keep the original
+// COLORMAP indices so a change of palette doesn't require reading the WAD
+// or decoding the wall and sprite textures again.
+var play_colours = 0
+var light_indices = 0
+var inverse_available = 0
+var active_palette = 0
+var fixed_light = 0
+var red_until = 0
+var gold_until = 0
+var strength_at = -1
+var flash_due = 0
+var grin_until = 0
+var pain_until = 0
+var face_side = 0
+var attack_since = -1
+var glance = 0
+var glance_until = 0
+
+func reset_feedback() {
+    red_until = 0 gold_until = 0 strength_at = -1 flash_due = 0
+    grin_until = 0 pain_until = 0 face_side = 0 attack_since = -1
+    glance = 0 glance_until = 0
+    if active_palette || fixed_light { apply_colours(0, 0) }
+}
+
+func apply_colours(index, fixed) {
+    if index == active_palette && fixed == fixed_light { return }
+    if shade_table == 0 || light_indices == 0 { return }
+    if play_colours == 0 {
+        let resource = find_lump("PLAYPAL")
+        if lump_size(resource) < 14 * 768 { return }
+        play_colours = alloc(14 * 768 * 3)
+        unpack_range(u32(lump(resource)), 14 * 768, play_colours)
+    }
+    active_palette = index fixed_light = fixed border_ready = 0
+    var p = play_colours + index * 768 * 3
+    var i = 0
+    while i < 256 {
+        palette[i] = colour(gamma_channel(@p), gamma_channel(@(p + 3)), gamma_channel(@(p + 6)))
+        p = p + 9 i = i + 1
+    }
+    i = 0
+    while i < 32 {
+        var row = i
+        if fixed { row = fixed }
+        let src = light_indices + row * 768
+        let dest = shade_table + i * 768
+        if fixed && i { copy_post(dest, shade_table, 256) }
+        else {
+            var j = 0
+            while j < 256 {
+                @(dest + j * 3) = palette[@(src + j * 3)]
+                j = j + 1
+            }
+        }
+        i = i + 1
+    }
+}
+
+func show_power(slot, now) -> word {
+    if powers[slot] == 0 { return 0 }
+    let remaining = (powers[slot] - 1) * 35 + clipped(divide((power_due - now) * 35, 1000), 0, 35)
+    return remaining > 128 || modulo(divide(remaining, 8), 2)
+}
+
+func feedback(now) -> word {
+    let tic = level_tic(now)
+    if firing || mouse_fire {
+        if attack_since < 0 { attack_since = tic }
+    } else { attack_since = -1 }
+    var red = red_until - tic
+    if strength_at >= 0 {
+        let strength = 12 - divide(tic - strength_at, 64)
+        if strength > red { red = strength }
+        if strength <= 0 { strength_at = -1 }
+    }
+    var index = 0 var fixed = 0
+    if red > 0 { index = 1 + clipped(divide(red + 7, 8), 0, 7) }
+    else if gold_until > tic { index = 9 + clipped(divide(gold_until - tic + 7, 8), 0, 3) }
+    else if show_power(SUIT, now) { index = 13 }
+    if inverse_available && show_power(INVULNERABLE, now) { fixed = 32 }
+    else if powers[INVULNERABLE] == 0 && show_power(GOGGLES, now) { fixed = 1 }
+    flash_due = 0
+    if red > 0 || gold_until > tic || (powers[SUIT] && powers[SUIT] <= 4) ||
+       (powers[INVULNERABLE] && powers[INVULNERABLE] <= 4) || (powers[GOGGLES] && powers[GOGGLES] <= 4) {
+        flash_due = now + 29
+    }
+    if active_palette == index && fixed_light == fixed { return 0 }
+    apply_colours(index, fixed)
+    return 1
+}
+
+func pickup_flash(item, new_weapon) {
+    let tic = level_tic(ticks())
+    gold_until = clipped(gold_until, tic, tic + 100) + 6
+    if new_weapon { grin_until = tic + 70 }
+    if item == 2023 { strength_at = tic request_weapon(1) }
+}
+
+func pain_flash(amount, source) {
+    let tic = level_tic(ticks())
+    red_until = clipped(red_until, tic, tic + 100)
+    red_until = clipped(red_until + amount, tic, tic + 100)
+    pain_until = tic + 35 face_side = 0
+    if source >= 0 && source < thing_count {
+        let angle = point_angle(thing_x[source] - camera_x, thing_y[source] - camera_y)
+        let diff = modulo(angle - heading * 64 - fine_angle + 512, 1024) - 512
+        if diff >= 128 { face_side = 1 }
+        if diff <= -128 { face_side = -1 }
+    }
+}
+
+func face_art() {
+    let tic = level_tic(ticks())
+    let pain = 48 + divide((100 - clipped(health, 0, 100)) * 5, 101)
+    var face[9]
+    if health <= 0 { patch("STFDEAD0", 143, 168) return }
+    if grin_until > tic { copy_line(face, "STFEVL0", 9) face[6] = pain }
+    else if pain_until > tic && face_side {
+        if face_side > 0 { copy_line(face, "STFTL00", 9) }
+        else { copy_line(face, "STFTR00", 9) }
+        face[5] = pain
+    } else if pain_until > tic || (attack_since >= 0 && tic - attack_since >= 70) {
+        copy_line(face, "STFKILL0", 9) face[7] = pain
+    } else if powers[INVULNERABLE] { copy_line(face, "STFGOD0", 9) }
+    else {
+        if tic >= glance_until { glance = modulo(visual_random(), 3) glance_until = tic + 17 }
+        copy_line(face, "STFST00", 9)
+        face[5] = pain face[6] = 48 + glance
+    }
+    patch(face, 143, 168)
+}

@@ -63,6 +63,7 @@ func open_menu(page) {
     last_row[menu_page] = menu_row
     menu_page = page menu_row = last_row[page]
     if page == TITLE_SCREEN {
+        reset_feedback()
         in_level = 0 finale_active = 0 title_ready = 0
         title_part = 0 demo_active = 0 page_due = ticks() + 4858
     }
@@ -83,6 +84,7 @@ func resume_game() {
     if weapon_due { weapon_due = weapon_due + elapsed attack_clock = attack_clock + elapsed }
     if bolt_due { bolt_due = bolt_due + elapsed }
     if enemy_due { enemy_due = enemy_due + elapsed }
+    if flash_due { flash_due = flash_due + elapsed }
     if power_due { power_due = power_due + elapsed }
     if hazard_due { hazard_due = hazard_due + elapsed }
     if floor_due { floor_due = floor_due + elapsed }
@@ -124,7 +126,7 @@ func level_results(page) {
         i = i + 1
     }
     open_menu(page)
-    if page == END_MENU { begin_finale() }
+    if page == END_MENU { reset_feedback() begin_finale() }
     if page == LEVEL_MENU { start_tally() }
 }
 

@@ -19,6 +19,7 @@ func gamma_channel(c) -> word {
 }
 
 func cycle_gamma() {
+    active_palette = 0 fixed_light = 0
     border_ready = 0
     gamma_level = modulo(gamma_level + 1, 5)
     load_palette()

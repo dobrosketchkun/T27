@@ -445,6 +445,11 @@ Press N to start the next episode with a fresh inventory when available.
 R restarts the current map.
 An unavailable destination leaves you on the current map.
 
+The game uses the IWAD's PLAYPAL damage, berserk, pickup and radiation
+palettes. Invulnerability and light amplification select fixed COLORMAP
+rows. The status face reacts to the direction of attacks, sustained fire
+and newly collected weapons.
+
 ## Scope and limits
 
 The textured view shows monsters, pickups and decorations using the

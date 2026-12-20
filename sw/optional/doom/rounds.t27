@@ -88,7 +88,7 @@ func round_impact(i, target) {
         if kind == 3001 { damage = 3 }
         if kind == 3003 { damage = 8 }
         damage = damage * (1 + modulo(play_random(), 8))
-        if target == -2 { damage_player(damage) }
+        if target == -2 { damage_from(round_owner[i], damage) }
         else { damage_actor(target, damage) }
     }
     round_hit[i] = 1
