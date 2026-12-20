@@ -105,6 +105,7 @@ func win_raise(id) {
     }
     win_order[win_count - 1] = id
     let previous = win_focus
+    if previous != id { release_pointer() }
     win_hidden[id] = 0 win_focus = id
     if previous != id { if previous >= 0 { win_post(previous, EVENT_FOCUS, -1, 0, 0) } win_post(id, EVENT_FOCUS, 1, 0, 0) }
     screen_dirty = 1
@@ -122,6 +123,7 @@ func win_unlist(id) {
     }
     win_count = win_count - 1
     if win_focus == id {
+        release_pointer()
         win_focus = win_topmost()
     }
 }
@@ -284,7 +286,7 @@ func win_open(owner, title, w, h) -> word {
 
     win_state[id] = WINDOW_LIVE
     win_hidden[id] = 0 win_mode[id] = 0
-    win_control_key[id] = 0
+    win_hover[id] = 0 win_control_key[id] = 0
     win_minw[id] = WIN_MIN_WIDTH win_minh[id] = WIN_MIN_HEIGHT
     win_head[id] = 0
     win_count_of[id] = 0
@@ -321,6 +323,7 @@ func win_open(owner, title, w, h) -> word {
     blit_fill(base, width, height, width * PIXEL_TRYTES, paper)
     win_order[win_count] = id
     win_count = win_count + 1
+    if relative_owner >= 0 { win_post(relative_owner, EVENT_FOCUS, -1, 0, 0) release_pointer() }
     win_focus = id
     screen_dirty = 1
     return id

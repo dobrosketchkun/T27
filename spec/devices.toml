@@ -527,6 +527,14 @@ summary = "absolute position, buttons and a wheel, as a queue of samples"
   summary = "notches turned since this was last read, away from the user positive; reading clears it"
 
   [[devices.registers]]
+  name    = "RELATIVE"
+  index   = 8
+  address = -5841
+  width   = "word"
+  access  = "rw"
+  summary = "1 for cumulative unbounded motion from zero, 0 to restore absolute pointer coordinates"
+
+  [[devices.registers]]
   name    = "NEXT"
   index   = 7
   address = -5840

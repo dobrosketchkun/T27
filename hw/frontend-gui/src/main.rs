@@ -23,7 +23,7 @@ use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, NamedKey};
-use winit::window::{Window, WindowId};
+use winit::window::{CursorGrabMode, Window, WindowId};
 
 /// How long to wait before looking again when the guest has nothing to do.
 /// Short enough that a keypress feels immediate, long enough that an idle
@@ -243,6 +243,7 @@ struct App {
     first_present: Option<std::time::Instant>,
     machine: Machine,
     window: Option<Rc<Window>>,
+    capturing: bool,
     surface: Option<softbuffer::Surface<Rc<Window>, Rc<Window>>>,
     pixels: Vec<u32>,
     /// The guest's own pixels as they were when they were last converted, so
@@ -558,6 +559,15 @@ impl ApplicationHandler for App {
         self.window = Some(window);
     }
 
+    fn device_event(&mut self, _: &ActiveEventLoop, _: winit::event::DeviceId, event: winit::event::DeviceEvent) {
+        if !self.capturing { return; }
+        if let winit::event::DeviceEvent::MouseMotion { delta } = event {
+            if let Some(mouse) = self.machine.device_as::<Mouse>(8) {
+                mouse.move_by(delta.0.round() as i64, delta.1.round() as i64);
+            }
+        }
+    }
+
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => self.finish(event_loop),
@@ -627,6 +637,9 @@ impl ApplicationHandler for App {
             }
 
             WindowEvent::Focused(false) if !self.scripted => {
+                if let Some(mouse) = self.machine.device_as::<Mouse>(8) {
+                    for trit in 0..3 { mouse.set_button(trit, false); }
+                }
                 if let Some(keyboard) = self.machine.device_as::<Keyboard>(7) {
                     keyboard.push_input(isa::key::CONTROL, -1);
                     for trit in 0..3 { keyboard.set_modifier(trit, false); }
@@ -651,7 +664,9 @@ impl ApplicationHandler for App {
                 if size.width == 0 || size.height == 0 { return; }
                 let (x, y) = viewport::Viewport::fit(self.width, self.height, size.width, size.height)
                     .point(position.x, position.y, self.width, self.height);
-                if let Some(mouse) = self.machine.device_as::<Mouse>(8) { mouse.move_to(x, y); }
+                if let Some(mouse) = self.machine.device_as::<Mouse>(8) {
+                    if !mouse.relative() { mouse.move_to(x, y); }
+                }
             }
 
             WindowEvent::MouseInput { state, button, .. } => {
@@ -696,6 +711,22 @@ impl ApplicationHandler for App {
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         if event_loop.exiting() {
             return;
+        }
+        if !self.mouse_scripted {
+            if let Some(window) = &self.window {
+                let grab = window.has_focus() && !self.stopped &&
+                    self.machine.device_as::<Mouse>(8).is_some_and(|m| m.relative());
+                if grab != self.capturing {
+                    self.capturing = grab;
+                    window.set_cursor_visible(!grab);
+                    if grab {
+                        let _ = window.set_cursor_grab(CursorGrabMode::Locked)
+                            .or_else(|_| window.set_cursor_grab(CursorGrabMode::Confined));
+                    } else {
+                        let _ = window.set_cursor_grab(CursorGrabMode::None);
+                    }
+                }
+            }
         }
         self.play_mouse();
         self.play_keys();
@@ -942,6 +973,7 @@ fn main() -> Result<(), String> {
         first_present: options.stats.then_some(started),
         machine,
         window: None,
+        capturing: false,
         surface: None,
         pixels: vec![0; (width * height) as usize],
         previous: Vec::new(),

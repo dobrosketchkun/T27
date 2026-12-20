@@ -64,6 +64,7 @@ owning 729 tryte addresses.
 | mouse | 8 | `BUTTONS` | `-5835` | r | trit 0 left, trit 1 middle, trit 2 right — each +1 while down |
 | mouse | 8 | `MOVED` | `-5836` | r | +1 if anything changed since this was last read; reading clears it |
 | mouse | 8 | `WHEEL` | `-5839` | r | notches turned since this was last read, away from the user positive; reading clears it |
+| mouse | 8 | `RELATIVE` | `-5841` | rw | 1 for cumulative unbounded motion from zero, 0 to restore absolute pointer coordinates |
 | mouse | 8 | `NEXT` | `-5840` | r | pop the oldest sample into X, Y, BUTTONS and WHEEL: +1 if there was one, 0 if not |
 | mouse | 8 | `IRQ_ENABLE` | `-5837` | rw | +1 to assert slot 8 when something changes |
 | mouse | 8 | `IRQ_ACK` | `-5838` | w | write anything to lower slot 8 |

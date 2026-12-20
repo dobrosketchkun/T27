@@ -320,6 +320,8 @@ pub mod dev {
     pub const MOUSE_MOVED: i64 = -5836;
     /// notches turned since this was last read, away from the user positive; reading clears it
     pub const MOUSE_WHEEL: i64 = -5839;
+    /// 1 for cumulative unbounded motion from zero, 0 to restore absolute pointer coordinates
+    pub const MOUSE_RELATIVE: i64 = -5841;
     /// pop the oldest sample into X, Y, BUTTONS and WHEEL: +1 if there was one, 0 if not
     pub const MOUSE_NEXT: i64 = -5840;
     /// +1 to assert slot 8 when something changes

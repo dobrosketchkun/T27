@@ -394,6 +394,8 @@ impl Device for Keyboard {
 
 #[derive(Default)]
 pub struct Mouse {
+    origin: Option<(i64, i64)>,
+    motion: (i64, i64),
     pub x: i64,
     pub y: i64,
     buttons: i64,
@@ -425,6 +427,30 @@ pub struct Mouse {
 const MOUSE_SAMPLES: usize = 128;
 
 impl Mouse {
+    pub fn relative(&self) -> bool { self.origin.is_some() }
+
+    pub fn move_by(&mut self, dx: i64, dy: i64) {
+        if self.relative() {
+            self.motion.0 += dx;
+            self.motion.1 += dy;
+            self.move_to(self.motion.0, self.motion.1);
+        }
+    }
+
+    fn set_relative(&mut self, enabled: bool) {
+        if enabled == self.relative() { return; }
+        // Never replay coordinates from the other coordinate system.
+        self.waiting.clear();
+        self.newest_is_motion = false;
+        self.motion = (0, 0);
+        if enabled {
+            self.origin = Some((self.x, self.y));
+            (self.x, self.y) = (0, 0);
+        } else if let Some(pos) = self.origin.take() {
+            (self.x, self.y) = pos;
+        }
+    }
+
     fn remember(&mut self, x: i64, y: i64, buttons: i64, wheel: i64) {
         // Motion may take the place of motion, because only the newest of it
         // matters. A press, a release or a notch replaces nothing and is
@@ -521,6 +547,7 @@ impl Device for Mouse {
             }
             4 => Some(self.irq_enable as i64),
             7 => Some(self.take_sample() as i64),
+            8 => Some(self.relative() as i64),
             _ => None,
         }
     }
@@ -529,6 +556,7 @@ impl Device for Mouse {
         match index {
             4 => self.irq_enable = value == 1,
             5 => self.moved = false,
+            8 => self.set_relative(value == 1),
             _ => return None,
         }
         Some(())
@@ -537,6 +565,26 @@ impl Device for Mouse {
     fn asserting(&self) -> bool {
         self.irq_enable && self.moved
     }
+}
+
+#[test]
+fn relative_mouse_coalesces_motion_without_losing_clicks_or_desktop_position() {
+    let mut mouse = Mouse::default();
+    mouse.move_to(73, 96);
+    mouse.set_relative(true);
+    mouse.move_by(-10, 40);
+    mouse.move_by(-900, -12);
+    mouse.set_button(0, true);
+    mouse.move_by(5, 0);
+    assert!(mouse.take_sample());
+    assert_eq!((mouse.x, mouse.y, mouse.buttons), (-910, 28, 0));
+    assert!(mouse.take_sample());
+    assert_eq!((mouse.x, mouse.y, mouse.buttons), (-910, 28, 1));
+    assert!(mouse.take_sample());
+    assert_eq!(mouse.x, -905);
+    mouse.set_relative(false);
+    assert_eq!((mouse.x, mouse.y), (73, 96));
+    assert!(!mouse.take_sample());
 }
 
 /// One pixel's worth of trytes, packed the way memory holds them.

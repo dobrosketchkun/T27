@@ -1,5 +1,15 @@
 // Window policy lives in the guest compositor, shared by mouse, keyboard and
 // privileged desktop requests. A minimized window retains its event queue.
+var relative_owner = -1
+var win_hover[WIN_WINDOWS]
+
+func release_pointer() {
+    if relative_owner < 0 { return }
+    @MOUSE_RELATIVE = 0
+    relative_owner = -1
+    buttons_were = @MOUSE_BUTTONS
+}
+
 var win_control_key[WIN_WINDOWS]
 var win_minw[WIN_WINDOWS]
 var win_minh[WIN_WINDOWS]
@@ -32,6 +42,7 @@ func win_action(id, operation) {
     if operation == 1 {
         win_hidden[id] = 1
         if win_focus == id {
+            release_pointer()
             win_post(id, EVENT_FOCUS, -1, 0, 0) win_focus = win_topmost()
             if win_focus >= 0 { win_post(win_focus, EVENT_FOCUS, 1, 0, 0) }
         }
@@ -74,6 +85,18 @@ func sys_window_control(slot, id, operation, data) -> word {
         user_write(root, data + 21, win_minw[id]) user_write(root, data + 24, win_minh[id])
         var i = 0
         while i < 4 { user_write(root, data + 27 + i * 3, @(win_normal + id * 12 + i * 3)) i = i + 1 }
+        return 0
+    }
+    // 1 requests client hover, 2 requests unbounded cumulative motion.
+    if operation == 10 {
+        if data < 0 || data > 2 || (data == 2 && win_focus != id) { return -1 }
+        if relative_owner == id && data != 2 { release_pointer() }
+        win_hover[id] = data == 1
+        if data == 2 {
+            hide_pointer() pointer_live = 0
+            relative_owner = id
+            @MOUSE_RELATIVE = 1
+        }
         return 0
     }
     // Opt in to standalone Control presses and releases (event C = -1).
