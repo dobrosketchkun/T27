@@ -161,6 +161,10 @@ func box_intercept(x, y, fx, fy, radius) -> word {
 }
 
 func target_height(kind) -> word {
+    if kind == 49 || kind == 52 { return 68 }
+    if kind == 50 || kind == 51 { return 84 }
+    if kind == 53 { return 52 }
+    if kind == 2028 || (kind >= 25 && kind <= 57) { return 16 }
     if kind == 2035 { return 42 }
     if kind == 3003 { return 64 }
     if kind == 16 { return 110 }
@@ -203,6 +207,9 @@ func bullet_distance(edge, fx, fy, reach) -> word {
 
 func target_floor(i) -> word {
     if thing_sector[i] < 0 { thing_sector[i] = sector_at(thing_x[i], thing_y[i]) }
+    if thing_kind[i] >= 49 && thing_kind[i] <= 53 {
+        return ceiling_z[thing_sector[i]] - target_height(thing_kind[i])
+    }
     return floor_z[thing_sector[i]]
 }
 

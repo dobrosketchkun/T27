@@ -222,6 +222,23 @@ func main() {
     game_bytes[2] = 3
     monster_attack(0)
     if game_index != 2 || round_age[0] { fail("rocket one tic clamp") }
+    if solid_radius(3005) != 31 || solid_radius(54) != 32 ||
+       solid_radius(49) != 16 || solid_radius(63) { fail("solid radii") }
+    shooter(3001)
+    reset_enemies()
+    thing_kind[0] = 54 monster_hp[0] = 0
+    thing_x[0] = camera_x + 40 thing_y[0] = camera_y
+    thing_sector[0] = sector_at(camera_x, camera_y)
+    let base = target_floor(0)
+    invalidate_positions()
+    let low = add_round(6, camera_x, camera_y, base + 12, 0, 0)
+    round_step(low)
+    if round_hit[low] == 0 || monster_hp[0] { fail("tree intercept") }
+    let high = add_round(6, camera_x, camera_y, base + 32, 0, 0)
+    round_step(high)
+    if round_hit[high] { fail("tree clearance") }
+    thing_kind[0] = 50
+    if target_floor(0) != ceiling_z[thing_sector[0]] - 84 { fail("hanging obstacle") }
     close(wad_fd)
     puts("attacks passed\n") exit(0)
 }

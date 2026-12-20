@@ -166,12 +166,14 @@ func solid_radius(kind) -> word {
     if kind == 7 { return 128 }
     if kind == 16 { return 40 }
     if kind == 3002 || kind == 58 { return 30 }
-    if kind == 3003 || kind == 3005 { return 24 }
+    if kind == 3003 { return 24 }
+    if kind == 3005 { return 31 }
+    if kind == 54 { return 32 }
     if kind == 3006 { return 16 }
     if kind == 9 || kind == 3001 || kind == 3004 { return 20 }
     if kind == 2035 { return 10 }
     if kind == 2028 || (kind >= 25 && kind <= 33) || (kind >= 35 && kind <= 37) ||
-       (kind >= 41 && kind <= 48) || (kind >= 54 && kind <= 57) { return 16 }
+       (kind >= 41 && kind <= 53) || (kind >= 55 && kind <= 57) { return 16 }
     return 0
 }
 

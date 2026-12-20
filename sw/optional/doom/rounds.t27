@@ -178,12 +178,16 @@ func round_step(i) -> word {
     prepare_actors(x, y, tx - x, ty - y, 1024)
     while j < actor_count {
         let id = actor_list[j]
-        if id != round_owner[i] && monster_hp[id] > 0 {
-            let size = radius + solid_radius(thing_kind[id])
+        let body = solid_radius(thing_kind[id])
+        if id != round_owner[i] && monster_hp[id] >= 0 && body {
+            let size = radius + body
             if magnitude(thing_x[id] - tx) < size && magnitude(thing_y[id] - ty) < size {
                 let base = target_floor(id)
                 if tz <= base + target_height(thing_kind[id]) && tz + 8 >= base {
-                    round_impact(i, id) return 0
+                    // Solid scenery blocks missiles but takes no damage.
+                    if monster_hp[id] { round_impact(i, id) }
+                    else { round_impact(i, -1) }
+                    return 0
                 }
             }
         }
