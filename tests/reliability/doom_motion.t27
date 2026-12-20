@@ -541,24 +541,37 @@ func check_bolts() {
     thing_kind[0] = 3001 monster_hp[0] = 60
     alert_monster(0)
     enemy_turn() enemy_turn()
-    if bolt_kind != 3001 || health != 100 { fail("instant fireball") }
-    advance_bolt()
-    if bolt_x != 36 || bolt_impact { fail("bolt flight") }
+    if bolt_kind[0] != 3001 || health != 100 { fail("instant fireball") }
+    advance_bolts()
+    if bolt_x[0] != 36 || bolt_impact[0] { fail("bolt flight") }
     ceiling_z[1] = 0
-    advance_bolt()
-    if bolt_impact == 0 || bolt_x <= 0 || health != 100 { fail("bolt cover") }
+    advance_bolts()
+    if bolt_impact[0] == 0 || bolt_x[0] <= 0 || health != 100 { fail("bolt cover") }
     ceiling_z[1] = 92
-    advance_bolt()
+    advance_bolts()
     launch_bolt(0)
     camera_y = 48
-    while bolt_kind { advance_bolt() }
+    while bolt_kind[0] { advance_bolts() }
     if health != 100 { fail("dodge") }
     camera_y = 0
     thing_kind[0] = 16
     launch_bolt(0)
     monster_hp[0] = -1
-    advance_bolt() advance_bolt() advance_bolt()
-    if health != 65 || bolt_kind { fail("rocket impact") }
+    advance_bolts() advance_bolts() advance_bolts()
+    if health != 65 || bolt_kind[0] { fail("rocket impact") }
+    reset_inventory()
+    thing_kind[0] = 3001 thing_x[0] = 100
+    launch_bolt(0)
+    thing_x[0] = 300
+    launch_bolt(0)
+    advance_bolts()
+    if bolt_count != 2 || bolt_x[0] != 36 || bolt_x[1] != 236 { fail("parallel flight") }
+    advance_bolts() advance_bolts() advance_bolts()
+    if health != 85 || bolt_count != 1 || bolt_kind[0] || bolt_x[1] != 44 { fail("slot release") }
+    launch_bolt(0)
+    if bolt_count != 2 || bolt_x[0] != 300 { fail("slot reuse") }
+    reset_inventory()
+    if bolt_count || bolt_kind[0] || bolt_kind[1] { fail("bolt reset") }
 }
 
 func check_crushers() {
@@ -1042,7 +1055,7 @@ func check_snapshot() {
     flat_names[16] = 75
     save_checkpoint()
     let end = saved_cursor
-    if saved_map != 2 || end != saved_data + (45 + 1 + 6 + 24 + 75) * 3 { fail("snapshot size") }
+    if saved_map != 2 || end != saved_data + (FIXED_WORDS + EXTRA_BOLTS + 1 + 6 + 24 + 75) * 3 { fail("snapshot size") }
     reset_inventory()
     camera_x = 0 camera_y = 0 heading = 0
     monster_hp[1] = -1 monster_hp[2] = 0 monster_hp[3] = 0
@@ -1050,7 +1063,7 @@ func check_snapshot() {
     floor_motion[0] = 0 opening[1] = 0 lift_due[2] = 0
     edge_action[0] = 0 flat_names[16] = 0
     restoring = 1 saved_cursor = saved_data
-    snapshot_player() snapshot_level() snapshot_bolt()
+    snapshot_player() snapshot_level() snapshot_bolts()
     restoring = 0
     if health != 67 || armour != 49 || equipped != 3 || ammo[1] != 12 || keys_held[0] == 0 ||
        capacity[0] != 400 || powers[SUIT] != 60 || camera_x != 216 || camera_y != -128 ||

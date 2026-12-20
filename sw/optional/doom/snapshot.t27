@@ -83,23 +83,34 @@ func snapshot_level() {
 }
 
 const FIXED_WORDS = 45
-const SLOT_LIMIT = FIXED_WORDS + MAX_EDGES + MAX_SIDES * 3 + 8192 * 6 + MAX_SECTORS * 25
+const EXTRA_BOLTS = MAX_BOLTS * 8 - 8
+const SLOT_LIMIT = FIXED_WORDS + EXTRA_BOLTS + MAX_EDGES + MAX_SIDES * 3 + 8192 * 6 + MAX_SECTORS * 25
 var persistent = 0
 
 func reserve_slot() {
     if saved_data == 0 { saved_data = alloc(SLOT_LIMIT * 3) }
 }
 
-func snapshot_bolt() {
-    bolt_kind = snapshot_value(bolt_kind)
-    bolt_x = snapshot_value(bolt_x)
-    bolt_y = snapshot_value(bolt_y)
-    bolt_z = snapshot_value(bolt_z)
-    bolt_dx = snapshot_value(bolt_dx)
-    bolt_dy = snapshot_value(bolt_dy)
-    bolt_left = snapshot_value(bolt_left)
-    bolt_impact = snapshot_value(bolt_impact)
-    if restoring { bolt_due = ticks() + 120 }
+func snapshot_bolts() {
+    if restoring { bolt_count = 0 }
+    var i = 0
+    while i < MAX_BOLTS {
+        snapshot_bolt(i)
+        if restoring && bolt_kind[i] { bolt_count = bolt_count + 1 }
+        i = i + 1
+    }
+    if restoring && bolt_count { bolt_due = ticks() + 120 }
+}
+
+func snapshot_bolt(slot) {
+    bolt_kind[slot] = snapshot_value(bolt_kind[slot])
+    bolt_x[slot] = snapshot_value(bolt_x[slot])
+    bolt_y[slot] = snapshot_value(bolt_y[slot])
+    bolt_z[slot] = snapshot_value(bolt_z[slot])
+    bolt_dx[slot] = snapshot_value(bolt_dx[slot])
+    bolt_dy[slot] = snapshot_value(bolt_dy[slot])
+    bolt_left[slot] = snapshot_value(bolt_left[slot])
+    bolt_impact[slot] = snapshot_value(bolt_impact[slot])
 }
 
 func save_checkpoint() {
@@ -109,7 +120,7 @@ func save_checkpoint() {
     restoring = 0 saved_cursor = saved_data
     snapshot_player()
     snapshot_level()
-    snapshot_bolt()
+    snapshot_bolts()
     exit_message = "Checkpoint saved    L Restore"
     if game_mode { exit_message = "Checkpoint saved" }
     if persistent && store_slot() == 0 {
@@ -127,7 +138,7 @@ func load_checkpoint() {
     restoring = 1 saved_cursor = saved_data
     snapshot_player()
     snapshot_level()
-    snapshot_bolt()
+    snapshot_bolts()
     restoring = 0
     // Rebuild both work lists and let the next paint reacquire enemies.
     // The relative lift clock preserves time remaining at the bottom.

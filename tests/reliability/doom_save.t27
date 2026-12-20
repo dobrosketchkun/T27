@@ -17,12 +17,13 @@ func main() {
         heading = 11 health = 46
         opening[0] = -3 door_goal[0] = ceiling_z[0] + 16
         opening[1] = 12
-        bolt_kind = 3001 bolt_dx = 64 bolt_left = 7
+        bolt_kind[4] = 16 bolt_dy[4] = -96 bolt_left[4] = 9
+        bolt_kind[0] = 3001 bolt_dx[0] = 64 bolt_left[0] = 7
         save_checkpoint()
         if same_line(exit_message, "Checkpoint saved    L Restore") == 0 { fail("writing save") }
         if same_line(mode, "medium") {
             // Version 1 encoded just the map and always loaded medium placements.
-            let count = (saved_cursor - saved_data) / 3
+            let count = (saved_cursor - saved_data) / 3 - EXTRA_BOLTS
             var old[6]
             old[0] = 270027 old[1] = 1 old[2] = wad_size
             old[3] = saved_map old[4] = count old[5] = slot_sum(saved_map, count)
@@ -42,9 +43,12 @@ func main() {
         advance_crushers(100) advance_crushers(200)
         if ceiling_z[0] != before + 8 { fail("restored crusher direction") }
         var expected = 4
-        if same_line(mode, "legacy") { expected = 2 }
+        if same_line(mode, "legacy") {
+            expected = 2
+            if bolt_count != 1 { fail("legacy bolt") }
+        } else if bolt_count != 2 || bolt_kind[4] != 16 || bolt_dy[4] != -96 { fail("second bolt") }
         if skill_mask != expected || current_map != 1 || weapons[0] == 0 || heading != 11 || health != 46 ||
-           bolt_kind != 3001 || bolt_dx != 64 || bolt_left != 7 { fail("restore") }
+           bolt_kind[0] != 3001 || bolt_dx[0] != 64 || bolt_left[0] != 7 { fail("restore") }
     }
     close(wad_fd)
     puts("slot passed\n")

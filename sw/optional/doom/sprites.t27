@@ -82,7 +82,7 @@ func draw_patch_at(thing, side, z, entry) {
     // The projectile is composited at its actual depth and absolute
     // height. It has no map record and uses the brightest palette row.
     var anchor = missile_z
-    if thing == -2 { anchor = bolt_z }
+    if thing <= -2 { anchor = bolt_z[-2 - thing] }
     var shade = 0 var cycling = 0
     if thing >= 0 {
         if thing_sector[thing] < 0 { thing_sector[thing] = sector_at(thing_x[thing], thing_y[thing]) }
@@ -178,21 +178,39 @@ func paint_sprites() {
         shot_z = (x * fx + y * fy) / 1024
         shot_side = (x * fy - y * fx) / 1024
     }
-    var depth = 0 var offset = 0
-    if bolt_kind {
-        let bx = bolt_x - camera_x let by = bolt_y - camera_y
-        let bfx = cosine[heading] let bfy = cosine[modulo(heading - 4, 16)]
-        depth = (bx * bfx + by * bfy) / 1024
-        offset = (bx * bfy - by * bfx) / 1024
+    // Sort the small hostile projectile list nearest first, then merge
+    // from the far end with the scenery and the player's projectile.
+    var order[MAX_BOLTS] var depths[MAX_BOLTS] var sides[MAX_BOLTS]
+    var count = 0
+    var slot = 0
+    while bolt_count && slot < MAX_BOLTS {
+        if bolt_kind[slot] {
+            let bx = bolt_x[slot] - camera_x let by = bolt_y[slot] - camera_y
+            let bfx = cosine[heading] let bfy = cosine[modulo(heading - 4, 16)]
+            let z = (bx * bfx + by * bfy) / 1024
+            if z >= 8 {
+                var j = count
+                while j > 0 && depths[j - 1] > z {
+                    order[j] = order[j - 1] depths[j] = depths[j - 1] sides[j] = sides[j - 1]
+                    j = j - 1
+                }
+                order[j] = slot depths[j] = z sides[j] = (bx * bfy - by * bfx) / 1024
+                count = count + 1
+            }
+        }
+        slot = slot + 1
     }
     var i = 0
-    while i < visible_count || shot_z >= 8 || depth >= 8 {
+    while i < visible_count || shot_z >= 8 || count {
+        var depth = 0
+        if count { depth = depths[count - 1] }
         if i < visible_count && visible_z[i] >= shot_z && visible_z[i] >= depth {
             draw_thing(visible_id[i], visible_side[i], visible_z[i])
             i = i + 1
         } else if depth > shot_z {
-            draw_patch_at(-2, offset, depth, bolt_patch())
-            depth = 0
+            count = count - 1
+            slot = order[count]
+            draw_patch_at(-2 - slot, sides[count], depth, bolt_patch(slot))
         } else {
             draw_patch_at(-1, shot_side, shot_z, projectile_patch())
             shot_z = 0

@@ -10,7 +10,9 @@ var show_inventory = 0
 
 func reset_level_state() {
     reset_enemies()
-    bolt_kind = 0 bolt_due = 0
+    bolt_count = 0 bolt_due = 0
+    var slot = 0
+    while slot < MAX_BOLTS { bolt_kind[slot] = 0 slot = slot + 1 }
     clear_powers()
     door_key_needed = -1
     weapon_stage = 0 weapon_due = 0 weapon_result = 0 fall_count = 0

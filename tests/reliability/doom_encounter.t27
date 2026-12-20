@@ -56,19 +56,19 @@ func fireball(dodge) {
     let imp = attacker
     if imp < 0 || thing_kind[imp] != 3001 || weapon_target() != imp { fail("imp warning") }
     enemy_turn()
-    if bolt_kind != 3001 || health != 100 { fail("imp launch") }
-    advance_bolt()
+    if bolt_kind[0] != 3001 || health != 100 { fail("imp launch") }
+    advance_bolts()
     if dodge {
         var j = 0
         while j < 4 { dispatch_key(97) j = j + 1 }
         dispatch_key(119) dispatch_key(119)
     }
     var steps = 0
-    while bolt_kind && steps < 18 {
-        advance_bolt()
+    while bolt_kind[0] && steps < 18 {
+        advance_bolts()
         steps = steps + 1
     }
-    if bolt_kind || steps < 3 { fail("fireball travel") }
+    if bolt_kind[0] || steps < 3 { fail("fireball travel") }
     if dodge && health != 100 { fail("fireball followed dodge") }
     if dodge == 0 && health != 85 { fail("fireball missed stationary player") }
 }

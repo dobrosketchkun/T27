@@ -102,7 +102,7 @@ nor its data is installed on the normal desktop disk.
 Save between shots through the pause menu. In the viewer use K to save
 and L to restore, including after death or changing maps. A save keeps
 the player, inventory, remaining power-up seconds, actors, pickups,
-switches, moving sectors and an enemy projectile in flight. Enemy alerts
+switches, moving sectors and enemy projectiles in flight. Enemy alerts
 restart when you return.
 
 The launcher keeps a play disk at `_local/doom-saves/<SHA-256 of IWAD>.timg`.
@@ -166,8 +166,8 @@ at least 1.5 guest seconds to get behind cover or kill the attacker.
 The guest checks line of sight again when the attacker fires. Imps,
 barons and cacodemons throw fireballs at range. Cyberdemons fire rockets.
 Move out of the flight path or get behind a wall. Even killing the
-shooter leaves the projectile in flight. Enemies share one projectile
-slot, independent of yours. Other ranged attacks deal instant damage.
+shooter leaves the projectile in flight. Up to eight enemy projectiles can fly at
+once, independently of yours. Other ranged attacks deal instant damage.
 
 Ranged monsters attack from where they stand. Demons, spectres and lost souls
 move directly toward you and can strike within 72 units. Back away to

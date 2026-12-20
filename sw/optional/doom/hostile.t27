@@ -1,75 +1,91 @@
-// A shared attack wind-up feeds one independent projectile slot.
-// Keep the launch ray fixed even if the target moves or the shooter dies.
-var bolt_kind = 0
+// Hostile rounds have independent trajectories. They share a single
+// presentation deadline and are rendered together in depth order.
+const MAX_BOLTS = 8
+var bolt_count = 0
+var bolt_kind[MAX_BOLTS]
 var bolt_due = 0
-var bolt_x = 0
-var bolt_y = 0
-var bolt_z = 0
-var bolt_dx = 0
-var bolt_dy = 0
-var bolt_left = 0
-var bolt_impact = 0
+var bolt_x[MAX_BOLTS]
+var bolt_y[MAX_BOLTS]
+var bolt_z[MAX_BOLTS]
+var bolt_dx[MAX_BOLTS]
+var bolt_dy[MAX_BOLTS]
+var bolt_left[MAX_BOLTS]
+var bolt_impact[MAX_BOLTS]
 
 func throws_bolt(kind) -> word {
     return kind == 3001 || kind == 3003 || kind == 3005 || kind == 16
 }
 
 func launch_bolt(i) {
-    bolt_kind = thing_kind[i]
-    if bolt_kind == 16 { sound("DSRLAUNC") }
+    if bolt_count >= MAX_BOLTS { return }
+    var slot = 0
+    while slot < MAX_BOLTS && bolt_kind[slot] { slot = slot + 1 }
+    if slot == MAX_BOLTS { return }
+    bolt_count = bolt_count + 1
+    bolt_kind[slot] = thing_kind[i]
+    if bolt_kind[slot] == 16 { sound("DSRLAUNC") }
     else { sound("DSFIRSHT") }
-    bolt_x = thing_x[i] bolt_y = thing_y[i]
-    bolt_z = floor_z[sector_at(camera_x, camera_y)] + 41
-    let dx = camera_x - bolt_x let dy = camera_y - bolt_y
+    bolt_x[slot] = thing_x[i] bolt_y[slot] = thing_y[i]
+    bolt_z[slot] = floor_z[sector_at(camera_x, camera_y)] + 41
+    let dx = camera_x - bolt_x[slot] let dy = camera_y - bolt_y[slot]
     let length = segment_length(dx, dy)
     var speed = 64
-    if bolt_kind == 16 { speed = 96 }
-    bolt_dx = dx * speed / length bolt_dy = dy * speed / length
-    bolt_left = 16 bolt_impact = 0 bolt_due = 0
+    if bolt_kind[slot] == 16 { speed = 96 }
+    bolt_dx[slot] = dx * speed / length bolt_dy[slot] = dy * speed / length
+    bolt_left[slot] = 16 bolt_impact[slot] = 0
 }
 
 // Return the closest point on this step in units of 1/1024.
 // A closing door can intercept a projectile already in flight.
-func bolt_contact() -> word {
-    let x = camera_x - bolt_x let y = camera_y - bolt_y
+func bolt_contact(slot) -> word {
+    let x = camera_x - bolt_x[slot] let y = camera_y - bolt_y[slot]
     if x < -128 || y < -128 || x > 128 || y > 128 { return -1 }
     let foot = floor_z[sector_at(camera_x, camera_y)]
-    if bolt_z < foot || bolt_z >= foot + 56 { return -1 }
-    let t = clipped((x * bolt_dx + y * bolt_dy) * 1024 / (bolt_dx * bolt_dx + bolt_dy * bolt_dy), 0, 1024)
-    let dx = x - bolt_dx * t / 1024 let dy = y - bolt_dy * t / 1024
+    if bolt_z[slot] < foot || bolt_z[slot] >= foot + 56 { return -1 }
+    let t = clipped((x * bolt_dx[slot] + y * bolt_dy[slot]) * 1024 / (bolt_dx[slot] * bolt_dx[slot] + bolt_dy[slot] * bolt_dy[slot]), 0, 1024)
+    let dx = x - bolt_dx[slot] * t / 1024 let dy = y - bolt_dy[slot] * t / 1024
     if dx * dx + dy * dy <= 24 * 24 { return t }
     return -1
 }
 
-func advance_bolt() {
-    if bolt_impact || bolt_left == 0 { bolt_kind = 0 bolt_due = 0 return }
+func advance_bolts() {
+    var i = 0
+    while i < MAX_BOLTS {
+        if bolt_kind[i] { advance_bolt(i) }
+        i = i + 1
+    }
+    if bolt_count == 0 { bolt_due = 0 }
+}
+
+func advance_bolt(slot) {
+    if bolt_impact[slot] || bolt_left[slot] == 0 { bolt_kind[slot] = 0 bolt_count = bolt_count - 1 return }
     var stop = 1024
-    let contact = bolt_contact()
+    let contact = bolt_contact(slot)
     if contact >= 0 { stop = contact }
-    prepare_ray(bolt_x, bolt_y, bolt_x + bolt_dx, bolt_y + bolt_dy)
+    prepare_ray(bolt_x[slot], bolt_y[slot], bolt_x[slot] + bolt_dx[slot], bolt_y[slot] + bolt_dy[slot])
     var j = 0
     while j < shot_count {
         let line = shot_edges[j]
-        let d = ray_distance(line, bolt_x, bolt_y, bolt_dx, bolt_dy)
-        if d >= 0 && d <= stop && stops_bullet(line, bolt_z) {
-            stop = d bolt_impact = 1
+        let d = ray_distance(line, bolt_x[slot], bolt_y[slot], bolt_dx[slot], bolt_dy[slot])
+        if d >= 0 && d <= stop && stops_bullet(line, bolt_z[slot]) {
+            stop = d bolt_impact[slot] = 1
         }
         j = j + 1
     }
-    if bolt_impact { stop = clipped(stop - 32, 0, stop) }
-    else if contact >= 0 { damage_player(attack_damage(bolt_kind)) bolt_impact = 1 }
-    bolt_x = bolt_x + bolt_dx * stop / 1024
-    bolt_y = bolt_y + bolt_dy * stop / 1024
-    bolt_left = bolt_left - 1
+    if bolt_impact[slot] { stop = clipped(stop - 32, 0, stop) }
+    else if contact >= 0 { damage_player(attack_damage(bolt_kind[slot])) bolt_impact[slot] = 1 }
+    bolt_x[slot] = bolt_x[slot] + bolt_dx[slot] * stop / 1024
+    bolt_y[slot] = bolt_y[slot] + bolt_dy[slot] * stop / 1024
+    bolt_left[slot] = bolt_left[slot] - 1
 }
 
-func bolt_patch() -> word {
-    var pose = modulo(bolt_left, 2)
-    if bolt_impact { pose = 2 }
-    if bolt_kind == 3001 { return rotated_patch("BAL1A", pose, 48) }
-    if bolt_kind == 3005 { return rotated_patch("BAL2A", pose, 48) }
-    if bolt_kind == 3003 { return rotated_patch("BAL7A", pose, 48) }
-    if bolt_impact { return rotated_patch("MISLB", 0, 48) }
-    let view = bearing(camera_x - bolt_x, camera_y - bolt_y)
-    return rotated_patch("MISLA", 0, 49 + modulo(view - bearing(bolt_dx, bolt_dy), 8))
+func bolt_patch(slot) -> word {
+    var pose = modulo(bolt_left[slot], 2)
+    if bolt_impact[slot] { pose = 2 }
+    if bolt_kind[slot] == 3001 { return rotated_patch("BAL1A", pose, 48) }
+    if bolt_kind[slot] == 3005 { return rotated_patch("BAL2A", pose, 48) }
+    if bolt_kind[slot] == 3003 { return rotated_patch("BAL7A", pose, 48) }
+    if bolt_impact[slot] { return rotated_patch("MISLB", 0, 48) }
+    let view = bearing(camera_x - bolt_x[slot], camera_y - bolt_y[slot])
+    return rotated_patch("MISLA", 0, 49 + modulo(view - bearing(bolt_dx[slot], bolt_dy[slot]), 8))
 }
