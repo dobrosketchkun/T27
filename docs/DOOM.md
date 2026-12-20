@@ -182,7 +182,11 @@ The guest checks line of sight again when the attacker fires. Imps,
 barons and cacodemons throw fireballs at range. Cyberdemons fire rockets.
 Move out of the flight path or get behind a wall. Even killing the
 shooter leaves the projectile in flight. Up to eight enemy projectiles can fly at
-once, independently of yours. Other ranged attacks deal instant damage.
+once, independently of yours. A monster or barrel in the path can
+intercept a projectile. Monsters resist direct fire from their own
+species. A rocket also splashes nearby targets within 128 units, with
+damage falling off over distance. A wall can shield you from the blast.
+Other ranged attacks deal instant damage.
 
 Ranged monsters attack from where they stand. Demons, spectres and lost souls
 move directly toward you and can strike within 72 units. Back away to
@@ -197,7 +201,7 @@ the health lost. At zero health, R reloads the current map and resets
 your position, health, inventory, enemies, pickups and doors. Esc exits.
 
 This is a simplified encounter model. It uses eye-level sight checks,
-staggered attack timers and direct hits for enemy rockets. Monsters do
+staggered attack timers and simplified projectile collisions. Monsters do
 not open doors, hear distant shots or fight each other.
 
 ## Inventory

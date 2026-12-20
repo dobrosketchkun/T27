@@ -55,18 +55,24 @@ var blast_x = 0 var blast_y = 0 var blast_z = 0
 func blast_damage(x, y, foot, radius, power) -> word {
     let dx = x - blast_x let dy = y - blast_y
     if dx * dx + dy * dy >= radius * radius || blast_z < foot || blast_z >= foot + 56 { return 0 }
-    var line = 0
-    while line < edge_count {
+    prepare_ray(blast_x, blast_y, x, y)
+    var n = 0
+    while n < shot_count {
+        let line = shot_edges[n]
         if ray_distance(line, blast_x, blast_y, dx, dy) >= 0 && stops_bullet(line, blast_z) { return 0 }
-        line = line + 1
+        n = n + 1
     }
     return power * (radius - segment_length(dx, dy)) / radius
 }
 
 func splash(sx, sy, sz, target, radius, power) {
     blast_x = sx blast_y = sy blast_z = sz
-    var i = 0
-    while i < thing_count {
+    // The diagonal encloses every splash victim. Reuse the actor cache
+    // for successive blasts and sample moving walls on each sight ray.
+    prepare_actors(sx - radius, sy - radius, radius * 2, radius * 2, 1024)
+    var n = 0
+    while n < actor_count {
+        let i = actor_list[n]
         if monster_hp[i] > 0 && i != target {
             let dx = thing_x[i] - blast_x let dy = thing_y[i] - blast_y
             if dx * dx + dy * dy < radius * radius {
@@ -75,7 +81,7 @@ func splash(sx, sy, sz, target, radius, power) {
                 if damage > 0 { damage_actor(i, damage) }
             }
         }
-        i = i + 1
+        n = n + 1
     }
 }
 

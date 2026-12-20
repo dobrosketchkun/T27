@@ -57,11 +57,66 @@ func advance_bolts() {
     if bolt_count == 0 { bolt_due = 0 }
 }
 
+// Clip to the closest actor on a segment, using the same 1/1024 step
+// scale as the wall and player tests. Ignore the launch point itself.
+var intercept_at = 0
+
+func intercept_actor(sx, sy, dx, dy, z, limit) -> word {
+    let length2 = dx * dx + dy * dy
+    if length2 == 0 { return -1 }
+    prepare_actors(sx, sy, dx, dy, 1024)
+    var victim = -1 var n = 0
+    intercept_at = limit
+    while n < actor_count {
+        let i = actor_list[n]
+        if monster_hp[i] > 0 {
+            let x = thing_x[i] - sx let y = thing_y[i] - sy
+            let dot_product = x * dx + y * dy
+            if dot_product > 0 && dot_product <= length2 {
+                let t = dot_product * 1024 / length2
+                let ox = x - dx * t / 1024 let oy = y - dy * t / 1024
+                let r = solid_radius(thing_kind[i])
+                if t <= intercept_at && ox * ox + oy * oy <= r * r {
+                    if thing_sector[i] < 0 { thing_sector[i] = sector_at(thing_x[i], thing_y[i]) }
+                    let base = floor_z[thing_sector[i]]
+                    if z >= base && z < base + 56 {
+                        intercept_at = t victim = i
+                    }
+                }
+            }
+        }
+        n = n + 1
+    }
+    return victim
+}
+
+func hostile_impact(slot, victim, direct) {
+    let kind = bolt_kind[slot]
+    let old = weapon_result
+    let first = fall_count
+    if victim >= 0 && thing_kind[victim] != kind { damage_actor(victim, attack_damage(kind)) }
+    var amount = 0
+    if direct { amount = attack_damage(kind) }
+    if kind == 16 {
+        sound("DSRXPLOD")
+        splash(bolt_x[slot], bolt_y[slot], bolt_z[slot], victim, 128, 35)
+        if direct == 0 {
+            amount = blast_damage(camera_x, camera_y, floor_z[sector_at(camera_x, camera_y)], 128, 35)
+        }
+    }
+    explode_barrels(first)
+    if weapon_stage == 0 { fall_count = 0 }
+    weapon_result = old
+    damage_player(amount)
+}
+
 func advance_bolt(slot) {
     if bolt_impact[slot] || bolt_left[slot] == 0 { bolt_kind[slot] = 0 bolt_count = bolt_count - 1 return }
     var stop = 1024
     let contact = bolt_contact(slot)
     if contact >= 0 { stop = contact }
+    let victim = intercept_actor(bolt_x[slot], bolt_y[slot], bolt_dx[slot], bolt_dy[slot], bolt_z[slot], stop)
+    if victim >= 0 { stop = intercept_at }
     prepare_ray(bolt_x[slot], bolt_y[slot], bolt_x[slot] + bolt_dx[slot], bolt_y[slot] + bolt_dy[slot])
     var j = 0
     while j < shot_count {
@@ -72,11 +127,16 @@ func advance_bolt(slot) {
         }
         j = j + 1
     }
-    if bolt_impact[slot] { stop = clipped(stop - 32, 0, stop) }
-    else if contact >= 0 { damage_player(attack_damage(bolt_kind[slot])) bolt_impact[slot] = 1 }
+    let wall_hit = bolt_impact[slot]
+    if wall_hit { stop = clipped(stop - 32, 0, stop) }
+    if victim >= 0 || contact >= 0 { bolt_impact[slot] = 1 }
     bolt_x[slot] = bolt_x[slot] + bolt_dx[slot] * stop / 1024
     bolt_y[slot] = bolt_y[slot] + bolt_dy[slot] * stop / 1024
     bolt_left[slot] = bolt_left[slot] - 1
+    if bolt_impact[slot] {
+        if wall_hit { hostile_impact(slot, -1, 0) }
+        else { hostile_impact(slot, victim, victim < 0 && contact >= 0) }
+    }
 }
 
 func bolt_patch(slot) -> word {

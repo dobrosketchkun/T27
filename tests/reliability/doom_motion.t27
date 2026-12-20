@@ -613,6 +613,21 @@ func check_bolts() {
     if bolt_count != 2 || bolt_x[0] != 300 { fail("slot reuse") }
     reset_inventory()
     if bolt_count || bolt_kind[0] || bolt_kind[1] { fail("bolt reset") }
+    thing_count = 2 thing_x[0] = 100 thing_y[0] = 0 monster_hp[0] = 60
+    thing_kind[1] = 3004 thing_x[1] = 48 thing_y[1] = 0 thing_sector[1] = 1 monster_hp[1] = 20
+    invalidate_positions()
+    launch_bolt(0) advance_bolts()
+    if bolt_impact[0] == 0 || health != 100 || monster_hp[1] != 5 { fail("fireball interception") }
+    advance_bolts()
+    thing_kind[0] = 16 monster_hp[0] = 4000
+    launch_bolt(0) advance_bolts()
+    if health >= 100 || health <= 65 || monster_hp[1] >= 0 || dropped[1] == 0 { fail("rocket splash") }
+    advance_bolts()
+    ceiling_z[1] = 0 health = 100
+    launch_bolt(0) advance_bolts() advance_bolts()
+    if health != 100 || bolt_impact[0] == 0 { fail("rocket blocked by wall") }
+    ceiling_z[1] = 92
+    reset_inventory()
 }
 
 func check_crossfire() {
