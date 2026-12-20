@@ -219,7 +219,7 @@ func show_panel() {
 }
 
 func has_skull() -> word {
-    return menu_page && menu_page != TITLE_SCREEN && menu_page != HELP_MENU &&
+    return menu_page && menu_page != PAUSED && menu_page != TITLE_SCREEN && menu_page != HELP_MENU &&
            menu_page != CONFIRM_MENU && menu_page != LEVEL_MENU && menu_page != END_MENU &&
            menu_page != DEAD_MENU && controls_note == 0
 }
@@ -292,6 +292,7 @@ func slot_menu() {
 }
 
 func menu_art() {
+    if menu_page == PAUSED { centered_art("M_PAUSE", 4) return }
     if controls_note { centered_line(controls_note, 96) return }
     if menu_page == TITLE_MENU || menu_page == PAUSE_MENU {
         patch("M_DOOM", 94, 2)

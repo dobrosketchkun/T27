@@ -782,8 +782,11 @@ def check_app(raw):
     shot = boot("mouse", load + fire, 2300, mouse=";".join(aim))
     expect(shot, "STTNUM4", 16, 171)
     expect(shot, "STTNUM8", 30, 171)
+    def tap(code):
+        return f"\x1b[{code};1u\x1b[{code};1;-1u"
+
     route = progression_keys().translate(str.maketrans(
-        {"w": "\x1b[-2;1u", "a": "\x1b[-4;1u", "d": "\x1b[-5;1u"}))
+        {"w": tap(-2), "a": tap(-4), "d": tap(-5)}))
     result = boot("results", load + route, 4000)
     expect(result, "WIOSTK", 50, 50)
     expect(result, "WIOSTI", 50, 66)

@@ -45,6 +45,16 @@ func main() {
     if view_mode || game_input(KEY_ESCAPE, 0, 1) || menu_page { fail("repeat toggle") }
     game_key(9)
     if view_mode != 3 { fail("map toggle") }
+    game_key(KEY_PAUSE)
+    if menu_page != PAUSED { fail("pause") }
+    menu_key(KEY_PAUSE)
+    if menu_page { fail("unpause") }
+    key_event(KEY_UP, 0, 0) key_event(44, 0, 0)
+    held_step(step_due)
+    if camera_y != moved + 64 || camera_x != start - 64 { fail("held chord") }
+    key_event(KEY_UP, 0, -1) key_event(44, 0, -1)
+    if held_step(step_due) || step_due { fail("release chord") }
+    game_input(KEY_DOWN, 1, 0) game_input(46, 1, 0)
     game_key(KEY_ESCAPE)
     if menu_page != PAUSE_MENU { fail("escape") }
     let due = ticks() + 500

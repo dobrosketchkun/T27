@@ -902,13 +902,24 @@ func drain_keys(windows_only) {
         let action = @KBD_ACTION
         screen_input_seen = 1
         if action < 0 { input_cancel_repeats() }
+        if event == KEY_MODIFIERS {
+            if win_focus >= 0 && win_control_key[win_focus] == 2 {
+                win_post(win_focus, EVENT_KEY, event, @KBD_MODIFIERS, 0)
+            }
+            continue
+        }
         if event == KEY_CONTROL {
             if win_focus >= 0 && win_control_key[win_focus] && action != 1 {
                 win_post(win_focus, EVENT_KEY, event, @KBD_MODIFIERS, action)
             }
             continue
         }
-        if action < 0 { continue }
+        if action < 0 {
+            if win_focus >= 0 && win_control_key[win_focus] == 2 {
+                win_post(win_focus, EVENT_KEY, event, @KBD_MODIFIERS, action)
+            }
+            continue
+        }
         if action == 0 && win_shortcut(event, @KBD_MODIFIERS) { continue }
         if win_focus < 0 { continue }
         let con = win_console[win_focus]

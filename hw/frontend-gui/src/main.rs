@@ -579,15 +579,7 @@ impl ApplicationHandler for App {
                 let Some(keyboard) = self.machine.device_as::<Keyboard>(7) else {
                     return;
                 };
-                if event.state == ElementState::Released {
-                    if event.logical_key == Key::Named(NamedKey::Control) {
-                        keyboard.push_input(isa::key::CONTROL, -1);
-                    } else {
-                        keyboard.cancel_repeats();
-                    }
-                    return;
-                }
-                let action = i64::from(event.repeat);
+                let action = if event.state == ElementState::Released { -1 } else { i64::from(event.repeat) };
                 match &event.logical_key {
                     Key::Character(text) => {
                         for c in text.chars() {
@@ -614,6 +606,7 @@ impl ApplicationHandler for App {
                             NamedKey::Delete => Some(isa::key::DELETE),
                             NamedKey::Insert => Some(isa::key::INSERT),
                             NamedKey::Control => Some(isa::key::CONTROL),
+                            NamedKey::Pause => Some(isa::key::PAUSE),
                             NamedKey::F1 => Some(isa::key::F1),
                             NamedKey::F2 => Some(isa::key::F2),
                             NamedKey::F3 => Some(isa::key::F3),
@@ -630,8 +623,11 @@ impl ApplicationHandler for App {
                         };
                         if let Some(code) = code {
                             keyboard.push_input(code, action);
+                        } else if action < 0 {
+                            keyboard.cancel_repeats();
                         }
                     }
+                    _ if action < 0 => keyboard.cancel_repeats(),
                     _ => {}
                 }
             }
@@ -641,8 +637,13 @@ impl ApplicationHandler for App {
                     for trit in 0..3 { mouse.set_button(trit, false); }
                 }
                 if let Some(keyboard) = self.machine.device_as::<Keyboard>(7) {
-                    keyboard.push_input(isa::key::CONTROL, -1);
                     for trit in 0..3 { keyboard.set_modifier(trit, false); }
+                    // Clear held keys in clients even if the physical key-up
+                    // arrives at a different host window.
+                    for code in [isa::key::CONTROL, isa::key::UP, isa::key::DOWN,
+                                 isa::key::LEFT, isa::key::RIGHT, 44, 46] {
+                        keyboard.push_input(code, -1);
+                    }
                 }
             }
 
@@ -652,6 +653,7 @@ impl ApplicationHandler for App {
                     keyboard.set_modifier(screen::SHIFT, held.shift_key());
                     keyboard.set_modifier(screen::CONTROL, held.control_key());
                     keyboard.set_modifier(screen::ALT, held.alt_key());
+                    keyboard.push_input(isa::key::MODIFIERS, 0);
                 }
             }
 

@@ -99,9 +99,10 @@ func sys_window_control(slot, id, operation, data) -> word {
         }
         return 0
     }
-    // Opt in to standalone Control presses and releases (event C = -1).
+    // Mode 1 reports standalone Control. Mode 2 also reports key-up
+    // for other keys (event C = -1) so clients can track held chords.
     if operation == 9 {
-        if data != 0 && data != 1 { return -1 }
+        if data < 0 || data > 2 { return -1 }
         win_control_key[id] = data
         return 0
     }

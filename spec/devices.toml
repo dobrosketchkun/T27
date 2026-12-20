@@ -756,6 +756,14 @@ name = "CONTROL"
 code = -12
 
 [[keys]]
+name = "MODIFIERS"
+code = -13
+
+[[keys]]
+name = "PAUSE"
+code = -14
+
+[[keys]]
 name = "F1"
 code = -21
 

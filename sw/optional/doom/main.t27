@@ -57,7 +57,7 @@ func main() {
     var dimensions[2]
     dimensions[0] = VIEW_W dimensions[1] = height
     window_control(win, 7, dimensions)
-    if game_mode { window_control(win, 9, 1) }
+    if game_mode { window_control(win, 9, 2) }
     draw_on(win)
     clock_start = ticks()
     if game_mode { pointer_mode(0) paint_menu() }
@@ -109,6 +109,7 @@ func main() {
         if crusher_due { delay = clipped(crusher_due - ticks(), 1, delay) }
         if door_due { delay = clipped(door_due - ticks(), 1, delay) }
         if floor_due { delay = clipped(floor_due - ticks(), 1, delay) }
+        if step_due { delay = clipped(step_due - ticks(), 1, delay) }
         var waiting = 0
         if next_lift {
             delay = clipped(next_lift - lift_clock, 1, delay)
@@ -132,7 +133,7 @@ func main() {
                     result = mouse_play(event[EVENT_OFF_A / 3], event[EVENT_OFF_B / 3], event[EVENT_OFF_C / 3])
                 }
                 else if game_mode {
-                    result = game_input(event[EVENT_OFF_A / 3], event[EVENT_OFF_B / 3], event[EVENT_OFF_C / 3])
+                    result = key_event(event[EVENT_OFF_A / 3], event[EVENT_OFF_B / 3], event[EVENT_OFF_C / 3])
                 }
                 else { result = dispatch_key(event[EVENT_OFF_A / 3]) }
                 if menu_page { break }
@@ -145,6 +146,7 @@ func main() {
             ready = window_event(event)
         }
         if changed < 0 { break }
+        if menu_page == 0 && ready <= 0 && held_step(ticks()) { changed = 1 }
         if mouse_run && view_mode == 3 && menu_page == 0 && ticks() >= next_run {
             next_run = ticks() + 95
             if dispatch_key(KEY_UP) { changed = 1 }
