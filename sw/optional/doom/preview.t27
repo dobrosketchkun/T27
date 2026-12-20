@@ -11,6 +11,8 @@ var clip_top[320]
 var clip_bottom[320]
 var pending[MAX_LEAVES]
 var remaining = 0
+var view_forward = 0
+var view_side = 0
 
 func reset_camera() {
     camera_x = player_x
@@ -60,25 +62,32 @@ func column(x, distance, front, back, shade) {
     let upper = clipped(200 + (eye - ceiling_z[front]) * 320 / distance, begin, end)
     let lower = clipped(200 + (eye - floor_z[front]) * 320 / distance, upper, end)
     let dim = clipped((255 - light[front]) / 24 + distance / 112, 0, 13)
-    if textured {
-        let forward = cosine[heading]
-        let side = cosine[modulo(heading - 4, 16)]
-        ray_x = forward + side * (x * 2 - 319) / 320
-        ray_y = side - forward * (x * 2 - 319) / 320
+    // A portal can span the entire remaining column. Only compute
+    // a plane ray when there are exposed floor or ceiling pixels.
+    if upper > begin || lower < end {
+        if textured {
+            let offset = x * 2 - 319
+            ray_x = view_forward + view_side * offset / 320
+            ray_y = view_side - view_forward * offset / 320
+        }
+        if upper > begin { plane(x, begin, upper, front, 1, 98 + dim) }
+        if lower < end { plane(x, lower, end, front, 0, 91 + dim) }
     }
-    plane(x, begin, upper, front, 1, 98 + dim)
-    plane(x, lower, end, front, 0, 91 + dim)
     var top = upper
     var bottom = lower
     if back < 0 {
         wall(x, upper, lower, 2, distance, shade + dim)
         top = bottom
     } else {
-        top = clipped(200 + (eye - ceiling_z[back]) * 320 / distance, upper, lower)
-        bottom = clipped(200 + (eye - floor_z[back]) * 320 / distance, top, lower)
-        if textured && sky[front] && sky[back] { sky_band(x, upper, top) }
-        else { wall(x, upper, top, 0, distance, shade + dim) }
-        wall(x, bottom, lower, 1, distance, shade + dim)
+        if ceiling_z[back] < ceiling_z[front] {
+            top = clipped(200 + (eye - ceiling_z[back]) * 320 / distance, upper, lower)
+            if textured && sky[front] && sky[back] { sky_band(x, upper, top) }
+            else { wall(x, upper, top, 0, distance, shade + dim) }
+        }
+        if floor_z[back] > floor_z[front] {
+            bottom = clipped(200 + (eye - floor_z[back]) * 320 / distance, top, lower)
+            wall(x, bottom, lower, 1, distance, shade + dim)
+        }
     }
     if textured && (top != begin || bottom != end) { record_opening(x, distance, top, bottom) }
     clip_top[x] = top
@@ -119,7 +128,8 @@ func project_segment(i) {
     let dx = near_x[b] - near_x[a]
     let dz = depth[b] - depth[a]
     var length = 1
-    if textured {
+    let has_wall = back < 0 || ceiling_z[back] < ceiling_z[front] || floor_z[back] > floor_z[front]
+    if textured && has_wall {
         part_slot[0] = -2 part_slot[1] = -2 part_slot[2] = -2
         active_segment = i
         vertical_offset = s16(seg_side[i] + 6)
@@ -133,7 +143,7 @@ func project_segment(i) {
             if divisor > 0 {
                 let distance = det * 320 / divisor
                 if distance > 0 {
-                    if textured {
+                    if textured && has_wall {
                         let hit = (x * 2 - 319) * distance / 320
                         along = seg_offset[i] + ((hit - near_x[a]) * dx + (distance - depth[a]) * dz) / length
                     }
@@ -149,6 +159,7 @@ func draw_preview() {
     if textured { prepare_textures() }
     let forward = cosine[heading]
     let side = cosine[modulo(heading - 4, 16)]
+    view_forward = forward view_side = side
     eye = floor_z[sector_at(camera_x, camera_y)] + 41
     var i = 0
     while i < vertex_count {
