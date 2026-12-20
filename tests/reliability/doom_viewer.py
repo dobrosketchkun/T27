@@ -553,6 +553,26 @@ FLESH = {
         "2w.6a9w2a3w2a3w2a5w2dw4a .11w2dw2d8w2d2w2a 6a8w2d12w.4w4a8w4a4w .4dj6w2d14w2dw"
         "4a 6a8w2d12w.15w"
     ),
+    # Collect all three skulls and run along the narrow path to yellow.
+    "E4M5": (
+        "2aw2a2w2a4w2a12w2d10w2a6w2d4w2d4a4w2a3w2d8w .4w6ww2dw2d14w2d4w2d5w .13w2a5w2dw"
+        "2d6w2d2w4a 4w.4w4d8w8a16w4a10w4d16w2a4w2a9w2d3w2dw .12w4a2w4d5w4d6w6w15j3w3w2a"
+        "w2a13w2d4w2d12w2aw2aw4a4w4d .[6]12j7w2w4a14w.14s4a9w4a4w4d2w3w4d5w2a7w2a10w2a"
+        "11w2a .5wg4dgg10w4a8w3dj3a3w4a3w .2j6ww2a3w2d2w2ag8ag2d2w2a9w18w4a .6ww2aj4w2a"
+        "5w4d "
+    ),
+    # Use the four-way lift, collect the skulls and defeat the Cyberdemon with plasma.
+    "E4M6": (
+        "8wd3w2a3jw[3]aw2a4w2a5wj3w3ajdj5w4d3w2d3w2aw2a3w2a3wajd2a3w2dw2a11w2a3w2d6w2dw"
+        "2a3w2a4w2a2w2d2w2d2w2d4w2d3w6dw2d3w2a4w4a4w2a4w2d4w2a3w2aw2d2w4dw2a2w4a6w2a2w"
+        "2d13w4d4w4dj4d4w4d6w2awg2d4w4dw4a 8w.w5wg7w3j4wj7w4w6j6w3aj6dj3a3w30s4d4w4d5w"
+        "2ag2a3w4d4w4d 8w.wj3wj5w.j2w.8s4a3j10w[6]40j3w2w2s4a2w .2s4a17w[3]2j6w .10s4a"
+        "14w.15j4w.15s8ag6w4a3w4d3w4d 8w.ww2d2w2a5w2a3w2a5w2aw2a14w2a5w2d3w.3s4d6w2d6w"
+        "2a7wgw4aw2a10w4d4w4d .j5w .5s4a10w2a4wgj7w2d7waj3d17wjw4a2w4d5wd[6]16ja10w16j"
+        "2w4a2w2a3w2a[3]j5w2aj2dj8wj4wdja5w2d4w2a3wd[6]28j[3]3j[2]20j3ww.3s7d5w2d5w2a"
+        "12w2d2w2dw2d2w2d17w2a6w2a8wg4d8w4dw4aw 8w.w8w2a2w2a3w4a5w4dw4a4w4d2ws4d[6]160j"
+        ".4a17w4d2w2a3w2a7w2a5w2d "
+    ),
 }
 
 

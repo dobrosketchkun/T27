@@ -4,6 +4,8 @@ func flesh(fresh) {
     play_map("E4M9", path_E4M9(), "E4M3", fresh)
     play_map("E4M3", path_E4M3(), "E4M4", fresh)
     play_map("E4M4", path_E4M4(), "E4M5", fresh)
+    play_map("E4M5", path_E4M5(), "E4M6", fresh)
+    play_map("E4M6", path_E4M6(), "E4M7", fresh)
 }
 
 func main() {
