@@ -1,8 +1,6 @@
 // Play the E2M5 doorway with AI active. Advance one warning and attack
 // interval at a time, independent of host rendering speed.
-func main() {
-    open_wad() index_maps() load_palette()
-    canvas = alloc(VIEW_W * VIEW_H * 3)
+func doorway() {
     var m = 0
     while m < map_count && named(maps[m], "E2M5") == 0 { m = m + 1 }
     if m == map_count { fail("missing E2M5") }
@@ -45,6 +43,42 @@ func main() {
     }
     dispatch_key(51)
     if equipped != 3 || ammo[1] != 4 || dropped[guard] { fail("recover shotgun") }
+}
+
+func fireball(dodge) {
+    var m = 0
+    while m < map_count && named(maps[m], "E4M8") == 0 { m = m + 1 }
+    if m == map_count { fail("missing E4M8") }
+    load_map(m) fit_map() reset_camera()
+    dispatch_key(97) dispatch_key(97)
+    draw_preview() acquire_enemies()
+    enemy_turn()
+    let imp = attacker
+    if imp < 0 || thing_kind[imp] != 3001 || weapon_target() != imp { fail("imp warning") }
+    enemy_turn()
+    if bolt_kind != 3001 || health != 100 { fail("imp launch") }
+    advance_bolt()
+    if dodge {
+        var j = 0
+        while j < 4 { dispatch_key(97) j = j + 1 }
+        dispatch_key(119) dispatch_key(119)
+    }
+    var steps = 0
+    while bolt_kind && steps < 18 {
+        advance_bolt()
+        steps = steps + 1
+    }
+    if bolt_kind || steps < 3 { fail("fireball travel") }
+    if dodge && health != 100 { fail("fireball followed dodge") }
+    if dodge == 0 && health != 85 { fail("fireball missed stationary player") }
+}
+
+func main() {
+    open_wad() index_maps() load_palette()
+    canvas = alloc(VIEW_W * VIEW_H * 3)
+    doorway()
+    fireball(0)
+    fireball(1)
     close(wad_fd)
     puts("encounter passed\n")
     exit(0)
