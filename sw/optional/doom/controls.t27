@@ -70,7 +70,7 @@ func dispatch_key(key) -> word {
     var changed = 0
     if next_lift && advance_lifts(28) { changed = 1 }
     if key >= 65 && key <= 90 { key = key + 32 }
-    if (door_count || moving_count) && view_mode == 3 && (key == 119 || key == 115 ||
+    if (door_count || moving_count) && view_mode == 3 && (key == 103 || key == 119 || key == 115 ||
        key == KEY_UP || key == KEY_DOWN || key == 106) {
         if door_count { advance_doors(ticks(), 1) }
         if moving_count { move_floors(ticks()) }

@@ -205,17 +205,26 @@ func try_step(x, y, foot, airborne) -> word {
     return 1
 }
 
-// Resolve the impulse within the impact tick. Friction acts on the ground,
-// gravity in the air. Use the same short collision steps as normal walking.
+// Resolve short bursts in substeps. A blast loses speed on the ground,
+// a run maintains speed. Both lose height while crossing open space.
 func blast_push(dx, dy, damage) {
     let length = segment_length(dx, dy)
     if length == 0 || damage < 3 || health <= 0 || episode_done { return }
-    var speed = damage / 3
+    momentum(dx, dy, length, damage / 3, 16, 3)
+}
+
+func run_forward() -> word {
+    let x = camera_x let y = camera_y
+    momentum(cosine[heading], cosine[modulo(heading - 4, 16)], 1024, 24, 8, 0)
+    return teleported || camera_x != x || camera_y != y
+}
+
+func momentum(dx, dy, length, speed, duration, friction) {
     var foot = floor_z[sector_at(camera_x, camera_y)]
     var fall = 0
     teleported = 0
     var tick = 0
-    while speed && tick < 16 {
+    while speed && tick < duration {
         nearby_edges() nearby_things()
         let x = camera_x let y = camera_y
         var step = 1
@@ -232,7 +241,7 @@ func blast_push(dx, dy, damage) {
         let ground = floor_z[sector_at(camera_x, camera_y)]
         if foot <= ground {
             foot = ground fall = 0
-            speed = clipped(speed - 3, 0, speed)
+            speed = clipped(speed - friction, 0, speed)
         }
         tick = tick + 1
     }

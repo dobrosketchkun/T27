@@ -133,7 +133,7 @@ func paint_footer() {
     let accent = colour(255, 186, 75)
     fill(origin_x, origin_y + VIEW_H, VIEW_W, 30, paper)
     if view_mode == 3 {
-        var message = "W/S Move  A/D Turn  Space Use  J Fire  0 Reset"
+        var message = "W/S Move  G Run  A/D Turn  Space Use  J Fire"
         var heading_ink = text
         var label = 0
         if equipped != 2 || show_inventory || frozen {
