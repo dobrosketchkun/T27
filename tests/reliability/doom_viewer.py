@@ -391,6 +391,12 @@ FINALES = {
 }
 
 
+COMMAND_CENTER = (
+    "2w 3j25w6a12w2aw2dw2d5w4d19w2d3w2a2w2d4w2d9w2aw2a 7w [3]4j[1]12j3w4d4w4a26w2d5"
+    "s6d8w4d10w4d27w[1]j12w2d6w2a16w4d8w2dj2aw4a 6w4d10w 10w2a6w2a"
+)
+
+
 SHORES = {
     # Deimos Anomaly
     "E2M1": (
@@ -421,12 +427,12 @@ SHORES = {
         "2a8w2aw4dw4d .2a8w2d2w4d3w2d6w6a2w2s2a6w2a3w4a2w2a8w2aw2a8w2aw2a8w2d26w2s4d2w"
         "4a5w2d3w2d11w2a5w2w2a11w4d .3s3w2s2w2d3w2d12w2a2w2d3w2a4w2a11w [1]2w6j2w6j5w "
     ),
-    # Command Center, secret exit
-    "E2M5": (
-        "2w 3j25w6a12w2aw2dw2d5w4d19w2d3w2a2w2d4w2d9w2aw2a 7w [3]4j[1]12j3w4d4w4a26w2d"
-        "5s6d8w4d10w4d27w[1]j12w2d6w2a16w4d8w2dj2aw4a 6w4d10w 10w2a6w2a8w4d 21w2d3w2d"
-        "14w2a2w2a4w4d 2w2jw4d4w .4s4d3w 3w4d7w4d4wj11w8awj4w 7w19w 4w "
+    # Take the south stairs to the normal exit or go west to the secret teleport.
+    "E2M5_normal": COMMAND_CENTER + (
+        "4w4a6w 10w2d2w2d9w2a2w2a3w2aw2a8w2d3w2d4w2d3w2d10w2d3w2a 2w2a6w2d4w2a4w2a10w2aw2a3w2d3w2d6w 8"
+        "w[3]3j14w2a2w2a10w2dw2dw2aw2a11w4a 12w2aw2d 3w4d22w4d6w4a30w6aw2a12w2d3w2d3w2d7w2d15w2d10w2d4w2aw2a 5w "
     ),
+    "E2M5": COMMAND_CENTER + "8w4d 21w2d3w2d14w2a2w2a4w4d 2w2jw4d4w .4s4d3w 3w4d7w4d4wj11w8awj4w 7w19w 4w ",
     # Fortress of Mystery, all three skulls
     "E2M9": (
         "2s4d25w 50w 2w4aw 4dw4a3w5s4aw4a 2w2s4a5w 2w2s4a4w 2w"
@@ -453,6 +459,11 @@ SHORES = {
     ),
     "E2M8": FINALES["E2M8"],
 }
+
+
+EREBUS = (
+    "2a28w2a2w2d30w2d21w2a3w2d7w2d6w3w2d34w2d36w2a4w2a11w2aww 4w7w4a5w 3w"
+)
 
 
 INFERNO = {
@@ -490,11 +501,12 @@ INFERNO = {
         "2a9w4dw3w.10w2w4d8w4d 15s8a .4a11w2d6w2a5w5s2d6s2a3s4a30ww2a9w3a2jd9w4d9w4a6w"
         "4d2w 5w2a16w2d2w2a8w2aww 5w4a12w 2w"
     ),
-    # Mt. Erebus, collect rockets and blast back across the moat to the secret exit
-    "E3M6": (
-        "2a28w2a2w2d30w2d21w2a3w2d7w2d6w3w2d34w2d36w2a4w2a11w2aww 4w7w4a5w 3w2d2s2d6s4a"
-        "[5]j8a "
+    # Run to the blue skull teleport or blast back across the moat with a rocket.
+    "E3M6_normal": EREBUS + (
+        "2w2dg2w2s3s4d3w2d5w2a3w2d2w2a3w2a8w2d10w11j6w8d10w2a8w2dw2aw2a17w2d[3]3j2dw4a6j6w 2dw 6d"
+        "20w2a4w2a3w2d7w2d10w4d26w2d12w2d27w2d3w2a6w4d2w2d3w2d4w2a2w2a 2w4a3w 6w"
     ),
+    "E3M6": EREBUS + "2d2s2d6s4a[5]j8a ",
     # Warrens, trigger the false exit and return with both skulls
     "E3M9": (
         " .16w2dw2a5w2a10w2d5w 4dw4a2w2a 6dw2aw2a6w2d12w2a 2w4w2d11w2d3w 3w2aw2a8w15j2w"
@@ -520,6 +532,15 @@ INFERNO = {
 }
 
 
+PERFECT_HATRED = (
+    "3w4a3j4w4d7wg4d2w 2s8a[3]jg4aw5dga2w4dw4d2w4aj5w[6]40j2w8s5dga4a2w4a4w4a2w4d8w4d"
+    "23w[3]2j13ww4d3j4w4a7wg4a2w 2s4dj4wgd2ja7wd2ja2w4d5w4aw3dg5wd6w4d4wa3ja2wd2wd2w2"
+    "d3w2aw2a2w4d5w2d3j2w4a4w2aw2d3w2a2w2a3w2d4w2d3w2d5w4j4wa2ja2wd[6]40j6waw7sw4a4w4"
+    "d7wg[3]j4wgaj2waj4wj3w2d2w .2w4d5w2aw2d5w2aw2a6w.6s2ds2d5s2as2d5s4a2s6dgj2w2d4w4"
+    "a4w "
+)
+
+
 FLESH = {
     # Cross the lift gap in both directions for the keys.
     "E4M1": (
@@ -528,14 +549,11 @@ FLESH = {
         "5d5w4d4w4j4w4a2j4w13s8a4a2w4dg4d6w4a10w4a3w4d12w4d8w2a4w2a9w2a7w2a5w4d 7w4aw4d"
         "w"
     ),
-    # Visit both skull switches, telefrag the boss and race the lift to the secret exit.
-    "E4M2": (
-        "3w4a3j4w4d7wg4d2w 2s8a[3]jg4aw5dga2w4dw4d2w4aj5w[6]40j2w8s5dga4a2w4a4w4a2w4d8w"
-        "4d23w[3]2j13ww4d3j4w4a7wg4a2w 2s4dj4wgd2ja7wd2ja2w4d5w4aw3dg5wd6w4d4wa3ja2wd2w"
-        "d2w2d3w2aw2a2w4d5w2d3j2w4a4w2aw2d3w2a2w2a3w2d4w2d3w2d5w4j4wa2ja2wd[6]40j6waw7s"
-        "w4a4w4d7wg[3]j4wgaj2waj4wj3w2d2w .2w4d5w2aw2d5w2aw2a6w.6s2ds2d5s2as2d5s4a2s6dg"
-        "j2w2d4w4a4w 3w4d20w4d11w4a11w4d3w4a3w "
+    # After the telefrag, head north for the normal exit or race the lift southwest.
+    "E4M2_normal": PERFECT_HATRED + (
+        "10w4a6w 9w[3]6j12w4d9j4w4a 12w8j12w 15j8w "
     ),
+    "E4M2": PERFECT_HATRED + "3w4d20w4d11w4a11w4d3w4a3w ",
     # Run onto the yellow skull walkway and take the centre teleport.
     "E4M9": (
         "2aw2a2w2aw2a9w4d18w4aw8ag15w15s8ag4a7w4d2w .24w6a14w2a3w4dw2d2w2d9w2w4a4w4a2w "

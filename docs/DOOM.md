@@ -527,21 +527,30 @@ message, health and remaining ammunition from the final screenshot.
 & $python tests/reliability/doom_audio.py
 ```
 
-`--shores` plays every Episode 2 map twice. First it starts each map
+Each of these three tests checks the normal exit from a pistol start
+before taking the secret route through the full episode.
+
+`--shores` checks E2M5's normal exit via the southern stairs and the
+door behind the demons in the north. It then plays every Episode 2 map
+twice. First it starts each map
 with a pistol. Then it carries inventory from E2M1 through E2M5's secret
 exit, E2M9 and E2M6 through E2M8. In E2M6 the route collects blue, red and
 yellow in that order. In E2M7 it lowers the red card pedestal, unlocks
 the switch and raises the bridge to the exit.
 
 `--inferno` plays Episode 3 from pistol starts and continuously. In E3M6
-the route uses rocket recoil to reach the secret exit to E3M9.
+run southwest from the island onto the smaller pad for the normal
+route. Collect the blue skull, use the western switch and return to
+the pad room to leave through the east opening. The secret route uses
+rocket recoil to reach E3M9.
 
 `--flesh` plays all nine Episode 4 maps from pistol starts and again
 with inventory carried through E4M2's secret exit to E4M9, then from
 E4M3 through E4M8. In E4M2, run from the stair landings to reach the skull
 switches. Shoot the barrel on the narrow staircase. Cross the upper
 platform to open the central pad, then return to it to telefrag the
-Cyberdemon. Use the switch there and hurry southwest to the temporary
+Cyberdemon. Head north through the demons for the normal exit. For the
+secret exit, use the switch and hurry southwest to the temporary
 opening in the lava pit. In E4M9, run south from the east side of the
 starting room to reach the yellow skull walkway.
 

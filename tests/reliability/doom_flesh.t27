@@ -12,6 +12,7 @@ func flesh(fresh) {
 
 func main() {
     open_wad() index_maps() load_palette()
+    play_map("E4M2", path_E4M2_normal(), "E4M3", 1)
     flesh(1)
     pistol_start("E4M1")
     flesh(0)

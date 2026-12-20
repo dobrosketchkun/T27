@@ -12,6 +12,7 @@ func shores(fresh) {
 
 func main() {
     open_wad() index_maps() load_palette()
+    play_map("E2M5", path_E2M5_normal(), "E2M6", 1)
     shores(1)
     pistol_start("E2M1")
     shores(0)
