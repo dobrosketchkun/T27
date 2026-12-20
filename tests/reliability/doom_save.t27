@@ -10,6 +10,10 @@ func main() {
         if same_line(mode, "slots") {
             load_map(0) fit_map() reset_camera()
             difficulty = 2
+            var guard = 0
+            while guard < thing_count && thing_kind[guard] != 3004 && thing_kind[guard] != 9 { guard = guard + 1 }
+            if guard == thing_count { fail("guard missing") }
+            damage_actor(guard, 999)
             game_index = 187
             opening[1] = BLAZE + TOP_TICS + 32
             door_goal[1] = ceiling_z[1]
@@ -50,6 +54,9 @@ func main() {
                 let before_step = floor_z[3]
                 advance_floors(floor_due)
                 if floor_z[3] != before_step + 1 || floor_motion[2] != FAST_WAIT + 10 { fail("mover phase") }
+                if death_count != 1 || death_frame[death_id[0]] != 12 || monster_hp[death_id[0]] != -2 {
+                    fail("saved guard death")
+                }
                 if round_count != 1 || round_kind[0] != 6 || round_slope[0] != -1024 { fail("missile restore") }
                 if game_index != 187 || loose_count != 1 || thing_kind[thing_count] != 2007 { fail("slot extras") }
                 if health != 90 + j || fine_angle != j - 3 || saved_seconds < 47 ||
