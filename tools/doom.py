@@ -17,7 +17,7 @@ import do
 import mkimage
 
 
-def validate_game(wad):
+def validate_game(wad, start=None):
     """Explain common data mistakes before opening a desktop with no terminal."""
     if len(wad) < 12 or wad[:4] != b"IWAD":
         raise ValueError("choose a complete DOOM IWAD, such as DOOM.WAD")
@@ -31,6 +31,10 @@ def validate_game(wad):
         entries[name.rstrip(b"\0")] = pos, size
     if b"E1M1" not in entries:
         raise ValueError("choose an episode-based DOOM IWAD containing E1M1")
+    if start and start[0]:
+        level = f"E{start[0]}M{start[1]}"
+        if level.encode() not in entries:
+            raise ValueError(f"{level} is absent from this IWAD")
     for name, minimum in [(b"PLAYPAL", 768), (b"TITLEPIC", 1288),
                           (b"PNAMES", 4), (b"TEXTURE1", 4)]:
         if entries.get(name, (0, 0))[1] < minimum:
@@ -145,7 +149,7 @@ def random_table(source):
     return {}
 
 
-def build(wad, *, desktop=False, audio=False, filename="doom.timg", incremental=False, previous=None):
+def build(wad, *, desktop=False, audio=False, filename="doom.timg", incremental=False, previous=None, start=None):
     do.BUILD.mkdir(parents=True, exist_ok=True)
     rom = do.build_rom()
     commands = ["user/sh"]
@@ -167,6 +171,8 @@ def build(wad, *, desktop=False, audio=False, filename="doom.timg", incremental=
     apps.update(episode_text(ROOT / "_local/linuxdoom-1.10/d_englsh.h"))
     apps.update(random_table(ROOT / "_local/linuxdoom-1.10/m_random.c"))
     if desktop:
+        if start:
+            apps["doom.start"] = ("file", mkimage._words(start), False)
         apps["doom.desktop"] = text_entry("DOOM\nPlay the four classic episodes\n")
         access = "network" if audio else "offline"
         apps["doom.app"] = text_entry(f"app 1 {access} 4096 9 6 private restricted\n")
@@ -230,6 +236,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("wad", nargs="?", type=Path, default=ROOT / "_local/DOOM.WAD")
     parser.add_argument("--map", type=str.upper, help="open the developer viewer at a map such as E1M1")
+    start_mode = parser.add_mutually_exclusive_group()
+    start_mode.add_argument("-warp", nargs=2, type=int, metavar=("EPISODE", "MAP"))
+    start_mode.add_argument("-episode", type=int, choices=range(1, 5))
+    start_mode.add_argument("-loadgame", type=int, choices=range(6), help="load a slot numbered 0 through 5")
+    parser.add_argument("-skill", type=int, choices=range(1, 6), help="start at skill 1 through 5")
     parser.add_argument("--music", action="store_true", help="enable music through the Windows MIDI device")
     parser.add_argument("--sound", action="store_true", help="play WAD effects via Windows loopback audio")
     mode = parser.add_mutually_exclusive_group()
@@ -238,6 +249,18 @@ def main():
     args = parser.parse_args()
     if args.map is not None and not re.fullmatch(r"E[1-9]M[1-9]", args.map):
         parser.error("expected a map name such as E1M1")
+    start = None
+    if args.loadgame is not None:
+        if args.skill:
+            parser.error("-loadgame restores the saved skill")
+        start = [0, 0, 0, args.loadgame + 1]
+    elif args.warp or args.episode or args.skill:
+        episode, level = args.warp or (args.episode or 1, 1)
+        if not 1 <= episode <= 4 or not 1 <= level <= 9:
+            parser.error("-warp expects episode 1..4 and map 1..9")
+        start = [episode, level, args.skill or 3, 0]
+    if start and (args.map or args.check):
+        parser.error("game start options require the player app")
     do.require_conda_env()
     if not do.build_tag:
         do.BUILD = ROOT / "build" / "doom"
@@ -249,13 +272,13 @@ def main():
         wad = args.wad.read_bytes()
         desktop = not args.check and args.map is None
         if desktop:
-            validate_game(wad)
+            validate_game(wad, start)
         previous = None
         if not args.check and not args.build_only:
             previous = play_disk(wad)
             previous.parent.mkdir(parents=True, exist_ok=True)
         rom, disk = build(wad, desktop=desktop, audio=args.sound or args.music,
-                          incremental=not args.check, previous=previous)
+                          incremental=not args.check, previous=previous, start=start)
     except (mkimage.ImageError, OSError, ValueError) as exc:
         parser.error(str(exc))
     print(f"Local disk {disk}", flush=True)

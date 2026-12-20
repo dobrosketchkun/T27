@@ -294,6 +294,13 @@ func main() {
     if heading != 8 || fine_angle || dying_turn { fail("face killer") }
     menu_key(32)
     if health != 100 || menu_page { fail("restart") }
+    if warp_game(2, 3, 5) == 0 || difficulty != 4 || skill_mask != 4 ||
+       same_line(level_name, "E2M3") == 0 || menu_page { fail("nightmare warp") }
+    if warp_game(4, 9, 1) == 0 || difficulty || skill_mask != 1 ||
+       same_line(level_name, "E4M9") == 0 { fail("secret warp") }
+    if warp_game(1, 0, 2) || warp_game(1, 1, 6) || same_line(level_name, "E4M9") == 0 {
+        fail("invalid warp")
+    }
     game_key(KEY_ESCAPE) menu_key(113) menu_key(13)
     if menu_page != CONFIRM_MENU { fail("quit warning") }
     if menu_key(121) != -1 { fail("quit") }

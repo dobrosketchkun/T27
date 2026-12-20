@@ -46,6 +46,12 @@ and [Windows short message interface](https://learn.microsoft.com/en-us/windows/
 
 ## Playing
 
+The player launcher accepts `-warp 2 3 -skill 4` for E2M3 on Ultra-Violence,
+`-episode 3` for E3M1, or `-loadgame 0` for the first saved game. Skills run
+from 1 to 5 and save slots from 0 to 5. A skill alone starts E1M1. Omit
+these arguments for the title sequence. The separate `--map` option opens
+the developer viewer.
+
 Leave the title idle to watch the WAD's single-player 1.9 demos and
 credit pages. The guest reads [recorded commands](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/g_game.c)
 in [title sequence order](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/d_main.c).

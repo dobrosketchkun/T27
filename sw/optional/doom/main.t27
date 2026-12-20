@@ -60,7 +60,9 @@ func main() {
     if game_mode { window_control(win, 9, 2) }
     draw_on(win)
     clock_start = ticks()
-    if game_mode { pointer_mode(0) paint_menu() }
+    if game_mode && managed { direct_start() }
+    if game_mode && menu_page { pointer_mode(0) paint_menu() }
+    else if game_mode { pointer_mode(1) paint_view() acquire_enemies() }
     else { paint_view() acquire_enemies() }
     schedule_enemies(ticks())
     schedule_hazard(sector_special[sector_at(camera_x, camera_y)], ticks())
