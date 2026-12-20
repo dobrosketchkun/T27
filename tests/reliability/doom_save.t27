@@ -16,7 +16,6 @@ func main() {
             damage_actor(guard, 999)
             advance_lamps(3)
             if lamp_count != 4 || lamp_at[64] != 36 { fail("initial strobe timer") }
-            game_index = 187
             opening[1] = BLAZE + TOP_TICS + 32
             door_goal[1] = ceiling_z[1]
             floor_motion[2] = FAST_WAIT + 11
@@ -32,6 +31,7 @@ func main() {
             while barrel < thing_count && thing_kind[barrel] != 2035 { barrel = barrel + 1 }
             if barrel == thing_count { fail("barrel missing") }
             hit_monster(barrel, 20)
+            game_index = 187
             reset_enemies()
             var who = 0
             while who < thing_count && alert_count < 2 {

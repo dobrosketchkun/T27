@@ -133,6 +133,17 @@ func main() {
     if health != 60 { fail("demon bite") }
     damage_actor(0, 1)
     if enemy_pain[0] == 0 || enemy_pose[0] != 7 { fail("pain interrupt") }
+    shooter(2035)
+    simulation_stamp = clock_start + 29
+    game_bytes[2] = 3
+    damage_actor(0, 5)
+    if game_index != 1 || barrel_count { fail("barrel pain draw") }
+    damage_actor(0, 15)
+    if game_index != 2 || barrel_due != clock_start + 86 { fail("short barrel frame") }
+    advance_barrels(barrel_due) advance_barrels(barrel_due)
+    if barrel_due != clock_start + 372 || barrel_frame[0] != 3 { fail("barrel explosion clock") }
+    while barrel_count { advance_barrels(barrel_due) }
+    simulation_stamp = 0
     shooter(3006)
     monster_attack(0)
     i = 0

@@ -133,7 +133,9 @@ func actor_start(i) {
 }
 
 func actor_hurt(i) {
-    if game_mode == 0 || thing_kind[i] == 2035 { return }
+    if game_mode == 0 { return }
+    // P_DamageMobj still draws for a surviving barrel (painchance 0).
+    if thing_kind[i] == 2035 { play_random() return }
     let kind = thing_kind[i]
     reaction[i] = 0 chase_left[i] = 0
     var chance = 200

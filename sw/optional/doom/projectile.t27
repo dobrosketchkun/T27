@@ -170,6 +170,11 @@ func radius_from(source) {
     if amount { impact_player(source, amount, blast_x, blast_y, 1) }
 }
 
+func barrel_deadline(start, duration) -> word {
+    if game_mode == 0 { return start + divide(duration * 1000 + 34, 35) }
+    return clock_start + divide((level_tic(start) + duration) * 1000 + 34, 35)
+}
+
 func advance_barrels(stamp) -> word {
     if barrel_due == 0 || stamp < barrel_due { return 0 }
     barrel_due = 0
@@ -187,8 +192,9 @@ func advance_barrels(stamp) -> word {
             barrel_frame[id] = frame
             if frame == 2 { actor_sound(id, "DSBAREXP") }
             if frame == 4 { barrel_blast(id) }
-            if frame >= 4 { barrel_at[id] = stamp + 286 }
-            else { barrel_at[id] = stamp + 143 }
+            var duration = 5
+            if frame >= 4 { duration = 10 }
+            barrel_at[id] = barrel_deadline(barrel_at[id], duration)
         }
         if barrel_due == 0 || barrel_at[id] < barrel_due { barrel_due = barrel_at[id] }
         j = j + 1
