@@ -151,7 +151,10 @@ func teleport_player(edge) -> word {
         nearby_things()
         return 0
     }
+    // Telefrags have no weapon animation to finish their death frames.
+    let previous = fall_count
     check_objects(x, y, foot, 2)
+    fall_count = previous
     nearby_edges()
     heading = modulo(thing_angle[i] * 2, 16)
     collect_nearby(foot)

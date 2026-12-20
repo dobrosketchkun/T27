@@ -374,6 +374,12 @@ func check_barrels() {
     hit_monster(0, 20)
     if monster_hp[1] != -1 || fall_count != 2 || health != 4 { fail("barrel chain") }
     fall_count = 0
+    monster_hp[0] = 20 monster_hp[1] = 20
+    thing_count = 3 thing_kind[2] = 3001 monster_hp[2] = 40
+    thing_x[2] = 144 thing_y[2] = 0 thing_sector[2] = 1
+    hit_monster(0, 20)
+    if health || monster_hp[2] != -1 { fail("fatal chain interrupted") }
+    thing_count = 2
 }
 
 func check_launchers() {
@@ -642,6 +648,7 @@ func check_teleports() {
     bytes_at = records_data
     collect_things(2)
     bytes_at = saved
+    if monster_hp[0] != 20 { fail("barrel health") }
     if marker_start != 8191 || thing_count != 1 || thing_kind[0] != 2035 { fail("teleport marker") }
     edge_action[0] = 39 edge_tag[0] = 27
     walk(32)
@@ -652,7 +659,7 @@ func check_teleports() {
     walk(32)
     if teleported || camera_x != 16 || edge_action[0] != 39 { fail("occupied teleport") }
     walk(-32)
-    thing_kind[0] = 2007
+    thing_kind[0] = 2007 monster_hp[0] = 0
     walk(32)
     if teleported == 0 || camera_x != 256 || camera_y != 16 || heading != 6 ||
        edge_action[0] || ammo[0] != 60 { fail("teleport landing") }
@@ -664,9 +671,8 @@ func check_teleports() {
     thing_kind[0] = 3002 monster_hp[0] = 150
     let before = fall_count
     walk(32)
-    if teleported == 0 || monster_hp[0] != -1 || fall_count != before + 1 ||
+    if teleported == 0 || monster_hp[0] != -1 || fall_count != before ||
        camera_x != 256 || camera_y != 16 { fail("player telefrag") }
-    fall_count = before
     monster_hp[0] = 150
     thing_x[0] = -8 thing_y[0] = 0 thing_sector[0] = 0
     edge_action[0] = 125

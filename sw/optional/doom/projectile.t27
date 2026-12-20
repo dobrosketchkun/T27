@@ -88,6 +88,7 @@ func hit_monster(target, damage) {
 }
 
 func explode_barrels(first) {
+    var player_damage = 0
     var j = first
     while j < fall_count {
         let i = fall_ids[j]
@@ -97,11 +98,13 @@ func explode_barrels(first) {
             let z = floor_z[thing_sector[i]] + 24
             sound("DSRXPLOD")
             splash(x, y, z, i, 128, 128)
-            damage_player(blast_damage(camera_x, camera_y,
-                                      floor_z[sector_at(camera_x, camera_y)], 128, 128))
+            let foot = floor_z[sector_at(camera_x, camera_y)]
+            player_damage = player_damage + blast_damage(camera_x, camera_y, foot, 128, 128)
         }
         j = j + 1
     }
+    // Player death clears fall_count, so finish the chain first.
+    damage_player(player_damage)
 }
 
 func detonate(target) {
@@ -113,15 +116,16 @@ func detonate(target) {
     let first = fall_count
     damage_actor(target, power)
     splash(missile_x, missile_y, missile_z, target, radius, power)
+    var recoil = 0
     if equipped == 5 {
         let foot = floor_z[sector_at(camera_x, camera_y)]
-        let recoil = blast_damage(camera_x, camera_y, foot, radius, power)
-        damage_player(recoil)
-        if recoil {
-            blast_push(camera_x - missile_x, camera_y - missile_y, recoil)
-        }
+        recoil = blast_damage(camera_x, camera_y, foot, radius, power)
     }
     explode_barrels(first)
+    if recoil {
+        damage_player(recoil)
+        blast_push(camera_x - missile_x, camera_y - missile_y, recoil)
+    }
     if pending_exit { follow_exit() }
 }
 
