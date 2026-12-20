@@ -39,6 +39,50 @@ func main() {
     if equipped != 3 || pending_weapon { fail("switch") }
     ammo[1] = 0 fire_weapon()
     if equipped != 8 || weapon_stage { fail("dry weapon") }
+    give_item(2004)
+    firing = 1
+    fire_weapon() finish_hand(3)
+    advance_rounds(round_due)
+    fire_weapon() finish_hand(3)
+    firing = 0
+    if round_count != 2 || ammo[3] != 38 || round_y[0] <= round_y[1] { fail("plasma stream") }
+    let first = round_y[0]
+    save_checkpoint() load_checkpoint()
+    if round_count != 2 || round_y[0] != first || round_patch(0) == 0 { fail("flight restore") }
+    canvas = alloc(VIEW_W * VIEW_H * 3)
+    draw_preview()
+    var t = 0
+    while round_count && t < 150 {
+        advance_rounds(round_due)
+        t = t + 1
+    }
+    if round_count { fail("plasma lifetime") }
+    give_item(2003)
+    fire_weapon()
+    while attack_tics < 8 { advance_weapon(weapon_due) }
+    if round_count || ammo[2] != 2 { fail("early rocket") }
+    advance_weapon(weapon_due)
+    if round_count != 1 || ammo[2] != 1 { fail("launch rocket") }
+    select_weapon(2)
+    finish_hand(20)
+    if equipped != 2 || round_kind[0] != 5 || round_patch(0) == 0 { fail("switch in flight") }
+    begin_episode()
+    give_item(2006)
+    fire_weapon()
+    advance_weapon(weapon_due)
+    if attack_tics != 30 || ammo[3] != 40 { fail("BFG charge") }
+    advance_weapon(weapon_due)
+    if ammo[3] || round_count != 1 || round_kind[0] != 7 { fail("BFG cost") }
+    finish_hand(40)
+    // A target on the shooter's original bearing can be hit by multiple
+    // rays, even after the player has turned away.
+    thing_count = 1 invalidate_positions()
+    thing_x[0] = camera_x thing_y[0] = camera_y + 160 thing_sector[0] = -1
+    thing_kind[0] = 3003 monster_hp[0] = 1000
+    turn_mouse(512)
+    round_hit[0] = 1 round_age[0] = 15
+    advance_rounds(round_due)
+    if monster_hp[0] >= 1000 || round_count <= 1 || round_patch(1) == 0 { fail("BFG spray") }
     close(wad_fd)
     puts("arsenal passed\n")
     exit(0)

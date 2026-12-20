@@ -153,8 +153,8 @@ Enter. In the viewer use K to save
 and L to restore, including after death or changing maps. A save keeps
 the player, inventory, remaining power-up seconds, actors, pickups,
 switches, moving sectors, map exploration, secrets and enemy projectiles
-in flight. Player saves use version 6, including the name, difficulty,
-fine aim, level time, gameplay random index, respawn timers and loose drops. The viewer writes version 4. Both read older files,
+in flight. Player saves use version 7, including the name, difficulty,
+fine aim, level time, gameplay random index, respawn timers, loose drops, movement and active missiles. The viewer writes version 4. Both read older files,
 with fresh exploration for versions 1 through 3. Enemy alerts restart
 when you return.
 
@@ -190,9 +190,9 @@ damage while leaving movement, pickups and weapon controls available.
 | 2 | Pistol | 1 bullet | 5, 10 or 15 damage |
 | 3 | Shotgun | 1 shell | Seven pellets, 5?15 damage each, followed by a pump cycle |
 | 4 | Chaingun | Up to 2 bullets | Two shots of 5?15 damage each. The second follows your current aim. |
-| 5 | Rocket launcher | 1 rocket | 80 direct damage and splash within 128 units. Nearby blasts can hurt you and push you across gaps. |
-| 6 | Plasma rifle | 1 cell | 25 damage on contact |
-| 7 | BFG | 40 cells | 200 direct damage and splash within 256 units. No self-damage. |
+| 5 | Rocket launcher | 1 rocket | 20 to 160 direct damage plus a 128-unit blast. Nearby blasts can hurt you and push you across gaps. |
+| 6 | Plasma rifle | 1 cell | 5 to 40 damage on contact |
+| 7 | BFG | 40 cells | 100 to 800 direct damage, followed by 40 rays from the player. |
 
 The player uses the [original bullet damage and spread rules](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/p_pspr.c).
 The [weapon states](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/info.c)
@@ -213,10 +213,13 @@ A pistol, shotgun or chaingun round can open a type 46 door, raise a type
 24 floor or raise and retexture a type 47 platform. A nearer enemy or
 solid wall blocks it. The opening round stops at a closed door.
 
-Launchers support one projectile in flight at a time. A projectile
-keeps its original trajectory if you turn or move. Splash damage falls
-with distance, stops at cover and excludes the direct target. Leaving
-textured first person suspends the weapon cycle until you return.
+Player missiles and impacts share 96 slots. Rockets travel 20 units per
+tic. Plasma and BFG shots travel 25. Their initial aim includes vertical
+autoaim. You can turn, change weapons or launch more shots while earlier
+ones are in flight. Rocket blasts also affect the direct target unless it
+is immune to splash damage. The BFG's [spray](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/p_pspr.c)
+uses the original launch angle and the player's position when the spray fires.
+The developer viewer retains single-projectile timing for scripted routes.
 
 [Barrels](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/info.c)
 have 20 HP and can take two to four pistol hits. The five explosion

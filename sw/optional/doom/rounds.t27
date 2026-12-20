@@ -1,0 +1,187 @@
+// Active player missiles and impacts are independent of the weapon overlay.
+// Positions are in 1/1024 map units. A dense list also feeds the depth sort.
+const MAX_ROUNDS = 96
+var round_count = 0
+var round_due = 0
+var round_phase = 0
+var round_kind[MAX_ROUNDS]
+var round_x[MAX_ROUNDS]
+var round_y[MAX_ROUNDS]
+var round_z[MAX_ROUNDS]
+var round_angle[MAX_ROUNDS]
+var round_slope[MAX_ROUNDS]
+var round_age[MAX_ROUNDS]
+var round_hit[MAX_ROUNDS]
+
+func add_round(kind, x, y, z, angle, slope) -> word {
+    if round_count == MAX_ROUNDS { return -1 }
+    let i = round_count
+    round_kind[i] = kind
+    round_x[i] = x * 1024 round_y[i] = y * 1024 round_z[i] = z * 1024
+    round_angle[i] = angle round_slope[i] = slope
+    round_age[i] = 0 round_hit[i] = 0
+    if i == 0 { round_due = ticks() + 29 round_phase = 15 }
+    round_count = i + 1
+    return i
+}
+
+func remove_round(i) {
+    round_count = round_count - 1
+    let n = round_count
+    round_kind[i] = round_kind[n] round_age[i] = round_age[n]
+    round_x[i] = round_x[n] round_y[i] = round_y[n] round_z[i] = round_z[n]
+    round_angle[i] = round_angle[n] round_slope[i] = round_slope[n]
+    round_hit[i] = round_hit[n]
+}
+
+// A_BFGSpray aims from the player at impact time using the launch bearing.
+func bfg_spray(angle) {
+    let z = floor_z[sector_at(camera_x, camera_y)] + fall_height + 36
+    var i = 0
+    while i < 40 {
+        let ray = angle - 128 + 256 * i / 40
+        if aim_shot(bob_axis(ray), bob_axis(ray - 256), z, 1024) {
+            let target = aim_target
+            let base = target_floor(target) + target_height(thing_kind[target]) / 4
+            add_round(9, thing_x[target], thing_y[target], base, 0, 0)
+            var damage = 0 var n = 0
+            while n < 15 {
+                damage = damage + 1 + modulo(play_random(), 8)
+                n = n + 1
+            }
+            damage_actor(target, damage)
+        }
+        i = i + 1
+    }
+}
+
+func round_impact(i, target) {
+    let kind = round_kind[i]
+    if target >= 0 {
+        var damage = 20
+        if kind == 6 { damage = 5 }
+        if kind == 7 { damage = 100 }
+        damage_actor(target, damage * (1 + modulo(play_random(), 8)))
+    }
+    round_hit[i] = 1
+    round_age[i] = modulo(play_random(), 4)
+    if kind == 5 {
+        sound("DSBAREXP")
+        blast_x = round_x[i] / 1024 blast_y = round_y[i] / 1024 blast_z = round_z[i] / 1024
+        blast_height = 8 * 64
+        radius_attack(1)
+    } else if kind == 6 { sound("DSFIRXPL") }
+    else { sound("DSRXPLOD") }
+    if weapon_stage == 0 { fall_count = 0 }
+}
+
+// Check both halves of a tic so even a fast plasma ball cannot step
+// through a narrow target. P_CheckMissileSpawn also takes one half step.
+func round_step(i) {
+    let x = round_x[i] / 1024 let y = round_y[i] / 1024
+    var speed = 25 var radius = 13
+    if round_kind[i] == 5 { speed = 20 radius = 11 }
+    let nx = round_x[i] + speed * bob_axis(round_angle[i]) / 2
+    let ny = round_y[i] + speed * bob_axis(round_angle[i] - 256) / 2
+    let nz = round_z[i] + speed * round_slope[i] / 128
+    let tx = nx / 1024 let ty = ny / 1024 let tz = nz / 1024
+    prepare_ray(x, y, tx, ty)
+    var j = 0
+    while j < shot_count {
+        let line = shot_edges[j]
+        if ray_distance(line, x, y, tx - x, ty - y) >= 0 &&
+           (stops_bullet(line, tz) || stops_bullet(line, tz + 7)) {
+            round_impact(i, -1) return
+        }
+        j = j + 1
+    }
+    let sector = sector_at(tx, ty)
+    if tz <= floor_z[sector] || tz + 8 > ceiling_z[sector] {
+        round_impact(i, -1) return
+    }
+    prepare_actors(x, y, tx - x, ty - y, 1024)
+    j = 0
+    while j < actor_count {
+        let id = actor_list[j]
+        if monster_hp[id] > 0 {
+            let size = radius + solid_radius(thing_kind[id])
+            if magnitude(thing_x[id] - tx) < size && magnitude(thing_y[id] - ty) < size {
+                let base = target_floor(id)
+                if tz <= base + target_height(thing_kind[id]) && tz + 8 >= base {
+                    round_impact(i, id) return
+                }
+            }
+        }
+        j = j + 1
+    }
+    round_x[i] = nx round_y[i] = ny round_z[i] = nz
+}
+
+func fire_round() {
+    let angle = heading * 64 + fine_angle
+    var aim = angle
+    let base = floor_z[sector_at(camera_x, camera_y)] + fall_height
+    if aim_shot(bob_axis(aim), bob_axis(aim - 256), base + 36, 1024) == 0 {
+        aim = angle + 16
+        if aim_shot(bob_axis(aim), bob_axis(aim - 256), base + 36, 1024) == 0 {
+            aim = angle - 16
+            if aim_shot(bob_axis(aim), bob_axis(aim - 256), base + 36, 1024) == 0 {
+                aim = angle bullet_pitch = 0
+            }
+        }
+    }
+    let i = add_round(equipped, camera_x, camera_y, base + 32, aim, bullet_pitch)
+    if i < 0 { return }
+    if equipped == 5 { ammo[2] = ammo[2] - 1 sound("DSRLAUNC") }
+    else if equipped == 6 { ammo[3] = ammo[3] - 1 sound("DSPLASMA") }
+    else { ammo[3] = ammo[3] - 40 }
+    ammo_changed = 1
+    round_step(i)
+}
+
+func tick_round(i) -> word {
+    round_age[i] = round_age[i] + 1
+    let age = round_age[i] let kind = round_kind[i]
+    if kind == 9 { return age >= 32 }
+    if round_hit[i] {
+        if kind == 5 { return age >= 18 }
+        if kind == 6 { return age >= 20 }
+        if age == 16 { bfg_spray(round_angle[i]) }
+        return age >= 48
+    }
+    round_step(i)
+    if round_hit[i] == 0 { round_step(i) }
+    return age >= 4096
+}
+
+func advance_rounds(now) {
+    if now - round_due > 200 { round_due = now - 200 }
+    while round_count && round_due <= now {
+        var i = round_count
+        while i > 0 {
+            i = i - 1
+            if tick_round(i) { remove_round(i) }
+        }
+        round_phase = round_phase + 1000
+        round_due = round_due + divide(round_phase, 35)
+        round_phase = modulo(round_phase, 35)
+    }
+    if weapon_stage == 0 { fall_count = 0 }
+}
+
+func round_patch(i) -> word {
+    let kind = round_kind[i] let age = round_age[i]
+    if kind == 9 { return rotated_patch("BFE2A", divide(age, 8), 48) }
+    if round_hit[i] {
+        if kind == 6 { return rotated_patch("PLSEA", divide(age, 4), 48) }
+        if kind == 7 { return rotated_patch("BFE1A", divide(age, 8), 48) }
+        var pose = 0
+        if age >= 8 { pose = 1 }
+        if age >= 14 { pose = 2 }
+        return rotated_patch("MISLB", pose, 48)
+    }
+    if kind == 6 { return rotated_patch("PLSSA", modulo(divide(age, 6), 2), 48) }
+    if kind == 7 { return rotated_patch("BFS1A", modulo(divide(age, 4), 2), 48) }
+    let view = bearing(camera_x - round_x[i] / 1024, camera_y - round_y[i] / 1024)
+    return rotated_patch("MISLA", 0, 49 + modulo(view - round_angle[i] / 128, 8))
+}

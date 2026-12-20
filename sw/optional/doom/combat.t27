@@ -203,8 +203,10 @@ func target_floor(i) -> word {
 }
 
 var bullet_pitch = 0
+var aim_target = -1
 
 func aim_shot(fx, fy, z, reach) -> word {
+    aim_target = -1
     prepare_actors(camera_x, camera_y, fx, fy, reach)
     var nearest = reach + 1
     var j = 0
@@ -229,6 +231,7 @@ func aim_shot(fx, fy, z, reach) -> word {
             k = k + 1
         }
         if k == shot_count {
+            aim_target = i
             bullet_pitch = (slope_low + slope_high) / 2
             nearest = d
         }
@@ -424,7 +427,7 @@ func fire_weapon() -> word {
     if health <= 0 || weapon_stage { return 0 }
     hurt = 0
     show_inventory = 1
-    if game_mode && heavy_weapon() == 0 { return begin_attack() }
+    if game_mode { return begin_attack() }
     if equipped == 1 || equipped == 8 {
         weapon_stage = 1
         weapon_result = 1
@@ -449,12 +452,8 @@ func fire_weapon() -> word {
 
 func advance_weapon(stamp) -> word {
     if weapon_stage == 0 || stamp < weapon_due { return 0 }
-    if heavy_weapon() {
-        let changed = advance_projectile()
-        if game_mode && weapon_stage == 0 { finish_attack() }
-        return changed
-    }
     if game_mode { weapon_stage = weapon_stage + 1 hand_state() return 1 }
+    if heavy_weapon() { return advance_projectile() }
     burst_flash = 0
     var last = 2
     if equipped == 3 { last = 5 }
@@ -475,7 +474,7 @@ func advance_weapon(stamp) -> word {
 
 // Weapon patches use a 320 by 200 coordinate system with the status
 // strip below row 168. Align that row to the bottom of the full view.
-var weapon_patches[31]
+var weapon_patches[36]
 
 func weapon_patch(which, name) {
     if weapon_patches[which] == 0 {
@@ -488,9 +487,12 @@ func weapon_patch(which, name) {
     let slot = sprite_slot(weapon_patches[which])
     var left = 0 - sprite_left[slot]
     var offset = 32
-    if equipped == 4 || equipped == 5 || equipped == 7 { offset = 0 }
-    if game_mode && weapon_stage == 0 { left = left + hand_x offset = offset + hand_y }
-    if game_mode && screen_size != 11 { offset = offset - 16 }
+    // R_DrawPSprite uses BASEYCENTER=100 and sy=WEAPONTOP=32
+    // for every weapon. The 168-line view is already cropped at y=16.
+    if game_mode {
+        left = left + 1
+        if weapon_stage == 0 { left = left + hand_x offset = offset + hand_y }
+    } else if equipped == 4 || equipped == 5 || equipped == 7 { offset = 0 }
     let top = (offset - sprite_top[slot]) * 2
     let height = sprite_height[slot]
     let low = clipped(top, 0, VIEW_H)
@@ -508,7 +510,7 @@ func weapon_patch(which, name) {
 }
 
 func draw_weapon() {
-    if game_mode && heavy_weapon() == 0 { draw_hand() return }
+    if game_mode { draw_hand() return }
     if equipped == 5 {
         if weapon_stage == 1 {
             weapon_patch(20, "MISGB0")

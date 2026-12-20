@@ -110,7 +110,7 @@ func snapshot_level() {
 
 const FIXED_WORDS = 45
 const EXTRA_BOLTS = MAX_BOLTS * 8 - 8
-const SLOT_LIMIT = FIXED_WORDS + EXTRA_BOLTS + 1 + MAX_EDGES * 2 + MAX_SIDES * 3 + 8192 * 9 + MAX_SECTORS * 27 + 3
+const SLOT_LIMIT = FIXED_WORDS + EXTRA_BOLTS + 1 + MAX_EDGES * 2 + MAX_SIDES * 3 + 8192 * 9 + MAX_SECTORS * 27 + 3 + 10 + MAX_ROUNDS * 8
 
 func exploration_words() -> word { return 1 + edge_count + sector_count * 2 }
 
@@ -196,6 +196,40 @@ func snapshot_returns() {
     }
 }
 
+// The flight block precedes the variable-length version six drop list.
+var saved_flight = 0
+
+func snapshot_flight() {
+    if restoring && saved_flight == 0 { return }
+    round_count = snapshot_value(round_count)
+    round_phase = snapshot_value(round_phase)
+    let delay = snapshot_value(clipped(round_due - ticks(), 0, 29))
+    velocity_x = snapshot_value(velocity_x)
+    velocity_y = snapshot_value(velocity_y)
+    fraction_x = snapshot_value(fraction_x)
+    fraction_y = snapshot_value(fraction_y)
+    fall_height = snapshot_value(fall_height)
+    fall_speed = snapshot_value(fall_speed)
+    turn_held = snapshot_value(turn_held)
+    var i = 0
+    while i < round_count {
+        round_kind[i] = snapshot_value(round_kind[i])
+        round_x[i] = snapshot_value(round_x[i])
+        round_y[i] = snapshot_value(round_y[i])
+        round_z[i] = snapshot_value(round_z[i])
+        round_angle[i] = snapshot_value(round_angle[i])
+        round_slope[i] = snapshot_value(round_slope[i])
+        round_age[i] = snapshot_value(round_age[i])
+        round_hit[i] = snapshot_value(round_hit[i])
+        i = i + 1
+    }
+    saved_flight = 10 + round_count * 8
+    if restoring {
+        if round_count { round_due = ticks() + delay }
+        if velocity_x || velocity_y || fall_height { start_motion(ticks()) }
+    }
+}
+
 func save_checkpoint() {
     if weapon_stage { exit_message = "Finish firing before saving" return }
     reserve_slot()
@@ -210,8 +244,8 @@ func save_checkpoint() {
     snapshot_level()
     snapshot_bolts()
     snapshot_exploration()
-    save_extras = 0
-    if game_mode { snapshot_returns() }
+    save_extras = 0 saved_flight = 0
+    if game_mode { snapshot_flight() snapshot_returns() }
     exit_message = "Checkpoint saved    L Restore"
     if game_mode { exit_message = "Checkpoint saved" }
     if persistent && store_slot() == 0 {
@@ -232,7 +266,7 @@ func load_checkpoint() {
     snapshot_level()
     snapshot_bolts()
     snapshot_exploration()
-    if game_mode { snapshot_returns() }
+    if game_mode { snapshot_flight() snapshot_returns() }
     restoring = 0
     // Rebuild both work lists and let the next paint reacquire enemies.
     // The relative lift clock preserves time remaining at the bottom.

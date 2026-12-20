@@ -120,6 +120,7 @@ func pause_barrels(elapsed) {
 // PIT_RadiusAttack measures to the nearest side of the victim's box.
 // P_CheckSight looks from three quarters of its height to the barrel,
 // whose height was quartered on death. Distances here are ray fractions.
+var blast_height = 672
 func barrel_damage(x, y, foot, height, radius) -> word {
     let dx = blast_x - x let dy = blast_y - y
     var dist = dx
@@ -130,7 +131,7 @@ func barrel_damage(x, y, foot, height, radius) -> word {
     if dist == 128 { return 0 }
     let z = foot + height * 3 / 4
     slope_low = (blast_z - z) * 64
-    slope_high = slope_low + 42 * 16
+    slope_high = slope_low + blast_height
     prepare_ray(x, y, blast_x, blast_y)
     var j = 0
     while j < shot_count {
@@ -144,6 +145,11 @@ func barrel_damage(x, y, foot, height, radius) -> word {
 
 func barrel_blast(id) {
     blast_x = thing_x[id] blast_y = thing_y[id] blast_z = target_floor(id)
+    blast_height = 42 * 16
+    radius_attack(0)
+}
+
+func radius_attack(push) {
     let old_result = weapon_result
     // A blast can start another barrel. Each death schedules its own
     // frames, so there is no recursive traversal of the chain.
@@ -151,16 +157,28 @@ func barrel_blast(id) {
     while i < thing_count {
         let kind = thing_kind[i]
         if monster_hp[i] > 0 && kind != 7 && kind != 16 {
-            let amount = barrel_damage(thing_x[i], thing_y[i], target_floor(i),
+            let damage = barrel_damage(thing_x[i], thing_y[i], target_floor(i),
                                        target_height(kind), solid_radius(kind))
-            if amount { damage_actor(i, amount) }
+            if damage { damage_actor(i, damage) }
         }
         i = i + 1
     }
     weapon_result = old_result
     if weapon_stage == 0 { fall_count = 0 }
     let foot = floor_z[sector_at(camera_x, camera_y)]
-    damage_player(barrel_damage(camera_x, camera_y, foot, PLAYER_HEIGHT, PLAYER_RADIUS))
+    let amount = barrel_damage(camera_x, camera_y, foot, PLAYER_HEIGHT, PLAYER_RADIUS)
+    if amount {
+        damage_player(amount)
+        if push && health > 0 {
+            let dx = camera_x - blast_x let dy = camera_y - blast_y
+            let length = segment_length(dx, dy)
+            if length {
+                velocity_x = velocity_x + dx * amount * 8192 / length
+                velocity_y = velocity_y + dy * amount * 8192 / length
+                start_motion(ticks())
+            }
+        }
+    }
 }
 
 func advance_barrels(stamp) -> word {

@@ -9,6 +9,7 @@ var backpack = 0
 var show_inventory = 0
 
 func reset_level_state() {
+    round_count = 0 round_due = 0
     fog_count = 0 fog_due = 0
     pending_weapon = 0
     clear_barrels()

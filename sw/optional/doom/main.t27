@@ -114,6 +114,7 @@ func main() {
             delay = clipped(clock_start + divide(next_return * 1000 + 34, 35) - ticks(), 1, delay)
         }
         if fog_due { delay = clipped(fog_due - ticks(), 1, delay) }
+        if round_count { delay = clipped(round_due - ticks(), 1, delay) }
         if barrel_due { delay = clipped(barrel_due - ticks(), 1, delay) }
         if weapon_stage && view_mode == 3 && textured { delay = clipped(weapon_due - ticks(), 1, delay) }
         if power_due { delay = clipped(power_due - ticks(), 1, delay) }
@@ -174,16 +175,17 @@ func main() {
         if floor_due && advance_floors(stamp) { changed = 1 }
         var weapon_change = fired
         if fired == 0 && view_mode == 3 && textured { weapon_change = advance_weapon(stamp) }
-        if (firing || mouse_fire) && weapon_change && weapon_stage == 0 && equipped != 5 && equipped != 7 {
+        if (firing || mouse_fire) && weapon_change && weapon_stage == 0 && health > 0 {
             refiring = 1
             if dispatch_key(106) == 2 { fired = 1 }
             refiring = 0
         }
-        var bolt_change = 0
+        var bolt_change = 0 var enemy_flight = 0
+        if round_count && stamp >= round_due { advance_rounds(stamp) bolt_change = 1 }
         if fog_due && stamp >= fog_due { advance_fog(stamp) bolt_change = 1 }
         if enemies_enabled() && bolt_count && stamp >= bolt_due {
             advance_bolts()
-            bolt_change = 1
+            enemy_flight = 1 bolt_change = 1
         }
         var enemy_change = 0
         if enemies_enabled() == 0 { reset_enemies() }
@@ -218,8 +220,8 @@ func main() {
         schedule_powers(ticks())
         if enemy_change || enemy_due == 0 { schedule_enemies(ticks()) }
         // Start each interval once its picture has reached the window.
-        if bolt_count && (bolt_change || bolt_due == 0) { bolt_due = ticks() + 120 }
-        if weapon_change && weapon_stage && (game_mode == 0 || heavy_weapon()) { weapon_due = ticks() + 120 }
+        if bolt_count && (enemy_flight || bolt_due == 0) { bolt_due = ticks() + 120 }
+        if weapon_change && weapon_stage && game_mode == 0 { weapon_due = ticks() + 120 }
     }
     if game_mode { write_options() }
     if sound_link { modem_hangup_raw() }

@@ -188,7 +188,8 @@ func sprite_index(thing) -> word {
         // during the flash and recoil, then leave the final pose in place.
         if is_falling(thing) {
             var stage = weapon_stage
-            if heavy_weapon() { stage = stage - 2 }
+            if game_mode { stage = clipped(stage - 1, 1, 2) }
+            else if heavy_weapon() { stage = stage - 2 }
             let pose = resolve_frame(thing, last - 5 + stage * 2)
             if pose { return pose }
         }
