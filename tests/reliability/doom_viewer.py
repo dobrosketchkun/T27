@@ -665,6 +665,21 @@ def check_views(rom, disk):
     print("ok 144 starting views", flush=True)
 
 
+def frame_rates(trace):
+    # This disk has one initialization flush followed by seven journal
+    # commits (two per batch plus the result). Time between the last
+    # flush of the opening commit and the first flush of the closing one.
+    # Decline to guess if the filesystem or trace format changes.
+    events = [(int(a), int(b)) for a, b in re.findall(
+        rb"^flush start_us=(\d+) end_us=(\d+) ", trace, re.MULTILINE)]
+    if len(events) != 1 + 7 * 4:
+        return None
+    spans = [events[i + 1][0] - events[i][1] for i in (4, 12, 20)]
+    if min(spans) <= 0:
+        return None
+    return tuple(round(16_000_000 / span, 2) for span in spans)
+
+
 def benchmark_frames(rom, disk):
     from doom_motion import compile_fixture
 
@@ -686,6 +701,11 @@ def benchmark_frames(rom, disk):
         print(size, *(round(mkimage._word_at(data, 3 * i + j) / 16, 2) for j in range(3)))
     print("1000x625 live with eight tics per frame: simulation, render, compose, upload and present")
     print(*(round(mkimage._word_at(data, i) / 16, 2) for i in range(6, 10)))
+    rates = frame_rates(run.stderr)
+    if rates:
+        print("Host FPS (640x400 turn, 1000x625 turn, 1000x625 live)", *rates)
+    else:
+        print("Unrecognized flush trace, host FPS unavailable")
 
 
 def benchmark_views(rom, disk):

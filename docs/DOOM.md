@@ -930,7 +930,8 @@ The game is frozen during these turns. A third batch runs 16 live frames
 at 1000 by 625 with forward and fire held, advancing eight game ticks per
 redraw to exercise the largest input backlog. Guest timings measure
 instruction cost and exclude most host work. The GUI writes wall-clock
-flush timestamps to `frame.log` at the batch boundaries. The frame rate
+flush timestamps to `frame.log` at the batch boundaries. The test uses
+those intervals to report frames per second on the host. The frame rate
 depends on the host, level and number of active enemies.
 
 `--render-bench` draws the start of each Episode 1 map at four headings with
