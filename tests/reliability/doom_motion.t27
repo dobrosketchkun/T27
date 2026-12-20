@@ -86,6 +86,25 @@ func check_patch() {
     if pixels[0] != 0 || pixels[1] != -1 || pixels[2] != 0 || pixels[3] != -1 { fail("cropped post") }
 }
 
+func check_resources() {
+    var entries[65] var names[13]
+    directory = entries lump_count = 4
+    copy_line(lump_name(0), "UNIQUE00", 9)
+    copy_line(lump_name(1), "TESTCASE", 9)
+    copy_line(lump_name(2), "TESTCASE", 9)
+    copy_line(lump_name(3), "X1001220", 9)
+    index_resources()
+    if resource_bucket("TESTCASE") != resource_bucket("X1001220") ||
+       exact_resource("TESTCASE") != 2 || exact_resource("X1001220") != 3 ||
+       exact_resource("UNIQUE00") != 0 || exact_resource("NOTFOUND") != -1 {
+        fail("resource chain")
+    }
+    patch_names = names patch_count = 1
+    copy_line(names + 12, "testCASE", 9)
+    if patch_index(0) != 2 { fail("patch case fallback") }
+    patch_names = 0 patch_count = 0 directory = 0 lump_count = 0
+}
+
 func check_sprites() {
     record_opening(2, 16, 40, 360)
     record_opening(2, 32, 90, 310)
@@ -1024,6 +1043,7 @@ func main() {
     check_spans()
     check_placements()
     check_patch()
+    check_resources()
     check_sprites()
     check_inventory()
     thing_count = 0

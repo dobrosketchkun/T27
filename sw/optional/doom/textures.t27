@@ -49,6 +49,7 @@ func add_textures(index) {
 
 func prepare_textures() {
     if shade_table != 0 { return }
+    index_resources()
     let colours = find_lump("COLORMAP")
     if lump_size(colours) < 8192 { fail("short colour table") }
     shade_table = keep_resource(colours)
@@ -87,14 +88,10 @@ func patch_match(a, b) -> word {
 func patch_index(number) -> word {
     if number >= patch_count { fail("bad patch index") }
     let name = patch_names + 12 + number * 24
+    let exact = exact_resource(name)
+    if exact >= 0 { return exact }
+    // A mixed-case fallback must never shadow an exact match.
     var i = lump_count
-    while i > 0 {
-        i = i - 1
-        if name_equal(name, lump_name(i)) { return i }
-    }
-    // PNAMES sometimes differs in case from the directory. Keep the
-    // two-word comparison above for the common exact match.
-    i = lump_count
     while i > 0 {
         i = i - 1
         if patch_match(name, lump_name(i)) { return i }

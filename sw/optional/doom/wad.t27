@@ -73,6 +73,37 @@ func lump(index) -> word { return directory + index * 48 }
 func lump_name(index) -> word { return lump(index) + 24 }
 func lump_size(index) -> word { return u32(lump(index) + 12) }
 
+// Flat and patch names are fixed-width fields, including any padding.
+// Prepend entries in directory order so a later duplicate still wins.
+// Store index + 1 to leave zero as the end of a chain.
+const RESOURCE_BUCKETS = 1021
+var resource_next[MAX_LUMPS]
+var resource_head[RESOURCE_BUCKETS]
+
+func resource_bucket(name) -> word {
+    return modulo(u32(name) + u32(name + 12) * 31, RESOURCE_BUCKETS)
+}
+
+func index_resources() {
+    var i = 0
+    while i < lump_count {
+        let bucket = resource_bucket(lump_name(i))
+        resource_next[i] = resource_head[bucket]
+        resource_head[bucket] = i + 1
+        i = i + 1
+    }
+}
+
+func exact_resource(name) -> word {
+    var link = resource_head[resource_bucket(name)]
+    while link {
+        let i = link - 1
+        if name_equal(name, lump_name(i)) { return i }
+        link = resource_next[i]
+    }
+    return -1
+}
+
 func named(index, name) -> word {
     if index < 0 || index >= lump_count { return 0 }
     let p = lump_name(index)
