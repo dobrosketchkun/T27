@@ -146,12 +146,10 @@ func barrel_damage(x, y, foot, height, radius) -> word {
 func barrel_blast(id) {
     blast_x = thing_x[id] blast_y = thing_y[id] blast_z = target_floor(id)
     blast_height = 42 * 16
-    radius_attack(0)
+    radius_from(-1)
 }
 
-func radius_attack(push) { radius_from(push, -1) }
-
-func radius_from(push, source) {
+func radius_from(source) {
     let old_result = weapon_result
     // A blast can start another barrel. Each death schedules its own
     // frames, so there is no recursive traversal of the chain.
@@ -169,18 +167,7 @@ func radius_from(push, source) {
     if weapon_stage == 0 { fall_count = 0 }
     let foot = floor_z[sector_at(camera_x, camera_y)]
     let amount = barrel_damage(camera_x, camera_y, foot, PLAYER_HEIGHT, PLAYER_RADIUS)
-    if amount {
-        damage_player(amount)
-        if push && health > 0 {
-            let dx = camera_x - blast_x let dy = camera_y - blast_y
-            let length = segment_length(dx, dy)
-            if length {
-                velocity_x = velocity_x + dx * amount * 8192 / length
-                velocity_y = velocity_y + dy * amount * 8192 / length
-                start_motion(ticks())
-            }
-        }
-    }
+    if amount { impact_player(source, amount, blast_x, blast_y, 1) }
 }
 
 func advance_barrels(stamp) -> word {

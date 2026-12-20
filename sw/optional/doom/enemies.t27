@@ -135,9 +135,27 @@ func attack_damage(kind) -> word {
 func damage_player(amount) { damage_from(-1, amount) }
 
 func damage_from(source, amount) {
+    if source < 0 { impact_player(source, amount, 0, 0, 0) }
+    else { impact_player(source, amount, thing_x[source], thing_y[source], 1) }
+}
+
+// P_DamageMobj applies thrust before the armour and power checks. The
+// inflictor supplies the direction, the shooter supplies the face cue.
+func impact_player(source, amount, x, y, push) {
     if episode_done || health <= 0 || amount <= 0 { return }
-    if (god_mode || powers[INVULNERABLE]) && amount < 1000 { return }
     if game_mode && difficulty == 0 { amount = divide(amount, 2) }
+    if game_mode && push && no_clip == 0 && amount {
+        if movement_ready == 0 { load_movement() }
+        var angle = 0
+        if camera_x != x || camera_y != y {
+            angle = modulo(point_angle(camera_x - x, camera_y - y), 1024)
+        }
+        // Player mass 100. Each point adds 1/8 map unit per tic.
+        velocity_x = velocity_x + divide(fine_sine[angle + 256] * amount, 8)
+        velocity_y = velocity_y + divide(fine_sine[angle] * amount, 8)
+        start_motion(ticks())
+    }
+    if (god_mode || powers[INVULNERABLE]) && amount < 1000 { return }
     // P_DamageMobj keeps the player alive for the E1M8 exit check.
     if game_mode && amount >= health && sector_special[sector_at(camera_x, camera_y)] == 11 {
         amount = health - 1

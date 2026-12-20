@@ -88,7 +88,7 @@ func round_impact(i, target) {
         if kind == 3001 { damage = 3 }
         if kind == 3003 { damage = 8 }
         damage = damage * (1 + modulo(play_random(), 8))
-        if target == -2 { damage_from(round_owner[i], damage) }
+        if target == -2 { impact_player(round_owner[i], damage, round_x[i] / 1024, round_y[i] / 1024, 1) }
         else { strike_actor(target, damage, round_owner[i]) }
     }
     round_hit[i] = 1
@@ -97,7 +97,7 @@ func round_impact(i, target) {
         positional_sound("DSBAREXP", 0, round_x[i] / 1024, round_y[i] / 1024)
         blast_x = round_x[i] / 1024 blast_y = round_y[i] / 1024 blast_z = round_z[i] / 1024
         blast_height = 8 * 64
-        radius_from(1, round_owner[i])
+        radius_from(round_owner[i])
     } else if kind != 7 { positional_sound("DSFIRXPL", 0, round_x[i] / 1024, round_y[i] / 1024) }
     else { positional_sound("DSRXPLOD", 0, round_x[i] / 1024, round_y[i] / 1024) }
     if weapon_stage == 0 { fall_count = 0 }
