@@ -94,7 +94,13 @@ func draw_patch_at(thing, side, z, entry) {
         if (kind >= 49 && kind <= 53) || (kind >= 59 && kind <= 63) { anchor = ceiling_z[sector] - height }
         shade = scale_shade(scene_light(sector), 0, z)
         if barrel_frame[thing] || (kind == 3006 && death_frame[thing] && death_frame[thing] < 9) { shade = 0 }
-        cycling = monster_hp[thing] >= 0 && frame_count(kind) > 1
+        if game_mode {
+            if bright_pose(thing, kind, visible_frame[thing]) { shade = 0 }
+            cycling = monster_hp[thing] >= 0 && alerted[thing] == 0 &&
+                      (frame_count(kind) > 1 || is_key_sprite(kind) || kind == 26 || kind == 36 ||
+                       kind == 41 || kind == 42 || kind == 49 || kind == 63 || kind == 2022 ||
+                       kind == 2024 || kind == 2026 || kind == 2045)
+        } else { cycling = monster_hp[thing] >= 0 && frame_count(kind) > 1 }
     }
     let top = 200 + (eye - anchor - sprite_top[slot]) * 320 / z
     let bottom = top + height * 320 / z
@@ -177,6 +183,11 @@ func draw_sprites(forward, right) {
 
 func paint_sprites() {
     animated = 0
+    if game_mode {
+        pose_tic = level_tic(ticks())
+        if frozen { pose_tic = 0 }
+        next_pose = pose_tic + 10
+    }
     var shot_z = 0 var shot_side = 0
     if game_mode == 0 && heavy_weapon() && weapon_stage >= 2 {
         let x = missile_x - camera_x let y = missile_y - camera_y

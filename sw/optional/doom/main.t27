@@ -262,7 +262,8 @@ func main() {
                 paint_view()
                 acquire_enemies()
             } else if bolt_change || enemy_change || (weapon_change && view_mode == 3 && textured) ||
-                      (running && stamp >= refresh_after && next != animation_phase) {
+                      (running && stamp >= refresh_after && ((game_mode && level_tic(stamp) >= next_pose) ||
+                       (game_mode == 0 && next != animation_phase))) {
                 if ammo_changed || fired || bolt_change || enemy_change || (weapon_change && (equipped == 4 || heavy_weapon())) { paint_footer() }
                 animation_phase = next
                 animate_scene()

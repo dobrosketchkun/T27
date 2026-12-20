@@ -40,6 +40,13 @@ func opponent_height(i) -> word {
 // Direction 8 means that the actor has no chosen path.
 const NO_DIRECTION = 8
 var chase_dir[8192]
+var stride_phase[8192]
+
+func walk_pose(i) -> word {
+    if thing_kind[i] == 3005 { return 0 }
+    if thing_kind[i] == 3006 { return modulo(stride_phase[i], 2) }
+    return divide(stride_phase[i], 2)
+}
 var chase_fx[8192]
 var chase_fy[8192]
 var after_shot[8192]
@@ -117,6 +124,7 @@ func new_direction(i) -> word {
 }
 
 func actor_start(i) {
+    stride_phase[i] = 0
     chase_dir[i] = NO_DIRECTION chase_fx[i] = 0 chase_fy[i] = 0 after_shot[i] = 0
     rival[i] = 0 threshold[i] = 0
     enemy_state[i] = 0 enemy_pose[i] = -1
@@ -255,6 +263,9 @@ func actor_think(slot, i, sight) -> word {
         aiming[slot] = 1 enemy_state[i] = 1
         return actor_attack(slot, i, kind)
     }
+    var cycle = 8
+    if kind == 7 { cycle = 12 }
+    stride_phase[i] = modulo(stride_phase[i] + 1, cycle)
     moved_enemy = 0
     if chase_left[i] {
         chase_left[i] = chase_left[i] - 1

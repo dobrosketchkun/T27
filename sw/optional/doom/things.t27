@@ -1,6 +1,7 @@
 // Each supported placement selects a four-letter sprite and a frame.
 // Rotation 0 faces all directions, 1..8 select relative viewing angles.
 var frame_name[3007]
+var visible_frame[8192]
 var sprite_head[257]
 var sprite_next[8192]
 var thing_count = 0
@@ -207,13 +208,18 @@ func sprite_index(thing) -> word {
         let ready = resolve_frame(thing, attack_frame(thing_kind[thing]))
         if ready { return ready }
     }
-    let delta = modulo(animation_phase, frame_count(thing_kind[thing]))
+    var delta = modulo(animation_phase, frame_count(thing_kind[thing]))
+    if game_mode {
+        if alerted[thing] { delta = walk_pose(thing) }
+        else { delta = idle_pose(thing_kind[thing], pose_tic) }
+    }
     let index = resolve_frame(thing, delta)
     if index == 0 && delta != 0 { return resolve_frame(thing, 0) }
     return index
 }
 
 func resolve_frame(thing, delta) -> word {
+    visible_frame[thing] = delta
     return lookup_frame(thing, frame_name[thing_kind[thing]], delta)
 }
 

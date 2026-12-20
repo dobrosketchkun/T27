@@ -9,6 +9,7 @@ var refresh_after = 0
 // Input still wakes wait_event immediately during the recovery period.
 func animation_delay(stamp) -> word {
     if stamp < refresh_after { return clipped(refresh_after - stamp, 1, 1000) }
+    if game_mode { return clipped(clock_start + divide(next_pose * 1000 + 34, 35) - stamp, 1, 1000) }
     if phase_at(stamp) != animation_phase { return 1 }
     return FRAME_MS - modulo(stamp - clock_start, FRAME_MS)
 }
@@ -29,6 +30,70 @@ var dirty_right = 0
 func phase_at(ms) -> word {
     if frozen { return 0 }
     return modulo(divide(ms - clock_start, FRAME_MS), 4)
+}
+
+// Timed standing frames from info.c. A pose index follows the letter
+// after the sprite stem. A leading brightness bit is handled separately.
+var next_pose = 0
+var pose_tic = 0
+
+func pose_for(tic, span, count) -> word {
+    let remaining = span - modulo(tic, span)
+    if tic + remaining < next_pose { next_pose = tic + remaining }
+    return modulo(divide(tic, span), count)
+}
+
+func timed_pose(tic, a, b, c, d) -> word {
+    let offset = modulo(tic, a + b + c + d)
+    var end = a var frame = 0
+    if offset >= end { end = end + b frame = 1 }
+    if offset >= end { end = end + c frame = 2 }
+    if offset >= end { end = end + d frame = 1 }
+    if tic + end - offset < next_pose { next_pose = tic + end - offset }
+    return frame
+}
+
+func is_key_sprite(k) -> word {
+    return k == 5 || k == 6 || k == 13 || (k >= 38 && k <= 40)
+}
+
+func torch(k) -> word {
+    return (k >= 44 && k <= 46) || (k >= 55 && k <= 57)
+}
+
+func idle_pose(k, tic) -> word {
+    if torch(k) { return pose_for(tic, 4, 4) }
+    if is_key_sprite(k) || k == 7 || k == 9 || k == 16 || k == 58 ||
+       (k >= 3001 && k <= 3004) || k == 3006 { return pose_for(tic, 10, 2) }
+    if k == 36 { return pose_for(tic, 14, 2) }
+    if k == 2035 || k == 2019 || k == 2045 { return pose_for(tic, 6, 2) }
+    if k == 2022 || k == 2024 { return pose_for(tic, 6, 4) }
+    if (k >= 2013 && k <= 2015) || k == 2026 {
+        let phase = pose_for(tic, 6, 6)
+        if phase > 3 { return 6 - phase }
+        return phase
+    }
+    if k == 41 {
+        let blink = pose_for(tic, 6, 4)
+        if blink == 3 { return 1 }
+        return blink
+    }
+    if k == 42 { return pose_for(tic, 6, 3) }
+    if k == 2018 { return timed_pose(tic, 6, 7, 0, 0) }
+    if k == 26 { return timed_pose(tic, 6, 8, 0, 0) }
+    if k == 49 || k == 63 { return timed_pose(tic, 10, 15, 8, 6) }
+    return 0
+}
+
+func bright_pose(i, k, frame) -> word {
+    if k == 3006 { return monster_hp[i] > 0 || (death_frame[i] && death_frame[i] < 9) }
+    if k == 7 { return alerted[i] && enemy_state[i] && monster_hp[i] > 0 }
+    if k == 9 { return frame == 5 }
+    if k == 3005 { return frame == 3 }
+    if k == 2045 { return frame == 0 }
+    if k == 2018 || k == 2019 || is_key_sprite(k) { return frame == 1 }
+    return k == 34 || k == 35 || k == 41 || k == 42 || torch(k) ||
+           k == 2013 || (k >= 2022 && k <= 2026) || k == 2028
 }
 
 func frame_count(kind) -> word {

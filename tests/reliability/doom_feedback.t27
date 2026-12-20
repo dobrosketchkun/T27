@@ -13,6 +13,20 @@ func check_colour(row) {
 func main() {
     open_wad() index_maps() load_palette() prepare_textures()
     game_mode = 1 begin_episode()
+    if idle_pose(2013, 23) != 3 || idle_pose(2013, 24) != 2 || idle_pose(2013, 30) != 1 ||
+       idle_pose(2013, 36) != 0 || idle_pose(49, 24) != 1 || idle_pose(49, 25) != 2 ||
+       idle_pose(49, 33) != 1 || idle_pose(49, 39) != 0 || idle_pose(44, 12) != 3 ||
+       idle_pose(2018, 12) != 1 || idle_pose(2018, 13) { fail("item cycles") }
+    if bright_pose(0, 5, 0) || bright_pose(0, 5, 1) == 0 || bright_pose(0, 44, 3) == 0 ||
+       bright_pose(0, 2014, 1) || bright_pose(0, 2045, 1) { fail("item light flags") }
+    let stored_kind = thing_kind[0]
+    thing_kind[0] = 7 stride_phase[0] = 10
+    if walk_pose(0) != 5 { fail("spider stride") }
+    thing_kind[0] = 3001 stride_phase[0] = 7
+    if walk_pose(0) != 3 { fail("imp stride") }
+    thing_kind[0] = 3005
+    if walk_pose(0) { fail("cacodemon stride") }
+    thing_kind[0] = stored_kind stride_phase[0] = 0
     let blue = wall_number("FIREBLU1")
     let fire = wall_number("FIREWALA")
     if blue < 0 || fire < 0 || cycle_count[blue] != 2 || cycle_count[fire] != 3 { fail("wall cycles") }

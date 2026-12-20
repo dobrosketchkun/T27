@@ -606,7 +606,9 @@ draws the rest from far to near through the openings in front of them.
 The 24-entry sprite cache uses a separate transparency value so palette
 index zero remains visible.
 
-The guest clock selects an idle frame every 250 ms. While the camera
+The player uses 35 Hz level time for standing monsters, pickups and decorations.
+Walking frames follow chase steps. Full-bright frames bypass sector shading.
+The diagnostic viewer advances idle frames every 250 ms. While the camera
 is still, the renderer restores the geometry under the previous sprites,
 repaints the visible list in depth order and uploads the changed column
 groups. After a redraw, idle animation waits for twice the measured
