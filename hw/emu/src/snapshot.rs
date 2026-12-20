@@ -286,6 +286,8 @@ fn valid_device(slot: i64, state: &[i64], shape: &[i64]) -> bool {
             && state[13..].iter().all(|v| (TRYTE_MIN..=TRYTE_MAX).contains(v))
             && state[1..4].iter().all(|v| (WORD_MIN..=WORD_MAX).contains(v));
     }
+    // Older RTC snapshots predate the elapsed-time offset.
+    if slot == dev::RTC_SLOT { return matches!(state.len(), 2 | 3); }
     if state.len() != shape.len() { return false; }
     match slot {
         dev::TIMER_SLOT => state.len() == 8 && state[0] >= 0 && state[0] <= i64::MAX / 2
@@ -298,7 +300,6 @@ fn valid_device(slot: i64, state: &[i64], shape: &[i64]) -> bool {
             && state[..2].iter().all(|v| (0..=u32::MAX as i64).contains(v)),
         dev::NET_SLOT => state.len() == 8 && state[0] == shape[0] && boolean(state[6])
             && state.iter().all(|v| (WORD_MIN..=WORD_MAX).contains(v)),
-        dev::RTC_SLOT => state.len() == 2,
         dev::MACHINE_SLOT => state.len() == 2 && state[0] == shape[0] && boolean(state[1]),
         _ => state.iter().all(|v| (WORD_MIN..=WORD_MAX).contains(v)),
     }

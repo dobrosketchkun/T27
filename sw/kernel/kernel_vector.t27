@@ -148,6 +148,10 @@ func handle_syscall(slot, number) {
         saved[base + SLOT_A0] = 0
         return
     }
+    if number == SYS_ELAPSED_MS {
+        saved[base + SLOT_A0] = @RTC_ELAPSED_MS
+        return
+    }
     if number == SYS_TICKS {
         saved[base + SLOT_A0] = floor_div(now_ns(), 1000000)
         return

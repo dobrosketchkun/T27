@@ -756,3 +756,9 @@ name = "IMAGE_SCALE"
 number = 180
 args = "a0 x, a1 y, a2 width, a3 height, a4 address of [pixels, source width, source height]"
 summary = "Scale row-major pixel words to a rectangle entirely inside the drawing surface. Source and destination dimensions must be positive and within window limits. Each axis samples floor(output index times source size divided by output size). Returns 0 or -1 on invalid input. Requires desktop authority."
+
+[[calls]]
+name = "ELAPSED_MS"
+number = 181
+args = "none"
+summary = "Monotonic milliseconds since RTC startup. Uses elapsed host time in wall-clock mode and machine time in deterministic runs."

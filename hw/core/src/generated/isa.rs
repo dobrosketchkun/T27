@@ -246,6 +246,8 @@ pub mod dev {
     pub const RTC_SECONDS_LO: i64 = -2188;
     /// high word of the latched reading
     pub const RTC_SECONDS_HI: i64 = -2189;
+    /// monotonic milliseconds since RTC startup, host time in wall-clock mode or machine time in deterministic mode
+    pub const RTC_ELAPSED_MS: i64 = -2190;
     /// debug only. Nothing a real machine would have; nothing an OS may rely on.
     pub const HOST_SLOT: i64 = 4;
     /// stop the machine and make this the process exit status

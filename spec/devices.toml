@@ -222,6 +222,14 @@ summary = "wall clock, seconds since the Unix epoch"
   access  = "r"
   summary = "high word of the latched reading"
 
+  [[devices.registers]]
+  name    = "ELAPSED_MS"
+  index   = 2
+  address = -2190
+  width   = "word"
+  access  = "r"
+  summary = "monotonic milliseconds since RTC startup, host time in wall-clock mode or machine time in deterministic mode"
+
 
 # ─── slot 4: host bridge ───────────────────────────────────────────────────
 

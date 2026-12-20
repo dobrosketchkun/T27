@@ -32,6 +32,7 @@ owning 729 tryte addresses.
 | block | 2 | `DRIVE` | `-1467` | rw | which drive the other registers mean: 0 the system's, 1 a blank |
 | rtc | 3 | `SECONDS_LO` | `-2188` | r | low word; reading latches SECONDS_HI |
 | rtc | 3 | `SECONDS_HI` | `-2189` | r | high word of the latched reading |
+| rtc | 3 | `ELAPSED_MS` | `-2190` | r | monotonic milliseconds since RTC startup, host time in wall-clock mode or machine time in deterministic mode |
 | host | 4 | `EXIT` | `-2917` | w | stop the machine and make this the process exit status |
 | host | 4 | `LOG` | `-2918` | w | write one Unicode scalar to the host's stderr, bypassing the console |
 | host | 4 | `BREAK` | `-2919` | w | drop into the debugger, if one is attached |

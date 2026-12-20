@@ -881,6 +881,7 @@ impl Device for MachineInfo {
 pub struct Rtc {
     wall: Option<std::time::Instant>,
     base: i128,
+    elapsed_offset_ms: i128,
     now_ns: i128,
     latched_high: i64,
 }
@@ -896,6 +897,7 @@ impl Rtc {
         Self {
             wall: None,
             base: unix_seconds,
+            elapsed_offset_ms: 0,
             now_ns: 0,
             latched_high: 0,
         }
@@ -908,11 +910,15 @@ impl Rtc {
         clock
     }
 
-    fn seconds(&self) -> i128 {
-        self.base + match self.wall {
-            Some(start) => start.elapsed().as_secs() as i128,
-            None => self.now_ns / 1_000_000_000,
+    fn elapsed_ms(&self) -> i128 {
+        match self.wall {
+            Some(start) => start.elapsed().as_millis() as i128,
+            None => self.elapsed_offset_ms + self.now_ns / 1_000_000,
         }
+    }
+
+    fn seconds(&self) -> i128 {
+        self.base + self.elapsed_ms() / 1000
     }
 }
 
@@ -935,6 +941,7 @@ impl Device for Rtc {
                 Some(low)
             }
             1 => Some(self.latched_high),
+            2 => Some(t27_core::wrap_word(self.elapsed_ms() as i64)),
             _ => None,
         }
     }
@@ -955,8 +962,9 @@ impl Device for Rtc {
     fn save(&self) -> Vec<i64> {
         // Freeze the observed time into the snapshot's deterministic timeline.
         vec![
-            (self.seconds() - self.now_ns / 1_000_000_000) as i64,
+            self.base as i64,
             self.latched_high,
+            (self.elapsed_ms() - self.now_ns / 1_000_000) as i64,
         ]
     }
 
@@ -964,6 +972,7 @@ impl Device for Rtc {
         if state.len() >= 2 {
             self.wall = None;
             self.base = state[0] as i128;
+            self.elapsed_offset_ms = state.get(2).copied().unwrap_or(0) as i128;
             self.latched_high = state[1];
         }
     }
@@ -1033,16 +1042,32 @@ impl Device for HostBridge {
 mod rtc_wall_tests {
     use super::*;
     #[test]
+    fn deterministic_elapsed_time_uses_full_machine_counter() {
+        let mut clock = Rtc::new(123);
+        clock.tick(3_600_000_999_999);
+        assert_eq!(clock.read(2), Some(3_600_000));
+        clock.tick(3_600_001_000_000);
+        assert_eq!(clock.read(2), Some(3_600_001));
+        assert_eq!(clock.read(0), Some(3723));
+    }
+
+    #[test]
     fn wall_clock_ignores_emulated_cpu_speed_and_snapshots_as_deterministic() {
         let mut clock = Rtc::wall_clock(1_800_000_000);
         clock.wall = Some(std::time::Instant::now() - std::time::Duration::from_secs(65));
         clock.tick(9_000_000_000_000);
+        let elapsed = clock.read(2).unwrap();
+        assert!((65_000..70_000).contains(&elapsed));
         let seconds = clock.read(0).unwrap();
         assert!((1_800_000_065..1_800_000_070).contains(&seconds));
         let state = clock.save();
         let mut restored = Rtc::new(0);
         restored.load(&state);
         restored.tick(9_000_000_000_000);
+        let saved = restored.read(2).unwrap();
+        assert!((elapsed..elapsed + 2000).contains(&saved));
+        restored.tick(9_000_029_000_000);
+        assert_eq!(restored.read(2), Some(saved + 29));
         assert!((seconds..seconds + 2).contains(&restored.read(0).unwrap()));
         restored.tick(9_001_000_000_000);
         assert!((seconds + 1..seconds + 3).contains(&restored.read(0).unwrap()));

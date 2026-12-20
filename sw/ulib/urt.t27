@@ -1028,9 +1028,13 @@ func text_number(at) -> word {
     return value
 }
 
-// Milliseconds since this machine started. For telling one click from two,
-// and for anything else that has to measure a gap rather than name a moment --
-// `now` gives seconds, which is the wrong unit for both.
+// Elapsed RTC milliseconds. Interactive sessions follow host time,
+// deterministic sessions follow machine time.
+func elapsed_ms() -> word {
+    return syscall(SYS_ELAPSED_MS)
+}
+
+// Machine milliseconds for scheduler deadlines.
 func ticks() -> word {
     return syscall(SYS_TICKS)
 }
