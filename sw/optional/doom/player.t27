@@ -144,7 +144,7 @@ func fixed_step(dx, dy, base) -> word {
     let x = old_x + dx let y = old_y + dy
     let sx = x / 65536 let sy = y / 65536
     fraction_x = x - sx * 65536 fraction_y = y - sy * 65536
-    if try_step(camera_x + sx, camera_y + sy, base, fall_height > 0) { return 1 }
+    if try_step(camera_x + sx, camera_y + sy, base, fall_speed > 0) { return 1 }
     fraction_x = old_x fraction_y = old_y
     return 0
 }
@@ -178,7 +178,7 @@ func slide_player(dx, dy, base) {
         var edge = -1 var nearest = 65537 var j = 0
         while j < nearby_count {
             let i = nearby[j]
-            if blocked_edge(i, base) || (fall_height && stops_bullet(i, base + PLAYER_HEIGHT - 1)) {
+            if blocked_edge(i, base) || (fall_speed && stops_bullet(i, base + PLAYER_HEIGHT - 1)) {
                 let d = slide_distance(i, dx, dy)
                 if d < nearest { nearest = d edge = i }
             }
@@ -212,11 +212,29 @@ func load_movement() {
     movement_ready = 1
 }
 
+// P_CheckPosition raises the sector floor to the highest opening
+// touched by the player's box. A positive height over the centre
+// sector can mean standing on a stair, with full control and friction.
+func supporting_floor(ground, foot) -> word {
+    var j = 0
+    while j < nearby_count {
+        let edge = nearby[j]
+        let r = edge_side[edge * 2] let l = edge_side[edge * 2 + 1]
+        if r < side_count && l < side_count {
+            var top = floor_z[side_sector[r]]
+            if floor_z[side_sector[l]] > top { top = floor_z[side_sector[l]] }
+            if top > ground && top <= foot + MAX_STEP && player_edge(edge, camera_x, camera_y) { ground = top }
+        }
+        j = j + 1
+    }
+    return ground
+}
+
 func player_command(forward, side, turn) -> word {
     let old_eye = eye_offset
-    if fall_height == 0 { recover_eye() }
+    if fall_speed == 0 { recover_eye() }
     if turn { turn_mouse(turn) }
-    if fall_height == 0 && (forward || side) {
+    if fall_speed == 0 && (forward || side) {
         if movement_ready == 0 { load_movement() }
         // P_Thrust rounds each signed FixedMul down before adding the next.
         let a = modulo(heading * 64 + fine_angle, 1024)
@@ -247,24 +265,29 @@ func player_command(forward, side, turn) -> word {
                 if pending_exit { follow_exit() }
                 return 1
             }
-            let ground = floor_z[sector_at(camera_x, camera_y)]
-            if ground > base { base = ground }
         }
+    } else if fall_height { nearby_edges() }
+    let centre_floor = floor_z[sector_at(camera_x, camera_y)]
+    var ground = centre_floor
+    if (velocity_x || velocity_y || fall_height || camera_x != x || camera_y != y) && no_clip == 0 {
+        ground = supporting_floor(centre_floor, base)
     }
-    if base > previous_base { climb_step(base - previous_base) }
+    // P_XYMovement applies friction before P_ZMovement. A landing
+    // therefore has one more tic of airborne momentum.
+    let airborne = previous_base > ground
+    if ground > base { base = ground climb_step(base - previous_base) }
     let previous = fall_height
-    fall_height = base - floor_z[sector_at(camera_x, camera_y)]
-    if fall_height {
-        fall_height = clipped(fall_height - fall_speed, 0, fall_height)
-        if fall_height == 0 && fall_speed > 8 {
+    base = base - fall_speed
+    if base <= ground {
+        if fall_speed > 8 {
             eye_speed = 0 - fall_speed * 8192
             sound("DSOOF")
         }
-        if fall_speed { fall_speed = fall_speed + 1 }
-        else { fall_speed = 2 }
-    }
-    if fall_height == 0 {
-        fall_speed = 0
+        base = ground fall_speed = 0
+    } else if fall_speed { fall_speed = fall_speed + 1 }
+    else { fall_speed = 2 }
+    fall_height = base - centre_floor
+    if airborne == 0 {
         if forward == 0 && side == 0 && magnitude(velocity_x) < 4096 && magnitude(velocity_y) < 4096 {
             velocity_x = 0 velocity_y = 0
         } else {
@@ -290,7 +313,7 @@ func view_bob(tic) {
     if velocity_x == 0 && velocity_y == 0 { return }
     let x = velocity_x / 256 let y = velocity_y / 256
     let amount = clipped((x * x + y * y) / 4, 0, 1048576)
-    if fall_height == 0 { head_bob = amount * bob_axis(tic * 409 / 8 - 256) / 134217728 }
+    if fall_speed == 0 { head_bob = amount * bob_axis(tic * 409 / 8 - 256) / 134217728 }
     hand_x = amount * bob_axis(tic * 16) / 67108864
     hand_y = amount * bob_axis(modulo(tic * 16, 512) - 256) / 67108864
 }
@@ -366,7 +389,7 @@ func held_step(stamp) -> word {
     while step_due && step_due <= stamp && menu_page == 0 {
         next_command()
         if build_command() { changed = 1 }
-        if recording == 0 && velocity_x == 0 && velocity_y == 0 && fall_height == 0 && eye_speed == 0 && mouse_run == 0 {
+        if recording == 0 && velocity_x == 0 && velocity_y == 0 && fall_speed == 0 && eye_speed == 0 && mouse_run == 0 {
             var i = 0
             while i < MOVEMENT_KEYS && held_keys[i] == 0 { i = i + 1 }
             if i == MOVEMENT_KEYS { turn_held = 0 step_due = 0 }

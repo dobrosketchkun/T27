@@ -32,7 +32,7 @@ func demo_page(map, commands) {
     if title_part == 1 {
         // E1M5 linedef 692. The leading corner crosses at 62429/65536
         // on tic 109. Check both the slide and the following free motion.
-        while tic < 155 {
+        while tic < 164 {
             if demo_command() < 0 { fail("early marker") }
             tic = tic + 1
             let px = camera_x * 65536 + fraction_x
@@ -43,6 +43,12 @@ func demo_page(map, commands) {
                velocity_y != 2067) { fail("diagonal slide") }
             if tic == 155 && (px != -18518139 || py != -33147416 || velocity_x != -466492 ||
                velocity_y != 633865) { fail("post-slide") }
+            // The -480 ledge supports the rear of the 32-unit box
+            // through tic 158. The player lands on 164 before friction.
+            if tic == 158 && (fall_height != 16 || fall_speed || velocity_y != 724815) { fail("ledge support") }
+            if tic == 159 && (fall_speed != 2 || py != -30014629) { fail("ledge departure") }
+            if tic == 164 && (fall_height || fall_speed || px != -21941308 || py != -25878719 ||
+               velocity_x != -356069 || velocity_y != 827182) { fail("ledge landing") }
         }
     }
     draw_preview()
