@@ -50,6 +50,19 @@ def guest(rom, disk):
     return result.stdout
 
 
+def check_raw(rom, disk, raw, expected):
+    # Raw File Transfer represents each octet as one little-endian T27
+    # word. Values through 255 fit entirely in the low tryte.
+    data = bytearray(len(raw) * 6)
+    data[::6] = raw
+    target = disk.with_name("raw.timg")
+    target.write_bytes(mkimage.install(disk.read_bytes(), "doom.wad", bytes(data), False))
+    output = guest(rom, target)
+    rows = [line for line in output.decode().splitlines() if re.match(r"^E\dM\d ", line)]
+    assert doom.check_ok(output) and rows == expected, output
+    print("ok raw and packed IWAD map data agree", flush=True)
+
+
 def check_errors(rom, disk, raw):
     doom.validate_game(raw)
     demo = bytes([109, 2, 1, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 25, 0, 0, 0, 128])
@@ -1142,6 +1155,7 @@ def main():
     rows = [line for line in output.decode().splitlines() if re.match(r"^E\dM\d ", line)]
     assert doom.check_ok(output) and rows == [" ".join(map(str, row)) for row in expected], output
     print("ok", len(rows), "maps and starting sectors", flush=True)
+    check_raw(rom, disk, raw, rows)
     check_errors(rom, disk, raw)
     if args.starts:
         for episode in range(1, 5):

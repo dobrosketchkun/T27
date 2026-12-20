@@ -33,6 +33,9 @@ Everything in the pictures below was written for this machine — the emulator, 
 <td width="50%"><img src="docs/screenshots/shell.png" alt="A shell window: the assembler running on the machine"><br> <sub><b>And its own assembler.</b> <code>asm</code> is the same assembler as the one on the host, ported to the language the system is written in.</sub></td>
 <td width="50%"><img src="docs/screenshots/settings.png" alt="Appearance settings on the graphical desktop"><br> <sub><b>The desktop.</b> Light and dark appearance, readable guest-rendered fonts, persistent window geometry and keyboard navigation.</sub></td>
 </tr>
+<tr>
+<td colspan="2"><img src="docs/screenshots/doom.png" alt="DOOM running in a maximized T27 window at the start of Hangar"><br> <sub><b>DOOM.</b> The T27 guest loads your IWAD, runs the game and draws the scene. See <a href="docs/DOOM.md">how to play with your own WAD</a>.</sub></td>
+</tr>
 </table>
 
 ## What is in it
@@ -139,6 +142,7 @@ t27     --rom rom.bin --disk disk.timg                        # on a terminal
 | [docs/LAYOUT.md](docs/LAYOUT.md) | the four zones of the repository and the rule that keeps them apart |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | the plan, epoch by epoch, and what each one turned out to teach |
 | [docs/USING.md](docs/USING.md) | the system itself: the shell, the programs, the keys |
+| [docs/DOOM.md](docs/DOOM.md) | running DOOM, transferring your own IWAD, controls and saves |
 | [docs/LANGUAGE.md](docs/LANGUAGE.md) | the language everything above the ROM is written in |
 | [docs/TOOLS.md](docs/TOOLS.md) | this side of the glass: `do.py`, the emulator's flags, the debugger, packaging |
 | [docs/ISA.md](docs/ISA.md), [docs/ABI.md](docs/ABI.md), [docs/DEVICES.md](docs/DEVICES.md) | the contracts, with their tables generated from `spec/` |

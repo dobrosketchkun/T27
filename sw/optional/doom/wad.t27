@@ -6,6 +6,7 @@ const MAX_LUMPS = 8192
 const MAX_CHUNK = 131072
 var wad_fd = -1
 var wad_size = 0
+var raw_wad = 0
 var packed = 0
 var bytes_at = 0
 var directory = 0
@@ -28,6 +29,16 @@ func read_words(into, count) {
 func unpack_range(offset, size, into) {
     if offset < 0 || size < 0 || size > MAX_CHUNK || offset + size > wad_size {
         fail("invalid byte range")
+    }
+    if raw_wad {
+        if seek(wad_fd, offset, SEEK_START) < 0 { fail("seek failed") }
+        read_words(into, size)
+        var at = into
+        while at < into + size * 3 {
+            if @at < 0 || @at > 255 { fail("invalid raw byte") }
+            at = at + 3
+        }
+        return
     }
     let first = divide(offset, 5)
     let skip = offset - first * 5
@@ -140,12 +151,20 @@ func open_wad() {
     if wad_fd < 0 { fail("cannot open /apps/doom.wad") }
     let words = seek(wad_fd, 0, SEEK_END)
     if words < 4 || seek(wad_fd, 0, SEEK_START) < 0 { fail("short header") }
-    packed = alloc(26216 * 3)
     bytes_at = alloc(MAX_CHUNK * 3)
-    read_words(packed, 1)
-    wad_size = @packed
-    if wad_size < 12 || wad_size > 60000000 || words != 1 + divide(wad_size + 4, 5) {
-        fail("bad packed length")
+    // Raw transfers store IWAD as four words. Packed disks start with
+    // the byte count, which can itself be 73 (the letter I).
+    read_words(bytes_at, 4)
+    raw_wad = @bytes_at == 73 && @(bytes_at + 3) == 87 &&
+              @(bytes_at + 6) == 65 && @(bytes_at + 9) == 68
+    if raw_wad {
+        wad_size = words
+    } else {
+        wad_size = @bytes_at
+        if wad_size < 12 || wad_size > 60000000 || words != 1 + divide(wad_size + 4, 5) {
+            fail("bad packed length")
+        }
+        packed = alloc(26216 * 3)
     }
     unpack_range(0, 12, bytes_at)
     if u32(bytes_at) != 1145132873 { fail("expected IWAD") }

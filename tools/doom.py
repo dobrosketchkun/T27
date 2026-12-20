@@ -202,9 +202,10 @@ def build(wad, *, desktop=False, audio=False, filename="doom.timg", incremental=
     wanted = {"screen", "ui.font"}
     if desktop:
         commands += ["user/session", "user/runapp", "user/term",
-                     "app/panel", "app/launcher", "app/settings", "app/files", "user/docopen"]
+                     "app/panel", "app/launcher", "app/settings", "app/files", "user/docopen", "app/share"]
         wanted.update(("launcher.app", "term.app", "panel.app", "settings.app",
-                       "term.desktop", "settings.desktop", "files.app", "files.desktop", "openwith"))
+                       "term.desktop", "settings.desktop", "files.app", "files.desktop", "openwith",
+                       "share.desktop", "share.app"))
     sources = ["sw/kernel", *("sw/" + source for source in commands), "sw/optional/doom"]
     kernel, *binaries, game = compile_programs(sources, incremental)
     programs = [(source.split("/")[1], data) for source, data in zip(commands, binaries, strict=True)]

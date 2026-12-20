@@ -2,10 +2,45 @@
 
 Play the classic episodes in a T27 window. The guest reads the
 directory, builds the map, resolves the player's starting sector, handles
-movement and draws the scene. The host packs the supplied file, builds a
-separate disk and starts the standard emulator.
+movement and draws the scene. The guest accepts raw and packed IWADs. The optional Python launcher
+packs the supplied file, builds a separate disk and starts the emulator.
 
-## Run
+## Use your own IWAD inside T27
+
+Use a complete, episode-based DOOM IWAD such as the original or Ultimate
+DOOM `DOOM.WAD`. A patch WAD (PWAD) or a DOOM II map set won't work.
+The optional DOOM desktop includes the game and File Transfer. The
+standard T27 desktop alone does not include the game.
+
+If you already have the DOOM desktop disk, you can switch WADs without
+running Python. Keep a copy of the disk for the original WAD and saves.
+From the repository root, this creates a play disk on first use and reopens it on later runs.
+
+```powershell
+if (-not (Test-Path -LiteralPath build/doom/play.timg)) {
+    Copy-Item -LiteralPath build/doom/doom.timg -Destination build/doom/play.timg -ErrorAction Stop
+}
+.\build\rust\release\t27-gui.exe --rom build/doom/rom.bin --disk build/doom/play.timg --disk-out build/doom/play.timg
+```
+
+1. Quit DOOM inside T27 so the old WAD is closed. Open **Applications > File Transfer**.
+2. In Windows, open **t27-transfer.exe** beside the emulator. Add your IWAD,
+   set the destination folder to `/apps` and press **F2** on the queued file
+   to set its name to exactly `doom.wad`.
+3. Choose **Packed binary (DOOM WAD)** and **Send package**. The transfer
+   app packs the original file automatically. **Raw files** also works
+   when the disk has enough free space. Raw uses one guest word per byte.
+   Packed uses one word per five bytes plus a length word. A replacement
+   needs space for both files until the upload finishes.
+4. If prompted, click **Allow replacements** in the guest and **Replace**
+   in Windows. Wait for 100%, then **Stop sharing** and open
+   **Applications > DOOM**. Start a new game after changing IWADs.
+
+Boot `play.timg` directly again to keep the change. Rebuilding through
+the Python launcher creates a disk from the host IWAD you specify.
+See [File Transfer](FILE_TRANSFER.md) for the command-line equivalent.
+
+## Run from a checkout
 
 Supply your own classic episode IWAD. Keep it outside Git. From the project
 root in PowerShell, with the project's usual Python environment:
@@ -13,6 +48,7 @@ root in PowerShell, with the project's usual Python environment:
 ```powershell
 $python = 'C:/anaconda3/envs/general_env_2/python.exe'
 & $python tools/doom.py
+& $python tools/doom.py 'D:\Games\DOOM.WAD'
 & $python tools/doom.py _local/DOOM.WAD --map E2M1
 & $python tools/doom.py --sound --music
 ```
@@ -23,10 +59,11 @@ open **DOOM** to play again. The game runs as a restricted application
 with private storage. Its manifest requests network access only when
 you enable loopback audio. Allow time for the initial texture loads.
 
-The second command starts a separate developer viewer at a specific
+The second command accepts an IWAD anywhere on your computer.
+The third command starts a separate developer viewer at a specific
 map using the terminal. The default T27 system image stays unchanged.
 
-On Windows the third command enables effects and music. You can use
+On Windows the fourth command enables effects and music. You can use
 either flag alone. The default launch is silent. The launcher decodes
 DMX samples in memory and listens on a temporary loopback port. The
 guest sends effect names over the modem. The Windows PCM mixer plays
@@ -223,7 +260,7 @@ instructions below use the viewer layout.
 The default build lives in `build/doom`. A custom `T27_BUILD_TAG` selects
 a different build directory. `--build-only` leaves a ROM and `doom.timg`
 there. Rebuilding replaces that disposable image. The image contains the
-supplied data. Keep it and screenshots local. Neither the optional program
+supplied data. Keep disk images and IWAD files out of Git. Neither the optional program
 nor its data is installed on the normal desktop disk.
 
 ## Checkpoints
