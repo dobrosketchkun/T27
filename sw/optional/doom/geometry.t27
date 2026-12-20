@@ -58,6 +58,7 @@ func load_geometry(base) {
     while i < sectors {
         let sector = bytes_at + i * 78
         sector_special[i] = u16(sector + 66)
+        found_secret[i] = 0
         sector_tag[i] = u16(sector + 72)
         lift_due[i] = 0 floor_motion[i] = 0 opening[i] = 0
         floor_z[i] = s16(sector)

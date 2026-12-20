@@ -63,10 +63,13 @@ Choose **Controls** on the title or pause menu to change a binding.
 Select an action and press a letter or Space. Assigning an existing
 binding swaps the two actions. Arrow keys and weapon numbers stay
 available. The guest processes key presses and repeats individually.
-The map supports arrow panning, +/- zoom and 0 to fit.
+The map supports arrow panning, +/- zoom and 0 to fit. It fills in
+as walls enter view. A computer area map reveals unexplored lines
+in gray. Hidden lines stay hidden. The developer map shows all lines.
 
 The HUD shows health, armor, current ammo, weapon and colored keys.
-Each intermission shows kills and the destination. After a death,
+Each intermission shows kills, bonus items and discovered secrets.
+Entering a secret area displays a brief message once per level. After a death,
 restart the map or load a checkpoint.
 
 ## Developer viewer
@@ -108,7 +111,9 @@ nor its data is installed on the normal desktop disk.
 Save between shots through the pause menu. In the viewer use K to save
 and L to restore, including after death or changing maps. A save keeps
 the player, inventory, remaining power-up seconds, actors, pickups,
-switches, moving sectors and enemy projectiles in flight. Enemy alerts
+switches, moving sectors, map exploration, secrets and enemy projectiles
+in flight. Version 4 reads versions 1 through 3 with fresh exploration.
+Enemy alerts
 restart when you return.
 
 The launcher keeps a play disk at `_local/doom-saves/<SHA-256 of IWAD>.timg`.

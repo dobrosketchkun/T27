@@ -757,7 +757,10 @@ def check_app(raw):
     # Continue through the intermission. A/D strafe in player mode.
     route = progression_keys().translate(str.maketrans("ad", "qe"))
     play = "s " + "\0" * 200 + route
-    expect(boot("results", play, 3100), 196, 248, "LEVEL COMPLETE")
+    result = boot("results", play, 3100)
+    expect(result, 196, 222, "LEVEL COMPLETE")
+    expect(result, 196, 280, "Items")
+    expect(result, 196, 306, "Secrets")
     next_map = boot("next", play + "\0" * 150 + " ", 3600)
     expect(next_map, 62, 90, "E1M2")
     expect(next_map, 60, 520, "Health")

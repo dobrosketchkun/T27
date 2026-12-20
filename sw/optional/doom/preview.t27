@@ -143,8 +143,10 @@ func project_segment(i) {
         vertical_offset = s16(seg_side[i] + 6)
         length = segment_length(dx, dz)
     }
+    var discover = game_mode && seen_edge[seg_edge[i]] == 0
     while x < end {
         if clip_top[x] < clip_bottom[x] {
+            if discover { seen_edge[seg_edge[i]] = 1 discover = 0 }
             // Intersect the column's centre ray with this segment in
             // camera space, retaining integer precision until division.
             let divisor = (bx - ax) * 320 - (x * 2 - 319) * (bz - az)

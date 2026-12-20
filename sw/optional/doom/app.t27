@@ -25,6 +25,10 @@ var message_due = 0
 var finished_map[5]
 var finished_kills = 0
 var finished_total = 0
+var finished_bonus = 0
+var finished_items = 0
+var finished_secrets = 0
+var finished_areas = 0
 var title_ready = 0
 
 func open_menu(page) {
@@ -62,8 +66,17 @@ func level_results(page) {
     if game_mode == 0 { return }
     copy_line(finished_map, level_name, 5)
     finished_kills = 0 finished_total = 0
+    finished_bonus = bonus_total finished_items = bonus_total
+    finished_secrets = 0 finished_areas = 0
     var i = 0
+    while i < sector_count {
+        if found_secret[i] { finished_secrets = finished_secrets + 1 }
+        if found_secret[i] || sector_special[i] == 9 { finished_areas = finished_areas + 1 }
+        i = i + 1
+    }
+    i = 0
     while i < thing_count {
+        if counted_bonus(thing_kind[i]) { finished_bonus = finished_bonus - 1 }
         if monster_hp[i] && thing_kind[i] != 2035 {
             finished_total = finished_total + 1
             if monster_hp[i] < 0 { finished_kills = finished_kills + 1 }

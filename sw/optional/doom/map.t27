@@ -114,6 +114,7 @@ func follow_exit() {
 func enter_map(which) {
     pending_exit = 0 exit_message = 0 episode_done = 0 hazard_due = 0
     current_map = which
+    full_map = 0
     let base = maps[which]
     copy_line(level_name, lump_name(base), 5)
     let things = records(base + 1, "THINGS", 10, 8192)
@@ -152,6 +153,7 @@ func enter_map(which) {
         edge_side[i * 2] = u16(line + 30)
         edge_side[i * 2 + 1] = u16(line + 36)
         edge_kind[i] = edge_side[i * 2 + 1] == 65535
+        seen_edge[i] = modulo(divide(edge_flags[i], 256), 2)
         edge_action[i] = u16(line + 18)
         edge_tag[i] = u16(line + 24)
         if edge_action[i] == 46 {

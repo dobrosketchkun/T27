@@ -10,6 +10,14 @@ func main() {
     if menu_page || skill_mask != 2 || enemies_enabled() == 0 || same_line(level_name, "E1M1") == 0 {
         fail("new game")
     }
+    seen_edge[0] = 0 edge_flags[0] = 0
+    if map_colour(0) != -1 || give_item(2026) == 0 || map_colour(0) != 0 { fail("map reveal") }
+    edge_flags[0] = 128
+    if map_colour(0) != -1 || give_item(2026) { fail("hidden line") }
+    edge_flags[0] = 0
+    sector_special[0] = 9 visit_sector(0)
+    message_due = 0 visit_sector(0)
+    if found_secret[0] != 1 || message_due { fail("secret repeat") }
     let start = camera_x let start_y = camera_y let angle = heading
     game_key(97)
     if camera_x >= start || camera_y != start_y || heading != angle { fail("strafe") }
@@ -50,6 +58,7 @@ func main() {
     game_input(100, 1, 0)
     if camera_x != start { fail("fast return") }
     pending_exit = 1 follow_exit()
+    if finished_secrets != 1 || full_map || found_secret[0] { fail("level discovery") }
     if menu_page != LEVEL_MENU || same_line(finished_map, "E1M1") == 0 ||
        same_line(level_name, "E1M2") == 0 { fail("intermission") }
     menu_key(13)

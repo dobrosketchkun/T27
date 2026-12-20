@@ -58,6 +58,16 @@ func menu_label(row) -> word {
     return "Main menu"
 }
 
+func score_line(y, label, earned, total, text, panel) {
+    let x = origin_x + 122
+    var amount[12]
+    copy_line(amount, "000 / 000", 12)
+    status_number(amount, earned)
+    status_number(amount + 18, total)
+    draw_text(x + 22, y, label, text, panel)
+    draw_text(x + 190, y, amount, text, panel)
+}
+
 func paint_menu() {
     var info[6]
     window_info(win, info)
@@ -75,7 +85,7 @@ func paint_menu() {
     let x = origin_x + 122
     var height = 68 + count * 28
     let results = menu_page == LEVEL_MENU || menu_page == END_MENU
-    if results { height = height + 68 }
+    if results { height = height + 120 }
     var y = origin_y + (VIEW_H - height) / 2
     if menu_page == TITLE_MENU { y = origin_y + 206 }
     fill(x - 2, y - 2, 400, height + 4, dark)
@@ -84,17 +94,15 @@ func paint_menu() {
     draw_text(x + 22, y + 16, menu_heading(), gold, panel)
     y = y + 48
     if results {
-        var score[28]
-        copy_line(score, "        Kills 000 / 000", 28)
-        copy_post(score, finished_map, 4)
-        status_number(score + 42, finished_kills)
-        status_number(score + 60, finished_total)
-        draw_text(x + 22, y, score, text, panel)
+        draw_text(x + 278, y - 32, finished_map, gold, panel)
+        score_line(y, "Kills", finished_kills, finished_total, text, panel)
+        score_line(y + 26, "Items", finished_bonus, finished_items, text, panel)
+        score_line(y + 52, "Secrets", finished_secrets, finished_areas, text, panel)
         if menu_page == LEVEL_MENU {
-            draw_text(x + 22, y + 26, "Entering", text, panel)
-            draw_text(x + 142, y + 26, level_name, gold, panel)
+            draw_text(x + 22, y + 78, "Entering", text, panel)
+            draw_text(x + 142, y + 78, level_name, gold, panel)
         }
-        y = y + 68
+        y = y + 120
     }
     var row = 0
     while row < count {
@@ -136,6 +144,7 @@ func pickup_message(item) {
     if item == 2023 { exit_message = "Berserk" }
     if item == 2024 { exit_message = "Partial invisibility" }
     if item == 2025 { exit_message = "Radiation suit" }
+    if item == 2026 { exit_message = "Computer area map" }
     if item == 2045 { exit_message = "Light goggles" }
     message_due = ticks() + 1600
 }

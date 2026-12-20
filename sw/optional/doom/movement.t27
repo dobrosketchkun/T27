@@ -185,6 +185,7 @@ func teleport_player(edge) -> word {
     nearby_edges()
     heading = modulo(thing_angle[i] * 2, 16)
     collect_nearby(foot)
+    if game_mode { visit_sector(sector_at(camera_x, camera_y)) }
     sound("DSTELEPT")
     teleported = 1
     return 1
@@ -233,6 +234,7 @@ func try_step(x, y, foot, airborne) -> word {
     }
     camera_x = x camera_y = y
     collect_nearby(base)
+    if game_mode { visit_sector(sector) }
     return 1
 }
 

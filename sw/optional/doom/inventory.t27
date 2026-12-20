@@ -76,6 +76,7 @@ func give_item(kind) -> word {
     if kind == 2015 && armour < 200 { armour = armour + 1 return 1 }
     if kind == 2018 && armour < 100 { armour = 100 blue_armour = 0 return 1 }
     if kind == 2019 && armour < 200 { armour = 200 blue_armour = 1 return 1 }
+    if kind == 2026 && full_map == 0 { full_map = 1 return 1 }
     if kind >= 2022 && kind <= 2045 { return power_pickup(kind) }
     var key = -1
     if kind == 5 || kind == 6 { key = kind - 5 }

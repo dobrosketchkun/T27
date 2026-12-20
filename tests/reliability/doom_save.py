@@ -34,11 +34,12 @@ def main():
     for broken in (data[:-6], data[:36] + mkimage._words([123456]) + data[42:]):
         disk.write_bytes(mkimage.install(base, "doom.sav", broken, False))
         boot("bad")
-    disk.write_bytes(base)
-    boot("medium", "--disk-out", str(previous))
-    disk.write_bytes(base)
-    doom.carry_save(disk, previous)
-    boot("legacy")
+    for version, load in (("medium", "legacy"), ("v2", "load2"), ("v3", "load3")):
+        disk.write_bytes(base)
+        boot(version, "--disk-out", str(previous))
+        disk.write_bytes(base)
+        doom.carry_save(disk, previous)
+        boot(load)
 
 
 if __name__ == "__main__":

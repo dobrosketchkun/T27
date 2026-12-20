@@ -84,7 +84,16 @@ func snapshot_level() {
 
 const FIXED_WORDS = 45
 const EXTRA_BOLTS = MAX_BOLTS * 8 - 8
-const SLOT_LIMIT = FIXED_WORDS + EXTRA_BOLTS + MAX_EDGES + MAX_SIDES * 3 + 8192 * 6 + MAX_SECTORS * 25
+const SLOT_LIMIT = FIXED_WORDS + EXTRA_BOLTS + 1 + MAX_EDGES * 2 + MAX_SIDES * 3 + 8192 * 6 + MAX_SECTORS * 27
+
+func exploration_words() -> word { return 1 + edge_count + sector_count * 2 }
+
+func snapshot_exploration() {
+    full_map = snapshot_value(full_map)
+    snapshot_words(seen_edge, edge_count)
+    snapshot_words(found_secret, sector_count)
+    snapshot_words(sector_special, sector_count)
+}
 var persistent = 0
 
 func reserve_slot() {
@@ -121,6 +130,7 @@ func save_checkpoint() {
     snapshot_player()
     snapshot_level()
     snapshot_bolts()
+    snapshot_exploration()
     exit_message = "Checkpoint saved    L Restore"
     if game_mode { exit_message = "Checkpoint saved" }
     if persistent && store_slot() == 0 {
@@ -139,6 +149,7 @@ func load_checkpoint() {
     snapshot_player()
     snapshot_level()
     snapshot_bolts()
+    snapshot_exploration()
     restoring = 0
     // Rebuild both work lists and let the next paint reacquire enemies.
     // The relative lift clock preserves time remaining at the bottom.

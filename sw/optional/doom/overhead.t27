@@ -1,3 +1,28 @@
+var seen_edge[MAX_EDGES]
+var full_map = 0
+var found_secret[MAX_SECTORS]
+
+func visit_sector(i) {
+    if game_mode && sector_special[i] == 9 && found_secret[i] == 0 {
+        found_secret[i] = 1
+        exit_message = "Secret found"
+        door_key_needed = -1
+        message_due = ticks() + 1800
+    }
+}
+
+func map_colour(i) -> word {
+    if game_mode == 0 { return edge_kind[i] }
+    // Hidden lines stay hidden. Secret doors look like ordinary walls.
+    if modulo(divide(edge_flags[i], 128), 2) { return -1 }
+    if seen_edge[i] == 0 {
+        if full_map { return 0 }
+        return -1
+    }
+    if modulo(divide(edge_flags[i], 32), 2) { return 1 }
+    return edge_kind[i]
+}
+
 var centre_x = 0
 var centre_y = 0
 var scale = 0
@@ -59,7 +84,8 @@ func draw_map() {
     i = 0
     while i < edge_count {
         let a = edge_a[i] let b = edge_b[i]
-        stroke(sx[a], sy[a], sx[b], sy[b], ink[edge_kind[i]])
+        let pen = map_colour(i)
+        if pen >= 0 { stroke(sx[a], sy[a], sx[b], sy[b], ink[pen]) }
         i = i + 1
     }
     let x = VIEW_W / 2 + (camera_x - centre_x) * factor / 65536

@@ -1140,7 +1140,7 @@ func check_snapshot() {
     flat_names[16] = 75
     save_checkpoint()
     let end = saved_cursor
-    if saved_map != 2 || end != saved_data + (FIXED_WORDS + EXTRA_BOLTS + 1 + 6 + 24 + 75) * 3 { fail("snapshot size") }
+    if saved_map != 2 || end != saved_data + (FIXED_WORDS + EXTRA_BOLTS + exploration_words() + 1 + 6 + 24 + 75) * 3 { fail("snapshot size") }
     reset_inventory()
     camera_x = 0 camera_y = 0 heading = 0
     monster_hp[1] = -1 monster_hp[2] = 0 monster_hp[3] = 0
@@ -1148,7 +1148,7 @@ func check_snapshot() {
     floor_motion[0] = 0 opening[1] = 0 lift_due[2] = 0
     edge_action[0] = 0 flat_names[16] = 0
     restoring = 1 saved_cursor = saved_data
-    snapshot_player() snapshot_level() snapshot_bolts()
+    snapshot_player() snapshot_level() snapshot_bolts() snapshot_exploration()
     restoring = 0
     if health != 67 || armour != 49 || equipped != 3 || ammo[1] != 12 || keys_held[0] == 0 ||
        capacity[0] != 400 || powers[SUIT] != 60 || camera_x != 216 || camera_y != -128 ||

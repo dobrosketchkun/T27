@@ -123,7 +123,15 @@ func index_sprites() {
 // The three single-player placement masks in a classic THINGS record.
 var skill_mask = 2
 
+var bonus_total = 0
+
+func counted_bonus(kind) -> word {
+    return (kind >= 2013 && kind <= 2015) || (kind >= 2022 && kind <= 2024) ||
+           kind == 2026 || kind == 2045
+}
+
 func collect_things(count) {
+    bonus_total = 0
     index_sprites()
     invalidate_positions()
     thing_count = 0 marker_start = 8192
@@ -142,6 +150,7 @@ func collect_things(count) {
             thing_y[slot] = s16(p + 6)
             thing_angle[slot] = s16(p + 12) / 45
             thing_kind[slot] = kind
+            if counted_bonus(kind) { bonus_total = bonus_total + 1 }
             dropped[slot] = 0
             monster_hp[slot] = spawn_health(kind)
             thing_sector[slot] = -1
