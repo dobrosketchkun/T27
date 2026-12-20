@@ -324,9 +324,10 @@ func enemy_clear(i, x, y, foot) -> word {
     let dest = sector_at(x, y)
     let base = floor_z[dest]
     let flying = game_mode && floating_kind(thing_kind[i])
-    fly_floor = base fly_ceiling = ceiling_z[dest]
+    let height = target_height(thing_kind[i])
+    fly_floor = base fly_ceiling = ceiling_z[dest] drop_floor = base
     if flying == 0 && (base > foot + 24 || base < foot - 24) { return 0 }
-    if fly_ceiling - base < target_height(thing_kind[i]) { return 0 }
+    if fly_ceiling - base < height { return 0 }
     let dx = x - camera_x let dy = y - camera_y
     if touches_actor(dx, dy, radius + 16) { return 0 }
     // Sight and pursuit usually cross the same sector. Reuse the ray
@@ -342,8 +343,8 @@ func enemy_clear(i, x, y, foot) -> word {
            (vy[a] <= y + radius || vy[b] <= y + radius) &&
            touches_edge(line, x, y, radius) {
             if modulo(divide(edge_flags[line], 2), 2) { return 0 }
-            if flying {
-                if flight_opening(line) == 0 { return 0 }
+            if game_mode {
+                if actor_opening(line, height) == 0 { return 0 }
             } else if blocked_edge(line, foot) { return 0 }
         }
         n = n + 1
@@ -357,7 +358,13 @@ func enemy_clear(i, x, y, foot) -> word {
         }
         j = j + 1
     }
-    if flying && (fly_floor > foot + 24 || fly_ceiling < foot + 56) { return 2 }
+    if game_mode {
+        if fly_floor > foot + 24 || fly_ceiling < foot + height {
+            if flying { return 2 }
+            return 0
+        }
+        if flying == 0 && fly_floor - drop_floor > 24 { return 0 }
+    }
     return 1
 }
 

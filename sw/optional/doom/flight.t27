@@ -3,6 +3,7 @@
 var flight_height[8192]
 var fly_floor = 0
 var fly_ceiling = 0
+var drop_floor = 0
 
 func floating_kind(kind) -> word { return kind == 3005 || kind == 3006 }
 
@@ -12,15 +13,17 @@ func altitude(i) -> word {
     return value
 }
 
-func flight_opening(line) -> word {
+func actor_opening(line, height) -> word {
     let r = edge_side[line * 2] let l = edge_side[line * 2 + 1]
     if r >= side_count || l >= side_count || modulo(edge_flags[line], 2) { return 0 }
     let a = side_sector[r] let b = side_sector[l]
+    if floor_z[a] < drop_floor { drop_floor = floor_z[a] }
+    if floor_z[b] < drop_floor { drop_floor = floor_z[b] }
     if floor_z[a] > fly_floor { fly_floor = floor_z[a] }
     if floor_z[b] > fly_floor { fly_floor = floor_z[b] }
     if ceiling_z[a] < fly_ceiling { fly_ceiling = ceiling_z[a] }
     if ceiling_z[b] < fly_ceiling { fly_ceiling = ceiling_z[b] }
-    return fly_ceiling - fly_floor >= 56
+    return fly_ceiling - fly_floor >= height
 }
 
 func adjust_flight(i, foot) -> word {

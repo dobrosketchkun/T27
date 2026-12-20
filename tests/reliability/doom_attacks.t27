@@ -243,6 +243,9 @@ func main() {
     warp_game(4, 2, 4)
     shooter(3005)
     thing_x[0] = 32 thing_y[0] = 464 thing_sector[0] = sector_at(32, 464)
+    thing_kind[0] = 3001
+    if enemy_clear(0, 32, 478, 32) || enemy_clear(0, 32, 470, 32) != 1 { fail("dropoff radius") }
+    thing_kind[0] = 3005
     if target_floor(0) != 32 || enemy_position(0, 32, 550) != 1 ||
        target_floor(0) != 32 || altitude(0) != 160 { fail("floating drop") }
     camera_x = 32 camera_y = 606
