@@ -53,7 +53,12 @@ func store_slot() -> word {
     header[0] = 270027 header[1] = SLOT_VERSION header[2] = wad_size
     // The checksum covers both the map and the placement mask.
     header[3] = saved_map * 8 + saved_skill
-    if game_mode { header[3] = header[3] + difficulty * 1024 + modulo(saved_angle, 64) * 8192 }
+    if game_mode {
+        // Keep the legacy layout for the world. Player-only metadata above
+        // the selector is covered by the same checksum as the world.
+        let progress = saved_seconds * 2 + saved_secret
+        header[3] = header[3] + difficulty * 1024 + modulo(saved_angle, 64) * 8192 + progress * 524288
+    }
     else { header[1] = 4 }
     header[4] = count header[5] = slot_sum(header[3], count)
     let temp = save_temp()
@@ -82,7 +87,7 @@ func read_slot(fd, dest, count) -> word {
     return 0
 }
 
-// Run once at startup, before loading the requested starting map.
+// Called both at startup and from the in-game Load menu.
 // Check layout against the original map, never against file-supplied counts.
 func decode_slot(fd) -> word {
     var header[SLOT_HEADER]
@@ -90,9 +95,11 @@ func decode_slot(fd) -> word {
        (header[1] < 1 || header[1] > SLOT_VERSION) || header[2] != wad_size { return 0 }
     var which = header[3] let count = header[4]
     var mask = 2
-    var mode = 2 var fraction = 0
+    var mode = 2 var fraction = 0 var progress = 0
     if header[1] >= 5 {
-        if which < 0 || which >= 524288 { return 0 }
+        if which < 0 || which >= 7202 * 524288 { return 0 }
+        progress = divide(which, 524288)
+        which = modulo(which, 524288)
         fraction = divide(which, 8192)
         if fraction >= 32 { fraction = fraction - 64 }
         which = modulo(which, 8192)
@@ -152,6 +159,7 @@ func decode_slot(fd) -> word {
         i = 0
         while i < EXTRA_BOLTS { @(end + i * 3) = 0 i = i + 1 }
     }
+    saved_seconds = divide(progress, 2) saved_secret = modulo(progress, 2)
     saved_angle = fraction
     difficulty = mode
     if world == 0 {

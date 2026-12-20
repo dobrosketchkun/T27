@@ -14,7 +14,24 @@ Native and WebAssembly frontends report repeat/release separately. `KBD_ACTION`
 describes the event last read from `KBD_EVENT`: 0 press, 1 repeat, -1 cancellation.
 Cancellation applies to pending repeats, not ordinary input. A still-held key can
 produce fresh repeats after another key is released. GUI key events expose the
-repeat marker in field C; releases are consumed by the kernel.
+repeat marker in field C. By default the kernel consumes releases.
+
+### Native game input
+
+Use `window_control(id, 9, mode)` to opt in. Mode 1 delivers standalone
+`KEY_CONTROL` presses and releases. Mode 2 also delivers key-up events for
+other keys and `KEY_MODIFIERS` when modifiers change. Field B holds the
+modifier trits. Field C is 0 on press, 1 on repeat and -1 on release.
+Use mode 0 for the default behavior. Clear held state on focus loss.
+
+`window_control(id, 10, mode)` selects mouse reporting. Mode 1 adds
+client-area hover events. Mode 2 requests relative input for the focused
+window. Read cumulative X and Y in mouse event fields A and B, starting at
+zero. Subtract the previous sample to get the displacement even when
+motion events merge. Field C holds left, middle and right button trits.
+Mode 0 restores ordinary pointer handling. Focus changes and closing the
+window end capture. The native GUI uses raw mouse motion and releases
+the host cursor when its window loses focus.
 
 `window_control(id, 8, busy)` sets an explicit input boundary for synchronous
 operations. Both transitions discard queued key/mouse input for that window;

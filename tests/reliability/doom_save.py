@@ -47,6 +47,12 @@ def main():
         doom.carry_save(disk, previous)
         boot(load)
 
+    disk.write_bytes(base)
+    boot("slots", "--disk-out", str(previous))
+    doom.build(wad, incremental=True, previous=previous)
+    disk.write_bytes(mkimage.install(disk.read_bytes(), "slot", program, True))
+    boot("restore")
+
 
 if __name__ == "__main__":
     main()

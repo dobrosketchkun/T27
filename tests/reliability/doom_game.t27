@@ -43,6 +43,10 @@ func main() {
     game_key(9)
     game_input(9, 0, 1)
     if view_mode || game_input(KEY_ESCAPE, 0, 1) || menu_page { fail("repeat toggle") }
+    game_key(102) game_key(103) game_key(109)
+    if map_follow || map_grid == 0 || mark_count != 1 { fail("automap controls") }
+    game_key(99) game_key(102) game_key(103)
+    if map_follow == 0 || map_grid || mark_count { fail("clear marks") }
     game_key(9)
     if view_mode != 3 { fail("map toggle") }
     game_key(KEY_PAUSE)
@@ -53,7 +57,13 @@ func main() {
     held_step(step_due)
     if camera_y != moved + 64 || camera_x != start - 64 { fail("held chord") }
     key_event(KEY_UP, 0, -1) key_event(44, 0, -1)
-    if held_step(step_due) || step_due { fail("release chord") }
+    if step_due || held_step(ticks()) { fail("release chord") }
+    key_event(KEY_LEFT, 0, 0)
+    step_due = ticks() - 1
+    key_event(KEY_LEFT, 0, -1)
+    key_event(KEY_RIGHT, 0, 0)
+    if held_step(ticks()) || heading != angle || fine_angle { fail("tap inherited repeat") }
+    key_event(KEY_RIGHT, 0, -1)
     game_input(KEY_DOWN, 1, 0) game_input(46, 1, 0)
     game_key(KEY_ESCAPE)
     if menu_page != PAUSE_MENU { fail("escape") }
@@ -102,6 +112,8 @@ func main() {
     if menu_page != LEVEL_MENU || same_line(finished_map, "E1M1") == 0 ||
        same_line(level_name, "E1M2") == 0 { fail("intermission") }
     menu_key(13)
+    if menu_page != ENTERING { fail("entering") }
+    menu_key(32)
     finish_episode()
     if menu_page != END_MENU { fail("episode results") }
     menu_key(13)

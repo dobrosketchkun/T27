@@ -1,5 +1,49 @@
 var seen_edge[MAX_EDGES]
 var full_map = 0
+var map_follow = 1
+var map_grid = 0
+var mark_count = 0
+var mark_note[16]
+var next_mark = 0
+var mark_x[10]
+var mark_y[10]
+var old_zoom = 0
+
+func map_message(line) {
+    exit_message = line
+    message_due = ticks() + 1400
+    door_key_needed = -1
+}
+
+func mark_positions() {
+    let factor = scale * zoom
+    var i = 0
+    while i < mark_count {
+        let x = 160 + (mark_x[i] - centre_x) * factor / 131072
+        let y = 84 - (mark_y[i] - centre_y) * factor / 131072
+        if x >= 0 && x < 316 && y >= 0 && y < 163 {
+            digits("AMMNUM0", i, x + 2, y)
+        }
+        i = i + 1
+    }
+}
+
+func grid_lines(factor) {
+    let spacing = 128 * factor
+    if spacing < 4 * 65536 { return }
+    let start_x = 320 * 65536 - centre_x * factor
+    let start_y = 200 * 65536 + centre_y * factor
+    var x = modulo(start_x, spacing)
+    var y = modulo(start_y, spacing)
+    while x < 640 * 65536 {
+        stroke(x / 65536, 32, x / 65536, 367, palette[104])
+        x = x + spacing
+    }
+    while y < 400 * 65536 {
+        stroke(0, y / 65536, 639, y / 65536, palette[104])
+        y = y + spacing
+    }
+}
 var found_secret[MAX_SECTORS]
 
 func visit_sector(i) {
@@ -20,7 +64,13 @@ func map_colour(i) -> word {
         return -1
     }
     if modulo(divide(edge_flags[i], 32), 2) { return 1 }
-    return edge_kind[i]
+    let a = edge_side[i * 2] let b = edge_side[i * 2 + 1]
+    if a >= side_count || b >= side_count { return 1 }
+    if edge_action[i] == 39 { return 4 }
+    let front = side_sector[a] let back = side_sector[b]
+    if floor_z[front] != floor_z[back] { return 2 }
+    if ceiling_z[front] != ceiling_z[back] { return 3 }
+    return -1
 }
 
 var centre_x = 0
@@ -69,12 +119,20 @@ func stroke(x, y, ex, ey, ink) {
 }
 
 func draw_map() {
-    clear_view(colour(9, 13, 19))
-    var ink[3]
+    if game_mode {
+        clear_patch(canvas, VIEW_W * VIEW_H, palette[0])
+        if map_follow { centre_x = camera_x centre_y = camera_y }
+    } else { clear_view(colour(9, 13, 19)) }
+    var ink[5]
     ink[0] = colour(82, 98, 113)
     ink[1] = colour(246, 93, 67)
     ink[2] = colour(255, 190, 69)
     let factor = scale * zoom
+    if game_mode {
+        ink[0] = palette[96] ink[1] = palette[176] ink[2] = palette[64]
+        ink[3] = palette[231] ink[4] = palette[184]
+        if map_grid { grid_lines(factor) }
+    }
     var i = 0
     while i < vertex_count {
         sx[i] = VIEW_W / 2 + (vx[i] - centre_x) * factor / 65536
@@ -90,7 +148,11 @@ func draw_map() {
     }
     let x = VIEW_W / 2 + (camera_x - centre_x) * factor / 65536
     let y = VIEW_H / 2 - (camera_y - centre_y) * factor / 65536
-    let marker = colour(68, 255, 211)
+    var marker = colour(68, 255, 211)
+    if game_mode {
+        marker = palette[209]
+        if map_follow == 0 { dot(320, 200, palette[96]) }
+    }
     let dx = aim_axis(heading) let dy = 0 - aim_axis(modulo(heading - 4, 16))
     let tip_x = x + dx / 110 let tip_y = y + dy / 110
     stroke(tip_x, tip_y, x - dx / 192 + dy / 208, y - dy / 192 - dx / 208, marker)
@@ -99,6 +161,40 @@ func draw_map() {
 }
 
 func map_key(key) -> word {
+    if game_mode {
+        if key >= 65 && key <= 90 { key = key + 32 }
+        if key == 102 {
+            map_follow = 1 - map_follow
+            if map_follow { map_message("FOLLOW MODE ON") }
+            else { map_message("FOLLOW MODE OFF") }
+            return 1
+        }
+        if key == 103 {
+            map_grid = 1 - map_grid
+            if map_grid { map_message("GRID ON") } else { map_message("GRID OFF") }
+            return 1
+        }
+        if key == 109 {
+            mark_x[next_mark] = centre_x mark_y[next_mark] = centre_y
+            var note[16]
+            copy_line(note, "MARKED SPOT 0", 16) note[12] = 48 + next_mark
+            copy_line(mark_note, note, 16) map_message(mark_note)
+            next_mark = modulo(next_mark + 1, 10)
+            if mark_count < 10 { mark_count = mark_count + 1 }
+            return 1
+        }
+        if key == 99 { mark_count = 0 next_mark = 0 map_message("ALL MARKS CLEARED") return 1 }
+        if key == 48 {
+            if old_zoom { zoom = old_zoom old_zoom = 0 map_follow = 1 }
+            else { old_zoom = zoom fit_map() map_follow = 0 }
+            return 1
+        }
+        if map_follow && key <= KEY_UP && key >= KEY_RIGHT {
+            let changed = camera_key(key)
+            if pending_exit { follow_exit() }
+            return changed
+        }
+    }
     let step = 1 + divide(48 * 65536, scale * zoom)
     if key == KEY_UP { centre_y = centre_y + step return 1 }
     if key == KEY_DOWN { centre_y = centre_y - step return 1 }

@@ -1,6 +1,8 @@
 // One checkpoint with optional persistence on the play disk. Reload the
 // immutable map data from the same WAD before restoring mutable state.
 // No disk paths, texture cache pointers or absolute clock times are saved.
+var saved_seconds = 0
+var saved_secret = 0
 var saved_angle = 0
 var saved_map = -1
 var saved_skill = 2
@@ -126,6 +128,10 @@ func snapshot_bolt(slot) {
 func save_checkpoint() {
     if weapon_stage { exit_message = "Finish firing before saving" return }
     reserve_slot()
+    if game_mode {
+        saved_seconds = clipped(divide(ticks() - clock_start, 1000), 0, 3600)
+        saved_secret = passed_secret
+    }
     saved_angle = fine_angle
     saved_map = current_map saved_skill = skill_mask
     restoring = 0 saved_cursor = saved_data
@@ -147,7 +153,7 @@ func load_checkpoint() {
     load_map(saved_map)
     fit_map()
     reset_camera()
-    fine_angle = saved_angle
+    fine_angle = saved_angle passed_secret = saved_secret
     restoring = 1 saved_cursor = saved_data
     snapshot_player()
     snapshot_level()

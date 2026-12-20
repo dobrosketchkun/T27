@@ -14,12 +14,13 @@ const LOAD_MENU = 12
 const SAVE_MENU = 13
 const SOUND_MENU = 14
 const PAUSED = 15
+const CREDIT_MENU = 16
+const ENTERING = 17
 const END_GAME = 6
 const QUIT_GAME = 1
 const SAVE_GAME = 2
 const LOAD_GAME = 3
 const NEW_GAME = 4
-const RESTART_GAME = 5
 
 var game_mode = 0
 var menu_page = 0
@@ -46,7 +47,10 @@ var sfx_volume = 8
 var music_volume = 8
 var controls_note = 0
 var editing = 0
-var last_row[16]
+var last_row[18]
+var entering_due = 0
+var finished_time = 0
+var passed_secret = 0
 var last_slot = -1
 var difficulty = 2
 var chosen_difficulty = 2
@@ -90,6 +94,8 @@ func enter_play() {
 
 func level_results(page) {
     if game_mode == 0 { return }
+    finished_time = divide(ticks() - clock_start, 1000)
+    if level_name[3] == 57 { passed_secret = 1 }
     copy_line(finished_map, level_name, 5)
     finished_kills = 0 finished_total = 0
     finished_bonus = bonus_total finished_items = bonus_total
@@ -131,6 +137,11 @@ func ask_game(action) {
 }
 
 func choose_slot(loading) {
+    if loading == 0 && weapon_stage {
+        if menu_page { controls_note = "FINISH FIRING BEFORE SAVING" }
+        else { map_message("FINISH FIRING BEFORE SAVING") }
+        return
+    }
     if loading == 0 && (in_level == 0 || health <= 0) {
         controls_note = "YOU CAN'T SAVE IF YOU AREN'T PLAYING!"
         return
@@ -170,11 +181,13 @@ func slot_action(loading) {
         if persistent && open_slot() != 1 { controls_note = "BAD SAVEGAME" return }
         if saved_map < 0 { return }
         load_checkpoint() enter_play()
+        clock_start = clock_start - saved_seconds * 1000
     } else {
         resume_game() save_checkpoint()
         door_key_needed = -1 message_due = ticks() + 2000
     }
     last_slot = slot_number
+    last_row[LOAD_MENU] = slot_number last_row[SAVE_MENU] = slot_number
 }
 
 func confirm_key(key) -> word {
@@ -230,14 +243,20 @@ func menu_key(key) -> word {
         else { return 0 }
         return 1
     }
-    if menu_page == LEVEL_MENU || menu_page == END_MENU {
+    if menu_page == LEVEL_MENU || menu_page == END_MENU || menu_page == ENTERING {
         if key != 32 && key != KEY_CONTROL && key != 13 && key != 10 { return 0 }
-        if menu_page == LEVEL_MENU { enter_play() }
+        if menu_page == LEVEL_MENU {
+            open_menu(ENTERING) entering_due = ticks() + 4000
+        } else if menu_page == ENTERING { enter_play() }
         else { title_ready = 0 open_menu(TITLE_SCREEN) }
         return 1
     }
     if key == KEY_ESCAPE { close_menu() sound("DSSWTCHX") return 1 }
-    if key == 8 || menu_page == HELP_MENU {
+    if menu_page == HELP_MENU && (key == 13 || key == 10) {
+        open_menu(CREDIT_MENU) return 1
+    }
+    if menu_page == CREDIT_MENU && key == 8 { open_menu(HELP_MENU) return 1 }
+    if key == 8 || (menu_page == CREDIT_MENU && (key == 10 || key == 13)) {
         if menu_page == SKILL_MENU { open_menu(EPISODES_MENU) }
         else if menu_page == SOUND_MENU { open_menu(OPTIONS_MENU) }
         else if menu_page == PAUSE_MENU || menu_page == TITLE_MENU { close_menu() }
@@ -303,6 +322,7 @@ func menu_key(key) -> word {
 var chosen_skill = 2
 
 func begin_episode() {
+    passed_secret = 0
     difficulty = chosen_difficulty
     skill_mask = chosen_skill
     load_map(chosen_map)

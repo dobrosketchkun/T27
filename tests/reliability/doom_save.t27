@@ -5,6 +5,40 @@ func main() {
     var mode[16]
     arg(1, mode, 16)
     let status = open_slot()
+    if same_line(mode, "slots") || same_line(mode, "restore") {
+        game_mode = 1
+        if same_line(mode, "slots") {
+            load_map(0) fit_map() reset_camera()
+            difficulty = 2
+            clock_start = ticks() - 47000
+            passed_secret = 1
+            sensitivity = 7 low_detail = 1 sfx_volume = 4
+            write_options()
+            var n = 0
+            while n < 6 {
+                slot_number = n
+                copy_line(slot_label(n), "SLOT 1", 24)
+                @(slot_label(n) + 15) = 49 + n
+                health = 90 + n fine_angle = n - 3
+                save_checkpoint()
+                if same_line(exit_message, "Checkpoint saved") == 0 { fail("slot write") }
+                n = n + 1
+            }
+        } else {
+            scan_slots() read_options()
+            if low_detail != 1 || sensitivity != 7 || sfx_volume != 4 { fail("options") }
+            var j = 0
+            while j < 6 {
+                slot_number = j
+                if @(slot_label(j) + 15) != 49 + j || open_slot() != 1 { fail("slot name") }
+                load_checkpoint()
+                if health != 90 + j || fine_angle != j - 3 || saved_seconds < 47 ||
+                   passed_secret == 0 || current_map != 0 { fail("slot payload") }
+                j = j + 1
+            }
+        }
+        close(wad_fd) puts("slot passed\n") exit(0)
+    }
     var old_version = 0
     if same_line(mode, "medium") { old_version = 1 }
     if same_line(mode, "v2") { old_version = 2 }

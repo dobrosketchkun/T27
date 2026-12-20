@@ -69,6 +69,7 @@ func main() {
         update_music()
         if menu_page {
             var pause = 1000
+            if menu_page == ENTERING { pause = clipped(entering_due - ticks(), 1, pause) }
             if has_skull() { pause = clipped(skull_due - ticks(), 1, pause) }
             if wait_event(event, pause) > 0 {
                 let menu_event = event[EVENT_OFF_KIND / 3]
@@ -91,6 +92,9 @@ func main() {
                         if enemy_due == 0 { schedule_enemies(ticks()) }
                     } else if choice { paint_menu() }
                 }
+            }
+            if menu_page == ENTERING && ticks() >= entering_due {
+                enter_play() pointer_mode(1) paint_view() acquire_enemies() schedule_enemies(ticks())
             }
             if has_skull() && ticks() >= skull_due { blink_skull() }
             continue

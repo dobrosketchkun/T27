@@ -15,7 +15,17 @@ func key_event(key, mods, action) -> word {
     if key == 44 || key == 60 { slot = 4 }
     if key == 46 || key == 62 { slot = 5 }
     if slot >= 0 {
-        if action < 0 { held_keys[slot] = 0 return 0 }
+        if action < 0 {
+            held_keys[slot] = 0
+            var i = 0
+            while i < 6 {
+                if held_keys[i] { return 0 }
+                i = i + 1
+            }
+            // A later tap must never inherit an overdue movement tick.
+            step_due = 0
+            return 0
+        }
         if action == 1 { return 0 }
         held_keys[slot] = key
         if step_due == 0 { step_due = ticks() + 110 }
@@ -79,6 +89,7 @@ func game_input(key, mods, repeated) -> word {
         if repeated { return 0 }
         firing = 0
         if view_mode == 0 { return dispatch_key(118) }
+        if map_follow && zoom == 1 { zoom = 2 }
         return dispatch_key(109)
     }
     if view_mode == 0 { return map_key(key) }

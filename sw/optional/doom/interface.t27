@@ -199,7 +199,7 @@ func compose_play() {
         copy_post(panel_pixels, canvas + 32 * 1920, 640 * 336)
         bar_art()
     }
-    if view_mode == 0 { lettering(level_name, 0, 158) }
+    if view_mode == 0 { mark_positions() lettering(level_name, 0, 158) }
     if messages && exit_message { lettering(exit_message, 0, 0) }
     if door_key_needed == 0 { lettering("YOU NEED A BLUE KEY", 0, 0) }
     if door_key_needed == 1 { lettering("YOU NEED A YELLOW KEY", 0, 0) }
@@ -219,7 +219,7 @@ func show_panel() {
 }
 
 func has_skull() -> word {
-    return menu_page && menu_page != PAUSED && menu_page != TITLE_SCREEN && menu_page != HELP_MENU &&
+    return menu_page && menu_page != ENTERING && menu_page != CREDIT_MENU && menu_page != PAUSED && menu_page != TITLE_SCREEN && menu_page != HELP_MENU &&
            menu_page != CONFIRM_MENU && menu_page != LEVEL_MENU && menu_page != END_MENU &&
            menu_page != DEAD_MENU && controls_note == 0
 }
@@ -325,6 +325,7 @@ func menu_art() {
         patch("M_MUSVOL", 80, 96) slider(80, 112, 16, music_volume)
         place_skull(80, 64)
     } else if menu_page == HELP_MENU { patch("HELP1", 0, 0) }
+    else if menu_page == CREDIT_MENU { patch("CREDIT", 0, 0) }
     else if menu_page == LOAD_MENU || menu_page == SAVE_MENU { slot_menu() }
     else if menu_page == CONFIRM_MENU {
         if confirm_action == QUIT_GAME { centered_line("ARE YOU SURE YOU WANT TO QUIT?", 88) }
@@ -339,12 +340,59 @@ func menu_art() {
     }
 }
 
+// Three decimal digits per field, in episode and map order.
+func triplet(data, index) -> word {
+    let p = data + index * 9
+    return (@p - 48) * 100 + (@(p + 3) - 48) * 10 + @(p + 6) - 48
+}
+
+func entering_art() {
+    var title[9]
+    copy_line(title, "WILV00", 9)
+    title[4] = level_name[1] - 1 title[5] = level_name[3] - 1
+    centered_art("WIENTER", 2) centered_art(title, 17)
+    if level_name[1] > 51 { return }
+    let xs = "185148069209116166071135071254097188128214133208148235156048174265130279198140281"
+    let ys = "164143122102089055056029024025050064078092130136140158168154095075048023048025136"
+    let base = (level_name[1] - 49) * 9
+    var completed = finished_map[3] - 48
+    if completed == 9 { completed = level_name[3] - 49 }
+    var i = 0
+    while i < 9 {
+        if i < completed || (i == 8 && passed_secret) {
+            patch("WISPLAT", triplet(xs, base + i), triplet(ys, base + i))
+        }
+        i = i + 1
+    }
+    let target = base + level_name[3] - 49
+    let x = triplet(xs, target) let y = triplet(ys, target)
+    let pointer = art("WIURH0")
+    if pointer && x >= @(pointer + 6) { stamp_art(pointer, x, y) }
+    else { patch("WIURH1", x, y) }
+}
+
+func show_seconds(value, right) {
+    if value > 3599 { patch("WISUCKS", right - 61, 168) return }
+    let seconds = modulo(value, 60)
+    digits("WINUM0", seconds, right, 168)
+    if seconds < 10 { digits("WINUM0", 0, right - 11, 168) }
+    patch("WICOLON", right - 27, 168)
+    if value >= 60 { digits("WINUM0", divide(value, 60), right - 27, 168) }
+}
+
 func results_art() {
     var name[9]
     copy_line(name, "WIMAP0", 9)
     name[5] = finished_map[1] - 1
     if finished_map[1] == 52 { patch("INTERPIC", 0, 0) }
     else { patch(name, 0, 0) }
+    if menu_page == ENTERING { entering_art() return }
+    patch("WITIME", 16, 168) show_seconds(finished_time, 144)
+    if finished_map[1] <= 51 {
+        let pars = "030075120090165180180030165090090090120090360240030170090045090150090090165030135"
+        let n = (finished_map[1] - 49) * 9 + finished_map[3] - 49
+        patch("WIPAR", 176, 168) show_seconds(triplet(pars, n), 304)
+    }
     copy_line(name, "WILV00", 9)
     name[4] = finished_map[1] - 1 name[5] = finished_map[3] - 1
     centered_art(name, 2) centered_art("WIF", 17)
@@ -362,7 +410,7 @@ func result_percent(score, total, y) {
 
 func paint_menu() {
     locate_panel()
-    if menu_page == LEVEL_MENU || menu_page == END_MENU { results_art() }
+    if menu_page == LEVEL_MENU || menu_page == END_MENU || menu_page == ENTERING { results_art() }
     else {
         if in_level { compose_play() }
         else {
