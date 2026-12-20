@@ -55,7 +55,7 @@ func use_switch(edge, k) -> word {
         edge_action[edge] = 0
         return 1
     }
-    if missing_key(door_key(k)) { return 0 }
+    if missing_key(door_key(k), 1) { return 0 }
     let effect = switch_effect(k)
     if trigger_sectors(edge_tag[edge], -1, effect, k) == 0 { return 0 }
     if game_mode || effect != LIFT { press_switch(edge) }

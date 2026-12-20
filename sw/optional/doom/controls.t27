@@ -79,7 +79,6 @@ func dispatch_key(key) -> word {
         if moving_count && move_floors(ticks()) { changed = 1 }
     }
     let result = handle_key(key)
-    if game_mode && key == 32 && door_key_needed >= 0 { message_due = ticks() + 1800 }
     if result == 2 && changed { shot_changed_map = 1 }
     if result { return result }
     return changed

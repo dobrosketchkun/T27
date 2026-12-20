@@ -196,9 +196,6 @@ func compose_play() {
     }
     if view_mode == 0 { mark_positions() lettering(automap_title(), 0, 158) }
     if messages && exit_message { lettering(exit_message, 0, 0) }
-    if door_key_needed == 0 { lettering("YOU NEED A BLUE KEY", 0, 0) }
-    if door_key_needed == 1 { lettering("YOU NEED A YELLOW KEY", 0, 0) }
-    if door_key_needed == 2 { lettering("YOU NEED A RED KEY", 0, 0) }
 }
 
 // Source and destination rectangles share one mapping, including partial
@@ -485,19 +482,56 @@ func paint_menu() {
 
 func pickup_message(item) {
     door_key_needed = -1
-    exit_message = "Ammo picked up"
-    if item >= 2001 && item <= 2006 { exit_message = "Weapon picked up" }
-    if item == 8 { exit_message = "Backpack" }
-    if item >= 2011 && item <= 2014 { exit_message = "Health restored" }
-    if item == 2015 || item == 2018 || item == 2019 { exit_message = "Armor picked up" }
-    if item == 5 || item == 40 { exit_message = "Blue key" }
-    if item == 6 || item == 39 { exit_message = "Yellow key" }
-    if item == 13 || item == 38 { exit_message = "Red key" }
-    if item == 2022 { exit_message = "Invulnerability" }
-    if item == 2023 { exit_message = "Berserk" }
-    if item == 2024 { exit_message = "Partial invisibility" }
-    if item == 2025 { exit_message = "Radiation suit" }
-    if item == 2026 { exit_message = "Computer area map" }
-    if item == 2045 { exit_message = "Light goggles" }
-    message_due = ticks() + 1600
+    exit_message = pickup_text(item)
+    message_due = ticks() + 4000
+}
+
+// P_TouchSpecialThing selects a separate HUD message for each sprite.
+func pickup_text(item) -> word {
+    if item == 5 { return "Picked up a blue keycard." }
+    if item == 6 { return "Picked up a yellow keycard." }
+    if item == 13 { return "Picked up a red keycard." }
+    if item == 40 { return "Picked up a blue skull key." }
+    if item == 39 { return "Picked up a yellow skull key." }
+    if item == 38 { return "Picked up a red skull key." }
+    if item == 8 { return "Picked up a backpack full of ammo!" }
+    if item == 17 { return "Picked up an energy cell pack." }
+    if item == 2001 { return "You got the shotgun!" }
+    if item == 2002 { return "You got the chaingun!" }
+    if item == 2003 { return "You got the rocket launcher!" }
+    if item == 2004 { return "You got the plasma gun!" }
+    if item == 2005 { return "A chainsaw!  Find some meat!" }
+    if item == 2006 { return "You got the BFG9000!  Oh, yes." }
+    if item == 2007 { return "Picked up a clip." }
+    if item == 2008 { return "Picked up 4 shotgun shells." }
+    if item == 2010 { return "Picked up a rocket." }
+    if item == 2011 { return "Picked up a stimpack." }
+    if item == 2012 { return "Picked up a medikit." }
+    if item == 2013 { return "Supercharge!" }
+    if item == 2014 { return "Picked up a health bonus." }
+    if item == 2015 { return "Picked up an armor bonus." }
+    if item == 2018 { return "Picked up the armor." }
+    if item == 2019 { return "Picked up the MegaArmor!" }
+    if item == 2022 { return "Invulnerability!" }
+    if item == 2023 { return "Berserk!" }
+    if item == 2024 { return "Partial Invisibility" }
+    if item == 2025 { return "Radiation Shielding Suit" }
+    if item == 2026 { return "Computer Area Map" }
+    if item == 2045 { return "Light Amplification Visor" }
+    if item == 2046 { return "Picked up a box of rockets." }
+    if item == 2047 { return "Picked up an energy cell." }
+    if item == 2048 { return "Picked up a box of bullets." }
+    if item == 2049 { return "Picked up a box of shotgun shells." }
+    return 0
+}
+
+func lock_text(required, switch) -> word {
+    if switch {
+        if required == 0 { return "You need a blue key to activate this object" }
+        if required == 1 { return "You need a yellow key to activate this object" }
+        return "You need a red key to activate this object"
+    }
+    if required == 0 { return "You need a blue key to open this door" }
+    if required == 1 { return "You need a yellow key to open this door" }
+    return "You need a red key to open this door"
 }

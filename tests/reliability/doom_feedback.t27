@@ -122,6 +122,14 @@ func main() {
     begin_episode()
     if active_palette || fixed_light || pain_until || grin_until { fail("stale effects") }
     if art("STFTL00") == 0 || art("STFTR00") == 0 || art("STFEVL0") == 0 { fail("status expressions") }
+    let message_start = ticks()
+    pickup_message(2014)
+    if same_line(exit_message, "Picked up a health bonus.") == 0 || message_due < message_start + 4000 ||
+       same_line(pickup_text(5), pickup_text(40)) { fail("pickup text") }
+    if missing_key(1, 1) == 0 || same_line(exit_message, "You need a yellow key to activate this object") == 0 ||
+       missing_key(1, 0) == 0 || same_line(exit_message, "You need a yellow key to open this door") == 0 {
+        fail("locked switches and doors")
+    }
     let outer = find_lump("FLOOR4_8")
     copy_post(flat_names, lump_name(outer), 8)
     floor_z[1] = 0 sector_special[1] = 5 flat_id[2] = -1

@@ -362,9 +362,14 @@ func door_key(action) -> word {
     return -1
 }
 
-func missing_key(required) -> word {
+func missing_key(required, remote) -> word {
     if required < 0 || keys_held[required] || keys_held[required + 3] { return 0 }
     door_key_needed = required
+    if game_mode {
+        exit_message = lock_text(required, remote)
+        message_due = ticks() + 4000
+        sound("DSOOF")
+    }
     return 1
 }
 
@@ -406,6 +411,7 @@ func use_door() -> word {
     }
     if hit < 0 { return 0 }
     let action = edge_action[hit]
+    if game_mode && action == 0 { sound("DSNOWAY") return 0 }
     if switch_action(action) { return use_switch(hit, action) }
     let required = door_key(action)
     if required < 0 && action != 1 && action != 31 && action != 117 && action != 118 { return 0 }
@@ -413,7 +419,7 @@ func use_door() -> word {
     if side >= side_count { return 0 }
     let door = side_sector[side]
     if game_mode && timed_action(action) && door_travel(opening[door]) {
-        if missing_key(required) { return 0 }
+        if missing_key(required, 0) { return 0 }
         let mode = door_mode(opening[door])
         if mode == DOOR_DOWN { opening[door] = opening[door] - mode + DOOR_RAISE }
         else { opening[door] = opening[door] - mode + DOOR_DOWN }
@@ -421,6 +427,6 @@ func use_door() -> word {
     }
     // A recessed sill can leave a small gap under a closed door (E1M5).
     if ceiling_z[door] - floor_z[door] >= PLAYER_HEIGHT { return 0 }
-    if missing_key(required) { return 0 }
+    if missing_key(required, 0) { return 0 }
     return trigger_sectors(0, door, OPEN_DOOR, action)
 }
