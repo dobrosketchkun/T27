@@ -52,6 +52,12 @@ func main() {
         fail("demo affected new game")
     }
     if fast_monsters == 0 || respawn_monsters == 0 || no_monsters == 0 { fail("lost launch options") }
+    clear_patch(bytes_at, 18, 0)
+    @bytes_at = 109 @(bytes_at + 3) = 2 @(bytes_at + 6) = 1 @(bytes_at + 9) = 1
+    @(bytes_at + 15) = 1 @(bytes_at + 21) = 1 @(bytes_at + 27) = 1
+    @(bytes_at + 39) = 25 @(bytes_at + 51) = 128
+    if begin_demo(17) || begin_demo(18) == 0 || fast_monsters || no_monsters == 0 ||
+       respawn_monsters == 0 || demo_command() < 0 || demo_command() >= 0 { fail("standalone demo") }
     close(wad_fd)
     puts("demo passed\n") exit(0)
 }

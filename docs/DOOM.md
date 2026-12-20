@@ -57,7 +57,9 @@ monster returns or omit enemies on fresh levels. Explosive barrels remain.
 These options apply to the launch session. Title demos use their own flags.
 
 Leave the title idle to watch the WAD's single-player 1.9 demos and
-credit pages. The guest reads [recorded commands](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/g_game.c)
+credit pages. Use `-playdemo path/to/run.lmp` to play a standalone single-player
+DOOM 1.9 recording up to 128 KiB. The app returns to the title afterward.
+The guest reads [recorded commands](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/g_game.c)
 in [title sequence order](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/d_main.c).
 Playback can diverge because collision, AI and random number consumption
 still differ. A key or click opens the main menu during playback.

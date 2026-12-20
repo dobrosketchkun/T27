@@ -17,6 +17,16 @@ import do
 import mkimage
 
 
+def demo_start(data):
+    """Validate a classic single-player 1.9 .lmp before opening the desktop."""
+    if (not 18 <= len(data) <= 131072 or (len(data) - 14) % 4 or data[-1] != 128
+            or data[0] != 109 or data[1] > 4 or not 1 <= data[2] <= 4
+            or not 1 <= data[3] <= 9 or data[4] or max(data[5:8]) > 1
+            or data[8:13] != bytes([0, 1, 0, 0, 0]) or 128 in data[13:-1:4]):
+        raise ValueError("expected a single-player DOOM 1.9 demo up to 128 KiB")
+    return [data[2], data[3], data[1] + 1, 0]
+
+
 def validate_game(wad, start=None):
     """Explain common data mistakes before opening a desktop with no terminal."""
     if len(wad) < 12 or wad[:4] != b"IWAD":
@@ -149,7 +159,7 @@ def random_table(source):
     return {}
 
 
-def build(wad, *, desktop=False, audio=False, filename="doom.timg", incremental=False, previous=None, start=None):
+def build(wad, *, desktop=False, audio=False, filename="doom.timg", incremental=False, previous=None, start=None, demo=None):
     do.BUILD.mkdir(parents=True, exist_ok=True)
     rom = do.build_rom()
     commands = ["user/sh"]
@@ -171,7 +181,9 @@ def build(wad, *, desktop=False, audio=False, filename="doom.timg", incremental=
     apps.update(episode_text(ROOT / "_local/linuxdoom-1.10/d_englsh.h"))
     apps.update(random_table(ROOT / "_local/linuxdoom-1.10/m_random.c"))
     if desktop:
-        if start:
+        if demo is not None:
+            apps["doom.lmp"] = ("file", mkimage._words([len(demo), *demo]), False)
+        elif start:
             apps["doom.start"] = ("file", mkimage._words(start), False)
         apps["doom.desktop"] = text_entry("DOOM\nPlay the four classic episodes\n")
         access = "network" if audio else "offline"
@@ -239,6 +251,7 @@ def main():
     start_mode = parser.add_mutually_exclusive_group()
     start_mode.add_argument("-warp", nargs=2, type=int, metavar=("EPISODE", "MAP"))
     start_mode.add_argument("-episode", type=int, choices=range(1, 5))
+    start_mode.add_argument("-playdemo", type=Path, metavar="FILE", help="play a single-player 1.9 .lmp")
     start_mode.add_argument("-loadgame", type=int, choices=range(6), help="load a slot numbered 0 through 5")
     parser.add_argument("-skill", type=int, choices=range(1, 6), help="start at skill 1 through 5")
     parser.add_argument("-fast", action="store_true", help="use fast monsters")
@@ -253,6 +266,8 @@ def main():
     if args.map is not None and not re.fullmatch(r"E[1-9]M[1-9]", args.map):
         parser.error("expected a map name such as E1M1")
     start = None
+    if args.playdemo and (args.skill or args.fast or args.respawn or args.nomonsters or args.map or args.check):
+        parser.error("-playdemo uses the skill, level and monster settings recorded in the demo")
     if args.loadgame is not None:
         if args.skill:
             parser.error("-loadgame restores the saved skill")
@@ -276,6 +291,11 @@ def main():
     try:
         wad = args.wad.read_bytes()
         desktop = not args.check and args.map is None
+        demo = None
+        if args.playdemo:
+            with args.playdemo.open("rb") as stream:
+                demo = stream.read(131073)
+            start = demo_start(demo)
         if desktop:
             validate_game(wad, start)
         previous = None
@@ -283,7 +303,7 @@ def main():
             previous = play_disk(wad)
             previous.parent.mkdir(parents=True, exist_ok=True)
         rom, disk = build(wad, desktop=desktop, audio=args.sound or args.music,
-                          incremental=not args.check, previous=previous, start=start)
+                          incremental=not args.check, previous=previous, start=start, demo=demo)
     except (mkimage.ImageError, OSError, ValueError) as exc:
         parser.error(str(exc))
     print(f"Local disk {disk}", flush=True)

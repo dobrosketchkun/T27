@@ -52,6 +52,15 @@ def guest(rom, disk):
 
 def check_errors(rom, disk, raw):
     doom.validate_game(raw)
+    demo = bytes([109, 2, 1, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 25, 0, 0, 0, 128])
+    assert doom.demo_start(demo) == [1, 1, 3, 0]
+    for broken in (demo[:-1], demo + b"abcd", demo[:10] + bytes([1]) + demo[11:],
+                   demo[:13] + bytes([128]) + demo[14:], demo * 8000):
+        try:
+            doom.demo_start(broken)
+        except ValueError:
+            continue
+        raise AssertionError("invalid demo accepted")
     for invalid, message in [(b"PWAD", "complete DOOM IWAD"), (raw[:12], "directory"),
                              (raw.replace(b"E1M1\0", b"MAP1\0"), "episode-based"),
                              (raw.replace(b"TITLEPIC", b"TITLEBAD"), "TITLEPIC")]:

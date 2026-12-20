@@ -24,6 +24,26 @@ func start_demo(number) -> word {
     let size = lump_size(index)
     if size < 18 || size > MAX_CHUNK || modulo(size - 14, 4) { return 0 }
     load_lump(index)
+    return begin_demo(size)
+}
+
+func external_demo() -> word {
+    let fd = open("/apps/doom.lmp", OPEN_READ)
+    if fd < 0 { return 0 }
+    var length[1]
+    var ok = read_slot(fd, length, 1) == 0 && length[0] >= 18 && length[0] <= MAX_CHUNK
+    if ok { ok = read_slot(fd, bytes_at, length[0]) == 0 }
+    close(fd)
+    if ok && begin_demo(length[0]) {
+        // Advance directly to TITLEPIC at the end of the supplied recording.
+        title_part = 5 + (map_count >= 36)
+    } else { controls_note = "BAD DEMO" }
+    return 1
+}
+
+func begin_demo(size) -> word {
+    if size < 18 || size > MAX_CHUNK || modulo(size - 14, 4) { return 0 }
+    var name[5]
     if @bytes_at != 109 || @(bytes_at + 3) > 4 || @(bytes_at + (size - 1) * 3) != 128 { return 0 }
     // Single-player 1.9 header. Bytes 5..7 override launch switches.
     if @(bytes_at + 12) || @(bytes_at + 15) > 1 || @(bytes_at + 18) > 1 || @(bytes_at + 21) > 1 { return 0 }
@@ -32,7 +52,7 @@ func start_demo(number) -> word {
         if @(bytes_at + i * 3) != (i == 9) { return 0 }
         i = i + 1
     }
-    copy_line(name, "E1M1", 9)
+    copy_line(name, "E1M1", 5)
     name[1] = 48 + @(bytes_at + 6) name[3] = 48 + @(bytes_at + 9)
     i = 0
     while i < map_count && named(maps[i], name) == 0 { i = i + 1 }
