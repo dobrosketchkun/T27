@@ -26,5 +26,15 @@ func main() {
     progress_text() verify(ui_same(status_text, "0% - 0 / 0 words; 0 blocks moved"))
     progress_complete = 1 progress_text()
     verify(ui_same(status_text, "100% - 0 / 0 words; 0 blocks moved"))
+    // A remote replace request alone cannot enable overwrites.
+    let saved = open(path, OPEN_WRITE)
+    verify(saved >= 0 && close(saved) == 0)
+    do_open(3) verify(open_fd < 0)
+    allow_replace = 1
+    do_open(3) verify(open_fd >= 0)
+    let_go()
+    verify(stat(path, entry) > 0)
+    ui_copy(path, "/system/sh")
+    do_open(3) verify(open_fd < 0)
     puts("transfer progress checks passed\n") exit(0)
 }

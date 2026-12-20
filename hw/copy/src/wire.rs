@@ -115,7 +115,7 @@ fn build(to: (i64, i64), me: (i64, i64), from_port: i64, to_port: i64, body: &[i
     words[frame::FROM_PORT] = from_port;
     words[frame::TO_PORT] = to_port;
     words[frame::WORDS] = body.len() as i64;
-    words[frame::CHECK] = body.iter().sum();
+    words[frame::CHECK] = t27_core::wrap_word(body.iter().sum());
     words.extend_from_slice(body);
     words_to_bytes(&words)
 }
@@ -141,7 +141,7 @@ pub fn parse(raw: &[u8]) -> Option<Datagram> {
         return None;
     }
     let payload = words[HEADER..HEADER + length as usize].to_vec();
-    if payload.iter().sum::<i64>() != words[frame::CHECK] {
+    if t27_core::wrap_word(payload.iter().sum()) != words[frame::CHECK] {
         return None;
     }
     Some(Datagram {
@@ -331,9 +331,9 @@ impl Machine {
     }
 
     /// A whole file, from words.
-    pub fn write(&mut self, path: &str, words: &[i64]) -> Result<(), Trouble> {
+    pub fn write(&mut self, path: &str, words: &[i64], replace: bool) -> Result<(), Trouble> {
         validate_path(path)?;
-        self.ask(move_file::OPEN, 1, &text_to_words(path))?;
+        self.ask(move_file::OPEN, if replace { 3 } else { 1 }, &text_to_words(path))?;
         self.ask(move_file::SIZE, words.len() as i64, &[])?;
         progress(0, words.len(), false);
         let mut block = 0i64;
@@ -424,6 +424,15 @@ mod tests {
         assert_eq!(got.source, (22, 0));
         assert_eq!(got.to_port, move_file::PORT);
         assert_eq!(got.payload, payload);
+    }
+
+    #[test]
+    fn checksum_wraps_like_the_guest_for_large_binary_words() {
+        for word in [0xffffffffff, -0xffffffffff] {
+            let body = vec![word; move_file::BLOCK_WORDS as usize];
+            let raw = build((11, 0), (22, 0), 100, move_file::PORT, &body);
+            assert_eq!(parse(&raw).unwrap().payload, body);
+        }
     }
 
     #[test]

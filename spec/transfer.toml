@@ -28,7 +28,7 @@ summary     = "kind, a number, then the body"
 # first would need the other end to be listening, and it has no way to know.
 hello   = 1     # who is there?
 here    = 2     # answering it; the sender's address says which machine
-open    = 3     # number: 0 to read, 1 to write, 2 to list. body: the path
+open    = 3     # number: 0 to read, 1 to create, 2 to list, 3 to replace an existing data file with guest opt-in. body: the path
 opened  = 4     # number: how many words there are to read, or 0 for a write
 read    = 5     # number: which block
 block   = 6     # number: which block. body: that block
@@ -71,7 +71,9 @@ wait_ms  = 400
 attempts = 8
 summary  = "ask again after 400 ms, up to eight times, then give up and say so"
 
-# Writes refuse existing destinations. OPEN stages a sibling; SIZE declares
+# Create refuses existing destinations. Replacement requires guest opt-in,
+# a writable, non-executable file and unchanged start, length and mode at CLOSE.
+# OPEN stages a sibling; SIZE declares
 # the expected word count before WRITE (including zero for an empty file).
 # Repeated SIZE must agree, and blocks cannot exceed the announced total.
 # CLOSE validates the declared and received counts, publishes and syncs it.
@@ -82,3 +84,5 @@ summary  = "ask again after 400 ms, up to eight times, then give up and say so"
 # Host representation choices are explicit: raw maps octets to words; text
 # maps UTF-8 scalar values to words; native words use the same canonical three
 # signed 16-bit little-endian trytes as the wire, with no header or terminator.
+# Packed binary uses a byte count followed by groups of five little-endian
+# octets per word, with zero padding in the final group.

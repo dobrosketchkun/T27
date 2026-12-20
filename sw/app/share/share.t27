@@ -20,6 +20,10 @@ var last_request = 0
 var sock = -1
 var open_fd = -1
 var open_writing = 0
+var allow_replace = 0
+var original_start = 0
+var original_length = 0
+var original_mode = 0
 var open_words = 0
 var received_words = 0
 var expected_words = -1
@@ -77,7 +81,7 @@ func remember(number) {
         line_at[SHOWN - 1] = oldest
         held = SHOWN - 1
     }
-    if number == 1 {
+    if number == 1 || number == 3 {
         ui_copy(line_at[held], "Receiving: ")
         kinds[held] = ICON_ADDED
     } else {
@@ -89,7 +93,7 @@ func remember(number) {
     moved = 0
     progress_words = 0
     progress_total = open_words
-    if number == 1 { progress_total = -1 }
+    if number == 1 || number == 3 { progress_total = -1 }
     progress_complete = 0
     if list >= 0 {
         ui_list_rows(list, line_at, held)
@@ -236,15 +240,26 @@ func do_open(number) -> word {
         open_words = listing_words
         return answer(MSG_OPENED, open_words, 0)
     }
-    if number == 1 {
-        if stat(path, entry) > 0 { return complain("destination already exists") }
+    if number == 1 || number == 3 {
+        let exists = stat(path, entry)
+        if number == 1 && exists > 0 { return complain("destination already exists") }
+        if number == 3 {
+            if allow_replace == 0 { return complain("Enable replacements in T27 File Transfer first") }
+            if exists <= 0 || entry[DIR_OFF_KIND / 3] != KIND_FILE { return complain("expected an existing file") }
+            original_mode = entry[DIR_OFF_MODE / 3]
+            if (original_mode >> PERM_WRITE) % 3 != 1 || (original_mode >> PERM_EXECUTE) % 3 == 1 {
+                return complain("cannot replace a read-only file or program")
+            }
+            original_start = entry[DIR_OFF_START / 3]
+            original_length = entry[DIR_OFF_LENGTH / 3]
+        }
         if file_sibling(path) < 0 { return complain("cannot stage that path") }
         copy_line(incoming_temp, file_temp, PATH_MAX_WORDS)
         open_fd = open(incoming_temp, OPEN_WRITE)
         if open_fd < 0 {
             return complain("cannot write there")
         }
-        open_writing = 1
+        open_writing = number
         wrote_block = -1
         return answer(MSG_OPENED, 0, 0)
     }
@@ -367,6 +382,14 @@ func serve(wait_ms) -> word {
         if open_writing == 0 || number < received_words || number < 0 || (expected_words >= 0 && expected_words != number) {
             complain("invalid transfer size")
         } else {
+            if expected_words < 0 {
+                // Opening the staging file already reserved its first sector.
+                var capacity[2]
+                if disk_space(capacity) == 0 && number > (capacity[1] + 1) * SECTOR_WORDS {
+                    let_go()
+                    return complain("Not enough space to stage file. Try packed binary for WADs.")
+                }
+            }
             expected_words = number progress_total = number
             answer(MSG_SIZED, number, 0)
         }
@@ -379,11 +402,21 @@ func serve(wait_ms) -> word {
             if number != received_words || number != expected_words { let_go() complain("incomplete transfer") return 1 }
             let closed = close(open_fd)
             open_fd = -1
-            if closed < 0 || stat(path, entry) > 0 {
+            var mode = (1 << PERM_READ) + (1 << PERM_WRITE)
+            let exists = stat(path, entry)
+            if open_writing == 3 {
+                if allow_replace == 0 || exists <= 0 || entry[DIR_OFF_KIND / 3] != KIND_FILE ||
+                   entry[DIR_OFF_START / 3] != original_start || entry[DIR_OFF_LENGTH / 3] != original_length ||
+                   entry[DIR_OFF_MODE / 3] != original_mode {
+                    let_go() complain("replacement disabled or destination changed") return 1
+                }
+                mode = original_mode
+            }
+            if closed < 0 || (open_writing == 1 && exists > 0) {
                 let_go() complain("cannot publish file") return 1
             }
             copy_line(file_temp, incoming_temp, PATH_MAX_WORDS)
-            if file_commit(path, (1 << PERM_READ) + (1 << PERM_WRITE)) < 0 {
+            if file_commit(path, mode) < 0 {
                 let_go() complain("cannot commit file") return 1
             }
             open_writing = 0
@@ -409,6 +442,9 @@ func serve_burst() -> word {
 }
 
 func main() {
+    var option[16]
+    arg(1, option, 16)
+    allow_replace = same_line(option, "replace")
     ui_copy(folder, "/workspace")
     if stat(folder, entry) == 0 { mkdir(folder) sync() }
     let online = net_info(facts)
@@ -439,6 +475,9 @@ func main() {
     ui_pack(close_button, actions, 4, 160)
     choose_button = ui_button(0, 0, 180, 32, "Open local folder")
     ui_pack(choose_button, actions, 3, 180)
+    let toggle = ui_button(0, 0, 200, 32, "Allow replacements")
+    if allow_replace { wid_label[toggle] = "Block replacements" }
+    ui_pack(toggle, actions, 0, 200)
     list = ui_list(0, 0, 600, 200)
     ui_pack(list, -1, 0, 0)
     list_empty[list] = "Transfer activity appears here"
@@ -452,6 +491,12 @@ func main() {
     while 1 == 1 {
         let what = ui_event_within(BRIEF)
         if what == UI_CLOSED || what == close_button { let_go() sync() exit(0) }
+        if what == toggle {
+            allow_replace = 1 - allow_replace
+            if allow_replace { wid_label[toggle] = "Block replacements" }
+            else { wid_label[toggle] = "Allow replacements" }
+            ui_show(toggle)
+        }
         if what == choose_button {
             ui_launch("/system/files", 0, folder)
         }

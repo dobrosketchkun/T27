@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 #[derive(Clone, Copy)]
 pub enum Format {
     Raw,
+    Packed,
     Text,
     Words,
 }
@@ -13,6 +14,16 @@ pub enum Format {
 fn decode(raw: &[u8], format: Format) -> Result<Vec<i64>> {
     match format {
         Format::Raw => Ok(wire::host_bytes_to_words(raw)),
+        Format::Packed => {
+            let mut words = Vec::with_capacity(1 + raw.len().div_ceil(5));
+            words.push(raw.len() as i64);
+            for chunk in raw.chunks(5) {
+                let mut bytes = [0; 8];
+                bytes[..chunk.len()].copy_from_slice(chunk);
+                words.push(i64::from_le_bytes(bytes));
+            }
+            Ok(words)
+        }
         Format::Text => Ok(std::str::from_utf8(raw)
             .map_err(|_| "Not UTF-8 text")?
             .chars()
@@ -31,6 +42,24 @@ fn decode(raw: &[u8], format: Format) -> Result<Vec<i64>> {
 fn encode(words: &[i64], format: Format) -> Result<Vec<u8>> {
     match format {
         Format::Words => Ok(wire::words_to_bytes(words)),
+        Format::Packed => {
+            let Some((&size, data)) = words.split_first() else {
+                return Err("Missing packed length".into());
+            };
+            let len = usize::try_from(size).map_err(|_| "Invalid packed length")?;
+            if data.len() != len.div_ceil(5) {
+                return Err("Invalid packed length".into());
+            }
+            let mut bytes = Vec::with_capacity(len);
+            for &word in data {
+                let count = (len - bytes.len()).min(5);
+                if word < 0 || word >> (count * 8) != 0 {
+                    return Err("Invalid packed word or padding".into());
+                }
+                bytes.extend_from_slice(&word.to_le_bytes()[..count]);
+            }
+            Ok(bytes)
+        }
         Format::Text => Ok(words
             .iter()
             .map(|&w| {
@@ -149,10 +178,23 @@ fn collect(
     Ok(())
 }
 
-pub fn upload(link: &mut Machine, source: &Path, destination: &str, format: Format) -> Result<()> {
+pub fn upload(
+    link: &mut Machine,
+    source: &Path,
+    destination: &str,
+    format: Format,
+    replace: bool,
+) -> Result<()> {
     let mut plan = Vec::new();
     collect(source, destination, &mut plan)?;
-    if link.stat(destination).map_err(|e| e.to_string())? != 0 {
+    let existing = link.stat(destination).map_err(|e| e.to_string())?;
+    if replace {
+        if existing != 1 || plan[0].2 {
+            return Err("Replacement requires one existing guest file and a local file".into());
+        }
+    } else if existing == 1 && !plan[0].2 {
+        return Err(format!("Destination file already exists: {destination}"));
+    } else if existing != 0 {
         return Err(format!(
             "Destination already exists: {destination}. Choose a new name."
         ));
@@ -165,7 +207,8 @@ pub fn upload(link: &mut Machine, source: &Path, destination: &str, format: Form
         } else {
             let raw = std::fs::read(&local).map_err(|e| e.to_string())?;
             let words = decode(&raw, format).map_err(|e| format!("{}: {e}", local.display()))?;
-            link.write(&remote, &words).map_err(|e| e.to_string())?;
+            link.write(&remote, &words, replace)
+                .map_err(|e| e.to_string())?;
         }
     }
     Ok(())
@@ -266,6 +309,19 @@ mod tests {
         assert!(encode(&words, Format::Raw).is_err());
         assert!(encode(&words, Format::Text).is_err());
     }
+    #[test]
+    fn packed_binary_matches_guest_layout() {
+        let bytes = [255, 254, 253, 252, 251, 250];
+        assert_eq!(decode(&bytes, Format::Packed).unwrap(), [6, 0xfbfcfdfeff, 250]);
+        for len in 0..=bytes.len() {
+            let words = decode(&bytes[..len], Format::Packed).unwrap();
+            assert_eq!(encode(&words, Format::Packed).unwrap(), &bytes[..len]);
+        }
+        for bad in [&[][..], &[-1], &[1], &[1, 256], &[5, -1], &[5, 1 << 40]] {
+            assert!(encode(bad, Format::Packed).is_err());
+        }
+    }
+
     #[test]
     fn unsafe_names_and_paths_are_rejected() {
         for name in ["..", "a/b", "a\\b", "CON.txt", "a:", "x.", "x\n"] {

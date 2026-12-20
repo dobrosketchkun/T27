@@ -40,7 +40,33 @@ $bitmap.Save((Join-Path $Work 'host-package.png'));$bitmap.Dispose()
 $send.PerformClick();Pump
 if(-not $log.Text.Contains('100%') -or -not $status.Text.Contains('100%')){throw 'Missing host percentage progress'}
 if(@($packageList.Items | Where-Object {$_.SubItems[2].Text -ne 'Sent'}).Count){throw ('Package send failed: '+$log.Text)}
+# Exercise both decisions in the actual conflict dialog.
+$script:choices=New-Object System.Collections.Queue
+$script:choices.Enqueue('Replace')
+$script:choices.Enqueue('Rename')
+$respond=New-Object Windows.Forms.Timer
+$respond.Interval=100
+$respond.Add_Tick({
+    $dialog=[Windows.Forms.Application]::OpenForms | Where-Object {$_.Text -eq 'File already exists in T27'} | Select-Object -First 1
+    if(-not $dialog){return}
+    if(-not $script:choices.Count){$dialog.Close();return}
+    $choice=$script:choices.Dequeue()
+    if($choice -eq 'Rename'){
+        $box=$dialog.Controls | Where-Object {$_ -is [Windows.Forms.TextBox]}
+        $box.Text='another.txt'
+    }
+    $button=$dialog.Controls | Where-Object {$_.Text -eq $choice}
+    $button.PerformClick()
+})
+$respond.Start()
+$packageList.Items[0].SubItems[2].Text='Ready'
+$packageList.Items[2].SubItems[2].Text='Ready'
+[IO.File]::WriteAllText($guiSource,'updated from the host GUI')
+$send.PerformClick();Pump
+$respond.Stop();$respond.Dispose()
+if($script:choices.Count -or $status.Text -notmatch '100%'){throw ('Conflict retry failed: '+$log.Text)}
 $tabs.SelectedTab=$receiveTab;[Windows.Forms.Application]::DoEvents();Pump
+if(-not ($guestList.Items | Where-Object {$_.Text -eq 'another.txt'})){throw 'Rename on conflict failed'}
 if(-not ($guestList.Items | Where-Object {$_.Text -eq 'gui.txt'})){throw ('Guest files missing: '+$log.Text)}
 if(-not ($guestList.Items | Where-Object {$_.Text -eq $longName})){throw 'Destination rename was not used'}
 if(-not [IO.File]::Exists($collision)){throw 'Destination rename changed the Windows source'}
@@ -48,7 +74,7 @@ $receiveFolder=Join-Path $Work 'gui-received';[void][IO.Directory]::CreateDirect
 foreach($item in $guestList.Items){if($item.Text -in @('gui.txt','ui-folder','second.txt')){$item.Selected=$true}}
 $script:chosen=@($receiveFolder);$receive.PerformClick();Pump
 if(-not $script:lastPicker[0] -or $script:lastPicker[1]){throw 'Receive must use a native destination folder picker'}
-if([IO.File]::ReadAllText((Join-Path $receiveFolder 'gui.txt')) -ne 'sent from the host GUI'){throw 'Receive button failed'}
+if([IO.File]::ReadAllText((Join-Path $receiveFolder 'gui.txt')) -ne 'updated from the host GUI'){throw 'Receive button failed'}
 if(-not [IO.Directory]::Exists((Join-Path $receiveFolder 'ui-folder/empty'))){throw 'Empty GUI folder lost'}
 if([IO.File]::ReadAllText((Join-Path $receiveFolder 'ui-folder/nested.txt')) -ne 'a nested GUI file'){throw 'Nested GUI file lost'}
 if([IO.File]::ReadAllText((Join-Path $receiveFolder 'second.txt')) -ne 'another location'){throw 'Mixed-location package lost a file'}

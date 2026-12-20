@@ -37,7 +37,7 @@ def run(image=None):
     machine = subprocess.Popen([str(do.FAST_CLI), '--rom', str(do.build_rom()), '--disk', str(image),
         '--max-steps', '0', '--net', str(guest_port), '--net-peer', str(host_port)],
         stdin=subprocess.PIPE, stdout=transcript, stderr=transcript)
-    machine.stdin.write(b'share\n'); machine.stdin.close(); machine.stdin = None
+    machine.stdin.write(b'share replace\n'); machine.stdin.close(); machine.stdin = None
     def copy(*args, success=True):
         result = subprocess.run([str(do.FAST_COPY), '--port', str(host_port), '--peer', str(guest_port), *map(str,args)],
             capture_output=True, encoding='utf-8', timeout=90)
@@ -53,6 +53,14 @@ def run(image=None):
             assert q.is_dir() if p.is_dir() else q.read_bytes() == p.read_bytes(), p
         assert 'already exists' in copy(source, 't27:/workspace/transfer', success=False)
         assert 'already exists' in copy('t27:/workspace/transfer', work / 'back', success=False)
+        item = 't27:/workspace/replace.bin'
+        copy('--replace', source / 'empty.txt', item, success=False)
+        copy(source / 'empty.txt', item)
+        copy('--replace', source, item, success=False)
+        copy('--replace', source / 'empty.txt', 't27:/workspace/transfer', success=False)
+        copy('--replace', '--packed', source / 'nested/all.bin', item)
+        copy('--packed', item, work / 'unpacked.bin')
+        assert (work / 'unpacked.bin').read_bytes() == bytes(range(256)) * 4
         copy('--text', source / 'utf8.txt', 't27:/workspace/native.txt')
         copy('--text', 't27:/workspace/native.txt', work / 'native.txt')
         assert (work / 'native.txt').read_bytes() == (source / 'utf8.txt').read_bytes()
@@ -87,6 +95,20 @@ def run(image=None):
         copy('--abort')
         listing = copy('--entries', 't27:/workspace')
         assert 'interrupted.bin' not in listing and '.pending-' not in listing, listing
+        writer = subprocess.Popen([str(do.FAST_COPY), '--port', str(host_port), '--peer', str(guest_port),
+            '--replace', str(big), item], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            for line in writer.stdout:
+                if b'words' in line and b' 0 / ' not in line:
+                    break
+            else:
+                raise AssertionError('replacement stopped before transferring data')
+        finally:
+            writer.kill()
+            writer.communicate(timeout=10)
+        copy('--abort')
+        copy('--packed', item, work / 'retained.bin')
+        assert (work / 'retained.bin').read_bytes() == bytes(range(256)) * 4
         copy(source / 'empty.txt', 't27:/workspace/after-cancel.txt')
         print('ok: nested/empty folders, all octets, UTF-8/native text, conflicts, path limits and interrupted writes', flush=True)
         if sys.platform == 'win32':

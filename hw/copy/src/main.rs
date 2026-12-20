@@ -28,6 +28,8 @@ otherwise.
 
     --gui                open the Windows File Transfer app (also the default)
     --recursive          transfer a file or a whole folder; refuse existing destination
+    --replace            replace one existing guest data file with guest permission
+    --packed             five binary octets per guest word with a length header
     --text               convert UTF-8 to/from native character text (all selected files)
     --words              lossless native words (three signed 16-bit trytes per word)
     --entries <path>     list entries for the GUI, directories ending in /
@@ -65,6 +67,8 @@ struct Options {
     abort: bool,
     text: bool,
     words: bool,
+    packed: bool,
+    replace: bool,
     entries: bool,
     rest: Vec<String>,
 }
@@ -81,6 +85,8 @@ fn parse_options() -> Result<Options, String> {
         abort: false,
         text: false,
         words: false,
+        packed: false,
+        replace: false,
         entries: false,
         rest: Vec::new(),
     };
@@ -112,6 +118,8 @@ fn parse_options() -> Result<Options, String> {
             "--abort" => options.abort = true,
             "--text" => options.text = true,
             "--words" => options.words = true,
+            "--packed" => options.packed = true,
+            "--replace" => options.replace = true,
             "--who" => options.who = true,
             other if other.starts_with("--") => return Err(format!("unknown option {other}")),
             other => options.rest.push(other.to_string()),
@@ -131,10 +139,12 @@ fn machine_path(text: &str) -> &str {
 
 fn run() -> Result<(), String> {
     let options = parse_options()?;
-    if options.text && options.words {
-        return Err("Choose --text or --words, not both".into());
+    if options.text as u8 + options.words as u8 + options.packed as u8 > 1 {
+        return Err("Choose just one of --text, --words and --packed".into());
     }
-    let format = if options.words {
+    let format = if options.packed {
+        tree::Format::Packed
+    } else if options.words {
         tree::Format::Words
     } else if options.text {
         tree::Format::Text
@@ -181,6 +191,9 @@ fn run() -> Result<(), String> {
     }
 
     if on_machine(source) {
+        if options.replace {
+            return Err("--replace only applies to uploads".into());
+        }
         tree::download(
             &mut link,
             machine_path(source),
@@ -193,6 +206,7 @@ fn run() -> Result<(), String> {
             Path::new(source),
             machine_path(destination),
             format,
+            options.replace,
         )
     }
 }

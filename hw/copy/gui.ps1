@@ -190,7 +190,7 @@ $actions=Bar;$layout.Controls.Add($actions,0,3)
 $send=Button $actions 'Send package' {Send-Package}
 $cancel=Button $actions 'Cancel transfer' {Cancel-Job};$cancel.Enabled=$false
 $mode=New-Object Windows.Forms.ComboBox;$mode.DropDownStyle='DropDownList';$mode.Width=255
-[void]$mode.Items.Add('Raw files (images, binary, UTF-8)');[void]$mode.Items.Add('Convert native text <-> UTF-8');[void]$mode.Items.Add('Native T27 words (lossless)');$mode.SelectedIndex=0;$actions.Controls.Add($mode)
+[void]$mode.Items.Add('Raw files (images, binary, UTF-8)');[void]$mode.Items.Add('Convert native text <-> UTF-8');[void]$mode.Items.Add('Native T27 words (lossless)');[void]$mode.Items.Add('Packed binary (DOOM WAD)');$mode.SelectedIndex=0;$actions.Controls.Add($mode)
 $status=Label 'Open File Transfer inside T27, then add items to your package.';$layout.Controls.Add($status,0,4)
 $log=New-Object Windows.Forms.TextBox;$log.Multiline=$true;$log.ReadOnly=$true;$log.ScrollBars='Vertical';$log.Dock='Fill';$layout.Controls.Add($log,0,5)
 function Log($text){$log.AppendText($text+"`r`n")}
@@ -249,7 +249,7 @@ function Start-Job($arguments,$kind,$item=$null) {
     $psi.Arguments=($all | ForEach-Object {Quote-Arg $_}) -join ' '
     $proc=New-Object Diagnostics.Process;$proc.StartInfo=$psi
     try {[void]$proc.Start()}catch{Log $_.Exception.Message;$status.Text='Could not start transfer.';$script:queue.Clear();Busy $false;return}
-    $script:job=@{Process=$proc;Output=$proc.StandardOutput.ReadLineAsync();Error=$proc.StandardError.ReadToEndAsync();Kind=$kind;Item=$item;Lines=(New-Object System.Collections.Generic.List[string])}
+    $script:job=@{Args=$arguments;Process=$proc;Output=$proc.StandardOutput.ReadLineAsync();Error=$proc.StandardError.ReadToEndAsync();Kind=$kind;Item=$item;Lines=(New-Object System.Collections.Generic.List[string])}
     if($item){$item.SubItems[2].Text='Sending'}
     Busy $true;$status.Text=if($kind -eq 'list'){'Reading guest folder...'}else{'Transferring...'}
 }
@@ -258,7 +258,43 @@ function Refresh-Guest {
     Start-Job @('--entries',('t27:'+$script:guestPath)) 'list'
 }
 function Format-Args {
-    $result=@('--recursive');if($mode.SelectedIndex -eq 1){$result+='--text'};if($mode.SelectedIndex -eq 2){$result+='--words'};return $result
+    $result=@('--recursive');if($mode.SelectedIndex -eq 1){$result+='--text'};if($mode.SelectedIndex -eq 2){$result+='--words'};if($mode.SelectedIndex -eq 3){$result+='--packed'};return $result
+}
+function Resolve-Conflict($item,$target) {
+    $dialog=New-Object Windows.Forms.Form
+    $dialog.Text='File already exists in T27'
+    $dialog.StartPosition='CenterParent'
+    $dialog.FormBorderStyle='FixedDialog'
+    $dialog.MaximizeBox=$false
+    $dialog.MinimizeBox=$false
+    $dialog.ClientSize=New-Object Drawing.Size(510,178)
+    $label=New-Object Windows.Forms.Label
+    $label.SetBounds(12,12,486,70)
+    $label.AutoEllipsis=$true
+    $label.Text="Choose another name or replace the file. To replace it, first click Allow replacements in T27 File Transfer.`r`n$target"
+    $name=New-Object Windows.Forms.TextBox
+    $name.SetBounds(12,86,486,28)
+    $name.Text=$item.Text
+    $dialog.Controls.AddRange(@($label,$name))
+    $x=150
+    foreach($action in @('Rename','Replace','Cancel')){
+        $button=New-Object Windows.Forms.Button
+        $button.Text=$action
+        $button.SetBounds($x,128,110,34)
+        $button.Add_Click({$dialog.Tag=$this.Text;$dialog.Close()})
+        $dialog.Controls.Add($button)
+        if($action -eq 'Cancel'){$dialog.CancelButton=$button}
+        $x+=118
+    }
+    try {
+        [void]$dialog.ShowDialog($form)
+        if($dialog.Tag -eq 'Rename' -and $name.Text.Trim() -and $name.Text -cne $item.Text){
+            $item.Text=$name.Text
+            return 'Rename'
+        }
+        if($dialog.Tag -eq 'Replace'){return 'Replace'}
+        return 'Cancel'
+    } finally {$dialog.Dispose()}
 }
 function Send-Package {
     if($script:job){return}
@@ -316,6 +352,20 @@ $timer.Add_Tick({
             $guestList.BeginUpdate();$guestList.Items.Clear()
             foreach($line in $j.Lines){$item=New-Object Windows.Forms.ListViewItem($line.TrimEnd('/'));[void]$item.SubItems.Add($(if($line.EndsWith('/')){'Folder'}else{'File'}));[void]$guestList.Items.Add($item)}
             $guestList.EndUpdate();$status.Text='Select guest items, then Receive selected.'
+        }elseif($code -ne 0 -and $j.Item -and $errorText.StartsWith('t27-copy: Destination file already exists: ')){
+            $j.Process.Dispose()
+            $script:job=$null
+            $choice=Resolve-Conflict $j.Item $j.Args[-1]
+            if($choice -eq 'Replace'){
+                Start-Job (@('--replace')+$j.Args) 'transfer' $j.Item
+            }else{
+                $script:queue.Clear()
+                $j.Item.SubItems[2].Text='Ready'
+                Busy $false
+                if($choice -eq 'Rename'){Send-Package}
+                else{$status.Text='Send cancelled. Existing file kept.'}
+            }
+            return
         }elseif($code -ne 0){
             $script:queue.Clear();if($j.Item){$j.Item.SubItems[2].Text='Failed'};Log $errorText;$status.Text='Transfer failed. See details below; your package is kept.'
         }elseif($j.Kind -eq 'abort'){$status.Text='Cancelled. Unsent items remain in your package.'}

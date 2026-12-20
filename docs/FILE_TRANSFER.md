@@ -21,6 +21,7 @@ Choose the representation before transferring. It applies to the whole send pack
 | Mode | Use for | Conversion |
 | --- | --- | --- |
 | Raw files | PNG, JPEG, UTF-8 octet files and ordinary binary files | One host octet per guest word; octets return unchanged |
+| Packed binary (DOOM WAD) | Binary files for apps that understand the packed format | Byte count followed by five little-endian octets per word, padded with zeros |
 | Convert native text | Native T27 sources and Write documents | UTF-8 on Windows, one Unicode character per guest word |
 | Native T27 words | Native archives and arbitrary guest word data | Lossless three signed 16-bit little-endian trytes per word; host files in this mode are T27 data, not ordinary byte formats |
 
@@ -28,7 +29,17 @@ Raw export refuses words outside 0–255. Native text refuses invalid Unicode, a
 
 ## Conflicts, cancellation and limits
 
-Existing destination roots are refused. Use F2 to give a queued item a different destination name, or rename/move the old destination in Windows Explorer or guest Files before retrying. A folder copy does not merge or overwrite an existing tree.
+On a guest file conflict, enter a new name and choose **Rename** to resume
+the queue, or choose **Replace** to overwrite just that file. For replacement,
+first click **Allow replacements** in the guest. This enables replacement
+for connected peers until you click **Block replacements** or stop sharing.
+Use it only on a trusted local link. The default is off. Only writable data
+files can be replaced. An open destination must be closed before publication.
+The old file stays in place during upload, so both files must fit on disk.
+**Rename** changes the incoming file's destination only. **Cancel** stops the remaining queue.
+
+F2 also edits a queued destination before sending. Folder uploads and
+downloads still refuse existing roots. Folder trees are never merged.
 
 Progress shows the current file and item count, with word counts during large uploads. Cancel stops the remaining queue and aborts the guest's active upload. Completed files and folders remain. Incoming guest files are staged and published only after the complete transfer is checked and synchronized. Closing File Transfer removes its pending file; abandoned uploads also expire after 30 seconds of guest time. Host downloads are staged alongside their destination and published without replacement using a hard link; the destination filesystem must support hard links (including NTFS). A forcibly terminated host may leave a `.t27-pending-*` temporary file, which can be deleted.
 
@@ -38,9 +49,15 @@ Sharing permits connected peers to read files and create new files and folders, 
 
 ## Command-line equivalent
 
+For replacement, enable it in the guest window or start the guest server
+with `share replace`. The client requires `--replace` for each existing
+destination. Omit that flag when creating a file. See the [DOOM guide](DOOM.md)
+for the IWAD workflow.
+
 ```
 t27-copy --recursive Photos t27:/workspace/Photos
 t27-copy --recursive t27:/workspace/Photos ReceivedPhotos
+t27-copy --packed --replace DOOM.WAD t27:/apps/doom.wad
 t27-copy --text notes.txt t27:/workspace/notes.txt
 t27-copy --words t27:/workspace/backup.t27ar backup.t27ar
 t27-copy --list t27:/workspace
