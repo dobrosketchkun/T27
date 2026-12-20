@@ -13,7 +13,7 @@ PRIORITY = {
     b"DS" + name: rank
     for rank, names in (
         (32, b"TELEPT PLDETH BRSDTH CYBDTH SPIDTH"),
-        (60, b"BAREXP"),
+        (60, b"BAREXP GETPOW"),
         (64, b"PISTOL SHOTGN PLASMA BFG SAWUP SAWIDL SAWFUL SAWHIT RLAUNC PUNCH"),
         (78, b"SWTCHN SWTCHX SLOP ITEMUP WPNUP"),
         (90, b"SPISIT"),

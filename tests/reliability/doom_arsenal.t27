@@ -101,6 +101,18 @@ func main() {
     round_hit[0] = 1 round_age[0] = 15
     advance_rounds(round_due)
     if monster_hp[0] >= 1000 || round_count <= 1 || round_patch(1) == 0 { fail("BFG spray") }
+    reset_inventory()
+    if give_item(2023) == 0 || pending_weapon != 1 { fail("berserk switch") }
+    ready_hand()
+    if equipped != 1 || give_item(2023) == 0 { fail("berserk refresh") }
+    health = 200 armour = 200
+    if give_item(2014) == 0 || give_item(2015) == 0 || give_item(2013) == 0 ||
+       health != 200 || armour != 200 || give_item(2012) || give_item(2019) { fail("bonus caps") }
+    if give_item(5) == 0 || give_item(5) == 0 || give_item(2022) == 0 ||
+       give_item(2022) == 0 || give_item(2026) == 0 || give_item(2026) { fail("duplicate pickups") }
+    if find_lump(pickup_sound(2001)) != find_lump("DSWPNUP") ||
+       find_lump(pickup_sound(2013)) != find_lump("DSGETPOW") ||
+       find_lump(pickup_sound(2007)) != find_lump("DSITEMUP") { fail("pickup sounds") }
     close(wad_fd)
     puts("arsenal passed\n")
     exit(0)

@@ -15,7 +15,7 @@ func clear_powers() {
 
 func timed_power(slot, seconds) -> word {
     if game_mode { seconds = seconds * 35 }
-    if powers[slot] == seconds { return 0 }
+    if game_mode == 0 && powers[slot] == seconds { return 0 }
     powers[slot] = seconds
     return 1
 }
@@ -26,8 +26,9 @@ func power_pickup(kind) -> word {
     if kind == 2024 { return timed_power(PARTIAL_INVIS, 60) }
     if kind == 2045 { return timed_power(GOGGLES, 120) }
     if kind == 2023 {
-        if berserk && health >= 100 { return 0 }
+        if game_mode == 0 && berserk && health >= 100 { return 0 }
         if health < 100 { health = 100 }
+        if game_mode && equipped != 1 { request_weapon(1) }
         berserk = 1
         return 1
     }

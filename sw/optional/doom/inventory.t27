@@ -1,4 +1,4 @@
-// Keep supplies across exits. A pickup stays in the world if it cannot help.
+// Keep supplies across exits. P_TouchSpecialThing consumes bonuses even at the cap.
 var health = 100
 var armour = 0
 var ammo[4]
@@ -59,7 +59,7 @@ func give_pack() -> word {
         var i = 0
         while i < 4 { capacity[i] = capacity[i] * 2 i = i + 1 }
     }
-    return changed + give_ammo(0, 10) + give_ammo(1, 4) + give_ammo(2, 1) + give_ammo(3, 20)
+    return game_mode + changed + give_ammo(0, 10) + give_ammo(1, 4) + give_ammo(2, 1) + give_ammo(3, 20)
 }
 
 func give_weapon(kind) -> word {
@@ -87,9 +87,9 @@ func give_item(kind) -> word {
     if kind == 17 { return give_ammo(3, 100) }
     if kind == 2011 && health < 100 { health = clipped(health + 10, 0, 100) return 1 }
     if kind == 2012 && health < 100 { health = clipped(health + 25, 0, 100) return 1 }
-    if kind == 2013 && health < 200 { health = clipped(health + 100, 0, 200) return 1 }
-    if kind == 2014 && health < 200 { health = health + 1 return 1 }
-    if kind == 2015 && armour < 200 { armour = armour + 1 return 1 }
+    if kind == 2013 && (game_mode || health < 200) { health = clipped(health + 100, 0, 200) return 1 }
+    if kind == 2014 && (game_mode || health < 200) { health = clipped(health + 1, 0, 200) return 1 }
+    if kind == 2015 && (game_mode || armour < 200) { armour = clipped(armour + 1, 0, 200) return 1 }
     if kind == 2018 && armour < 100 { armour = 100 blue_armour = 0 return 1 }
     if kind == 2019 && armour < 200 { armour = 200 blue_armour = 1 return 1 }
     if kind == 2026 && full_map == 0 { full_map = 1 return 1 }
@@ -98,7 +98,7 @@ func give_item(kind) -> word {
     if kind == 5 || kind == 6 { key = kind - 5 }
     if kind == 13 { key = 2 }
     if kind >= 38 && kind <= 40 { key = 43 - kind }
-    if key < 0 || keys_held[key] { return 0 }
+    if key < 0 || (game_mode == 0 && keys_held[key]) { return 0 }
     keys_held[key] = 1
     return 1
 }
@@ -251,6 +251,12 @@ func pickup_reach(dx, dy, foot, dz) -> word {
     return dz >= -24 && distance <= 24 * 24 && reachable(dx, dy, foot)
 }
 
+func pickup_sound(item) -> word {
+    if item >= 2001 && item <= 2006 { return "DSWPNUP" }
+    if item == 2013 || (item >= 2022 && item <= 2026) || item == 2045 { return "DSGETPOW" }
+    return "DSITEMUP"
+}
+
 func collect_nearby(foot) {
     var j = 0
     while j < close_count + loose_count {
@@ -264,7 +270,7 @@ func collect_nearby(foot) {
         if game_mode && item >= 2001 && item <= 2006 { new_weapon = 1 - weapons[item - 2001] }
         if item && pickup_reach(dx, dy, foot, dz) && take_pickup(i) {
             if game_mode { pickup_flash(item, new_weapon) pickup_message(item) }
-            sound("DSITEMUP")
+            sound(pickup_sound(item))
             show_inventory = 1
         }
         j = j + 1

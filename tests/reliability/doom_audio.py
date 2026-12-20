@@ -93,7 +93,7 @@ def main():
     assert doom_sound.attenuate(shot, 15) == shot
     assert set(doom_sound.attenuate(shot, 0)[44:]) == {128}
     assert doom_sound.attenuate(shot, 8) != shot
-    for key in b"DSPISTOL DSSHOTGN DSRLAUNC DSPLASMA DSBFG DSITEMUP DSDOROPN DSTELEPT".split():
+    for key in b"DSPISTOL DSSHOTGN DSRLAUNC DSPLASMA DSBFG DSITEMUP DSWPNUP DSGETPOW DSDOROPN DSTELEPT".split():
         with wave.open(BytesIO(sounds[key])) as sample:
             assert sample.getnchannels() == sample.getsampwidth() == 1
             assert sample.getnframes() and len(set(sample.readframes(4096))) > 2
