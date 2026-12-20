@@ -122,7 +122,7 @@ func index_sprites() {
 
 func collect_things(count) {
     index_sprites()
-    cached_things = -1
+    invalidate_positions()
     thing_count = 0 marker_start = 8192
     var p = bytes_at
     while p < bytes_at + count * 30 {

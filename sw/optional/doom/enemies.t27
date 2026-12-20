@@ -196,14 +196,14 @@ func enemy_position(i, x, y) -> word {
                 thing_x[i] = thing_x[marker] thing_y[i] = thing_y[marker]
                 thing_sector[i] = thing_sector[marker] thing_angle[i] = thing_angle[marker]
                 if action == 39 || action == 125 { edge_action[j] = 0 }
-                cached_things = -1
+                invalidate_positions()
                 return 2
             }
         }
         j = j + 1
     }
     thing_x[i] = x thing_y[i] = y thing_sector[i] = sector_at(x, y)
-    cached_things = -1
+    invalidate_positions()
     return 1
 }
 

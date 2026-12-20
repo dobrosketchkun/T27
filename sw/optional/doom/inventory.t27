@@ -104,15 +104,21 @@ func rebuild_things() {
     let reach = THING_MARGIN + 176
     let west = camera_x - reach let east = camera_x + reach
     let south = camera_y - reach let north = camera_y + reach
+    local_thing_count = things_in_box(local_things, west, east, south, north)
+}
+
+func things_in_box(out, west, east, south, north) -> word {
+    var count = 0
     var i = 0
     while i < thing_count {
         if thing_x[i] >= west && thing_x[i] <= east &&
            thing_y[i] >= south && thing_y[i] <= north {
-            local_things[local_thing_count] = i
-            local_thing_count = local_thing_count + 1
+            @(out + count * 3) = i
+            count = count + 1
         }
         i = i + 1
     }
+    return count
 }
 
 func nearby_things() {

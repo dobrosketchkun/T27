@@ -68,12 +68,42 @@ func stops_bullet(line, z) -> word {
 
 // Trace independently of the last paint. A preceding move or door use
 // can still be waiting for a redraw when the fire key arrives.
+var actor_list[8192]
+var actor_count = 0
+var actor_map = -1
+var actor_west = 0 var actor_east = 0
+var actor_south = 0 var actor_north = 0
+
+func invalidate_positions() {
+    actor_map = -1 cached_things = -1
+}
+
+// Keep the full 1024-unit flight in the box even for the first short
+// missile step. Allow a shotgun fan to reuse it across all seven pellets.
+func prepare_actors(sx, sy, fx, fy, reach) {
+    let x = sx + fx * reach / 1024 let y = sy + fy * reach / 1024
+    if actor_map == thing_count && sx >= actor_west && sx <= actor_east &&
+       sy >= actor_south && sy <= actor_north &&
+       x >= actor_west && x <= actor_east && y >= actor_south && y <= actor_north { return }
+    actor_map = thing_count
+    actor_west = sx - 272 actor_east = sx + 272
+    actor_south = sy - 272 actor_north = sy + 272
+    if fx < 0 { actor_west = actor_west + fx } else { actor_east = actor_east + fx }
+    if fy < 0 { actor_south = actor_south + fy } else { actor_north = actor_north + fy }
+    // Include the mastermind radius (128) plus rounding of the direction,
+    // projected distance and side. Only positions are cached, never HP.
+    actor_count = things_in_box(actor_list, actor_west - 144, actor_east + 144,
+                               actor_south - 144, actor_north + 144)
+}
+
 var shot_depth = 0
 func trace_actor(sx, sy, fx, fy, z, reach) -> word {
     var nearest = reach + 1
     var target = -1
-    var i = 0
-    while i < thing_count {
+    prepare_actors(sx, sy, fx, fy, reach)
+    var j = 0
+    while j < actor_count {
+        let i = actor_list[j]
         if monster_hp[i] > 0 {
             let x = thing_x[i] - sx let y = thing_y[i] - sy
             let depth_at = (fx * x + fy * y) / 1024
@@ -88,7 +118,7 @@ func trace_actor(sx, sy, fx, fy, z, reach) -> word {
                 }
             }
         }
-        i = i + 1
+        j = j + 1
     }
     shot_depth = nearest
     return target

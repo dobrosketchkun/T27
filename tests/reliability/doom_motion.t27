@@ -1076,6 +1076,21 @@ func check_locality() {
     camera_x = -2048
     nearby_edges() nearby_things()
     if nearby_count || close_count { fail("stale teleport candidates") }
+
+    thing_kind[0] = 7 monster_hp[0] = 100 monster_hp[1] = 100
+    thing_x[0] = 1024 thing_y[0] = 128
+    thing_x[1] = 512 thing_y[1] = 2048
+    invalidate_positions()
+    let eye = floor_z[0] + 41
+    if trace_actor(0, 0, 1024, 0, eye, 1024) != 0 || actor_count != 1 { fail("far boss") }
+    monster_hp[0] = 0
+    if trace_actor(0, 0, 1024, 0, eye, 1024) >= 0 { fail("cached corpse") }
+    thing_y[1] = 0
+    invalidate_positions()
+    if trace_actor(256, 0, 1024, 0, eye, 256) != 1 { fail("moving target") }
+    thing_y[1] = 2048
+    invalidate_positions()
+    if trace_actor(512, 1024, 0, 1024, eye, 1024) != 1 { fail("turned shot") }
 }
 
 func main() {
