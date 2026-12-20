@@ -237,6 +237,11 @@ func supporting_floor(ground, foot) -> word {
 
 func player_command(forward, side, turn) -> word {
     let old_eye = eye_offset
+    player_thrust(forward, side, turn)
+    return move_body(forward, side, turn, old_eye)
+}
+
+func player_thrust(forward, side, turn) {
     if fall_speed == 0 { recover_eye() }
     if turn { turn_mouse(turn) }
     if fall_speed == 0 && (forward || side) {
@@ -247,6 +252,11 @@ func player_command(forward, side, turn) -> word {
         velocity_x = velocity_x + divide(fine_sine[a * 8 + 2048] * forward, 32) + divide(fine_sine[b * 8 + 2048] * side, 32)
         velocity_y = velocity_y + divide(fine_sine[a * 8] * forward, 32) + divide(fine_sine[b * 8] * side, 32)
     }
+}
+
+// The player thinker applies thrust, changes weapons and uses lines.
+// P_XYMovement runs later, when the player mobj gets its turn.
+func move_body(forward, side, turn, old_eye) -> word {
     velocity_x = clipped(velocity_x, -1966080, 1966080)
     velocity_y = clipped(velocity_y, -1966080, 1966080)
     let x = camera_x let y = camera_y

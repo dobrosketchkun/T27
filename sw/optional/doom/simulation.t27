@@ -16,6 +16,19 @@ func begin_frame() {
     bolts_changed = 0 actors_changed = 0 hands_changed = 0 shot_fired = 0
 }
 
+func weapon_tick(stamp, fired) {
+    var weapon_change = fired
+    let switching = hand_step
+    if fired == 0 && live_view() { weapon_change = advance_weapon(stamp) }
+    if (firing || mouse_fire) && weapon_change && weapon_stage == 0 && hand_step == 0 && health > 0 {
+        refiring = switching == 0
+        if dispatch_key(106) == 2 { fired = 1 }
+        refiring = 0
+    }
+    if weapon_change { hands_changed = 1 }
+    if fired { shot_fired = 1 }
+}
+
 func advance_world(stamp, fired) -> word {
     var changed = 0
     if message_due && stamp >= message_due {
@@ -34,14 +47,7 @@ func advance_world(stamp, fired) -> word {
     if game_mode { schedule_powers(stamp) }
     if door_due && advance_doors(stamp, 0) { changed = 1 }
     if floor_due && advance_floors(stamp) { changed = 1 }
-    var weapon_change = fired
-    let switching = hand_step
-    if fired == 0 && live_view() { weapon_change = advance_weapon(stamp) }
-    if (firing || mouse_fire) && weapon_change && weapon_stage == 0 && hand_step == 0 && health > 0 {
-        refiring = switching == 0
-        if dispatch_key(106) == 2 { fired = 1 }
-        refiring = 0
-    }
+    if simulation_stamp == 0 { weapon_tick(stamp, fired) }
     enemy_flight = 0
     if round_count && stamp >= round_due { advance_rounds(stamp) bolts_changed = 1 }
     if fog_due && stamp >= fog_due { advance_fog(stamp) bolts_changed = 1 }
@@ -61,8 +67,6 @@ func advance_world(stamp, fired) -> word {
     if update_hazard(ground, stamp) { changed = 1 }
     if game_mode && menu_page == 0 && feedback(stamp) { changed = 1 }
     if enemy_change { actors_changed = 1 }
-    if weapon_change { hands_changed = 1 }
-    if fired { shot_fired = 1 }
     if simulation_stamp {
         if enemy_due == 0 { schedule_enemies(stamp) }
         if bolt_count && (enemy_flight || bolt_due == 0) { bolt_due = stamp + 120 }

@@ -116,11 +116,14 @@ func advance_demo_clock() {
 }
 
 func apply_demo_command(p) -> word {
-    let moved = player_command(signed_byte(@p), signed_byte(@(p + 3)), signed_byte(@(p + 6)) * 4)
-    if menu_page { return -1 }
-    let buttons = @(p + 9)
-    if buttons >= 128 { return moved }
-    var result = moved
+    return apply_command(signed_byte(@p), signed_byte(@(p + 3)), signed_byte(@(p + 6)) * 4, @(p + 9))
+}
+
+func apply_command(forward, side, turn, buttons) -> word {
+    let old_eye = eye_offset
+    player_thrust(forward, side, turn)
+    if buttons >= 128 { buttons = 0 }
+    var result = 0
     if modulo(divide(buttons, 4), 2) {
         if select_weapon(1 + modulo(divide(buttons, 8), 8)) { result = 1 }
     }
@@ -129,6 +132,10 @@ func apply_demo_command(p) -> word {
     demo_use = use
     if menu_page { return -1 }
     firing = modulo(buttons, 2)
-    if firing && weapon_stage == 0 && dispatch_key(106) == 2 { return 2 }
-    return result
+    if firing && weapon_stage == 0 && dispatch_key(106) == 2 { result = 2 }
+    if simulation_stamp { weapon_tick(simulation_stamp, result == 2) }
+    let moved = move_body(forward, side, turn, old_eye)
+    if menu_page { return -1 }
+    if result { return result }
+    return moved
 }

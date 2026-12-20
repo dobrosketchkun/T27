@@ -134,6 +134,16 @@ func main() {
     }
     if command_tic() >= 0 || ammo[0] != bullets_left || game_index != random_index ||
        weapon_stage != stage || weapon_due - clock_start != wait { fail("world timing") }
+    // E2M2: linedef 1446 lowers the crate in sector 196, exposing
+    // the shotgun at (480, 4192). Keep enemies and weapon states live.
+    if start_demo(2) == 0 { fail("crate demo") }
+    while n < 315 {
+        n = n + 1
+        if command_tic() < 0 { fail("crate playback") }
+        if n == 209 && (edge_action[1446] != 102 || floor_z[196] != 64) { fail("crate before use") }
+        if n == 210 && (edge_action[1446] || floor_motion[196] == 0) { fail("crate switch") }
+    }
+    if floor_z[196] || equipped != 3 || weapons[0] == 0 { fail("crate pickup") }
     close(wad_fd)
     puts("demo passed\n") exit(0)
 }
