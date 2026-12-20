@@ -158,18 +158,22 @@ func enemy_clear(i, x, y, foot) -> word {
     if base > foot + 24 || base < foot - 24 || ceiling_z[dest] - base < 56 { return 0 }
     let dx = x - camera_x let dy = y - camera_y
     if dx * dx + dy * dy < (radius + 16) * (radius + 16) { return 0 }
-    var j = 0
-    while j < edge_count {
-        let a = edge_a[j] let b = edge_b[j]
+    // Sight and pursuit usually cross the same sector. Reuse the ray
+    // bounds only if they enclose the whole collision square.
+    prepare_ray(x - radius, y - radius, x + radius, y + radius)
+    var n = 0
+    while n < shot_count {
+        let line = shot_edges[n]
+        let a = edge_a[line] let b = edge_b[line]
         if (vx[a] >= x - radius || vx[b] >= x - radius) &&
            (vx[a] <= x + radius || vx[b] <= x + radius) &&
            (vy[a] >= y - radius || vy[b] >= y - radius) &&
            (vy[a] <= y + radius || vy[b] <= y + radius) &&
-           (blocked_edge(j, foot) || modulo(divide(edge_flags[j], 2), 2)) &&
-           near_edge(j, x, y, radius) { return 0 }
-        j = j + 1
+           (blocked_edge(line, foot) || modulo(divide(edge_flags[line], 2), 2)) &&
+           near_edge(line, x, y, radius) { return 0 }
+        n = n + 1
     }
-    j = 0
+    var j = 0
     while j < thing_count {
         let ox = thing_x[j] - x let oy = thing_y[j] - y
         if j != i && monster_hp[j] >= 0 && ox * ox + oy * oy < 160 * 160 {
@@ -186,8 +190,10 @@ func enemy_clear(i, x, y, foot) -> word {
 func enemy_position(i, x, y) -> word {
     if enemy_clear(i, x, y, floor_z[thing_sector[i]]) == 0 { return 0 }
     let sx = thing_x[i] let sy = thing_y[i]
-    var j = 0
-    while j < edge_count {
+    prepare_ray(sx, sy, x, y)
+    var n = 0
+    while n < shot_count {
+        let j = shot_edges[n]
         let action = edge_action[j]
         if (action == 39 || action == 97 || action == 125 || action == 126) &&
            ray_distance(j, sx, sy, x - sx, y - sy) > 0 {
@@ -199,8 +205,16 @@ func enemy_position(i, x, y) -> word {
                 invalidate_positions()
                 return 2
             }
+            // A blocked remote landing can replace the shared line list.
+            // Resume after this linedef in the original map order.
+            if marker >= 0 {
+                prepare_ray(sx, sy, x, y)
+                n = 0
+                while n < shot_count && shot_edges[n] <= j { n = n + 1 }
+                continue
+            }
         }
-        j = j + 1
+        n = n + 1
     }
     thing_x[i] = x thing_y[i] = y thing_sector[i] = sector_at(x, y)
     invalidate_positions()
