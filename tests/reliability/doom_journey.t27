@@ -220,11 +220,11 @@ func main() {
     key_event(50, 0, 0)
     go(-120, -1612, 0, 1)
     var wait = 0
-    while wait < 225 { step_cmd(0, 0, 0, 1) wait = wait + 1 }
+    while wait < 310 { step_cmd(0, 0, 0, 1) wait = wait + 1 }
     key_event(51, 0, 0)
     go(148, -1612, 0, 1)
-    // Detour for the medikit before opening the exit door.
-    go(300, -1600, 0, 1)
+    // Detour for shells and the medikit before opening the exit door.
+    go(256, -1728, 0, 1)
     go(448, -1792, 0, 1)
     go(532, -1600, 0, 1)
     go(560, -1600, 0, 0)

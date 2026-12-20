@@ -133,10 +133,16 @@ func main() {
     enemy_sight(0)
     if rival[0] || threshold[0] { fail("dead opponent") }
     shooter(3001)
+    // A small offset falls between the old 1/1024 bearing steps.
+    thing_x[0] = player_x + 2
+    invalidate_positions()
     monster_attack(0)
     if round_count != 1 || round_owner[0] != 0 || round_patch(0) == 0 { fail("imp shot") }
+    let bearing = round_angle[0]
+    if bearing <= 6128 || bearing >= 6136 { fail("fine missile bearing") }
     thing_count = records_count
     save_checkpoint() load_checkpoint()
+    if round_angle[0] != bearing { fail("missile bearing") }
     if round_count != 1 || round_owner[0] != 0 || round_kind[0] != 3001 { fail("owner save") }
     // Restore the synthetic actor after load_map rebuilds the map list.
     thing_count = 1 invalidate_positions()

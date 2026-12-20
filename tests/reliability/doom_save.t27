@@ -104,6 +104,9 @@ func main() {
                     fail("saved guard death")
                 }
                 if round_count != 1 || round_kind[0] != 6 || round_slope[0] != -1024 { fail("missile restore") }
+                if (j < 5 && round_angle[0] != 2048) || (j == 5 && round_angle[0] != 256) {
+                    fail("missile angle units")
+                }
                 if game_index != 187 || loose_count != 1 || thing_kind[thing_count] != 2007 { fail("slot extras") }
                 if health != 90 + j || fine_angle != j - 3 || saved_seconds < 47 ||
                    passed_secret == 0 || current_map != 0 { fail("slot payload") }

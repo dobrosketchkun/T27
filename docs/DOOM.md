@@ -231,7 +231,8 @@ Enter. In the viewer use K to save
 and L to restore, including after death or changing maps. A save keeps
 the player, inventory, remaining power-up time, actors, pickups,
 switches, moving sectors, map exploration, secrets and enemy projectiles
-in flight. Version 13 adds flying monster height and climb state.
+in flight. Version 14 keeps all 8,192 missile bearings. Earlier files
+convert their 1,024 directions when loaded. Version 13 adds flying monster height and climb state.
 Version 12 added monster recoil. Version 11 keeps the randomized initial animation phases.
 Version 10 preserves eye height and recovery speed during a stair
 step or a hard landing. Version 9 also stores active monsters in decision order, with

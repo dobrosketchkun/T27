@@ -9,6 +9,7 @@ var round_owner[MAX_ROUNDS]
 var round_x[MAX_ROUNDS]
 var round_y[MAX_ROUNDS]
 var round_z[MAX_ROUNDS]
+// Fine-angle table index for every missile, including player shots.
 var round_angle[MAX_ROUNDS]
 var round_slope[MAX_ROUNDS]
 var round_age[MAX_ROUNDS]
@@ -88,7 +89,7 @@ func enemy_missile(actor) {
         let first = play_random()
         direction = direction + (first - play_random()) * 1048576
     }
-    let angle = modulo(direction / 4194304, 1024)
+    let angle = modulo(divide(direction, 524288), 8192)
     let i = add_round(kind, thing_x[actor], thing_y[actor], base + 32, angle, slope)
     if i < 0 { return }
     round_owner[i] = actor
@@ -157,7 +158,7 @@ func round_step(i) -> word {
     if round_kind[i] == 5 || round_kind[i] == 16 { radius = 11 }
     if round_kind[i] >= 3001 { radius = 6 }
     if movement_ready == 0 { load_movement() }
-    let a = modulo(round_angle[i], 1024) * 8
+    let a = round_angle[i]
     let nx = round_x[i] + speed * fine_sine[a + 2048] / 128
     let ny = round_y[i] + speed * fine_sine[a] / 128
     let nz = round_z[i] + speed * round_slope[i] / 128
@@ -211,7 +212,7 @@ func fire_round() {
         }
     }
     play_random() // P_SpawnMobj lastlook
-    let i = add_round(equipped, camera_x, camera_y, base + 32, aim, bullet_pitch)
+    let i = add_round(equipped, camera_x, camera_y, base + 32, modulo(aim * 8, 8192), bullet_pitch)
     if i < 0 { return }
     if equipped == 5 { ammo[2] = ammo[2] - 1 sound("DSRLAUNC") }
     else if equipped == 6 { ammo[3] = ammo[3] - 1 sound("DSPLASMA") }
@@ -227,7 +228,7 @@ func tick_round(i) -> word {
     if round_hit[i] {
         if kind == 5 || throws_bolt(kind) { return age >= 18 }
         if kind == 6 { return age >= 20 }
-        if age == 16 { bfg_spray(round_angle[i]) }
+        if age == 16 { bfg_spray(divide(round_angle[i], 8)) }
         return age >= 48
     }
     if round_step(i) { return 1 }
@@ -273,5 +274,5 @@ func round_patch(i) -> word {
     if kind == 6 { return rotated_patch("PLSSA", modulo(divide(age, 6), 2), 48) }
     if kind == 7 { return rotated_patch("BFS1A", modulo(divide(age, 4), 2), 48) }
     let view = bearing(camera_x - round_x[i] / 1024, camera_y - round_y[i] / 1024)
-    return rotated_patch("MISLA", 0, 49 + modulo(view - round_angle[i] / 128, 8))
+    return rotated_patch("MISLA", 0, 49 + modulo(view - round_angle[i] / 1024, 8))
 }
