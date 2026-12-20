@@ -7,10 +7,11 @@ var sight_stack[MAX_LEAVES]
 var sight_tested[MAX_EDGES]
 var sight_pass = 0
 var look_due = 0
-var look_pending = 0
+var look_tic = 0
+var heard_shot[8192]
 
 func load_reject(base) {
-    reject_size = 0 look_due = 0 look_pending = 0
+    reject_size = 0 look_due = 0 look_tic = 0
     if game_mode == 0 || named(base + 9, "REJECT") == 0 { return }
     let size = divide(sector_count * sector_count + 7, 8)
     if lump_size(base + 9) < size { return }
@@ -85,14 +86,38 @@ func facing_player(i) -> word {
     return approx_distance(dx, dy) <= 64
 }
 
-func look_for_player() {
-    let now = ticks()
-    if look_due && now < look_due { look_pending = 1 return }
-    look_pending = 0 look_due = now + 286
+// A_Look is entered at the end of each ten-tic standing state. Keep
+// map order within a tic and the randomized first deadline per monster.
+func check_observers(tic) {
     var i = 0
-    while i < thing_count {
+    while i < thing_count && alert_count < MAX_ALERT {
         if monster_hp[i] > 0 && thing_kind[i] != 2035 && alerted[i] == 0 &&
-           facing_player(i) && sees_player(i) { wake_monster(i) }
+           modulo(tic + spawn_phase[i], 10) == 0 {
+            if (heard_shot[i] && (ambush[i] == 0 || sees_player(i))) ||
+               (facing_player(i) && sees_player(i)) {
+                let delayed = reaction_until[i]
+                wake_monster(i)
+                heard_shot[i] = 0
+                if delayed == 0 && alerted[i] { actor_delay(alert_count - 1, 0) }
+            }
+        }
         i = i + 1
     }
+}
+
+func look_through(tic) {
+    // No new position history is available during a long redraw. Check
+    // each idle actor at most once against the current world.
+    if tic > look_tic + 10 { look_tic = tic - 10 }
+    while look_tic < tic {
+        look_tic = look_tic + 1
+        check_observers(look_tic)
+    }
+    look_due = clock_start + divide((look_tic + 1) * 1000 + 34, 35)
+}
+
+func look_for_player() {
+    let now = ticks()
+    if look_due && now < look_due { return }
+    look_through(level_tic(now))
 }

@@ -308,7 +308,8 @@ when behind the player. [Sight](https://github.com/id-Software/DOOM/blob/master/
 uses the WAD's REJECT matrix and BSP to test visibility through openings.
 [Gunfire](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/p_enemy.c)
 can cross one sound-blocking line along an open path. Closed doors stop
-sound. Ambush monsters require sight before reacting to gunfire.
+sound. Each idle monster checks for the player and remembered gunfire on
+its own ten-tic cycle. Ambush monsters require sight before reacting to gunfire.
 The developer viewer retains four alert slots and a 768-unit range
 for its route replays. Leaving first person in the viewer clears active alerts.
 

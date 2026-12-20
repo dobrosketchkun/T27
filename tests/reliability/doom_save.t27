@@ -44,7 +44,7 @@ func main() {
             alert_wait[0] = 78 alert_wait[1] = 310
             enemy_state[first] = 2 enemy_pose[first] = 4 aiming[0] = 1
             after_shot[first] = 1 chase_dir[first] = 6 chase_left[first] = 5
-            spawn_phase[first] = 8 stride_phase[first] = 7 chase_fx[first] = -8831 chase_fy[first] = 172
+            heard_shot[first] = 1 spawn_phase[first] = 8 stride_phase[first] = 7 chase_fx[first] = -8831 chase_fy[first] = 172
             var n = 0
             while n < 6 {
                 slot_number = n
@@ -90,7 +90,7 @@ func main() {
                        threshold[actor] != 64 || enemy_state[actor] != 2 || enemy_pose[actor] != 4 ||
                        attacker != actor || alert_wait[0] != 78 || alert_wait[1] != 310 ||
                        chase_dir[actor] != 6 || chase_left[actor] != 5 || chase_fx[actor] != -8831 ||
-                       spawn_phase[actor] != 8 || stride_phase[actor] != 7 || chase_fy[actor] != 172 || after_shot[actor] != 1 { fail("saved opponent") }
+                       heard_shot[actor] != 1 || spawn_phase[actor] != 8 || stride_phase[actor] != 7 || chase_fy[actor] != 172 || after_shot[actor] != 1 { fail("saved opponent") }
                 }
                 if j == 0 && powers[SUIT] != 1435 { fail("old power seconds") }
                 if j && powers[SUIT] != 1453 { fail("saved power tics") }

@@ -127,7 +127,7 @@ func main() {
         let running = view_mode == 3 && enemies_enabled() && animated
         if running { delay = animation_delay(ticks()) }
         if view_mode == 3 && enemies_enabled() && surface_due { delay = clipped(surface_due - ticks(), 1, delay) }
-        if enemies_enabled() && look_pending { delay = clipped(look_due - ticks(), 1, delay) }
+        if enemies_enabled() && look_due { delay = clipped(look_due - ticks(), 1, delay) }
         if enemies_enabled() && alert_count { delay = clipped(enemy_due - ticks(), 1, delay) }
         if enemies_enabled() && bolt_count { delay = clipped(bolt_due - ticks(), 1, delay) }
         if next_button {
@@ -239,7 +239,7 @@ func main() {
             enemy_flight = 1 bolt_change = 1
         }
         var enemy_change = 0
-        if enemies_enabled() && look_pending && stamp >= look_due { look_for_player() }
+        if enemies_enabled() && look_due && stamp >= look_due { look_for_player() }
         if enemies_enabled() == 0 { reset_enemies() }
         else if alert_count && stamp >= enemy_due { enemy_change = advance_enemies(stamp) }
         if voice_count { update_positions(stamp) }

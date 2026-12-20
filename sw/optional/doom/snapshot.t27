@@ -122,13 +122,15 @@ func snapshot_level() {
     snapshot_words(thing_x, thing_count)
     snapshot_words(thing_y, thing_count)
     if game_mode {
-        // Version 11 packs the pose offset above a signed map angle.
+        // Version 11 packs the pose offset and heard shot above a signed map angle.
         // Older slots use only the signed low part and start in phase.
         var t = 0
         while t < thing_count {
-            let angle_code = snapshot_value(thing_angle[t] + 2048 * spawn_phase[t])
+            let angle_code = snapshot_value(thing_angle[t] + 2048 * (spawn_phase[t] + 16 * heard_shot[t]))
             if restoring {
-                spawn_phase[t] = clipped(divide(angle_code + 1024, 2048), 0, 13)
+                let flags = divide(angle_code + 1024, 2048)
+                heard_shot[t] = flags >= 16
+                spawn_phase[t] = clipped(modulo(flags, 16), 0, 13)
                 thing_angle[t] = modulo(angle_code + 1024, 2048) - 1024
             }
             t = t + 1
@@ -482,6 +484,7 @@ func load_checkpoint() {
         i = i + 1
     }
     clock_start = ticks()
+    if game_mode { look_tic = divide(saved_elapsed * 35, 1000) }
     if moving_count { schedule_floor(clock_start) }
     if door_count { schedule_door(clock_start) }
     view_mode = 3 textured = 1

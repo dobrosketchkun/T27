@@ -178,7 +178,7 @@ func collect_things(count) {
             if no_monsters && monster_hp[slot] && kind != 2035 {
                 thing_kind[slot] = 0 monster_hp[slot] = 0
             }
-            spawn_phase[slot] = 0
+            spawn_phase[slot] = 0 heard_shot[slot] = 0
             if game_mode && thing_kind[slot] {
                 play_random()
                 let tics = spawn_tics(kind)
