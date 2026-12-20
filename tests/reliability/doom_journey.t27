@@ -2,6 +2,21 @@
 // inventory, monster or map edits. Each input runs a complete 35 Hz tic.
 var played_tics = 0
 func step_cmd(forward, side, angle, buttons) {
+    // In the refinery, turn toward the closest visible attacker.
+    // Turning is still limited to the running keyboard rate.
+    if current_map == 2 && buttons == 1 {
+        var near = 640 * 640
+        var n = 0
+        while n < alert_count {
+            let i = alert_id[n]
+            let d = distance_squared(i)
+            if monster_hp[i] > 0 && d < near && sees_player(i) {
+                near = d
+                angle = point_angle(thing_x[i] - camera_x, thing_y[i] - camera_y)
+            }
+            n = n + 1
+        }
+    }
     let turn = modulo(angle - heading * 64 - fine_angle + 512, 1024) - 512
     held_mods = 1
     held_keys[0] = forward > 0 held_keys[KEY_UP - KEY_DOWN] = forward < 0
@@ -131,6 +146,93 @@ func main() {
     go(-288, 2320, 0, 0)
     press_door(0)
     continue_to("E1M3")
+    // West passage, then the switch that raises the island.
+    go(-1472, -3216, 256, 1)
+    press_door(256)
+    go(-1472, -3088, 256, 1)
+    go(-1920, -3088, 512, 1)
+    go(-1920, -2608, 256, 1)
+    go(-1856, -2608, 0, 1)
+    go(-1664, -2560, 0, 1)
+    go(-1872, -2560, 512, 1)
+    go(-1888, -2552, 256, 1)
+    press_door(256)
+    go(-1888, -2392, 256, 1)
+    go(-1856, -2392, 0, 1)
+    go(-1856, -2104, 256, 1)
+    go(-1824, -2104, 0, 1)
+    go(-1872, -2104, 512, 1)
+    go(-1872, -1656, 256, 1)
+    press_door(256)
+    go(-1880, -1540, 256, 1)
+    go(-1824, -1528, 256, 1)
+    go(-1824, -992, 256, 1)
+    go(-1760, -992, 0, 1)
+    go(-1824, -792, 256, 1)
+    go(-1376, -792, 0, 1)
+    press_door(0)
+    // Cross to the blue card and double back through the corridor.
+    go(-1104, -768, 0, 1)
+    go(-864, -792, 0, 1)
+    go(-608, -792, 0, 1)
+    go(-608, -664, 256, 1)
+    go(-448, -664, 0, 1)
+    go(-416, -664, 0, 1)
+    go(-416, -376, 256, 1)
+    go(-160, -376, 0, 1)
+    go(-272, -528, 768, 1)
+    go(-160, -856, 768, 1)
+    go(-160, -376, 768, 1)
+    go(-416, -376, 0, 1)
+    go(-416, -664, 256, 1)
+    go(-608, -664, 0, 1)
+    go(-608, -792, 256, 1)
+    go(-1824, -792, 0, 1)
+    go(-1824, -1528, 256, 1)
+    go(-1888, -1528, 0, 1)
+    go(-1888, -2008, 256, 1)
+    go(-1856, -2008, 0, 1)
+    go(-1856, -2392, 256, 1)
+    go(-1888, -2392, 512, 1)
+    // Return to the entrance hall and unlock the east door.
+    press_door(768)
+    go(-1888, -2616, 768, 1)
+    go(-1920, -2616, 512, 1)
+    go(-1920, -3096, 256, 1)
+    go(-1504, -2976, 0, 1)
+    go(-1504, -3096, 0, 1)
+    go(-1088, -3096, 0, 1)
+    go(-1088, -2520, 256, 1)
+    go(-1344, -2528, 512, 1)
+    go(-1184, -2520, 0, 1)
+    go(-1184, -2424, 256, 1)
+    press_door(256)
+    go(-1184, -2200, 256, 1)
+    go(-704, -2200, 0, 1)
+    go(-704, -1880, 256, 1)
+    go(-704, -1720, 256, 1)
+    go(-680, -1720, 0, 1)
+    go(-680, -1688, 256, 1)
+    go(-488, -1688, 0, 1)
+    go(-488, -1624, 256, 1)
+    // Switch to the pistol and fight while the staircase rises.
+    go(-460, -1612, 64, 1)
+    key_event(50, 0, 0)
+    go(-120, -1612, 0, 1)
+    var wait = 0
+    while wait < 225 { step_cmd(0, 0, 0, 1) wait = wait + 1 }
+    key_event(51, 0, 0)
+    go(148, -1612, 0, 1)
+    // Detour for the medikit before opening the exit door.
+    go(300, -1600, 0, 1)
+    go(448, -1792, 0, 1)
+    go(532, -1600, 0, 1)
+    go(560, -1600, 0, 0)
+    press_door(0)
+    go(692, -1600, 0, 0)
+    go(692, -1740, 768, 0)
+    press_door(768)
+    continue_to("E1M4")
     close(wad_fd)
     puts("journey passed\n")
     exit(0)

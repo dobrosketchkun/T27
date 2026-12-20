@@ -736,6 +736,11 @@ pistol, moves, turns, uses, saves, advances live enemy turns and
 projectiles, then restores and redraws. The longer navigation tests
 below cover the exits separately.
 
+The headless part of `--live` plays through Hangar, Nuclear Plant and
+Toxin Refinery on Hurt Me Plenty. It uses steering, attack and Use inputs
+with enemies, doors and floor motion running on the command clock. Each
+intermission checks that health and ammunition carry over to the next map.
+
 The desktop `--live` check finishes E1M1 twice with enemies and hazards
 active. Waiting under fire inside the first door must cost health while
 still allowing the player to reach E1M2 with the starting ammo.

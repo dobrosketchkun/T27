@@ -359,8 +359,9 @@ def run_fixture(rom, disk, label, extra=(), *, argument=None):
     command = f"{label} {argument}" if argument else label
     fixture = disk.with_name(f"{label}.timg")
     fixture.write_bytes(mkimage.install(disk.read_bytes(), label, program, True))
+    limit = "2000000000" if label == "journey" else "1000000000"
     result = subprocess.run([str(do.FAST_CLI), "--rom", str(rom), "--disk", str(fixture),
-                             "--max-steps", "1000000000", "--stats"], capture_output=True,
+                             "--max-steps", limit, "--stats"], capture_output=True,
                             input=f" {command}\n exit\n".encode(), timeout=300, check=True)
     (do.BUILD / f"{command.replace(' ', '-')}-cli.log").write_bytes(result.stdout + result.stderr)
     assert f"{label} passed".encode() in result.stdout.splitlines(), result.stdout
