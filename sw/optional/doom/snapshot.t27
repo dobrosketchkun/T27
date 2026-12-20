@@ -73,9 +73,20 @@ func snapshot_level() {
             j = j + 1
         }
     }
+    if restoring == 0 && death_count {
+        let stamp35 = ticks() * 35
+        var k = 0
+        while k < death_count {
+            let actor = death_id[k]
+            let left = clipped(death_at[actor] - stamp35, 1, 30000)
+            let death_code = death_frame[actor] * 100000 + left
+            @(health_words + actor * 3) = monster_hp[actor] * 10000000 - death_code
+            k = k + 1
+        }
+    }
     snapshot_words(dropped, thing_count)
     if restoring {
-        clear_barrels()
+        clear_barrels() clear_deaths()
         let stamp = ticks()
         // Older checkpoints stored intact barrels as scenery with zero HP.
         // Damaged and exploded barrels already have nonzero health values.
@@ -88,6 +99,14 @@ func snapshot_level() {
                     let wait = modulo(code, 1000)
                     if wait > 0 && wait <= 286 { queue_barrel(i, divide(code, 1000), stamp + wait) }
                     monster_hp[i] = -1
+                }
+            } else if game_mode && monster_hp[i] < -10000000 {
+                let state = 0 - monster_hp[i]
+                let frame = modulo(divide(state, 100000), 100)
+                let remaining = modulo(state, 100000)
+                monster_hp[i] = 0 - clipped(divide(state, 10000000), 1, 2)
+                if frame >= 5 && frame <= 19 && remaining <= 30000 {
+                    queue_death(i, frame, stamp * 35 + remaining)
                 }
             }
             i = i + 1

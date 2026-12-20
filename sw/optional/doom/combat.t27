@@ -9,6 +9,7 @@ var fall_count = 0
 var fall_ids[8192]
 
 func is_falling(i) -> word {
+    if game_mode { return death_frame[i] != 0 }
     var j = 0
     while j < fall_count {
         if fall_ids[j] == i { return 1 }
@@ -354,6 +355,7 @@ func strike_actor(target, damage, source) {
     }
     if weapon_result != 3 { weapon_result = 2 }
     if monster_hp[target] <= 0 {
+        let remaining = monster_hp[target]
         monster_hp[target] = -1
         if thing_kind[target] == 9 { dropped[target] = 2001 }
         if thing_kind[target] == 3004 { dropped[target] = 2007 }
@@ -362,7 +364,7 @@ func strike_actor(target, damage, source) {
             queue_barrel(target, 1, ticks() + 143)
             return
         }
-        wait_for_corpse(target)
+        if game_mode { begin_death(target, remaining) weapon_result = 3 return }
         fall_ids[fall_count] = target
         fall_count = fall_count + 1
         weapon_result = 3

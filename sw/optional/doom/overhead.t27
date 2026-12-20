@@ -189,11 +189,7 @@ func map_key(key) -> word {
             else { old_zoom = zoom fit_map() map_follow = 0 }
             return 1
         }
-        if map_follow && key <= KEY_UP && key >= KEY_RIGHT {
-            let changed = camera_key(key)
-            if pending_exit { follow_exit() }
-            return changed
-        }
+        if map_follow && key <= KEY_UP && key >= KEY_RIGHT { return 0 }
     }
     let step = 1 + divide(48 * 65536, scale * zoom)
     if key == KEY_UP { centre_y = centre_y + step return 1 }

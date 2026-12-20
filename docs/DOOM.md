@@ -89,7 +89,8 @@ together to fit the window at the original 320 by 200 pixel ratio.
 In the automap,
 F toggles follow mode, G toggles the grid, M marks a spot, C clears marks,
 0 toggles the overview and minus / equals change zoom. Turn follow off to
-pan with the arrows.
+pan with the arrows or WASD. In follow mode the same keys move the player.
+Combat, mouse movement, weapons and hazards continue with the map open.
 
 F1 opens help, F2 saves, F3 loads and F4 opens sound volume. F5 toggles
 detail. F6 and F9 quicksave and quickload using the last selected slot.
@@ -236,6 +237,11 @@ of sight. Chained barrels run their own timers. The cyberdemon and
 spider mastermind are immune to the barrel blast. Saves preserve an
 explosion in progress.
 
+Death animations in the game run on their own timers and resume across
+saves. Heavy damage can trigger the alternate death sequence for troopers,
+shotgunners and imps. Lost souls disappear at the end of their sequence.
+A boss triggers its level action on reaching its final death state.
+
 Dead monsters immediately stop blocking shots and movement. Shotgunners
 leave a shotgun with four shells. Troopers leave five bullets. Walk over
 a drop to take it. Picking it up leaves the corpse in place.
@@ -249,7 +255,7 @@ uses the WAD's REJECT matrix and BSP to test visibility through openings.
 can cross one sound-blocking line along an open path. Closed doors stop
 sound. Ambush monsters require sight before reacting to gunfire.
 The developer viewer retains four alert slots and a 768-unit range
-for its route replays. Leaving first person clears active alerts.
+for its route replays. Leaving first person in the viewer clears active alerts.
 
 The player uses [monster attack sequences](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/info.c)
 and [attack rules](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/p_enemy.c).

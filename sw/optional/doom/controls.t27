@@ -39,10 +39,10 @@ func handle_key(key) -> word {
     if key == 112 { view_mode = 1 return 1 }
     if key == 116 { view_mode = 2 return 1 }
     if key == 118 { view_mode = 3 return 1 }
-    if view_mode == 3 && textured && key >= 49 && key <= 55 {
+    if live_view() && key >= 49 && key <= 55 {
         return select_weapon(key - 48)
     }
-    if key == 106 && view_mode == 3 && textured {
+    if key == 106 && live_view() {
         if fire_weapon() {
             if weapon_stage && game_mode == 0 {
                 weapon_sound()
@@ -59,7 +59,7 @@ func handle_key(key) -> word {
         return 1
     }
     if key == 120 { view_mode = 3 textured = 1 - textured return 1 }
-    if view_mode == 3 {
+    if view_mode == 3 || (game_mode && key == 32) {
         let moved = camera_key(key)
         if pending_exit { follow_exit() return 1 }
         return moved

@@ -763,7 +763,9 @@ def check_app(raw, exit_checkpoint):
     pal = directory["PLAYPAL"]
     colours = list(struct.iter_unpack("BBB", raw[pal:pal + 768]))
 
-    def expect(shot, name, x, y, large=False):
+    def expect(shot, name, x, y, large=False, palettes=None):
+        if palettes is None:
+            palettes = [colours]
         pos = directory[name]
         width, _, left, top = struct.unpack_from("<HHhh", raw, pos)
         with Image.open(shot) as frame:
@@ -778,14 +780,20 @@ def check_app(raw, exit_checkpoint):
                         if large:
                             px = 138 + ((px - 52) * 1004 + 639) // 640
                             py = 88 + ((py - 132) * 628 + 399) // 400
-                        assert pixels[px, py] == colours[value], (shot, name, px, py)
+                        if len(palettes) > 1:
+                            palettes[:] = [p for p in palettes if pixels[px, py] == p[value]]
+                        assert palettes and pixels[px, py] == palettes[0][value], (shot, name, px, py)
                     index += size + 4
         print("ok", shot.stem, name, flush=True)
 
     expect(boot("title", "", 580), "TITLEPIC", 0, 0)
     demo = boot("demo", "\0" * 1000 + "\x1b", 1900)
-    expect(demo, "M_NGAME", 97, 64)
-    expect(demo, "STTPRCNT", 90, 171)
+    # Interrupting playback can freeze a damage or pickup flash. Require
+    # a single matching IWAD palette across both the menu and status bar.
+    demo_palettes = [list(struct.iter_unpack("BBB", raw[p:p + 768]))
+                     for p in range(pal, pal + 14 * 768, 768)]
+    expect(demo, "M_NGAME", 97, 64, palettes=demo_palettes)
+    expect(demo, "STTPRCNT", 90, 171, palettes=demo_palettes)
     menu = boot("menu", "\x1b", 1300)
     expect(menu, "M_NGAME", 97, 64)
     expect(menu, "M_QUITG", 97, 144)
@@ -820,6 +828,10 @@ def check_app(raw, exit_checkpoint):
     load = "\x1bl\n\n" + "\0" * 500
     # One shot via the standalone Control key, one via the left button.
     fire = "\x1b[-12;5u\x1b[-12;1;-1u"
+    automap = boot("automap", load + "\t" + fire, 2200)
+    expect(automap, "STTNUM4", 16, 171)
+    expect(automap, "STTNUM9", 30, 171)
+    expect(automap, "STCFN069", 0, 158)
     aim = ["0,0,-"] * 1600 + ["134,0,l", "134,0,-"]
     shot = boot("mouse", load + fire, 2300, mouse=";".join(aim))
     expect(shot, "STTNUM4", 16, 171)

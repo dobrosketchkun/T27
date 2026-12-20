@@ -141,7 +141,16 @@ func main() {
     game_key(9)
     game_input(9, 0, 1)
     if view_mode || game_input(KEY_ESCAPE, 0, 1) || menu_page { fail("repeat toggle") }
+    if enemies_enabled() == 0 { fail("automap freeze") }
+    key_event(119, 0, 0) held_step(step_due)
+    if velocity_y != 46400 { fail("automap thrust") }
+    key_event(119, 0, -1)
+    while step_due { held_step(step_due) }
     game_key(102) game_key(103) game_key(109)
+    let before_pan = centre_y let before_walk = camera_y
+    key_event(KEY_UP, 0, 0) held_step(step_due)
+    key_event(KEY_UP, 0, -1) held_step(step_due)
+    if centre_y <= before_pan || camera_y != before_walk { fail("automap pan") }
     if map_follow || map_grid == 0 || mark_count != 1 { fail("automap controls") }
     game_key(99) game_key(102) game_key(103)
     if map_follow == 0 || map_grid || mark_count { fail("clear marks") }

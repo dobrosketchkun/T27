@@ -79,6 +79,7 @@ func resume_game() {
     clock_start = clock_start + elapsed
     if demo_active { demo_due = demo_due + elapsed }
     pause_barrels(elapsed)
+    pause_deaths(elapsed)
     pause_fog(elapsed)
     if round_count { round_due = round_due + elapsed }
     if weapon_due { weapon_due = weapon_due + elapsed attack_clock = attack_clock + elapsed }

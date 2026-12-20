@@ -26,8 +26,11 @@ func reset_enemies() {
     hurt = 0 moved_enemy = 0
 }
 
+// AM_Responder only consumes map controls. Play continues underneath.
+func live_view() -> word { return textured && (view_mode == 3 || (game_mode && view_mode == 0)) }
+
 func enemies_enabled() -> word {
-    return view_mode == 3 && textured && frozen == 0 && health > 0 && episode_done == 0
+    return live_view() && frozen == 0 && health > 0 && episode_done == 0
 }
 
 func distance_squared(i) -> word {

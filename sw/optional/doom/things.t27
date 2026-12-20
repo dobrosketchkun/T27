@@ -183,13 +183,17 @@ func sprite_index(thing) -> word {
             if barrel_frame[thing] { return lookup_frame(thing, "BEXPA", barrel_frame[thing] - 1) }
             return 0
         }
+        if game_mode {
+            if death_frame[thing] { return resolve_frame(thing, death_frame[thing]) }
+            if thing_kind[thing] == 3006 { return 0 }
+            if monster_hp[thing] == -2 { return resolve_frame(thing, 20) }
+        }
         let last = corpse_frame(thing_kind[thing])
         // Several monsters can fall together. Use two intermediate frames
         // during the flash and recoil, then leave the final pose in place.
         if is_falling(thing) {
             var stage = weapon_stage
-            if game_mode { stage = clipped(stage - 1, 1, 2) }
-            else if heavy_weapon() { stage = stage - 2 }
+            if heavy_weapon() { stage = stage - 2 }
             let pose = resolve_frame(thing, last - 5 + stage * 2)
             if pose { return pose }
         }

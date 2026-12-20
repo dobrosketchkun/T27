@@ -121,10 +121,18 @@ func build_command() -> word {
     let run = held_mods % 3
     var speed = 25 var sidestep = 24
     if run { speed = 50 sidestep = 40 }
-    let up = pressed(0)
-    let down = pressed(KEY_UP - KEY_DOWN)
-    let left = pressed(KEY_UP - KEY_LEFT)
-    let right = pressed(KEY_UP - KEY_RIGHT)
+    var up = pressed(0)
+    var down = pressed(KEY_UP - KEY_DOWN)
+    var left = pressed(KEY_UP - KEY_LEFT)
+    var right = pressed(KEY_UP - KEY_RIGHT)
+    var pan = 0
+    if view_mode == 0 && map_follow == 0 {
+        let step = 1 + divide(8 * 65536, scale * zoom)
+        centre_x = centre_x + (right - left) * step
+        centre_y = centre_y + (up - down) * step
+        pan = right != left || up != down
+        left = 0 right = 0 up = 0 down = 0
+    }
     var forward = (up - down + mouse_run) * speed
     var side = (pressed(5) - pressed(4)) * sidestep
     var turn = 0
@@ -141,7 +149,7 @@ func build_command() -> word {
     side = side + accumulated_x * 8 / 10
     accumulated_y = 0 accumulated_x = 0
     clear_patch(tapped, MOVEMENT_KEYS, 0)
-    return player_command(clipped(forward, -50, 50), clipped(side, -50, 50), turn)
+    return player_command(clipped(forward, -50, 50), clipped(side, -50, 50), turn) || pan
 }
 
 func held_step(stamp) -> word {
@@ -149,18 +157,6 @@ func held_step(stamp) -> word {
     if stamp - step_due > 200 { step_due = stamp - 200 }
     var changed = 0
     while step_due && step_due <= stamp && menu_page == 0 {
-        if view_mode == 0 {
-            step_due = 0
-            var j = 0
-            while j < MOVEMENT_KEYS {
-                if held_keys[j] {
-                    step_due = stamp + 85
-                    if map_key(held_keys[j]) { changed = 1 }
-                }
-                j = j + 1
-            }
-            return changed
-        }
         next_command()
         if build_command() { changed = 1 }
         if velocity_x == 0 && velocity_y == 0 && fall_height == 0 && mouse_run == 0 {

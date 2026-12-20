@@ -38,7 +38,6 @@ func key_event(key, mods, action) -> word {
         if action < 0 { held_keys[slot] = 0 return 0 }
         if action == 1 { return 0 }
         held_keys[slot] = mapped
-        if view_mode == 0 { step_due = ticks() + 110 return map_key(mapped) }
         tapped[slot] = 1
         start_motion(ticks())
         return 0
@@ -49,7 +48,7 @@ func key_event(key, mods, action) -> word {
 func game_input(key, mods, repeated) -> word {
     key = movement_alias(key)
     if key == KEY_CONTROL {
-        firing = repeated >= 0 && view_mode == 3
+        firing = repeated >= 0 && live_view()
         if firing && repeated == 0 { return dispatch_key(106) }
         return 0
     }
@@ -61,14 +60,13 @@ func game_input(key, mods, repeated) -> word {
     if repeated == 0 && shortcut(key) { return 1 }
     if key == 9 {
         if repeated { return 0 }
-        firing = 0 stop_player() clear_patch(tapped, MOVEMENT_KEYS, 0)
         if view_mode == 0 { return dispatch_key(118) }
         if map_follow && zoom == 1 { zoom = 2 }
         return dispatch_key(109)
     }
-    if view_mode == 0 { return map_key(key) }
     if key >= 49 && key <= 55 { return dispatch_key(key) }
     if key == 32 && repeated == 0 { return dispatch_key(32) }
+    if view_mode == 0 { return map_key(key) }
     return 0
 }
 
@@ -161,7 +159,6 @@ func mouse_play(x, y, buttons) -> word {
     else { turning_units = turning_units + motion }
     accumulated_y = accumulated_y + (y - mouse_y) * (sensitivity + 5)
     mouse_x = x mouse_y = y
-    if view_mode != 3 { accumulated_x = 0 accumulated_y = 0 turning_units = 0 return 0 }
     if strafe == 0 && turning_units {
         var delta = divide(magnitude(turning_units), 20)
         if turning_units < 0 { delta = 0 - delta }

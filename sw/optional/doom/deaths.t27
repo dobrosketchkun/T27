@@ -1,0 +1,124 @@
+// Normal and extreme death sequences from info.c run independently of
+// the player's weapon. Store each deadline in milliseconds times 35 so
+// that rounding a frame never shifts the subsequent ones.
+var death_frame[8192]
+var death_at[8192]
+var death_id[8192]
+var death_count = 0
+var death_due = 0
+
+func clear_deaths() {
+    while death_count {
+        death_count = death_count - 1
+        death_frame[death_id[death_count]] = 0
+    }
+    death_due = 0
+}
+
+func pause_deaths(elapsed) {
+    var j = 0
+    while j < death_count {
+        let i = death_id[j]
+        death_at[i] = death_at[i] + elapsed * 35
+        j = j + 1
+    }
+    if death_due { death_due = death_due + elapsed }
+}
+
+func first_death(kind, extreme) -> word {
+    if extreme {
+        if kind == 3001 { return 13 }
+        return 12
+    }
+    if kind == 3006 { return 5 }
+    if kind == 3005 { return 6 }
+    if kind == 3004 || kind == 9 || kind == 16 { return 7 }
+    if kind == 7 { return 9 }
+    return 8
+}
+
+func death_duration(kind, frame, extreme) -> word {
+    if extreme || kind == 9 || kind == 3004 { return 5 }
+    if kind == 3006 { return 6 }
+    if kind == 3001 && frame >= 10 { return 6 }
+    if (kind == 3002 || kind == 58) && frame >= 10 { return 4 }
+    if kind == 16 || kind == 7 {
+        if kind == 7 && frame == 9 { return 20 }
+        if frame == corpse_frame(kind) { return 30 }
+        return 10
+    }
+    return 8
+}
+
+func death_sound(kind, extreme) {
+    if extreme { sound("DSSLOP") }
+    else if kind == 9 || kind == 3004 {
+        let n = modulo(play_random(), 3)
+        if n == 0 { sound("DSPODTH1") }
+        else if n == 1 { sound("DSPODTH2") }
+        else { sound("DSPODTH3") }
+    } else if kind == 3001 {
+        if modulo(play_random(), 2) { sound("DSBGDTH2") } else { sound("DSBGDTH1") }
+    } else if kind == 3002 || kind == 58 { sound("DSSGTDTH") }
+    else if kind == 3005 { sound("DSCACDTH") }
+    else if kind == 3003 { sound("DSBRSDTH") }
+    else if kind == 3006 { sound("DSFIRXPL") }
+    else if kind == 7 { sound("DSSPIDTH") }
+    else if kind == 16 { sound("DSCYBDTH") }
+}
+
+func schedule_death(i) {
+    let due = divide(death_at[i] + 34, 35)
+    if death_due == 0 || due < death_due { death_due = due }
+}
+
+func queue_death(i, frame, at) {
+    death_id[death_count] = i
+    death_count = death_count + 1
+    death_frame[i] = frame death_at[i] = at
+    schedule_death(i)
+}
+
+func begin_death(i, remaining) {
+    let kind = thing_kind[i]
+    let extreme = (kind == 9 || kind == 3004 || kind == 3001) && remaining < 0 - spawn_health(kind)
+    if extreme { monster_hp[i] = -2 }
+    let first = first_death(kind, extreme)
+    let shorten = modulo(play_random(), 4)
+    let duration = death_duration(kind, first, extreme) - shorten
+    let now = ticks()
+    queue_death(i, first, now * 35 + duration * 1000)
+    if kind == 7 { death_sound(kind, 0) }
+    if difficulty == 4 && kind != 3006 {
+        var length = death_tics(kind)
+        if extreme { length = (20 - first) * 5 }
+        plan_return(i, level_tic(now) + length - shorten + 420)
+    }
+}
+
+func advance_deaths(now) -> word {
+    if death_due == 0 || now < death_due { return 0 }
+    death_due = 0
+    var j = 0
+    while j < death_count {
+        let i = death_id[j]
+        let kind = thing_kind[i]
+        let extreme = monster_hp[i] == -2
+        var end = corpse_frame(kind)
+        if extreme { end = 20 }
+        if kind == 16 || kind == 7 || kind == 3006 { end = end + 1 }
+        while death_frame[i] < end && death_at[i] <= now * 35 {
+            let frame = death_frame[i] + 1
+            death_frame[i] = frame
+            if frame == first_death(kind, extreme) + 1 && kind != 7 { death_sound(kind, extreme) }
+            death_at[i] = death_at[i] + death_duration(kind, frame, extreme) * 1000
+        }
+        if death_frame[i] >= end {
+            death_frame[i] = 0
+            death_count = death_count - 1
+            death_id[j] = death_id[death_count]
+            if kind == 3003 || kind == 16 || kind == 7 { boss_fell(kind) }
+        } else { schedule_death(i) j = j + 1 }
+    }
+    return 1
+}

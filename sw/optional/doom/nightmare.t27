@@ -26,13 +26,6 @@ func plan_return(i, earliest) {
     if next_return == 0 || due < next_return { next_return = due }
 }
 
-func wait_for_corpse(i) {
-    let kind = thing_kind[i]
-    if game_mode && difficulty == 4 && kind != 3006 && kind != 2035 {
-        plan_return(i, level_tic(ticks()) + death_tics(kind) - modulo(play_random(), 4) + 420)
-    }
-}
-
 // Leave the dead guard's clip or shotgun at the death site. Loose drops
 // occupy unused slots between the map records and the teleport destinations.
 func leave_drop(item, x, y) -> word {
