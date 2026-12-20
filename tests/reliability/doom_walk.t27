@@ -1,0 +1,44 @@
+// Take the Hangar route in player tics and leave a normal player save at
+// the exit switch. No frame-rate or host keyboard timing assumptions.
+func main() {
+    open_wad() index_maps() load_palette() prepare_textures()
+    game_mode = 1 chosen_map = 0 begin_episode()
+    var route = hangar_path()
+    while @route {
+        let cmd = @route
+        var n = 0
+        while @route == cmd { n = n + 1 route = route + 3 }
+        if cmd == 119 {
+            // At 25/32 thrust and 29/32 friction one input tic is
+            // 25/3 units of travel after coasting to a stop.
+            let count = divide(n * 32 * 3 + 24, 25)
+            key_event(KEY_UP, 0, 0)
+            var j = 0
+            while j < count { held_step(step_due) j = j + 1 }
+            key_event(KEY_UP, 0, -1)
+            while step_due { held_step(step_due) }
+        } else if cmd == 32 {
+            if @route == 0 {
+                persistent = 1
+                copy_line(slot_label(0), "EXIT", 24)
+                save_checkpoint()
+                if same_line(exit_message, "Checkpoint saved") == 0 { fail("exit checkpoint") }
+            }
+            game_input(32, 0, 0)
+            var i = 0
+            while i < 8 && door_count { advance_doors(door_due, 0) i = i + 1 }
+        } else {
+            var delta = n * 64
+            if cmd == 100 { delta = 0 - delta }
+            while delta {
+                let turn = clipped(delta, -10, 10)
+                player_command(0, 0, turn)
+                delta = delta - turn
+            }
+        }
+    }
+    if menu_page != LEVEL_MENU || same_line(level_name, "E1M2") == 0 { fail("Hangar exit") }
+    close(wad_fd)
+    puts("walk passed\n")
+    exit(0)
+}

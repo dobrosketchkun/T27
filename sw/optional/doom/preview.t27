@@ -16,9 +16,13 @@ func turn_mouse(delta) {
 }
 
 func aim_axis(direction) -> word {
+    return direction_axis(direction, fine_angle)
+}
+
+func direction_axis(direction, fraction) -> word {
     let axis = cosine[direction]
-    if fine_angle == 0 { return axis }
-    let arc = fine_angle * 6283 / 1000
+    if fraction == 0 { return axis }
+    let arc = fraction * 6283 / 1000
     let sine = arc - arc * arc * arc / 6291456
     let scale = 1024 - arc * arc / 2048
     return (axis * scale - cosine[modulo(direction - 4, 16)] * sine) / 1024
@@ -34,6 +38,7 @@ var view_forward = 0
 var view_side = 0
 
 func reset_camera() {
+    stop_player()
     camera_x = player_x
     camera_y = player_y
     fine_angle = 0
@@ -204,6 +209,12 @@ func draw_preview() {
     let side = aim_axis(modulo(heading - 4, 16))
     view_forward = forward view_side = side
     eye = floor_z[sector_at(camera_x, camera_y)] + 41
+    if game_mode {
+        view_bob(level_tic(start))
+        eye = eye + fall_height + head_bob
+        let limit = ceiling_z[sector_at(camera_x, camera_y)] - 4
+        if eye > limit { eye = limit }
+    }
     var i = 0
     while i < vertex_count {
         let x = vx[i] - camera_x let y = vy[i] - camera_y

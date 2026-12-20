@@ -85,6 +85,7 @@ func resume_game() {
     if door_due { door_due = door_due + elapsed }
     if message_due { message_due = message_due + elapsed }
     menu_page = 0
+    if velocity_x || velocity_y || fall_height { start_motion(ticks()) }
 }
 
 func enter_play() {

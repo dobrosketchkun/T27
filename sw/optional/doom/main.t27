@@ -104,7 +104,6 @@ func main() {
             continue
         }
         var delay = 1000
-        if mouse_run && view_mode == 3 { delay = clipped(next_run - ticks(), 1, delay) }
         if message_due { delay = clipped(message_due - ticks(), 1, delay) }
         let running = enemies_enabled() && animated
         if running { delay = animation_delay(ticks()) }
@@ -160,11 +159,7 @@ func main() {
             ready = window_event(event)
         }
         if changed < 0 { break }
-        if menu_page == 0 && ready <= 0 && held_step(ticks()) { changed = 1 }
-        if mouse_run && view_mode == 3 && menu_page == 0 && ticks() >= next_run {
-            next_run = ticks() + 95
-            if dispatch_key(KEY_UP) { changed = 1 }
-        }
+        if menu_page == 0 && held_step(ticks()) { changed = 1 }
         if menu_page { paint_menu() continue }
         let stamp = ticks()
         if message_due && stamp >= message_due {

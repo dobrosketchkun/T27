@@ -65,6 +65,15 @@ The menu uses the IWAD's original lettering, skull cursor and pictures.
 | Pause | Pause or resume |
 | Esc | Open the menu and release the pointer |
 
+Holding a direction builds momentum at 35 game ticks per second. Tapping
+an arrow gives a small movement or turn. Holding left or right accelerates
+the turn after five ticks. WASD uses the same commands, including Alt to
+strafe. The [command speeds](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/g_game.c),
+[thrust and view bob](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/p_user.c)
+and [friction](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/p_mobj.c)
+follow the original single-player calculations. Collision still uses integer
+map coordinates and sliding along the coordinate axes.
+
 The emulator captures relative mouse motion during play while its window
 has focus. At the default Mouse Sensitivity of 5, a full turn takes 2,048
 horizontal counts. Adjust it under **Options**. Maximize before entering play
@@ -597,8 +606,10 @@ scene and inventory with a fresh start.
 
 The `--app` check compares desktop captures to pixels decoded directly
 from the local IWAD. It clicks New Game, saves, transfers the save to a
-fresh disk and fires via Ctrl and the mouse. It walks E1M1, checks the
-results, quits, relaunches from Applications and continues to E1M2.
+fresh disk and fires via Ctrl and the mouse. A guest replay walks E1M1
+in movement ticks and saves at the exit switch. The desktop test resumes
+that save, uses the switch, checks the results, quits, relaunches from
+Applications and continues to E1M2.
 
 The `--starts` check exercises the opening of all 36 levels on each
 placement mask in the player controller. It renders each start, fires the

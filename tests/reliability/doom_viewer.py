@@ -721,7 +721,24 @@ def progression_keys(exposure=0):
     return replay(route)
 
 
-def check_app(raw):
+def walk_to_exit(rom, disk):
+    from doom_motion import compile_fixture
+
+    path = progression_keys().replace("\0", "")
+    extra = [("route.t27", f'func hangar_path() -> word {{ return "{path}" }}')]
+    program = compile_fixture(Path(__file__).with_name("doom_walk.t27"), extra)
+    fixture = disk.with_name("walk.timg")
+    previous = disk.with_name("at-exit.timg")
+    fixture.write_bytes(mkimage.install(disk.read_bytes(), "walk", program, True))
+    run = subprocess.run([str(do.FAST_CLI), "--rom", str(rom), "--disk", str(fixture),
+                          "--max-steps", "500000000", "--disk-out", str(previous)],
+                         input=b" walk\n exit\n", capture_output=True, timeout=180, check=True)
+    assert b"walk passed" in run.stdout.splitlines(), run.stdout
+    print("ok Hangar player movement and exit checkpoint", flush=True)
+    return previous
+
+
+def check_app(raw, exit_checkpoint):
     """Boot the player UI, save, rebuild, continue and finish a live level."""
     rom, disk = doom.build(raw, desktop=True, filename="game-desktop.timg")
     app = disk.with_name("player.timg")
@@ -809,18 +826,14 @@ def check_app(raw):
         face = frame.crop((348, 472, 396, 526))
         assert len(face.getcolors(48 * 54)) > 12, "missing face after firing"
 
-    def tap(code):
-        # Leave room for rendering between pairs of device transitions.
-        return f"\x1b[{code};1u\x1b[{code};1;-1u" + "\0" * 3
-
     # Reproduce a near-edge shot at the left barrel in the Hangar.
     # Move left against the starting wall, turn with the mouse, then
     # click four times (even four minimum pistol rolls kill a barrel).
-    position = load + tap(44) * 6
-    aim = ["0,0,-"] * 1350 + ["-76,0,-"] * 200
-    before = boot("barrel", position, 1750, mouse=";".join(aim))
+    position = load + "\x1b[44;1u" + "\0" * 290 + "\x1b[44;1;-1u"
+    aim = ["0,0,-"] * 1550 + ["-76,0,-"] * 200
+    before = boot("barrel", position, 1950, mouse=";".join(aim))
     clicks = ["-76,0,l"] + ["-76,0,-"] * 119
-    after = boot("spent", position, 2550, mouse=";".join(aim + clicks * 4))
+    after = boot("spent", position, 2750, mouse=";".join(aim + clicks * 4))
     expect(after, "STTNUM4", 16, 171)
     expect(after, "STTNUM6", 30, 171)
     # The barrel projects to x=298..321 at this angle. Check the
@@ -834,9 +847,11 @@ def check_app(raw):
     assert green_pixels(before) > 40 and green_pixels(after) < 10, "barrel still visible"
     print("ok Hangar barrel cleared", flush=True)
 
-    route = progression_keys().translate(str.maketrans(
-        {"w": tap(-2), "a": tap(-4), "d": tap(-5)}))
-    result = boot("results", load + route, 4000)
+    # The guest replay reaches the switch with the same 35 Hz commands.
+    # Resume its save and verify the actual exit, restart and intermission.
+    doom.carry_save(app, exit_checkpoint)
+    route = " "
+    result = boot("results", load + route, 2000)
     expect(result, "WIOSTK", 50, 50)
     expect(result, "WIOSTI", 50, 66)
     expect(result, "WISCRT2", 50, 82)
@@ -1075,7 +1090,7 @@ def main():
         run_fixture(rom, disk, "game")
         run_fixture(rom, disk, "ending")
         run_fixture(rom, disk, "nightmare")
-        check_app(raw)
+        check_app(raw, walk_to_exit(rom, disk))
     if args.live or args.finale_screen or selected or args.screens or args.pistol or args.enemies or args.weapons or args.teleport:
         _, count, offset = struct.unpack_from("<4sII", raw)
         lumps = {n.rstrip(b"\0"): p for p, _, n in struct.iter_unpack(

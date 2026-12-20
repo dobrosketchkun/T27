@@ -1,0 +1,173 @@
+// P_MovePlayer thrust and P_XYMovement friction in 16.16 map units.
+// Keep fractional displacement between tics even though collision queries
+// use integer coordinates. Side thrust is 90 degrees clockwise.
+var velocity_x = 0
+var velocity_y = 0
+var fraction_x = 0
+var fraction_y = 0
+var turn_held = 0
+var tic_phase = 0
+var fall_height = 0
+var fall_speed = 0
+
+func stop_player() {
+    velocity_x = 0 velocity_y = 0 fraction_x = 0 fraction_y = 0
+    turn_held = 0 step_due = 0 tic_phase = 0 fall_height = 0 fall_speed = 0
+}
+
+func player_command(forward, side, turn) -> word {
+    if turn { turn_mouse(turn) }
+    let fx = aim_axis(heading) let fy = aim_axis(modulo(heading - 4, 16))
+    if fall_height == 0 {
+        velocity_x = clipped(velocity_x + 2 * (fx * forward + fy * side), -1966080, 1966080)
+        velocity_y = clipped(velocity_y + 2 * (fy * forward - fx * side), -1966080, 1966080)
+    }
+    let x = camera_x let y = camera_y
+    fraction_x = fraction_x + velocity_x fraction_y = fraction_y + velocity_y
+    let dx = fraction_x / 65536 let dy = fraction_y / 65536
+    fraction_x = fraction_x - dx * 65536 fraction_y = fraction_y - dy * 65536
+    teleported = 0
+    var base = floor_z[sector_at(x, y)] + fall_height
+    if dx || dy {
+        nearby_edges() nearby_things()
+        let steps = 1 + divide(clipped(magnitude(dx), magnitude(dy), 30) - 1, 8)
+        var i = 0
+        while i < steps {
+            i = i + 1
+            var nx = x + dx * i / steps var ny = y + dy * i / steps
+            if velocity_x == 0 { nx = camera_x }
+            if velocity_y == 0 { ny = camera_y }
+            if try_step(nx, ny, base, fall_height > 0) == 0 {
+                if nx != camera_x && try_step(nx, camera_y, base, fall_height > 0) == 0 {
+                    velocity_x = 0 fraction_x = 0
+                }
+                if teleported == 0 && pending_exit == 0 && ny != camera_y &&
+                   try_step(camera_x, ny, base, fall_height > 0) == 0 {
+                    velocity_y = 0 fraction_y = 0
+                }
+            }
+            if teleported || pending_exit {
+                stop_player()
+                if pending_exit { follow_exit() }
+                return 1
+            }
+            let ground = floor_z[sector_at(camera_x, camera_y)]
+            if ground > base { base = ground }
+        }
+    }
+    let previous = fall_height
+    fall_height = base - floor_z[sector_at(camera_x, camera_y)]
+    if fall_height {
+        fall_height = clipped(fall_height - fall_speed, 0, fall_height)
+        if fall_speed { fall_speed = fall_speed + 1 }
+        else { fall_speed = 2 }
+    }
+    if fall_height == 0 {
+        fall_speed = 0
+        if forward == 0 && side == 0 && magnitude(velocity_x) < 4096 && magnitude(velocity_y) < 4096 {
+            velocity_x = 0 velocity_y = 0
+        } else {
+            velocity_x = divide(velocity_x * 29, 32)
+            velocity_y = divide(velocity_y * 29, 32)
+        }
+    }
+    return turn || camera_x != x || camera_y != y || previous != fall_height
+}
+
+// P_CalcHeight and A_WeaponReady use different angular rates.
+var head_bob = 0
+var hand_x = 0
+var hand_y = 0
+
+func bob_axis(phase) -> word {
+    let angle = modulo(phase + 32, 1024)
+    return direction_axis(divide(angle, 64), modulo(angle, 64) - 32)
+}
+
+func view_bob(tic) {
+    head_bob = 0 hand_x = 0 hand_y = 0
+    if velocity_x == 0 && velocity_y == 0 { return }
+    let x = velocity_x / 256 let y = velocity_y / 256
+    let amount = clipped((x * x + y * y) / 4, 0, 1048576)
+    if fall_height == 0 { head_bob = amount * bob_axis(tic * 409 / 8 - 256) / 134217728 }
+    hand_x = amount * bob_axis(tic * 16) / 67108864
+    hand_y = amount * bob_axis(modulo(tic * 16, 512) - 256) / 67108864
+}
+
+func magnitude(a) -> word {
+    if a < 0 { return 0 - a }
+    return a
+}
+
+// Accumulate one command per 1/35 second, retaining the fractional
+// millisecond. Limit catch-up after a stall or suspended host.
+func start_motion(now) {
+    if step_due == 0 { step_due = now tic_phase = 0 }
+}
+
+func next_command() {
+    tic_phase = tic_phase + 1000
+    step_due = step_due + divide(tic_phase, 35)
+    tic_phase = modulo(tic_phase, 35)
+}
+
+func pressed(slot) -> word {
+    if held_keys[slot] || tapped[slot] { return 1 }
+    if slot < 4 && (held_keys[slot + 6] || tapped[slot + 6]) { return 1 }
+    return 0
+}
+
+func build_command() -> word {
+    let run = held_mods % 3
+    var speed = 25 var sidestep = 24
+    if run { speed = 50 sidestep = 40 }
+    let up = pressed(0)
+    let down = pressed(KEY_UP - KEY_DOWN)
+    let left = pressed(KEY_UP - KEY_LEFT)
+    let right = pressed(KEY_UP - KEY_RIGHT)
+    var forward = (up - down + mouse_run) * speed
+    var side = (pressed(5) - pressed(4)) * sidestep
+    var turn = 0
+    if left || right {
+        turn_held = turn_held + 1
+        if mouse_side || (held_mods >> 2) % 3 { side = side + (right - left) * sidestep }
+        else {
+            var rate = 5
+            if turn_held >= 6 { rate = 10 if run { rate = 20 } }
+            turn = (left - right) * rate
+        }
+    } else { turn_held = 0 }
+    forward = forward - accumulated_y * 4 / 10
+    side = side + accumulated_x * 8 / 10
+    accumulated_y = 0 accumulated_x = 0
+    clear_patch(tapped, MOVEMENT_KEYS, 0)
+    return player_command(clipped(forward, -50, 50), clipped(side, -50, 50), turn)
+}
+
+func held_step(stamp) -> word {
+    if step_due == 0 || stamp < step_due { return 0 }
+    if stamp - step_due > 200 { step_due = stamp - 200 }
+    var changed = 0
+    while step_due && step_due <= stamp && menu_page == 0 {
+        if view_mode == 0 {
+            step_due = 0
+            var j = 0
+            while j < MOVEMENT_KEYS {
+                if held_keys[j] {
+                    step_due = stamp + 85
+                    if map_key(held_keys[j]) { changed = 1 }
+                }
+                j = j + 1
+            }
+            return changed
+        }
+        next_command()
+        if build_command() { changed = 1 }
+        if velocity_x == 0 && velocity_y == 0 && fall_height == 0 && mouse_run == 0 {
+            var i = 0
+            while i < MOVEMENT_KEYS && held_keys[i] == 0 { i = i + 1 }
+            if i == MOVEMENT_KEYS { turn_held = 0 step_due = 0 }
+        }
+    }
+    return changed
+}

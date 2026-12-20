@@ -8,7 +8,9 @@ func hangar_barrel() {
     while n < thing_count && (thing_kind[n] != 2035 || thing_x[n] != 864 || thing_y[n] != -3328) { n = n + 1 }
     if n == thing_count { fail("missing Hangar barrel") }
     var i = 0
-    while i < 6 { game_key(44) i = i + 1 }
+    key_event(44, 0, 0)
+    while i < 56 { held_step(step_due) i = i + 1 }
+    key_event(44, 0, -1) held_step(step_due)
     if camera_x != 944 || camera_y != -3616 { fail("Hangar position") }
     turn_mouse(37)
     if weapon_target() == n { fail("outside barrel") }
@@ -90,30 +92,45 @@ func main() {
     message_due = 0 visit_sector(0)
     if found_secret[0] != 1 || message_due { fail("secret repeat") }
     let start = camera_x let start_y = camera_y let angle = heading
-    game_key(44)
-    if camera_x >= start || camera_y != start_y || heading != angle { fail("strafe") }
-    game_input(KEY_RIGHT, 9, 0)
-    if camera_x != start || heading != angle { fail("return strafe") }
-    game_key(KEY_LEFT) game_key(KEY_RIGHT)
-    if heading != angle { fail("turn") }
-    game_key(KEY_UP)
-    let moved = camera_y
-    game_key(119) game_key(83)
-    game_key(65)
-    if heading != modulo(angle + 1, 16) { fail("A turns left") }
-    game_key(100)
-    if heading != angle || camera_y != moved { fail("WASD aliases") }
     key_event(119, 0, 0) key_event(KEY_UP, 0, 0)
+    let clock = step_due
     held_step(step_due)
-    if camera_y != moved + 96 { fail("duplicate held direction") }
-    key_event(87, 0, -1) held_step(step_due) key_event(KEY_UP, 0, -1)
-    if camera_y != moved + 128 || step_due { fail("independent release") }
-    game_input(115, 1, 0) game_input(83, 1, 0)
-    game_input(97, 9, 0) game_input(68, 9, 0)
-    if camera_x != start || heading != angle { fail("alt WASD") }
-    key_event(119, 0, 0) key_event(KEY_MODIFIERS, 0, -1)
-    if step_due || held_keys[6] { fail("focus reset") }
-    game_key(115)
+    if velocity_y != 46400 || camera_y != start_y + 1 { fail("duplicate forward thrust") }
+    key_event(87, 0, -1) held_step(step_due)
+    if velocity_y != 88450 { fail("independent release") }
+    var count = 2
+    while count < 35 { held_step(step_due) count = count + 1 }
+    if step_due != clock + 1000 { fail("35 tics per second") }
+    key_event(KEY_UP, 0, -1)
+    view_bob(5)
+    if hand_y <= 0 || head_bob <= 0 { fail("moving bob") }
+    let released = camera_y
+    while step_due { held_step(step_due) }
+    view_bob(5)
+    if hand_y || head_bob || hand_x { fail("rest bob") }
+    if camera_y <= released || velocity_y { fail("coast to stop") }
+    reset_camera()
+    key_event(65, 0, 0)
+    count = 0
+    while count < 5 { held_step(step_due) count = count + 1 }
+    if fine_angle != 25 { fail("slow turn") }
+    held_step(step_due)
+    if heading != modulo(angle + 1, 16) || fine_angle != -29 { fail("turn acceleration") }
+    key_event(97, 0, -1) held_step(step_due)
+    key_event(100, 1, 0)
+    count = 0
+    while count < 6 { held_step(step_due) count = count + 1 }
+    if fine_angle != -10 || heading != angle { fail("running turn") }
+    key_event(68, 0, -1) held_step(step_due)
+    reset_camera()
+    key_event(97, 10, 0) held_step(step_due)
+    if velocity_x != -74240 || heading != angle { fail("alt WASD") }
+    key_event(KEY_MODIFIERS, 0, -1)
+    if step_due || held_keys[8] || velocity_x { fail("focus reset") }
+    reset_camera()
+    key_event(119, 0, 0) key_event(119, 0, -1)
+    while step_due { held_step(step_due) }
+    let moved = camera_y
     game_key(106) game_key(109)
     game_key(93) game_key(91) game_key(48) game_key(102) game_key(120) game_key(116) game_key(112)
     if camera_y != moved || moved == start_y || frozen || view_mode != 3 || textured == 0 ||
@@ -133,16 +150,14 @@ func main() {
     if menu_page { fail("unpause") }
     key_event(KEY_UP, 0, 0) key_event(44, 0, 0)
     held_step(step_due)
-    if camera_y != moved + 64 || camera_x != start - 64 { fail("held chord") }
+    if velocity_y != 46400 || velocity_x != -44544 { fail("held chord") }
     key_event(KEY_UP, 0, -1) key_event(44, 0, -1)
-    if step_due || held_step(ticks()) { fail("release chord") }
-    key_event(KEY_LEFT, 0, 0)
-    step_due = ticks() - 1
-    key_event(KEY_LEFT, 0, -1)
-    key_event(KEY_RIGHT, 0, 0)
-    if held_step(ticks()) || heading != angle || fine_angle { fail("tap inherited repeat") }
-    key_event(KEY_RIGHT, 0, -1)
-    game_input(KEY_DOWN, 1, 0) game_input(46, 1, 0)
+    while step_due { held_step(step_due) }
+    if camera_y <= moved || camera_x >= start { fail("release chord") }
+    key_event(KEY_LEFT, 0, 0) key_event(KEY_RIGHT, 0, 0) held_step(step_due)
+    if heading != angle || fine_angle { fail("opposite arrows") }
+    key_event(KEY_LEFT, 0, -1) key_event(KEY_RIGHT, 0, -1) held_step(step_due)
+    let saved_y = camera_y
     game_key(KEY_ESCAPE)
     if menu_page != PAUSE_MENU { fail("escape") }
     let due = ticks() + 500
@@ -152,18 +167,19 @@ func main() {
     if menu_page || enemy_due < due + 2000 { fail("resume deadline") }
     game_key(KEY_ESCAPE) menu_key(115) menu_key(13) menu_key(13) menu_key(97) menu_key(13)
     if saved_map != current_map || menu_page { fail("save") }
-    game_key(KEY_UP)
+    player_command(25, 0, 0)
     game_key(KEY_F2) menu_key(13) menu_key(KEY_ESCAPE)
     if menu_page != SAVE_MENU || editing { fail("cancel name") }
     menu_key(KEY_ESCAPE)
     game_key(KEY_F3) menu_key(13)
-    if menu_page || camera_y != moved { fail("load") }
+    if menu_page || camera_y != saved_y { fail("load") }
     let bullets = ammo[0]
-    shot_changed_map = 0
-    if game_input(KEY_LEFT, 13, 1) != 2 || camera_x != start - 64 ||
-       ammo[0] != bullets - 1 || shot_changed_map == 0 { fail("fast strafe and fire") }
-    game_input(46, 1, 0)
-    if camera_x != start { fail("fast return") }
+    key_event(KEY_LEFT, 13, 0)
+    if key_event(KEY_CONTROL, 13, 0) != 2 { fail("chord attack") }
+    held_step(step_due)
+    if velocity_x != -74240 || ammo[0] != bullets - 1 { fail("fast strafe and fire") }
+    key_event(KEY_LEFT, 0, -1) key_event(KEY_CONTROL, 0, -1)
+    reset_camera()
     while weapon_stage { advance_weapon(weapon_due) }
     if game_key(KEY_CONTROL) != 2 || firing == 0 { fail("ctrl fire") }
     game_input(KEY_CONTROL, 0, -1)
@@ -171,6 +187,8 @@ func main() {
     mouse_play(2048, 0, 0)
     if fine_angle || heading != angle { fail("default mouse revolution") }
     mouse_play(0, 0, 0)
+    mouse_play(1, 0, 0) mouse_play(1, 0, 0)
+    if fine_angle { fail("subpixel turn drift") }
     mouse_play(16, 0, 0)
     if fine_angle != -8 || heading != angle || aim_axis(heading) <= 0 { fail("fine turn") }
     save_checkpoint()
@@ -181,12 +199,13 @@ func main() {
     if firing || mouse_play(128, 0, 1) != 2 || mouse_fire == 0 || heading == angle { fail("mouse turn and fire") }
     mouse_play(0, 0, 0)
     if heading != angle || mouse_fire { fail("mouse release") }
-    mouse_play(-128, 0, 3)
-    if camera_x != start - 32 || heading != angle { fail("mouse strafe") }
-    mouse_play(0, 0, 3)
-    mouse_play(0, 0, 9)
-    if camera_x != start || camera_y <= moved || mouse_run == 0 { fail("mouse forward") }
-    mouse_play(0, 0, 0)
+    mouse_play(-128, 0, 3) held_step(step_due)
+    if velocity_x != -92800 || heading != angle { fail("mouse strafe cap") }
+    mouse_play(-128, 0, 0)
+    stop_player()
+    mouse_play(-128, 0, 9) held_step(step_due)
+    if velocity_y != 46400 || mouse_run == 0 { fail("mouse forward") }
+    mouse_play(-128, 0, 0)
     if mouse_run { fail("mouse forward release") }
     pending_exit = 1 follow_exit()
     if finished_secrets != 1 || full_map || found_secret[0] { fail("level discovery") }
