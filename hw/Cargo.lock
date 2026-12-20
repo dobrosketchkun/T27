@@ -1387,6 +1387,7 @@ dependencies = [
  "softbuffer",
  "t27-core",
  "t27-emu",
+ "windows-sys 0.52.0",
  "winit",
 ]
 

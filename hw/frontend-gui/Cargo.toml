@@ -17,3 +17,6 @@ t27-core.workspace = true
 t27-emu.workspace = true
 winit = "0.30"
 softbuffer = "0.4"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.52", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }

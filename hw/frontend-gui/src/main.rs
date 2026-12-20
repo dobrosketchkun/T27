@@ -524,7 +524,13 @@ impl App {
 
 impl ApplicationHandler for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        // Create the window hidden so it cannot flash or steal keyboard
+        // focus before the first minimized show.
+        let minimized = cfg!(windows)
+            && std::env::var_os("T27_START_MINIMIZED").as_deref() == Some(std::ffi::OsStr::new("1"));
         let attributes = Window::default_attributes()
+            .with_visible(!minimized)
+            .with_active(!minimized)
             .with_title(format!("T27 {}", isa::ISA_VERSION))
             .with_inner_size(winit::dpi::LogicalSize::new(self.width, self.height));
         let window = Rc::new(
@@ -532,6 +538,15 @@ impl ApplicationHandler for App {
                 .create_window(attributes)
                 .expect("a window is the whole point"),
         );
+        #[cfg(windows)]
+        if minimized {
+            use windows_sys::Win32::UI::WindowsAndMessaging::{SW_SHOWMINNOACTIVE, ShowWindow};
+            use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+            if let RawWindowHandle::Win32(handle) = window.window_handle().unwrap().as_raw() {
+                // SAFETY: the live winit window owns this HWND on this thread.
+                unsafe { ShowWindow(handle.hwnd.get(), SW_SHOWMINNOACTIVE) };
+            }
+        }
         let context = softbuffer::Context::new(window.clone()).expect("softbuffer context");
         let mut surface =
             softbuffer::Surface::new(&context, window.clone()).expect("softbuffer surface");

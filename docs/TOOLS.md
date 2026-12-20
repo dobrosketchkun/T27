@@ -267,6 +267,13 @@ A window, 1280 by 720, with the guest's framebuffer in it. The keyboard and mous
 | `--mouse <script>` | drive the pointer: `x,y,buttons[,wheel];...`, one step a frame, buttons `l`, `m`, `r` or `-` |
 | `--stats` | instructions and frames, to stderr |
 
+On Windows, set `T27_START_MINIMIZED=1` in a test runner's environment
+to start T27 minimized without taking focus. A runner can still request
+screenshots and disk output. The window can be restored from the taskbar.
+The default launch stays visible. The Windows front end uses
+[ShowWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showwindow)
+with `SW_SHOWMINNOACTIVE` for this mode.
+
 **Scripting it.** With `--frames`, the run is fixed-length and reproducible: real keys and the real pointer are ignored, `--mouse` moves the pointer one step a frame, and whatever is on the standard input is typed one key a frame — control and a letter as the byte a terminal sends (26 is ctrl+z), and a NUL to wait a frame without typing anything. That is how `tests/screen` and `do.py shots` work, and `tools/screenshots.py` is a readable example of building such a script.
 
 There is no `--snapshot` here: the window can restore a snapshot but not take one. Take it with `t27`.
