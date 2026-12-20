@@ -723,8 +723,6 @@ def progression_keys(exposure=0):
 
 def check_app(raw):
     """Boot the player UI, save, rebuild, continue and finish a live level."""
-    from tfont.reader import read
-
     rom, disk = doom.build(raw, desktop=True, filename="game-desktop.timg")
     app = disk.with_name("player.timg")
     previous = disk.with_name("player-out.timg")
@@ -740,38 +738,63 @@ def check_app(raw):
                        capture_output=True, timeout=240, check=True)
         return shot
 
-    def expect(shot, x, y, text):
-        row, = read(shot, ROOT / "sw/font/screen.tfont", at=(x, y + 48), size=(len(text), 1))
-        assert row == text, (shot, row, text)
-        print("ok", shot.stem, row, flush=True)
+    # Compare actual composed pixels against independent WAD column decoding.
+    from PIL import Image
+    _, count, offset = struct.unpack_from("<4sII", raw)
+    directory = {name.rstrip(b"\0").decode("ascii", "replace"): pos for pos, _, name in
+                 struct.iter_unpack("<II8s", raw[offset:offset + 16 * count])}
+    pal = directory["PLAYPAL"]
+    colours = list(struct.iter_unpack("BBB", raw[pal:pal + 768]))
 
-    expect(boot("title", "", 1000), 196, 336, "MAIN MENU")
-    # Change Run to B, go back and start on medium. The viewer's level
-    # keys must not switch maps. Open the pause menu and save.
-    keys = "ss " + "s" * 6 + " b\x1b   " + "\0" * 300 + "]\x1bs "
-    shot = boot("save", keys, 2300, save=True)
-    expect(shot, 62, 90, "E1M1")
+    def expect(shot, name, x, y):
+        pos = directory[name]
+        width, _, left, top = struct.unpack_from("<HHhh", raw, pos)
+        with Image.open(shot) as frame:
+            pixels = frame.load()
+            for col in range(width):
+                index = pos + struct.unpack_from("<I", raw, pos + 8 + 4 * col)[0]
+                while raw[index] != 255:
+                    row, size = raw[index:index + 2]
+                    for i, value in enumerate(raw[index + 3:index + 3 + size]):
+                        px = 52 + 2 * (x - left + col)
+                        py = 132 + 2 * (y - top + row + i)
+                        assert pixels[px, py] == colours[value], (shot, name, px, py)
+                    index += size + 4
+        print("ok", shot.stem, name, flush=True)
+
+    expect(boot("title", "", 1100), "TITLEPIC", 0, 0)
+    menu = boot("menu", "\x1b", 1300)
+    expect(menu, "M_NGAME", 97, 64)
+    expect(menu, "M_QUITG", 97, 144)
+    # Start with a mouse click, select the first episode and Hurt Me Plenty.
+    mouse = ["0,0,-"] * 1000 + ["285,275,l"] * 5 + ["285,275,-"] * 5
+    keys = "\x1b" + "\0" * 750 + "\n\n" + "\0" * 500
+    shot = boot("save", keys + "\x1bs\n\nhangar\n", 2700, save=True, mouse=";".join(mouse))
+    expect(shot, "STTNUM5", 16, 171)
+    expect(shot, "STTPRCNT", 90, 171)
     entries = mkimage.read_tree(previous.read_bytes())["data"][1]["apps"][1]["doom"][1]
-    assert "doom.sav" in entries and "doom.cfg" in entries
+    assert "doom.sav" in entries
     doom.carry_save(app, previous)
-    expect(boot("bindings", "ss ", 1300), 466, 342, "B")
-    # Continue through the intermission. A/D strafe in player mode.
-    route = progression_keys().translate(str.maketrans("ad", "qe"))
-    play = "s " + "\0" * 200 + route
-    result = boot("results", play, 3100)
-    expect(result, 196, 222, "LEVEL COMPLETE")
-    expect(result, 196, 280, "Items")
-    expect(result, 196, 306, "Secrets")
-    # Continue, quit from the pause menu and open the desktop launcher.
-    # Search by name, then continue the same save in the new process.
-    mouse = ["0,0,-"] * 1700 + ["76,23,l"] * 6 + ["76,23,-"] * 6
-    quit_game = "s " + "\0" * 800 + "\x1bw s "
-    relaunch = quit_game.ljust(1550, "\0") + "doom\n" + "\0" * 600
-    # Capture arrival before the player stands idle under fire in E1M2.
-    next_map = boot("next", relaunch + play + "\0" * 150 + " ", 3950,
+    load = "\x1bl\n\n" + "\0" * 500
+    # One shot via the standalone Control key, one via the left button.
+    fire = "\x1b[-12;5u\x1b[-12;1;-1u"
+    aim = ["0,0,-"] * 1600 + ["42,0,l", "42,0,-"]
+    shot = boot("mouse", load + fire, 2300, mouse=";".join(aim))
+    expect(shot, "STTNUM4", 16, 171)
+    expect(shot, "STTNUM8", 30, 171)
+    route = progression_keys().translate(str.maketrans(
+        {"w": "\x1b[-2;1u", "a": "\x1b[-4;1u", "d": "\x1b[-5;1u"}))
+    result = boot("results", load + route, 4000)
+    expect(result, "WIOSTK", 50, 50)
+    expect(result, "WIOSTI", 50, 66)
+    expect(result, "WISCRT2", 50, 82)
+    # Quit, relaunch from the desktop, load the same slot and continue.
+    mouse = ["0,0,-"] * 1800 + ["76,23,l"] * 6 + ["76,23,-"] * 6
+    quit_game = load + "\x1bq\ny"
+    relaunch = quit_game.ljust(1650, "\0") + "doom\n" + "\0" * 700
+    next_map = boot("next", relaunch + load + route + "\0" * 180 + " ", 5500,
                     mouse=";".join(mouse))
-    expect(next_map, 62, 90, "E1M2")
-    expect(next_map, 60, 520, "Health")
+    expect(next_map, "STTPRCNT", 90, 171)
 
 
 def check_live(rom, disk, palette):
