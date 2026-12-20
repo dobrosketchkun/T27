@@ -81,7 +81,9 @@ the turn after five ticks. WASD uses the same commands, including Alt to
 strafe. The [command speeds](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/g_game.c),
 [thrust and view bob](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/p_user.c)
 and [friction](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/p_mobj.c)
-follow the original single-player calculations. Collision still uses integer
+follow the original single-player calculations. The build generates the
+16.16 sine and cosine samples for all 1,024 player angles. Each forward
+and sideways impulse rounds independently before friction. Collision still uses integer
 map coordinates and sliding along the coordinate axes.
 
 The emulator captures relative mouse motion during play while its window

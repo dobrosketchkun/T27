@@ -4,9 +4,11 @@ func demo_page(map, commands) {
        same_line(level_name, map) == 0 || demo_size != 14 + 4 * commands { fail("demo header") }
     let before = heading
     demo_command()
-    if title_part == 1 && (fine_angle != -12 || heading != before || (velocity_x == 0 && velocity_y == 0)) {
+    if title_part == 1 && (fine_angle != -12 || heading != before || velocity_x != -5433 || velocity_y != -74041) {
         fail("signed movement")
     }
+    if title_part == 1 && (camera_x * 65536 + fraction_x != -14686059 ||
+       camera_y * 65536 + fraction_y != -40976164) { fail("first demo thrust") }
     let position = demo_pos
     main_menu()
     if menu_page != TITLE_MENU || in_level { fail("demo menu") }
@@ -18,6 +20,10 @@ func demo_page(map, commands) {
         tic = tic + 1
     }
     if demo_due != clock_start + 1000 { fail("demo cadence") }
+    // First second of the E1M5 approach, before wall contact.
+    if title_part == 1 && (camera_x * 65536 + fraction_x != -12530137 ||
+       camera_y * 65536 + fraction_y != -38877317 || velocity_x != 44364 ||
+       velocity_y != 18388) { fail("demo movement at tic 35") }
     draw_preview()
     demo_pos = demo_size - 1
     if demo_command() >= 0 { fail("demo marker") }

@@ -4,6 +4,7 @@ import argparse
 from contextlib import nullcontext
 import hashlib
 import json
+import math
 from pathlib import Path
 import re
 import struct
@@ -121,6 +122,18 @@ def episode_text(header):
     return stories
 
 
+def movement_table():
+    """Sample the 8192-step fine sine at the 1024 angles the player can face."""
+    single = struct.Struct("<f")
+    def sample(index):
+        # tables.c uses the midpoint of each interval and single-precision angles.
+        radians = single.unpack(single.pack((index + 0.5) * 3.141592657 / 4096))[0]
+        return int(65536 * math.sin(radians))
+
+    # Include the extra quarter turn for cosine.
+    return ("file", mkimage._words([sample(i) for i in range(0, 10240, 8)]), False)
+
+
 def random_table(source):
     """Extract the 256 gameplay bytes when the local reference is present."""
     if source.is_file():
@@ -150,6 +163,7 @@ def build(wad, *, desktop=False, audio=False, filename="doom.timg", incremental=
     apps = tree[mkimage.ADDED][1]
     apps["doom"] = ("file", mkimage._sectored(game), True)
     apps["doom.wad"] = ("file", pack(wad), False)
+    apps["doom.sin"] = movement_table()
     apps.update(episode_text(ROOT / "_local/linuxdoom-1.10/d_englsh.h"))
     apps.update(random_table(ROOT / "_local/linuxdoom-1.10/m_random.c"))
     if desktop:

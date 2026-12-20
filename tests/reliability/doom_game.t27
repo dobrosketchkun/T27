@@ -98,9 +98,9 @@ func main() {
     key_event(119, 0, 0) key_event(KEY_UP, 0, 0)
     let clock = step_due
     held_step(step_due)
-    if velocity_y != 46400 || camera_y != start_y + 1 { fail("duplicate forward thrust") }
+    if velocity_y != 46399 || camera_y != start_y + 1 { fail("duplicate forward thrust") }
     key_event(87, 0, -1) held_step(step_due)
-    if velocity_y != 88450 { fail("independent release") }
+    if velocity_y != 88448 { fail("independent release") }
     var count = 2
     while count < 35 { held_step(step_due) count = count + 1 }
     if step_due != clock + 1000 { fail("35 tics per second") }
@@ -152,7 +152,7 @@ func main() {
     game_key(48)
     if map_follow == 0 || zoom != close_scale { fail("map restore") }
     key_event(119, 0, 0) held_step(step_due)
-    if velocity_y != 46400 { fail("automap thrust") }
+    if velocity_y != 46399 { fail("automap thrust") }
     key_event(119, 0, -1)
     while step_due { held_step(step_due) }
     game_key(102) game_key(103) game_key(109)
@@ -171,7 +171,7 @@ func main() {
     if menu_page { fail("unpause") }
     key_event(KEY_UP, 0, 0) key_event(44, 0, 0)
     held_step(step_due)
-    if velocity_y != 46400 || velocity_x != -44544 { fail("held chord") }
+    if velocity_y != 46381 || velocity_x != -44563 { fail("held chord") }
     key_event(KEY_UP, 0, -1) key_event(44, 0, -1)
     while step_due { held_step(step_due) }
     if camera_y <= moved || camera_x >= start { fail("release chord") }
@@ -226,7 +226,7 @@ func main() {
     mouse_play(-128, 0, 0)
     stop_player()
     mouse_play(-128, 0, 9) held_step(step_due)
-    if velocity_y != 46400 || mouse_run == 0 { fail("mouse forward") }
+    if velocity_y != 46399 || mouse_run == 0 { fail("mouse forward") }
     mouse_play(-128, 0, 0)
     if mouse_run { fail("mouse forward release") }
     pending_exit = 1 follow_exit()
