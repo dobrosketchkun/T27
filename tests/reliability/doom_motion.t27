@@ -1155,6 +1155,17 @@ func check_sight() {
     thing_x[0] = -32 thing_y[0] = 0 thing_angle[0] = 0
     leaf_start[2] = 2 seg_edge[0] = 0 seg_edge[1] = 0
     if sees_player(0) { fail("sight through door") }
+    shot_map = -1
+    if missile_wall(-11, 0, 32, 11) || missile_wall(-10, 0, 32, 11) != 1 {
+        fail("rocket corner")
+    }
+    sky[1] = 1
+    if missile_wall(-10, 0, 32, 11) != 2 { fail("absorb sky missile") }
+    sky[1] = 0
+    ceiling_z[1] = 40
+    if missile_wall(-10, 0, 32, 11) || missile_wall(-10, 0, 33, 11) != 1 {
+        fail("missile clearance")
+    }
     ceiling_z[1] = 192 floor_z[1] = 64
     // At the portal the guard's horizontal eye ray is below floor
     // level. At a shallower step the top of the player is still visible.
