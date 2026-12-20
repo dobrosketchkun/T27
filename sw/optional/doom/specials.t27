@@ -103,6 +103,10 @@ func move_donuts(tag) -> word {
 }
 
 func cross_line(edge, k) {
+    if k == 6 || k == 25 || k == 44 || k == 57 || k == 72 || k == 73 || k == 74 || k == 77 {
+        crusher_trigger(edge, k)
+        return
+    }
     if k == 52 || k == 124 { pending_exit = 1 + (k == 124) return }
     if k == 8 && build_stairs(edge_tag[edge], 8) { edge_action[edge] = 0 return }
     if k == 5 || k == 22 || k == 91 {

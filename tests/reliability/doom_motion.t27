@@ -561,6 +561,42 @@ func check_bolts() {
     if health != 65 || bolt_kind { fail("rocket impact") }
 }
 
+func check_crushers() {
+    reset_inventory()
+    camera_x = -64 camera_y = 0
+    frozen = 0 textured = 1 view_mode = 3
+    thing_count = 1 thing_kind[0] = 3002 thing_sector[0] = 0 monster_hp[0] = 150
+    sector_tag[0] = 19 edge_tag[0] = 19 edge_action[0] = 77
+    ceiling_z[0] = 64
+    cross_line(0, 77) cross_line(0, 77)
+    if crusher_count != 1 || advance_crushers(100) || advance_crushers(199) { fail("crusher start") }
+    advance_crushers(200)
+    if health != 100 || ceiling_z[0] != 56 { fail("crusher clearance") }
+    advance_crushers(300)
+    if health != 90 || monster_hp[0] != 140 { fail("crusher damage") }
+    frozen = 1
+    if advance_crushers(400) || crusher_due { fail("frozen crusher") }
+    frozen = 0
+    camera_x = 64
+    ceiling_z[0] = 12
+    advance_crushers(500) advance_crushers(600)
+    if opening[0] != -3 || ceiling_z[0] != 8 || health != 90 { fail("crusher reverse") }
+    cross_line(0, 74)
+    if crusher_count || crusher_due || advance_crushers(700) { fail("crusher pause") }
+    cross_line(0, 73)
+    advance_crushers(800) advance_crushers(900)
+    if ceiling_z[0] != 16 { fail("crusher resume") }
+    ceiling_z[0] = 62
+    advance_crushers(1000)
+    if ceiling_z[0] != 64 || opening[0] != 3 { fail("crusher home") }
+    cross_line(0, 57)
+    opening[0] = 0 edge_action[0] = 44 ceiling_z[0] = 12
+    cross_line(0, 44) advance_crushers(1100) advance_crushers(1200)
+    if edge_action[0] || opening[0] || crusher_count || ceiling_z[0] != 8 { fail("lower once") }
+    edge_tag[0] = 0 edge_action[0] = 1 sector_tag[0] = 0 ceiling_z[0] = 96
+    thing_count = 0 reset_inventory()
+}
+
 func check_enemies() {
     reset_inventory()
     camera_x = -64 camera_y = 0 heading = 0
@@ -1222,6 +1258,7 @@ func main() {
     check_launchers()
     check_bolts()
     check_enemies()
+    check_crushers()
     check_alert_limit()
     check_locks()
     thing_count = 0

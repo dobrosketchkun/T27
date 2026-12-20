@@ -1,0 +1,90 @@
+// Share the saved ceiling goal and motion fields with doors. 1 is a
+// door, signed 2/3 are normal/fast crushers (+ down, - up), 4 lowers
+// once. A stopped crusher preserves its direction with an offset of 10.
+var crusher_due = 0
+var crusher_count = 0
+
+func active_crusher(mode) -> word {
+    return mode == 2 || mode == -2 || mode == 3 || mode == -3 || mode == 4
+}
+
+func crusher_trigger(edge, action) {
+    let tag = edge_tag[edge]
+    if tag == 0 { return }
+    var changed = 0
+    var i = 0
+    while i < sector_count {
+        if sector_tag[i] == tag {
+            let mode = opening[i]
+            if action == 74 || action == 57 {
+                if active_crusher(mode) {
+                    opening[i] = mode + 10
+                    crusher_count = crusher_count - 1
+                    changed = 1
+                }
+            } else if active_crusher(mode - 10) {
+                opening[i] = mode - 10
+                crusher_count = crusher_count + 1
+                changed = 1
+            } else if mode == 0 && ceiling_z[i] > floor_z[i] + 8 {
+                door_goal[i] = ceiling_z[i]
+                opening[i] = 2
+                if action == 6 || action == 77 { opening[i] = 3 }
+                if action == 44 || action == 72 { opening[i] = 4 }
+                crusher_count = crusher_count + 1
+                changed = 1
+            }
+        }
+        i = i + 1
+    }
+    if changed && action < 72 { edge_action[edge] = 0 }
+    if crusher_count == 0 { crusher_due = 0 }
+}
+
+func crush_occupants(sector) {
+    if sector_at(camera_x, camera_y) == sector { damage_player(10) }
+    let previous = weapon_result
+    var j = 0
+    while j < thing_count {
+        if monster_hp[j] > 0 {
+            if thing_sector[j] < 0 { thing_sector[j] = sector_at(thing_x[j], thing_y[j]) }
+            if thing_sector[j] == sector { hit_monster(j, 10) }
+        }
+        j = j + 1
+    }
+    if weapon_stage == 0 { fall_count = 0 }
+    weapon_result = previous
+}
+
+func advance_crushers(stamp) -> word {
+    if crusher_count == 0 || enemies_enabled() == 0 { crusher_due = 0 return 0 }
+    if crusher_due == 0 { crusher_due = stamp + 100 return 0 }
+    if stamp < crusher_due { return 0 }
+    crusher_due = stamp + 100
+    var i = 0
+    while i < sector_count {
+        let mode = opening[i]
+        if active_crusher(mode) {
+            var speed = 4
+            if mode == 3 || mode == -3 { speed = 8 }
+            if mode < 0 {
+                ceiling_z[i] = ceiling_z[i] + speed
+                if ceiling_z[i] >= door_goal[i] {
+                    ceiling_z[i] = door_goal[i]
+                    opening[i] = 0 - mode
+                }
+            } else {
+                ceiling_z[i] = ceiling_z[i] - speed
+                if ceiling_z[i] <= floor_z[i] + 8 {
+                    ceiling_z[i] = floor_z[i] + 8
+                    if mode == 4 { opening[i] = 0 crusher_count = crusher_count - 1 }
+                    else { opening[i] = 0 - mode }
+                }
+                if ceiling_z[i] - floor_z[i] < PLAYER_HEIGHT { crush_occupants(i) }
+            }
+        }
+        i = i + 1
+    }
+    if crusher_count == 0 { crusher_due = 0 }
+    return 1
+}

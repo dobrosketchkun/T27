@@ -212,6 +212,9 @@ the scene and processing the input do not use up the wait.
 | Move floor to lowest adjacent ceiling | 101 | 5, 91 |
 | Raise to next higher floor | 18 | |
 | Raise and copy the switch-side floor texture | 20 | 22 |
+| Start normal or fast crushers | | 25, 73 / 6, 77 |
+| Stop crushers, retaining direction | | 57, 74 |
+| Lower ceiling once to eight units above floor | | 44, 72 |
 | Dim tagged sectors | | 35 |
 | Lower pillar and raise ring to match surrounding floor | 9 | |
 | Player or monster teleport, once / repeat | | 39 / 97 |
@@ -328,7 +331,12 @@ switch when a matching SW2 texture exists.
 In E2M8 and E3M8, defeating the last cyberdemon or spider mastermind
 respectively ends the episode. In E4M6, the last cyberdemon opens
 the tagged doors. In E4M8, the last spider mastermind lowers the exit
-floor. Crushers and intermissions remain unsupported.
+floor. Intermissions remain unsupported.
+
+Crushers move every 100 guest milliseconds. A descending crusher
+deals 10 damage per step to occupants below player clearance. Stopped
+crushers retain their direction across saves. F pauses crusher motion
+along with enemies and damaging floors.
 Lighting, sky projection and texture alignment are
 approximations. Masked middle textures are omitted.
 

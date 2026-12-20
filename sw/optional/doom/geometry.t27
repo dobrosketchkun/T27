@@ -53,7 +53,7 @@ func load_geometry(base) {
     var i = 0
     sector_count = sectors
     cached_edges = -1 flight_map = -1 shot_map = -1 sky_slot = -2
-    door_count = 0 door_due = 0
+    door_count = 0 door_due = 0 crusher_count = 0 crusher_due = 0
     next_lift = 0 lift_clock = 0 floor_due = 0 moving_count = 0
     while i < sectors {
         let sector = bytes_at + i * 78

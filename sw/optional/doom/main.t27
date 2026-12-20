@@ -47,6 +47,7 @@ func main() {
         if weapon_stage && view_mode == 3 && textured { delay = clipped(weapon_due - ticks(), 1, delay) }
         if power_due { delay = clipped(power_due - ticks(), 1, delay) }
         if hazard_due { delay = clipped(hazard_due - ticks(), 1, delay) }
+        if crusher_due { delay = clipped(crusher_due - ticks(), 1, delay) }
         if door_due { delay = clipped(door_due - ticks(), 1, delay) }
         if floor_due { delay = clipped(floor_due - ticks(), 1, delay) }
         var waiting = 0
@@ -75,6 +76,7 @@ func main() {
         }
         if changed < 0 { break }
         let stamp = ticks()
+        if advance_crushers(stamp) { changed = 1 }
         if power_due && advance_powers(stamp) { changed = 1 }
         if door_due && advance_doors(stamp, 0) { changed = 1 }
         if floor_due && advance_floors(stamp) { changed = 1 }

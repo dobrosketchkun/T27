@@ -14,6 +14,8 @@ func main() {
         give_weapon(2001)
         save_checkpoint()
         heading = 11 health = 46
+        opening[0] = -3 door_goal[0] = ceiling_z[0] + 16
+        opening[1] = 12
         bolt_kind = 3001 bolt_dx = 64 bolt_left = 7
         save_checkpoint()
         if same_line(exit_message, "Checkpoint saved    L Restore") == 0 { fail("writing save") }
@@ -22,6 +24,12 @@ func main() {
         load_map(0)
         fit_map() reset_camera()
         load_checkpoint()
+        if crusher_count != 1 || opening[0] != -3 || opening[1] != 12 || door_count {
+            fail("restore crushers")
+        }
+        let before = ceiling_z[0]
+        advance_crushers(100) advance_crushers(200)
+        if ceiling_z[0] != before + 8 { fail("restored crusher direction") }
         if current_map != 1 || weapons[0] == 0 || heading != 11 || health != 46 ||
            bolt_kind != 3001 || bolt_dx != 64 || bolt_left != 7 { fail("restore") }
     }
