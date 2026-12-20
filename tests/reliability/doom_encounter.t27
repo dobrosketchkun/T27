@@ -1,0 +1,51 @@
+// Play the E2M5 doorway with AI active. Advance one warning and attack
+// interval at a time, independent of host rendering speed.
+func main() {
+    open_wad() index_maps() load_palette()
+    canvas = alloc(VIEW_W * VIEW_H * 3)
+    var m = 0
+    while m < map_count && named(maps[m], "E2M5") == 0 { m = m + 1 }
+    if m == map_count { fail("missing E2M5") }
+    load_map(m) fit_map() reset_camera()
+    if enemies_enabled() == 0 { fail("combat disabled") }
+    dispatch_key(119) dispatch_key(119)
+    draw_preview() acquire_enemies()
+    if alert_count { fail("alert behind door") }
+    dispatch_key(32)
+    while door_due { advance_doors(door_due, 0) }
+    draw_preview() acquire_enemies()
+    if alert_count == 0 { fail("no doorway enemy") }
+    enemy_turn()
+    let guard = attacker
+    if guard < 0 || thing_kind[guard] != 9 || health != 100 { fail("missing warning") }
+    enemy_turn()
+    if health != 80 { fail("shotgun damage") }
+    var turns = 0
+    while attacker != guard && turns < 10 {
+        enemy_turn()
+        turns = turns + 1
+    }
+    if attacker != guard || health <= 0 { fail("second warning") }
+    let remaining = health
+    var j = 0
+    while j < 3 {
+        dispatch_key(106)
+        while weapon_stage { advance_weapon(weapon_due) }
+        j = j + 1
+    }
+    if attacker >= 0 { fail("attack not cancelled") }
+    enemy_turn()
+    if monster_hp[guard] >= 0 || health != remaining || ammo[0] != 47 {
+        fail("return fire")
+    }
+    j = 0
+    while j < 6 {
+        dispatch_key(119)
+        j = j + 1
+    }
+    dispatch_key(51)
+    if equipped != 3 || ammo[1] != 4 || dropped[guard] { fail("recover shotgun") }
+    close(wad_fd)
+    puts("encounter passed\n")
+    exit(0)
+}

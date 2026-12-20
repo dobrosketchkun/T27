@@ -760,6 +760,7 @@ def main():
     parser.add_argument("wad", type=Path, nargs="?", default=ROOT / "_local/DOOM.WAD")
     parser.add_argument("--screens", action="store_true")
     parser.add_argument("--pistol", action="store_true", help="test the classic E2M5 doorway encounter")
+    parser.add_argument("--encounter", action="store_true", help="fight the E2M5 guard on the headless guest")
     parser.add_argument("--enemies", action="store_true", help="test E2M5 damage, death and restart")
     parser.add_argument("--weapons", action="store_true", help="test drops and weapon selection on E2M5")
     parser.add_argument("--teleport", action="store_true", help="compare E2M1 teleport with its destination")
@@ -804,6 +805,8 @@ def main():
         benchmark_views(rom, disk)
     if args.finales:
         check_routes(rom, disk, "finales", FINALES)
+    if args.encounter:
+        run_fixture(rom, disk, "encounter")
     if args.flesh:
         check_routes(rom, disk, "flesh", FLESH)
     if args.inferno:
