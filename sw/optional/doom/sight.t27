@@ -69,12 +69,16 @@ func sees_player(i) -> word {
 }
 
 // P_LookForPlayers ignores the rear half-plane beyond melee range.
+func approx_distance(dx, dy) -> word {
+    let x = magnitude(dx) let y = magnitude(dy)
+    return x + y - divide(clipped(x, 0, y), 2)
+}
+
 func facing_player(i) -> word {
     let dx = camera_x - thing_x[i] let dy = camera_y - thing_y[i]
     let direction = modulo(thing_angle[i] * 2, 16)
     if dx * cosine[direction] + dy * cosine[modulo(direction - 4, 16)] >= 0 { return 1 }
-    let x = magnitude(dx) let y = magnitude(dy)
-    return x + y - divide(clipped(x, 0, y), 2) <= 64
+    return approx_distance(dx, dy) <= 64
 }
 
 func look_for_player() {

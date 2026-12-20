@@ -42,11 +42,14 @@ func alert_monster(i) {
     remember_target(alert_count)
     alert_id[alert_count] = i
     alert_wait[alert_count] = 1000 + 300 * alert_count
-    if game_mode { alert_wait[alert_count] = 229 }
+    if game_mode {
+        actor_start(i)
+        alert_wait[alert_count] = chase_delay(thing_kind[i]) * 1000 / 35
+    }
     if reaction_until[i] {
-        // Nightmare halves scheduled waits. Honor all 18 tics before attacking.
+        // A respawn starts with an 18-tic delay.
         let remaining = clipped(reaction_until[i] - level_tic(ticks()), 0, 18)
-        alert_wait[alert_count] = divide(remaining * 2000 + 34, 35)
+        alert_wait[alert_count] = divide(remaining * 1000 + 34, 35)
         reaction_until[i] = 0
     }
     aiming[alert_count] = 0
@@ -187,7 +190,11 @@ func enemy_turn() -> word {
     let kind = thing_kind[i]
     let sight = enemy_sight(i)
     if sight { remember_target(slot) }
-    if sight == 0 && game_mode && monster_hp[i] > 0 && search_steps[slot] {
+    if game_mode && monster_hp[i] > 0 && (sight || (thing_kind[i] == 3006 && enemy_state[i] > 2)) {
+        let duration = actor_think(slot, i, sight)
+        alert_wait[slot] = duration * 1000 / 35
+    } else if sight == 0 && game_mode && monster_hp[i] > 0 && search_steps[slot] {
+        enemy_state[i] = 0 enemy_pose[i] = -1
         aiming[slot] = 0
         search_steps[slot] = search_steps[slot] - 1
         moved_enemy = head_toward(i, last_x[slot], last_y[slot])
@@ -200,9 +207,6 @@ func enemy_turn() -> word {
     } else if aiming[slot] {
         aiming[slot] = 0
         alert_wait[slot] = 1000
-        if game_mode && distance_squared(i) > 256 * 256 {
-            moved_enemy = head_toward(i, camera_x, camera_y)
-        }
         if moved_enemy != 2 {
             if throws_bolt(kind) && distance_squared(i) > 72 * 72 { launch_bolt(i) }
             else if melee(kind) == 0 || distance_squared(i) <= 72 * 72 { damage_player(attack_damage(kind)) }
@@ -225,7 +229,6 @@ func enemy_turn() -> word {
 func schedule_enemies(stamp) {
     enemy_due = 0
     if alert_count { enemy_due = stamp + alert_wait[first_enemy()] }
-    if alert_count && game_mode && difficulty == 4 { enemy_due = stamp + divide(alert_wait[first_enemy()], 2) }
     moved_enemy = 0
 }
 
@@ -319,7 +322,12 @@ func head_toward(i, x, y) -> word {
     let length = segment_length(dx, dy)
     if length < 16 { return 0 }
     thing_angle[i] = bearing(dx, dy)
-    let moved = chase_step(i, dx * 14 / length, dy * 14 / length)
+    var speed = 8
+    let kind = thing_kind[i]
+    if kind == 3002 || kind == 58 { speed = 10 }
+    if kind == 7 { speed = 12 }
+    if kind == 16 { speed = 16 }
+    let moved = chase_step(i, dx * speed / length, dy * speed / length)
     if moved { return moved }
     let fx = dx * 64 / length let fy = dy * 64 / length
     prepare_ray(sx, sy, sx + fx, sy + fy)

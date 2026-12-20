@@ -1,0 +1,98 @@
+// P_CheckMeleeRange and P_CheckMissileRange operate on the approximate
+// distance. The target here is the 16-unit-radius player.
+func close_attack(kind) -> word {
+    return kind == 3001 || kind == 3005 || kind == 3003 || kind == 3002 || kind == 58
+}
+
+func missile_range(kind, distance) -> word {
+    if kind == 3002 || kind == 58 { return 0 }
+    distance = distance - 64
+    if close_attack(kind) == 0 { distance = distance - 128 }
+    if kind == 16 || kind == 7 || kind == 3006 { distance = divide(distance, 2) }
+    if kind == 16 && distance > 160 { distance = 160 }
+    return play_random() >= clipped(distance, 0, 200)
+}
+
+func face_angle(i) -> word {
+    let dx = camera_x - thing_x[i] let dy = camera_y - thing_y[i]
+    thing_angle[i] = bearing(dx, dy)
+    var angle = point_angle(dx, dy)
+    if powers[PARTIAL_INVIS] {
+        let first = play_random()
+        angle = angle + (first - play_random()) / 2
+    }
+    return angle
+}
+
+// One hitscan pellet, clipped to the first body and any intervening wall.
+// Unlike the player trace this starts at the shooter's coordinates.
+func enemy_pellet(i, angle, pitch) {
+    let first = play_random()
+    angle = angle + (first - play_random()) / 4
+    let damage = (1 + modulo(play_random(), 5)) * 3
+    let fx = bob_axis(angle) let fy = bob_axis(angle - 256)
+    let x = thing_x[i] let y = thing_y[i]
+    let z = target_floor(i) + target_height(thing_kind[i]) / 2 + 8
+    var depth_hit = 2049 var victim = -1
+    let d = box_intercept(camera_x - x, camera_y - y, fx, fy, PLAYER_RADIUS)
+    if d > 0 && d < depth_hit {
+        let base = floor_z[sector_at(camera_x, camera_y)] + fall_height
+        let hit_z = z + pitch * d / 65536
+        if hit_z >= base && hit_z <= base + PLAYER_HEIGHT { depth_hit = d victim = -2 }
+    }
+    prepare_actors(x, y, fx, fy, depth_hit)
+    var j = 0
+    while j < actor_count {
+        let id = actor_list[j]
+        j = j + 1
+        if id == i || monster_hp[id] <= 0 { continue }
+        let depth = box_intercept(thing_x[id] - x, thing_y[id] - y, fx, fy, solid_radius(thing_kind[id]))
+        if depth <= 0 || depth >= depth_hit { continue }
+        let delta = z + pitch * depth / 65536 - target_floor(id)
+        if delta >= 0 && delta <= target_height(thing_kind[id]) { depth_hit = depth victim = id }
+    }
+    if victim == -1 { return }
+    let dx = fx * depth_hit / 1024 let dy = fy * depth_hit / 1024
+    prepare_ray(x, y, x + dx, y + dy)
+    j = 0
+    while j < shot_count {
+        let line = shot_edges[j]
+        let at = ray_distance(line, x, y, dx, dy)
+        if at >= 0 && stops_bullet(line, z + pitch * depth_hit * at / 67108864) { return }
+        j = j + 1
+    }
+    if victim == -2 { damage_player(damage) }
+    else {
+        damage_actor(victim, damage)
+        if weapon_stage == 0 { fall_count = 0 }
+    }
+}
+
+func monster_attack(i) {
+    let kind = thing_kind[i]
+    let angle = face_angle(i)
+    let dist = approx_distance(camera_x - thing_x[i], camera_y - thing_y[i])
+    if close_attack(kind) && dist < 60 {
+        if kind == 3001 { sound("DSCLAW") damage_player((1 + modulo(play_random(), 8)) * 3) }
+        else if kind == 3003 { sound("DSCLAW") damage_player((1 + modulo(play_random(), 8)) * 10) }
+        else if kind == 3005 { damage_player((1 + modulo(play_random(), 6)) * 10) }
+        else { damage_player((1 + modulo(play_random(), 10)) * 4) }
+        return
+    }
+    if throws_bolt(kind) { enemy_missile(i, angle) return }
+    if kind == 3002 || kind == 58 { return }
+    if kind == 3006 {
+        sound("DSSKLATK") charge_angle[i] = angle
+        return
+    }
+    let z = target_floor(i) + target_height(kind) / 2 + 8
+    let range = segment_length(camera_x - thing_x[i], camera_y - thing_y[i])
+    let pitch = (floor_z[sector_at(camera_x, camera_y)] + fall_height + 28 - z) * 65536 / clipped(range, 1, 65536)
+    var pellets = 1
+    if kind == 3004 { sound("DSPISTOL") }
+    else { sound("DSSHOTGN") pellets = 3 }
+    while pellets {
+        enemy_pellet(i, angle, pitch)
+        pellets = pellets - 1
+    }
+}

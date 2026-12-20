@@ -195,6 +195,10 @@ func sprite_index(thing) -> word {
         }
         return resolve_frame(thing, last)
     }
+    if game_mode && alerted[thing] && enemy_pose[thing] >= 0 {
+        let pose_attack = resolve_frame(thing, enemy_pose[thing])
+        if pose_attack { return pose_attack }
+    }
     if alert_count && aiming_at_player(thing) {
         let ready = resolve_frame(thing, attack_frame(thing_kind[thing]))
         if ready { return ready }

@@ -145,13 +145,16 @@ var shot_changed_map = 0
 // square, not a circle around its centre (p_maputl.c). The diagonal is
 // perpendicular to the ray's quadrant, so its normal is (+/-1,+/-1).
 func intercept_depth(i, fx, fy) -> word {
-    var x = thing_x[i] - camera_x var y = thing_y[i] - camera_y
+    return box_intercept(thing_x[i] - camera_x, thing_y[i] - camera_y, fx, fy, solid_radius(thing_kind[i]))
+}
+
+func box_intercept(x, y, fx, fy, radius) -> word {
     if fx < 0 { fx = 0 - fx x = 0 - x }
     if fy < 0 { fy = 0 - fy y = 0 - y }
     let span = fx + fy
     if span == 0 || x + y <= 0 { return -1 }
     let cross = fy * x - fx * y
-    let limit = solid_radius(thing_kind[i]) * span
+    let limit = radius * span
     if cross < 0 - limit || cross > limit { return -1 }
     return (x + y) * 1024 / span
 }
@@ -339,6 +342,7 @@ func damage_actor(target, damage) {
     if target < 0 || monster_hp[target] <= 0 { return }
     if enemies_enabled() { alert_monster(target) }
     monster_hp[target] = monster_hp[target] - damage
+    if monster_hp[target] > 0 { actor_hurt(target) }
     if weapon_result != 3 { weapon_result = 2 }
     if monster_hp[target] <= 0 {
         monster_hp[target] = -1

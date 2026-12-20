@@ -213,7 +213,9 @@ func snapshot_flight() {
     turn_held = snapshot_value(turn_held)
     var i = 0
     while i < round_count {
-        round_kind[i] = snapshot_value(round_kind[i])
+        let encoded = snapshot_value(round_kind[i] + (round_owner[i] + 1) * 4096)
+        round_kind[i] = modulo(encoded, 4096)
+        round_owner[i] = divide(encoded, 4096) - 1
         round_x[i] = snapshot_value(round_x[i])
         round_y[i] = snapshot_value(round_y[i])
         round_z[i] = snapshot_value(round_z[i])

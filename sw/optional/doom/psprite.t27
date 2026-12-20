@@ -58,13 +58,7 @@ func melee_attack() {
     // Find the nearest view direction by bisecting the octant around
     // the target, then apply the chainsaw's limited turn.
     let x = thing_x[target] - camera_x let y = thing_y[target] - camera_y
-    var lo = bearing(x, y) * 128 - 64 var hi = lo + 128
-    while hi - lo > 1 {
-        let mid = divide(lo + hi, 2)
-        if bob_axis(mid) * y > bob_axis(mid - 256) * x { lo = mid }
-        else { hi = mid }
-    }
-    var turn = modulo(hi - heading * 64 - fine_angle + 512, 1024) - 512
+    var turn = modulo(point_angle(x, y) - heading * 64 - fine_angle + 512, 1024) - 512
     if equipped == 8 {
         if turn < -13 { turn = turn + 12 }
         else if turn > 13 { turn = turn - 12 }
@@ -73,6 +67,19 @@ func melee_attack() {
     }
     turn_mouse(turn)
     shot_changed_map = 1
+}
+
+func point_angle(x, y) -> word {
+    var lo = bearing(x, y) * 128 - 64 var hi = lo + 128
+    while hi - lo > 1 {
+        let mid = divide(lo + hi, 2)
+        if bob_axis(mid) * y > bob_axis(mid - 256) * x { lo = mid }
+        else { hi = mid }
+    }
+    let a = magnitude(bob_axis(lo) * y - bob_axis(lo - 256) * x)
+    let b = magnitude(bob_axis(hi) * y - bob_axis(hi - 256) * x)
+    if a < b { return lo }
+    return hi
 }
 
 func hand_round() {

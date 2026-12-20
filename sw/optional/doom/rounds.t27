@@ -5,6 +5,7 @@ var round_count = 0
 var round_due = 0
 var round_phase = 0
 var round_kind[MAX_ROUNDS]
+var round_owner[MAX_ROUNDS]
 var round_x[MAX_ROUNDS]
 var round_y[MAX_ROUNDS]
 var round_z[MAX_ROUNDS]
@@ -16,7 +17,7 @@ var round_hit[MAX_ROUNDS]
 func add_round(kind, x, y, z, angle, slope) -> word {
     if round_count == MAX_ROUNDS { return -1 }
     let i = round_count
-    round_kind[i] = kind
+    round_kind[i] = kind round_owner[i] = -1
     round_x[i] = x * 1024 round_y[i] = y * 1024 round_z[i] = z * 1024
     round_angle[i] = angle round_slope[i] = slope
     round_age[i] = 0 round_hit[i] = 0
@@ -28,6 +29,7 @@ func add_round(kind, x, y, z, angle, slope) -> word {
 func remove_round(i) {
     round_count = round_count - 1
     let n = round_count
+    round_owner[i] = round_owner[n]
     round_kind[i] = round_kind[n] round_age[i] = round_age[n]
     round_x[i] = round_x[n] round_y[i] = round_y[n] round_z[i] = round_z[n]
     round_angle[i] = round_angle[n] round_slope[i] = round_slope[n]
@@ -55,22 +57,48 @@ func bfg_spray(angle) {
     }
 }
 
+func missile_speed(kind) -> word {
+    if kind == 16 || kind == 5 { return 20 }
+    if kind == 6 || kind == 7 { return 25 }
+    if difficulty == 4 { return 20 }
+    if kind == 3003 { return 15 }
+    return 10
+}
+
+func enemy_missile(actor, angle) {
+    let kind = thing_kind[actor]
+    let speed = missile_speed(kind)
+    let dx = camera_x - thing_x[actor] let dy = camera_y - thing_y[actor]
+    let base = target_floor(actor)
+    let time = clipped(divide(approx_distance(dx, dy), speed), 1, 65536)
+    let slope = (floor_z[sector_at(camera_x, camera_y)] + fall_height - base) * 65536 / (time * speed)
+    let i = add_round(kind, thing_x[actor], thing_y[actor], base + 32, angle, slope)
+    if i < 0 { return }
+    round_owner[i] = actor
+    if kind == 16 { sound("DSRLAUNC") } else { sound("DSFIRSHT") }
+    round_step(i)
+}
+
 func round_impact(i, target) {
     let kind = round_kind[i]
-    if target >= 0 {
+    if target == -2 || (target >= 0 && (round_owner[i] < 0 || thing_kind[target] != kind)) {
         var damage = 20
-        if kind == 6 { damage = 5 }
+        if kind == 6 || kind == 3005 { damage = 5 }
         if kind == 7 { damage = 100 }
-        damage_actor(target, damage * (1 + modulo(play_random(), 8)))
+        if kind == 3001 { damage = 3 }
+        if kind == 3003 { damage = 8 }
+        damage = damage * (1 + modulo(play_random(), 8))
+        if target == -2 { damage_player(damage) }
+        else { damage_actor(target, damage) }
     }
     round_hit[i] = 1
     round_age[i] = modulo(play_random(), 4)
-    if kind == 5 {
+    if kind == 5 || kind == 16 {
         sound("DSBAREXP")
         blast_x = round_x[i] / 1024 blast_y = round_y[i] / 1024 blast_z = round_z[i] / 1024
         blast_height = 8 * 64
         radius_attack(1)
-    } else if kind == 6 { sound("DSFIRXPL") }
+    } else if kind != 7 { sound("DSFIRXPL") }
     else { sound("DSRXPLOD") }
     if weapon_stage == 0 { fall_count = 0 }
 }
@@ -79,8 +107,10 @@ func round_impact(i, target) {
 // through a narrow target. P_CheckMissileSpawn also takes one half step.
 func round_step(i) {
     let x = round_x[i] / 1024 let y = round_y[i] / 1024
-    var speed = 25 var radius = 13
-    if round_kind[i] == 5 { speed = 20 radius = 11 }
+    let speed = missile_speed(round_kind[i])
+    var radius = 13
+    if round_kind[i] == 5 || round_kind[i] == 16 { radius = 11 }
+    if round_kind[i] >= 3001 { radius = 6 }
     let nx = round_x[i] + speed * bob_axis(round_angle[i]) / 2
     let ny = round_y[i] + speed * bob_axis(round_angle[i] - 256) / 2
     let nz = round_z[i] + speed * round_slope[i] / 128
@@ -99,11 +129,16 @@ func round_step(i) {
     if tz <= floor_z[sector] || tz + 8 > ceiling_z[sector] {
         round_impact(i, -1) return
     }
+    if round_owner[i] >= 0 && magnitude(camera_x - tx) < radius + PLAYER_RADIUS &&
+       magnitude(camera_y - ty) < radius + PLAYER_RADIUS {
+        let foot = floor_z[sector_at(camera_x, camera_y)] + fall_height
+        if tz <= foot + PLAYER_HEIGHT && tz + 8 >= foot { round_impact(i, -2) return }
+    }
     prepare_actors(x, y, tx - x, ty - y, 1024)
     j = 0
     while j < actor_count {
         let id = actor_list[j]
-        if monster_hp[id] > 0 {
+        if id != round_owner[i] && monster_hp[id] > 0 {
             let size = radius + solid_radius(thing_kind[id])
             if magnitude(thing_x[id] - tx) < size && magnitude(thing_y[id] - ty) < size {
                 let base = target_floor(id)
@@ -144,7 +179,7 @@ func tick_round(i) -> word {
     let age = round_age[i] let kind = round_kind[i]
     if kind == 9 { return age >= 32 }
     if round_hit[i] {
-        if kind == 5 { return age >= 18 }
+        if kind == 5 || throws_bolt(kind) { return age >= 18 }
         if kind == 6 { return age >= 20 }
         if age == 16 { bfg_spray(round_angle[i]) }
         return age >= 48
@@ -171,6 +206,14 @@ func advance_rounds(now) {
 
 func round_patch(i) -> word {
     let kind = round_kind[i] let age = round_age[i]
+    if kind >= 3001 {
+        var name = "BAL1A"
+        if kind == 3005 { name = "BAL2A" }
+        if kind == 3003 { name = "BAL7A" }
+        var frame = modulo(divide(age, 4), 2)
+        if round_hit[i] { frame = 2 + divide(age, 6) }
+        return rotated_patch(name, frame, 48)
+    }
     if kind == 9 { return rotated_patch("BFE2A", divide(age, 8), 48) }
     if round_hit[i] {
         if kind == 6 { return rotated_patch("PLSEA", divide(age, 4), 48) }

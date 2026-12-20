@@ -251,39 +251,24 @@ sound. Ambush monsters require sight before reacting to gunfire.
 The developer viewer retains four alert slots and a 768-unit range
 for its route replays. Leaving first person clears active alerts.
 
-Each monster winds up independently. The HUD warns about the next
-attacker, and several monsters can aim at once. You have
-at least 1.5 guest seconds to get behind cover or kill the attacker.
-The guest checks line of sight again when the attacker fires. Imps,
-barons and cacodemons throw fireballs at range. Cyberdemons fire rockets.
-Move out of the flight path or get behind a wall. Even killing the
-shooter leaves the projectile in flight. Up to eight enemy projectiles can fly at
-once, independently of yours. A monster or barrel in the path can
-intercept a projectile. Monsters resist direct fire from their own
-species. A rocket also splashes nearby targets within 128 units, with
-damage falling off over distance. A wall can shield you from the blast.
-Other ranged attacks deal instant damage.
+The player uses [monster attack sequences](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/info.c)
+and [attack rules](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/p_enemy.c).
+Guards shoot one or three pellets with independent spread and damage
+rolls. Imps, barons and cacodemons use melee attacks up close and throw
+fireballs at range. Cyberdemons launch volleys of three rockets. Lost
+souls charge. Pain can interrupt an attack. Monster missiles use the
+same 96 slots as player projectiles. A wall, barrel or another monster
+can intercept them. A projectile survives the death of its shooter.
 
-In the game ranged monsters can step closer before firing. After
-losing sight, enemies investigate the last place they saw or heard
-you for up to twelve steps. They can open ordinary unlocked manual
-doors during this search. Demons, spectres and lost souls
-move directly toward you and can strike within 72 units. Back away to
-dodge them. Their movement checks walls, monster barriers, other solid
-objects and elevation changes. They can slide along a
-wall or cross a teleport line but cannot plan a route around obstacles.
+Green armour absorbs a third of damage and blue armour half, rounded
+down and limited by the remaining armour. Press Space after death to
+restart the map. The developer viewer uses R and retains stationary
+ranged attacks and fixed damage for route replays.
 
-A hit costs 10 to 35 points before armour. Green armour and armour
-bonuses absorb a third of the damage, blue armour half, rounded down
-and limited by remaining armour. The red number in the footer shows
-the health lost. At zero health, R reloads the current map and resets
-your position, health, inventory, enemies, pickups and doors. Esc exits.
-
-This is a simplified encounter model. It uses eye-level sight checks,
-staggered attack timers and simplified projectile collisions. Monsters can
-intercept each other's shots but do not retaliate against each other.
-The developer viewer retains the stationary ranged encounters and
-visual alerts used by its deterministic replays.
+Monsters still pursue the last known position for up to twelve steps
+and use simplified sliding and obstacle avoidance. Their movements and
+missile collision tests use integer map coordinates. They can intercept
+one another's shots but do not yet retaliate against each other.
 
 ## Inventory
 
