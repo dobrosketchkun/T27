@@ -153,9 +153,12 @@ func update_music() {
     }
     if music_enabled == 0 || sound_link == 0 || modem_state_raw() != 1 { return }
     var track = current_map
-    if menu_page == TITLE_SCREEN || menu_page == TITLE_MENU { track = 100 }
+    if finale_active {
+        track = 102
+        if finished_map[1] == 51 && finale_frame >= 1024 { track = 103 }
+    }
+    else if menu_page == TITLE_SCREEN || menu_page == TITLE_MENU { track = 100 }
     else if menu_page == LEVEL_MENU { track = 101 }
-    else if menu_page == END_MENU { track = 102 }
     else if menu_page { return }
     if track == last_track { return }
     last_track = track
@@ -163,6 +166,7 @@ func update_music() {
     if track == 100 { index = music_lump("D_INTRO") }
     else if track == 101 { index = music_lump("D_INTER") }
     else if track == 102 { index = music_lump("D_VICTOR") }
+    else if track == 103 { index = music_lump("D_BUNNY") }
     else { index = level_music() }
     if index >= 0 && lump_size(index) <= 65535 {
         let size = load_lump(index)

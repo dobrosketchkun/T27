@@ -99,6 +99,22 @@ def compile_programs(sources, incremental):
     return executables
 
 
+def episode_text(header):
+    """Read the optional local English strings without invoking a C compiler."""
+    if not header.is_file():
+        return {}
+    lines = header.read_text(encoding="latin1").replace("\\\n", "").splitlines()
+    stories = {}
+    for line in lines:
+        match = re.fullmatch(r'#define\s+E([1-4])TEXT\s+((?:\s*"(?:[^"\\]|\\.)*")+\s*)', line)
+        if match:
+            parts = re.findall(r'"(?:[^"\\]|\\.)*"', match[2])
+            story = "".join(json.loads(part) for part in parts)
+            if 0 < len(story) < 1024 and all(c == "\n" or " " <= c <= "~" for c in story):
+                stories["doom.e" + match[1]] = text_entry(story)
+    return stories
+
+
 def build(wad, *, desktop=False, audio=False, filename="doom.timg", incremental=False, previous=None):
     do.BUILD.mkdir(parents=True, exist_ok=True)
     rom = do.build_rom()
@@ -117,6 +133,7 @@ def build(wad, *, desktop=False, audio=False, filename="doom.timg", incremental=
     apps = tree[mkimage.ADDED][1]
     apps["doom"] = ("file", mkimage._sectored(game), True)
     apps["doom.wad"] = ("file", pack(wad), False)
+    apps.update(episode_text(ROOT / "_local/linuxdoom-1.10/d_englsh.h"))
     if desktop:
         apps["doom.desktop"] = text_entry("DOOM\nPlay the four classic episodes\n")
         access = "network" if audio else "offline"

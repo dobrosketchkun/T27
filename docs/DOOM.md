@@ -82,12 +82,20 @@ F7 ends the game, F8 toggles messages, F10 quits and F11 cycles brightness.
 Answer confirmation prompts with Y or N. Use Space or Ctrl to advance
 the results and next-map screens.
 
+Episode endings use the [original finale sequence](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/f_finale.c).
+To include the English story screens, put id's
+[d_englsh.h](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/d_englsh.h)
+in `_local/linuxdoom-1.10/` before building. The build reads only the four
+episode strings. Without them, the ending goes directly to the WAD artwork.
+Episode 3 scrolls across the two panorama patches and plays the END frames.
+Esc opens the main menu over the finale.
+
 The [original key and button defaults](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/m_misc.c),
 [menu definitions](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/m_menu.c),
 [status bar](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/st_stuff.c)
 and [world map layout](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/wi_stuff.c)
-guide the T27 player. The renderer, movement, monster behavior, timing and
-episode endings still differ. Mouse aim has 1,024 directions. The five
+guide the T27 player. The renderer, movement, monster behavior and timing
+still differ. Finale transitions lack the original screen melt. Mouse aim has 1,024 directions. The five
 skill choices use the three IWAD placement masks. The easiest skill
 reduces damage, the two extreme skills give extra ammo and Nightmare
 shortens enemy delays. Nightmare monster respawning is still missing.

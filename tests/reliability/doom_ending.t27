@@ -1,0 +1,57 @@
+func ending_at(tic) {
+    advance_finale(finale_start + divide(tic * 1000 + 34, 35))
+    finale_art()
+}
+
+func ending_pixel(name, col, x) {
+    let image = art(name)
+    if image == 0 { fail("ending graphic") }
+    var y = 0
+    while y < 200 {
+        let c = @(image + 12 + (col * 200 + y) * 3)
+        if c < 0 || @(panel_pixels + (640 * y + x) * 6) != palette[c] { fail("ending column") }
+        y = y + 1
+    }
+}
+
+func main() {
+    open_wad() index_maps() load_palette() prepare_textures()
+    canvas = alloc(VIEW_W * VIEW_H * 3)
+    panel_pixels = alloc(VIEW_W * VIEW_H * 3)
+    copy_line(finished_map, "E1M8", 5)
+    while finished_map[1] <= 52 {
+        begin_finale()
+        var end_tic = 0
+        if story_length {
+            if story_length < 400 { fail("short story") }
+            ending_at(12)
+            if finale_frame { fail("early story") }
+            ending_at(13)
+            if finale_frame != 1 { fail("first character") }
+            end_tic = story_length * 3 + 251
+            ending_at(end_tic - 1)
+            if finale_frame != story_length { fail("last character") }
+        }
+        ending_at(end_tic)
+        if finale_frame != 1024 { fail("ending timing") }
+        if finished_map[1] == 49 { ending_pixel("CREDIT", 40, 40) }
+        if finished_map[1] == 50 { ending_pixel("VICTORY2", 150, 150) }
+        if finished_map[1] == 51 {
+            ending_pixel("PFUB1", 0, 0)
+            ending_at(end_tic + 550)
+            ending_pixel("PFUB2", 319, 159) ending_pixel("PFUB1", 0, 160)
+            ending_at(end_tic + 870)
+            ending_pixel("PFUB2", 319, 319)
+            ending_at(end_tic + 1130)
+            if finale_frame != 1345 { fail("end overlay") }
+            ending_at(end_tic + 1210)
+            if finale_stage != 6 || finale_due || art("END6") == 0 { fail("last overlay") }
+        }
+        if finished_map[1] == 52 { ending_pixel("ENDPIC", 90, 90) }
+        if finale_due { fail("ending timer") }
+        finished_map[1] = finished_map[1] + 1
+    }
+    close(wad_fd)
+    puts("ending passed\n")
+    exit(0)
+}

@@ -1,0 +1,108 @@
+// F_StartFinale, F_Ticker and F_BunnyScroll use 35 Hz game time.
+// Derive frames from elapsed time so a slow redraw never slows the scroll.
+var story[1024]
+var story_length = 0
+var finale_start = 0
+var finale_due = 0
+var finale_frame = -1
+var finale_stage = 0
+var finale_active = 0
+
+func begin_finale() {
+    var path[16]
+    copy_line(path, "/apps/doom.e1", 16)
+    path[12] = finished_map[1]
+    let fd = open(path, OPEN_READ)
+    story_length = 0
+    if fd >= 0 {
+        while story_length < 1023 {
+            let n = read(fd, story + story_length * 3, 1023 - story_length)
+            if n <= 0 { break }
+            story_length = story_length + n
+        }
+        close(fd)
+    }
+    finale_start = ticks()
+    finale_frame = -1 finale_stage = 0 finale_active = 1
+    title_ready = 0 in_level = 0
+    advance_finale(finale_start)
+}
+
+func advance_finale(now) -> word {
+    var tic = divide((now - finale_start) * 35, 1000)
+    var frame = 0 var next = 0
+    var end = 0
+    if story_length { end = 3 * story_length + 251 }
+    if tic < end {
+        frame = clipped(divide(tic - 10, 3), 0, story_length)
+        next = 13 + frame * 3
+        if frame == story_length { next = end }
+    } else {
+        frame = 1024
+        if finished_map[1] == 51 {
+            tic = tic - end
+            if tic < 870 {
+                let shift = clipped(divide(tic - 230, 2), 0, 320)
+                frame = frame + shift next = end + 232 + shift * 2
+            } else if tic < 1130 {
+                frame = frame + 320 next = end + 1130
+            } else {
+                let stage = clipped(divide(tic - 1180, 5), 0, 6)
+                if stage > finale_stage { sound("DSPISTOL") }
+                finale_stage = stage frame = frame + 321 + stage
+                if stage < 6 { next = end + 1185 + stage * 5 }
+            }
+        }
+    }
+    finale_due = 0
+    if next { finale_due = finale_start + divide(next * 1000 + 34, 35) }
+    if frame == finale_frame { return 0 }
+    finale_frame = frame
+    return 1
+}
+
+func story_art() {
+    if title_ready == 0 {
+        var tile = "FLOOR4_8"
+        if finished_map[1] == 50 { tile = "SFLR6_1" }
+        if finished_map[1] == 51 { tile = "MFLR8_4" }
+        if finished_map[1] == 52 { tile = "MFLR8_3" }
+        tile_panel(tile, 400)
+        copy_post(canvas, panel_pixels, VIEW_W * VIEW_H)
+        title_ready = 1
+    } else { copy_post(panel_pixels, canvas, VIEW_W * VIEW_H) }
+    var x = 10 var y = 10 var i = 0
+    while i < finale_frame {
+        let c = story[i]
+        if c == 10 { x = 10 y = y + 11 }
+        else {
+            let image = glyph(c)
+            if image {
+                if x + @image > 320 { break }
+                stamp_art(image, x, y)
+                x = x + @image
+            } else { x = x + 4 }
+        }
+        i = i + 1
+    }
+}
+
+func finale_art() {
+    if finale_frame < 1024 { story_art() return }
+    if finished_map[1] == 49 {
+        if map_count >= 36 { patch("CREDIT", 0, 0) }
+        else { patch("HELP2", 0, 0) }
+    } else if finished_map[1] == 50 { patch("VICTORY2", 0, 0) }
+    else if finished_map[1] == 52 { patch("ENDPIC", 0, 0) }
+    else {
+        let shift = clipped(finale_frame - 1024, 0, 320)
+        patch("PFUB2", shift - 320, 0)
+        patch("PFUB1", shift, 0)
+        if finale_frame >= 1345 {
+            var name[5]
+            copy_line(name, "END0", 5)
+            name[3] = name[3] + finale_stage
+            patch(name, 108, 68)
+        }
+    }
+}

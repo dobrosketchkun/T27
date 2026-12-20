@@ -62,7 +62,7 @@ func open_menu(page) {
     firing = 0
     last_row[menu_page] = menu_row
     menu_page = page menu_row = last_row[page]
-    if page == TITLE_SCREEN { in_level = 0 }
+    if page == TITLE_SCREEN { in_level = 0 finale_active = 0 title_ready = 0 }
     if page == SKILL_MENU { menu_row = chosen_difficulty }
     editing = 0 controls_note = 0
     skull_due = ticks() + 230
@@ -87,7 +87,7 @@ func resume_game() {
 }
 
 func enter_play() {
-    in_level = 1 menu_page = 0 title_ready = 0
+    finale_active = 0 in_level = 1 menu_page = 0 title_ready = 0
     frozen = 0 textured = 1 view_mode = 3
     message_due = 0 clock_start = ticks()
     if exit_message { message_due = clock_start + 2000 }
@@ -117,6 +117,7 @@ func level_results(page) {
         i = i + 1
     }
     open_menu(page)
+    if page == END_MENU { begin_finale() }
 }
 
 func main_menu() {
@@ -129,7 +130,8 @@ func close_menu() {
     if in_level {
         if health <= 0 { open_menu(DEAD_MENU) }
         else { resume_game() }
-    } else { open_menu(TITLE_SCREEN) }
+    } else if finale_active { open_menu(END_MENU) }
+    else { open_menu(TITLE_SCREEN) }
 }
 
 func ask_game(action) {
@@ -244,12 +246,15 @@ func menu_key(key) -> word {
         else { return 0 }
         return 1
     }
-    if menu_page == LEVEL_MENU || menu_page == END_MENU || menu_page == ENTERING {
+    if menu_page == END_MENU {
+        if key != KEY_ESCAPE { return 0 }
+        main_menu() return 1
+    }
+    if menu_page == LEVEL_MENU || menu_page == ENTERING {
         if key != 32 && key != KEY_CONTROL && key != 13 && key != 10 { return 0 }
         if menu_page == LEVEL_MENU {
             open_menu(ENTERING) entering_due = ticks() + 4000
-        } else if menu_page == ENTERING { enter_play() }
-        else { title_ready = 0 open_menu(TITLE_SCREEN) }
+        } else { enter_play() }
         return 1
     }
     if key == KEY_ESCAPE { close_menu() sound("DSSWTCHX") return 1 }

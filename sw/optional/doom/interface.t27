@@ -151,12 +151,16 @@ func game_hud() {
 extern func scaled_row
 var border_pixels = 0
 var border_ready = 0
+var cached_tile = 0
 
-func draw_border() {
-    if border_ready == 0 {
+func draw_border() { tile_panel("FLOOR7_2", 336) }
+
+func tile_panel(flat_name, rows) {
+    if border_ready == 0 || cached_tile != flat_name {
+        cached_tile = flat_name
         if border_pixels == 0 { border_pixels = alloc(128 * 128 * 3) }
         border_ready = 1
-        let size = load_lump(find_lump("FLOOR7_2"))
+        let size = load_lump(find_lump(flat_name))
         if size != 4096 { fail("bad border tile") }
         var i = 0
         while i < 4096 {
@@ -168,7 +172,7 @@ func draw_border() {
         }
     }
     var row = 0
-    while row < 336 {
+    while row < rows {
         var col = 0
         while col < 640 {
             copy_post(panel_pixels + row * 1920 + col * 3, border_pixels + modulo(row, 128) * 384, 128)
@@ -468,7 +472,11 @@ func result_percent(score, total, y) {
 
 func paint_menu() {
     locate_panel()
-    if menu_page == LEVEL_MENU || menu_page == END_MENU || menu_page == ENTERING { results_art() }
+    if menu_page == LEVEL_MENU || menu_page == ENTERING { results_art() }
+    else if finale_active {
+        finale_art()
+        if menu_page != END_MENU { menu_art() }
+    }
     else {
         if in_level { compose_play() }
         else {

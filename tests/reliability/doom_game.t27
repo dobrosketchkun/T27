@@ -198,8 +198,10 @@ func main() {
     finish_episode()
     if menu_page != END_MENU { fail("episode results") }
     menu_key(13)
-    if menu_page != TITLE_SCREEN { fail("title after episode") }
-    menu_key(13) menu_key(110) menu_key(13) menu_key(KEY_DOWN) menu_key(13)
+    if menu_page != END_MENU || finale_active == 0 { fail("finale interrupted") }
+    menu_key(KEY_ESCAPE)
+    if menu_page != TITLE_MENU { fail("menu after episode") }
+    menu_key(110) menu_key(13) menu_key(KEY_DOWN) menu_key(13)
     menu_key(117) menu_key(13)
     if same_line(level_name, "E2M1") == 0 || menu_page || difficulty != 3 { fail("next episode") }
     damage_player(1000)
