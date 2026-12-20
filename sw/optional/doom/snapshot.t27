@@ -57,6 +57,15 @@ func snapshot_level() {
     snapshot_words(thing_kind, thing_count)
     snapshot_words(monster_hp, thing_count)
     snapshot_words(dropped, thing_count)
+    if restoring {
+        // Older checkpoints stored intact barrels as scenery with zero HP.
+        // Damaged and exploded barrels already have nonzero health values.
+        i = 0
+        while i < thing_count {
+            if thing_kind[i] == 2035 && monster_hp[i] == 0 { monster_hp[i] = spawn_health(2035) }
+            i = i + 1
+        }
+    }
 
     snapshot_words(flat_names, sector_count * 16)
     snapshot_words(light, sector_count)
