@@ -149,13 +149,12 @@ func impact_player(source, amount, x, y, push) {
     if game_mode && difficulty == 0 { amount = divide(amount, 2) }
     if game_mode && push && no_clip == 0 && amount {
         if movement_ready == 0 { load_movement() }
-        var angle = 0
-        if camera_x != x || camera_y != y {
-            angle = modulo(point_angle(camera_x - x, camera_y - y), 1024)
-        }
+        let dx = (camera_x - x) * 65536 + fraction_x
+        let dy = (camera_y - y) * 65536 + fraction_y
+        let angle = modulo(divide(binary_angle(dx, dy), 524288), 8192)
         // Player mass 100. Each point adds 1/8 map unit per tic.
-        velocity_x = velocity_x + divide(fine_sine[angle * 8 + 2048] * amount, 8)
-        velocity_y = velocity_y + divide(fine_sine[angle * 8] * amount, 8)
+        velocity_x = velocity_x + divide(fine_sine[angle + 2048] * amount, 8)
+        velocity_y = velocity_y + divide(fine_sine[angle] * amount, 8)
         start_motion(world_time())
     }
     if (god_mode || powers[INVULNERABLE]) && amount < 1000 { return }
@@ -174,8 +173,17 @@ func impact_player(source, amount, x, y, push) {
     show_inventory = 1
     if health == 0 {
         attacker = -1 weapon_stage = 0 fall_count = 0
-        if game_mode { begin_fall(source) }
-        sound("DSPLDETH")
+        if game_mode {
+            begin_fall(source)
+            pain_sound_tic = 0
+            // P_KillMobj shortens the initial death frame by 0..3.
+            scream_tic = 10 - modulo(play_random(), 4)
+            if amount - absorb - hurt > 100 { scream_tic = scream_tic - 5 }
+        } else { sound("DSPLDETH") }
+    } else if game_mode {
+        // S_PLAY_PAIN lasts four tics before A_Pain. Only 255
+        // fails the player's pain check.
+        if play_random() < 255 { pain_sound_tic = level_tic(world_time()) + 4 }
     } else { sound("DSPLPAIN") }
 }
 

@@ -26,7 +26,12 @@ func main() {
     no_clip = 1
     damage_from(0, 8)
     if velocity_x || velocity_y { fail("noclip thrust") }
+    if game_index { fail("god mode consumed pain roll") }
     no_clip = 0 god_mode = 0
+    game_bytes[1] = 255
+    damage_player(1)
+    if game_index != 1 || pain_sound_tic { fail("pain chance") }
+    health = 100
     let saved_skill = difficulty
     difficulty = 0 armour = 50
     impact_player(0, 17, camera_x - 24, camera_y, 1)
@@ -34,6 +39,9 @@ func main() {
     stop_player() difficulty = saved_skill
     damage_player(5)
     if velocity_x || velocity_y { fail("environment thrust") }
+    game_bytes[4] = 3
+    damage_player(400)
+    if scream_tic != 2 || pain_sound_tic || game_index != 4 { fail("extreme death frame") }
     shooter(3004)
     thing_count = 2 thing_kind[1] = 3004 monster_hp[1] = 20
     thing_x[1] = player_x + 64 thing_y[1] = player_y + 128
@@ -61,13 +69,15 @@ func main() {
     enemy_turn()
     if health != 100 || aiming[0] == 0 || enemy_pose[0] != 4 || alert_wait[0] != 286 { fail("guard aim") }
     enemy_turn()
-    if health != 91 || enemy_pose[0] != 5 || game_index != 22 { fail("three pellets") }
+    if health != 91 || enemy_pose[0] != 5 || game_index != 25 { fail("three pellets") }
     shooter(3004)
     game_bytes[3] = 4
     monster_attack(0)
     if health != 85 { fail("guard damage") }
-    if game_index != 7 || fog_count == 0 || fog_type[fog_count - 1] != BLOOD { fail("guard blood") }
-    game_bytes[8] = 250
+    if game_index != 8 || pain_sound_tic == 0 || fog_count == 0 || fog_type[fog_count - 1] != BLOOD { fail("guard blood") }
+    feedback(clock_start + divide(pain_sound_tic * 1000 + 34, 35))
+    if pain_sound_tic { fail("delayed pain sound") }
+    game_bytes[9] = 250
     monster_attack(0)
     if health != 85 { fail("spread miss") }
     if fog_type[fog_count - 1] != PUFF { fail("miss strikes wall") }

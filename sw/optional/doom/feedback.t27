@@ -13,12 +13,14 @@ var strength_at = -1
 var flash_due = 0
 var grin_until = 0
 var pain_until = 0
+var pain_sound_tic = 0
 var face_side = 0
 var attack_since = -1
 var glance = 0
 var glance_until = 0
 
 func reset_feedback() {
+    pain_sound_tic = 0
     cloak = 0
     red_until = 0 gold_until = 0 strength_at = -1 flash_due = 0
     grin_until = 0 pain_until = 0 face_side = 0 attack_since = -1
@@ -83,7 +85,8 @@ func feedback(now) -> word {
     if inverse_available && show_power(INVULNERABLE) { fixed = 32 }
     else if powers[INVULNERABLE] == 0 && show_power(GOGGLES) { fixed = 1 }
     flash_due = 0
-    if red > 0 || gold_until > tic { flash_due = now + 29 }
+    if pain_sound_tic && tic >= pain_sound_tic { sound("DSPLPAIN") pain_sound_tic = 0 }
+    if red > 0 || gold_until > tic || pain_sound_tic { flash_due = now + 29 }
     let shadow = show_power(PARTIAL_INVIS)
     if active_palette == index && fixed_light == fixed && cloak == shadow { return 0 }
     cloak = shadow

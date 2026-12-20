@@ -41,6 +41,7 @@ var dying_tic = 0
 var dying_due = 0
 var dying_turn = 0
 
+var scream_tic = 0
 func begin_fall(source) {
     dying_at = world_time() dying_tic = 0 dying_due = dying_at + 29
     dying_turn = 0
@@ -61,6 +62,10 @@ func death_view(stamp) -> word {
     while dying_tic < end {
         let old_turn = divide(dying_tic * 1024, 72)
         dying_tic = dying_tic + 1
+        if dying_tic == scream_tic {
+            if scream_tic <= 5 { sound("DSSLOP") }
+            else { sound("DSPLDETH") }
+        }
         eye_offset = clipped(eye_offset - 65536, -2293760, 0)
         if hand_step < 16 { hand_step = hand_step + 1 }
         let step = divide(dying_tic * 1024, 72) - old_turn
