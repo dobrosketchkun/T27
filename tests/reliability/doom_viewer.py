@@ -767,7 +767,8 @@ def check_app(raw):
     mouse = ["0,0,-"] * 1700 + ["76,23,l"] * 6 + ["76,23,-"] * 6
     quit_game = "s " + "\0" * 800 + "\x1bw s "
     relaunch = quit_game.ljust(1550, "\0") + "doom\n" + "\0" * 600
-    next_map = boot("next", relaunch + play + "\0" * 150 + " ", 5900,
+    # Capture arrival before the player stands idle under fire in E1M2.
+    next_map = boot("next", relaunch + play + "\0" * 150 + " ", 3950,
                     mouse=";".join(mouse))
     expect(next_map, 62, 90, "E1M2")
     expect(next_map, 60, 520, "Health")
