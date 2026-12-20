@@ -45,6 +45,7 @@ func bfg_spray(angle) {
         if aim_shot(bob_axis(ray), bob_axis(ray - 256), z, 1024) {
             let target = aim_target
             let base = target_floor(target) + target_height(thing_kind[target]) / 4
+            play_random() // MT_EXTRABFG lastlook
             add_round(9, thing_x[target], thing_y[target], base, 0, 0)
             var damage = 0 var n = 0
             while n < 15 {
@@ -65,18 +66,34 @@ func missile_speed(kind) -> word {
     return 10
 }
 
-func enemy_missile(actor, angle) {
+// P_CheckMissileSpawn shortens the flight animation's first frame,
+// clamping the one-tic rocket state, before the initial half-step.
+func launch_round(i) {
+    let skip = modulo(play_random(), 4)
+    if round_kind[i] != 5 && round_kind[i] != 16 { round_age[i] = skip }
+    round_step(i)
+}
+
+func enemy_missile(actor) {
     let kind = thing_kind[actor]
     let speed = missile_speed(kind)
     let dx = opponent_x(actor) - thing_x[actor] let dy = opponent_y(actor) - thing_y[actor]
     let base = target_floor(actor)
     let time = clipped(divide(approx_distance(dx, dy), speed), 1, 65536)
     let slope = (opponent_floor(actor) - base) * 65536 / (time * speed)
+    play_random() // P_SpawnMobj lastlook
+    var direction = binary_angle(dx * 65536, dy * 65536)
+    if (rival[actor] == 0 && powers[PARTIAL_INVIS]) ||
+       (rival[actor] && thing_kind[rival[actor] - 1] == 58) {
+        let first = play_random()
+        direction = direction + (first - play_random()) * 1048576
+    }
+    let angle = modulo(direction / 4194304, 1024)
     let i = add_round(kind, thing_x[actor], thing_y[actor], base + 32, angle, slope)
     if i < 0 { return }
     round_owner[i] = actor
     if kind == 16 { actor_sound(actor, "DSRLAUNC") } else { actor_sound(actor, "DSFIRSHT") }
-    round_step(i)
+    launch_round(i)
 }
 
 func round_impact(i, target) {
@@ -92,7 +109,6 @@ func round_impact(i, target) {
         else { strike_actor(target, damage, round_owner[i]) }
     }
     round_hit[i] = 1
-    round_age[i] = modulo(play_random(), 4)
     if kind == 5 || kind == 16 {
         positional_sound("DSBAREXP", 0, round_x[i] / 1024, round_y[i] / 1024)
         blast_x = round_x[i] / 1024 blast_y = round_y[i] / 1024 blast_z = round_z[i] / 1024
@@ -100,6 +116,8 @@ func round_impact(i, target) {
         radius_from(round_owner[i])
     } else if kind != 7 { positional_sound("DSFIRXPL", 0, round_x[i] / 1024, round_y[i] / 1024) }
     else { positional_sound("DSRXPLOD", 0, round_x[i] / 1024, round_y[i] / 1024) }
+    // A_Explode runs on state entry, before the death-state duration roll.
+    round_age[i] = modulo(play_random(), 4)
     if weapon_stage == 0 { fall_count = 0 }
 }
 
@@ -111,8 +129,10 @@ func round_step(i) {
     var radius = 13
     if round_kind[i] == 5 || round_kind[i] == 16 { radius = 11 }
     if round_kind[i] >= 3001 { radius = 6 }
-    let nx = round_x[i] + speed * bob_axis(round_angle[i]) / 2
-    let ny = round_y[i] + speed * bob_axis(round_angle[i] - 256) / 2
+    if movement_ready == 0 { load_movement() }
+    let a = modulo(round_angle[i], 1024) * 8
+    let nx = round_x[i] + speed * fine_sine[a + 2048] / 128
+    let ny = round_y[i] + speed * fine_sine[a] / 128
     let nz = round_z[i] + speed * round_slope[i] / 128
     let tx = nx / 1024 let ty = ny / 1024 let tz = nz / 1024
     prepare_ray(x, y, tx, ty)
@@ -165,13 +185,14 @@ func fire_round() {
             }
         }
     }
+    play_random() // P_SpawnMobj lastlook
     let i = add_round(equipped, camera_x, camera_y, base + 32, aim, bullet_pitch)
     if i < 0 { return }
     if equipped == 5 { ammo[2] = ammo[2] - 1 sound("DSRLAUNC") }
     else if equipped == 6 { ammo[3] = ammo[3] - 1 sound("DSPLASMA") }
     else { ammo[3] = ammo[3] - 40 }
     ammo_changed = 1
-    round_step(i)
+    launch_round(i)
 }
 
 func tick_round(i) -> word {

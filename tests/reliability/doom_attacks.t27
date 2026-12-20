@@ -149,6 +149,18 @@ func main() {
     if fog_count != 3 || fog_frame[1] != 1 { fail("impact lifetime") }
     advance_fog(stamp + 686)
     if fog_count || fog_due { fail("impact expiry") }
+    shooter(3001)
+    game_bytes[2] = 3
+    monster_attack(0)
+    if game_index != 2 || round_age[0] != 3 || named(round_patch(0), "BAL1A0") == 0 {
+        fail("missile first frame")
+    }
+    tick_round(0)
+    if named(round_patch(0), "BAL1B0") == 0 { fail("shortened missile frame") }
+    shooter(16)
+    game_bytes[2] = 3
+    monster_attack(0)
+    if game_index != 2 || round_age[0] { fail("rocket one tic clamp") }
     close(wad_fd)
     puts("attacks passed\n") exit(0)
 }

@@ -99,7 +99,7 @@ func monster_attack(i) {
         else { damage_from(i, damage) }
         return
     }
-    if throws_bolt(kind) { enemy_missile(i, angle) return }
+    if throws_bolt(kind) { enemy_missile(i) return }
     if kind == 3002 || kind == 58 { return }
     if kind == 3006 {
         actor_sound(i, "DSSKLATK") charge_angle[i] = angle
