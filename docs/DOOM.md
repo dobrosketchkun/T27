@@ -117,7 +117,8 @@ scale by a factor of 1.02 per tic. With the optional English source header
 installed, the map shows the original level title beside its marker.
 
 F1 opens help, F2 saves, F3 loads and F4 opens sound volume. F5 toggles
-detail. F6 and F9 quicksave and quickload using the last selected slot.
+detail. F6 selects a quicksave slot the first time you save with it. F9 loads
+that slot. Ordinary F2 and F3 saves and loads leave the selection alone.
 F7 ends the game, F8 toggles messages, F10 quits and F11 cycles brightness.
 Answer confirmation prompts with Y or N. Use Space or Ctrl to finish
 the running tally, then press again to show the next map. After four

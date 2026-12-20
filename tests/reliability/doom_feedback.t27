@@ -122,6 +122,15 @@ func main() {
     begin_episode()
     if active_palette || fixed_light || pain_until || grin_until { fail("stale effects") }
     if art("STFTL00") == 0 || art("STFTR00") == 0 || art("STFEVL0") == 0 { fail("status expressions") }
+    shortcut(KEY_F8)
+    if messages || exit_message != forced_notice || same_line(exit_message, "Messages OFF") == 0 {
+        fail("messages toggle")
+    }
+    shortcut(KEY_F8) shortcut(KEY_F5)
+    if messages == 0 || same_line(exit_message, "Low detail") == 0 { fail("detail toggle") }
+    shortcut(KEY_F5)
+    gamma_level = 0 shortcut(KEY_F11)
+    if same_line(exit_message, "Gamma correction level 1") == 0 { fail("gamma message") }
     let message_start = ticks()
     pickup_message(2014)
     if same_line(exit_message, "Picked up a health bonus.") == 0 || message_due < message_start + 4000 ||

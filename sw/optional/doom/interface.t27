@@ -195,7 +195,7 @@ func compose_play() {
         bar_art()
     }
     if view_mode == 0 { mark_positions() lettering(automap_title(), 0, 158) }
-    if messages && exit_message { lettering(exit_message, 0, 0) }
+    if exit_message && (messages || exit_message == forced_notice) { lettering(exit_message, 0, 0) }
 }
 
 // Source and destination rectangles share one mapping, including partial
@@ -381,8 +381,22 @@ func menu_art() {
             centered_line("ARE YOU SURE? THIS SKILL LEVEL", 80)
             centered_line("ISN'T EVEN REMOTELY FAIR.", 88)
         }
-        if confirm_action == SAVE_GAME { centered_line("QUICKSAVE OVER YOUR GAME?", 88) }
-        if confirm_action == LOAD_GAME { centered_line("QUICKLOAD YOUR GAME?", 88) }
+        if confirm_action == NO_QUICKSAVE {
+            centered_line("YOU HAVEN'T PICKED A QUICKSAVE SLOT YET!", 88)
+            centered_line("PRESS A KEY.", 104)
+            return
+        }
+        if confirm_action == SAVE_GAME || confirm_action == LOAD_GAME {
+            if confirm_action == SAVE_GAME { centered_line("QUICKSAVE OVER YOUR GAME NAMED", 72) }
+            else { centered_line("DO YOU WANT TO QUICKLOAD THE GAME NAMED", 72) }
+            var quoted[27]
+            quoted[0] = 39
+            copy_line(quoted + 3, slot_label(slot_number), 24)
+            var end = 1
+            while end < 24 && quoted[end] { end = end + 1 }
+            quoted[end] = 39 quoted[end + 1] = 63 quoted[end + 2] = 0
+            centered_line(quoted, 88)
+        }
         centered_line("PRESS Y OR N.", 104)
     }
 }

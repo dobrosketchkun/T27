@@ -221,6 +221,20 @@ func main() {
     menu_key(KEY_ESCAPE)
     game_key(KEY_F3) menu_key(13)
     if menu_page || camera_y != saved_y { fail("load") }
+    game_key(KEY_F9)
+    if menu_page != CONFIRM_MENU || confirm_action != NO_QUICKSAVE { fail("unset quickload") }
+    menu_key(13)
+    game_key(KEY_F6)
+    if menu_page != SAVE_MENU || quick_slot != -2 { fail("choose quicksave") }
+    menu_key(KEY_DOWN) menu_key(13) menu_key(113) menu_key(13)
+    if menu_page || quick_slot != 1 { fail("set quicksave") }
+    game_key(KEY_F2) menu_key(KEY_UP) menu_key(13) menu_key(13)
+    game_key(KEY_F9)
+    if menu_page != CONFIRM_MENU || confirm_action != LOAD_GAME || slot_number != 1 { fail("quickload slot") }
+    menu_key(110)
+    game_key(KEY_F6)
+    if confirm_action != SAVE_GAME || slot_number != 1 { fail("quicksave slot") }
+    menu_key(110)
     let bullets = ammo[0]
     key_event(KEY_LEFT, 13, 0)
     if key_event(KEY_CONTROL, 13, 0) != 2 { fail("chord attack") }

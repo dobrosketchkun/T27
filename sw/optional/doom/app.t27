@@ -30,6 +30,8 @@ var confirm_action = 0
 var chosen_map = 0
 var paused_at = 0
 var message_due = 0
+var forced_notice = 0
+var gamma_notice[26]
 var finished_map[5]
 var finished_kills = 0
 var finished_total = 0
@@ -51,7 +53,10 @@ var last_row[18]
 var entering_due = 0
 var finished_time = 0
 var passed_secret = 0
-var last_slot = -1
+// M_QuickSave selects its own slot. Normal save/load navigation only
+// changes the highlighted row, never an established quicksave.
+var quick_slot = -1
+const NO_QUICKSAVE = 5
 var difficulty = 2
 var chosen_difficulty = 2
 var skull = 0
@@ -113,7 +118,7 @@ func enter_play() {
 func resume_level() {
     demo_active = 0 finale_active = 0 in_level = 1 menu_page = 0 title_ready = 0
     frozen = 0 textured = 1 view_mode = 3
-    message_due = 0 clock_start = ticks()
+    forced_notice = 0 message_due = 0 clock_start = ticks()
     if exit_message { message_due = clock_start + 2000 }
 }
 
@@ -175,24 +180,56 @@ func choose_slot(loading) {
     else { open_menu(SAVE_MENU) }
 }
 
+func option_notice(text) {
+    if in_level == 0 { return }
+    exit_message = text
+    message_due = ticks() + 4000
+    if menu_page { message_due = paused_at + 4000 }
+    door_key_needed = -1
+}
+
+func toggle_messages() {
+    messages = 1 - messages
+    if messages { option_notice("Messages ON") }
+    else { option_notice("Messages OFF") }
+    if in_level { forced_notice = exit_message }
+}
+
+func toggle_detail() {
+    low_detail = 1 - low_detail
+    if low_detail { option_notice("Low detail") }
+    else { option_notice("High detail") }
+}
+
 func shortcut(key) -> word {
     if key == KEY_PAUSE && in_level { open_menu(PAUSED) }
     else if key == KEY_F1 { open_menu(HELP_MENU) }
     else if key == KEY_F2 { choose_slot(0) }
     else if key == KEY_F3 { choose_slot(1) }
     else if key == KEY_F4 { open_menu(SOUND_MENU) }
-    else if key == KEY_F5 { low_detail = 1 - low_detail }
+    else if key == KEY_F5 { toggle_detail() }
     else if key == KEY_F6 || key == KEY_F9 {
-        if last_slot < 0 { choose_slot(key == KEY_F9) }
+        if quick_slot < 0 {
+            if key == KEY_F9 { ask_game(NO_QUICKSAVE) }
+            else { choose_slot(0) quick_slot = -2 }
+        }
         else {
-            slot_number = last_slot
+            slot_number = quick_slot
             if key == KEY_F6 { ask_game(SAVE_GAME) }
             else { ask_game(LOAD_GAME) }
         }
     }
     else if key == KEY_F7 && in_level { ask_game(END_GAME) }
-    else if key == KEY_F8 { messages = 1 - messages }
-    else if key == KEY_F11 { cycle_gamma() }
+    else if key == KEY_F8 { toggle_messages() }
+    else if key == KEY_F11 {
+        cycle_gamma()
+        if gamma_level == 0 { option_notice("Gamma correction OFF") }
+        else {
+            copy_line(gamma_notice, "Gamma correction level 1", 26)
+            gamma_notice[23] = 48 + gamma_level
+            option_notice(gamma_notice)
+        }
+    }
     else if key == KEY_F10 { ask_game(QUIT_GAME) }
     else if view_mode == 3 && key == 45 { screen_size = clipped(screen_size - 1, 3, 11) }
     else if view_mode == 3 && (key == 61 || key == 43) { screen_size = clipped(screen_size + 1, 3, 11) }
@@ -211,11 +248,12 @@ func slot_action(loading) {
         resume_game() save_checkpoint()
         door_key_needed = -1 message_due = ticks() + 2000
     }
-    last_slot = slot_number
+    if loading == 0 && quick_slot == -2 { quick_slot = slot_number }
     last_row[LOAD_MENU] = slot_number last_row[SAVE_MENU] = slot_number
 }
 
 func confirm_key(key) -> word {
+    if confirm_action == NO_QUICKSAVE { close_menu() return 1 }
     if key != 121 && key != 110 && key != KEY_ESCAPE && key != 32 { return 0 }
     if key != 121 {
         if menu_parent { open_menu(menu_parent) }
@@ -238,8 +276,8 @@ func menu_letters() -> word {
 
 func adjust(direction) {
     if menu_page == OPTIONS_MENU {
-        if menu_row == 1 { messages = 1 - messages }
-        if menu_row == 2 { low_detail = 1 - low_detail }
+        if menu_row == 1 { toggle_messages() }
+        if menu_row == 2 { toggle_detail() }
         if menu_row == 3 { screen_size = clipped(screen_size + direction, 3, 11) }
         if menu_row == 5 { sensitivity = clipped(sensitivity + direction, 0, 9) }
     } else if menu_page == SOUND_MENU {
@@ -263,6 +301,7 @@ func menu_key(key) -> word {
         main_menu() sound("DSSWTCHN") return 1
     }
     if menu_page == DEAD_MENU {
+        if key == KEY_F9 || key == KEY_F3 { return shortcut(key) }
         if key == 32 { load_map(current_map) fit_map() reset_camera() enter_play() }
         else if key == KEY_ESCAPE { main_menu() }
         else { return 0 }
