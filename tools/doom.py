@@ -3,6 +3,7 @@
 import argparse
 from contextlib import nullcontext
 import hashlib
+import json
 from pathlib import Path
 import re
 import struct
@@ -61,10 +62,46 @@ def text_entry(value):
     return ("file", mkimage._words([ord(c) for c in value]), False)
 
 
-def build(wad, *, desktop=False, audio=False, filename="doom.timg"):
+def compile_programs(sources, incremental):
+    """Reuse unchanged executables on play launches. Verification always recompiles."""
+    if not incremental:
+        return [do.build_texe(path)[1] for path in sources]
+    manifest = do.BUILD / "doom-programs.json"
+    try:
+        previous = json.loads(manifest.read_bytes())
+        if not isinstance(previous, dict):
+            previous = {}
+    except (OSError, ValueError):
+        previous = {}
+    tools = ROOT / "tools"
+    compiler = [ROOT / "do.py", *sorted((tools / "tas").rglob("*.py")),
+                *sorted((tools / "tcomp").rglob("*.py"))]
+    hashes = {}
+
+    def fingerprint(path):
+        if path not in hashes:
+            hashes[path] = do._digest([path.as_posix().encode(), path.read_bytes()]).encode()
+        return hashes[path]
+
+    common = do._digest(map(fingerprint, compiler)).encode()
+    current = {}
+    executables = []
+    for source in sources:
+        name, inputs = do.program_sources(source)
+        key = do._digest([common, *map(fingerprint, inputs)])
+        path = do.BUILD / f"{name}.texe"
+        data = path.read_bytes() if path.is_file() else None
+        if data is None or previous.get(name) != [key, do._digest([data])]:
+            data = do.build_texe(source)[1]
+        current[name] = [key, do._digest([data])]
+        executables.append(data)
+    do._replace(manifest, json.dumps(current).encode())
+    return executables
+
+
+def build(wad, *, desktop=False, audio=False, filename="doom.timg", incremental=False, previous=None):
     do.BUILD.mkdir(parents=True, exist_ok=True)
     rom = do.build_rom()
-    kernel = do.build_texe("sw/kernel")[1]
     commands = ["user/sh"]
     wanted = {"screen", "ui.font"}
     if desktop:
@@ -72,11 +109,13 @@ def build(wad, *, desktop=False, audio=False, filename="doom.timg"):
                      "app/panel", "app/launcher", "app/settings", "app/files", "user/docopen"]
         wanted.update(("launcher.app", "term.app", "panel.app", "settings.app",
                        "term.desktop", "settings.desktop", "files.app", "files.desktop", "openwith"))
-    programs = [(source.split("/")[1], do.build_texe("sw/" + source)[1]) for source in commands]
+    sources = ["sw/kernel", *("sw/" + source for source in commands), "sw/optional/doom"]
+    kernel, *binaries, game = compile_programs(sources, incremental)
+    programs = [(source.split("/")[1], data) for source, data in zip(commands, binaries, strict=True)]
     files = [(name, data) for name, data in do.system_files() if name in wanted]
     tree = mkimage._system_tree(programs, files, {})
     apps = tree[mkimage.ADDED][1]
-    apps["doom"] = ("file", mkimage._sectored(do.build_texe("sw/optional/doom")[1]), True)
+    apps["doom"] = ("file", mkimage._sectored(game), True)
     apps["doom.wad"] = ("file", pack(wad), False)
     if desktop:
         apps["doom.desktop"] = text_entry("DOOM\nPlay the four classic episodes\n")
@@ -85,6 +124,8 @@ def build(wad, *, desktop=False, audio=False, filename="doom.timg"):
         # Restore a normal managed application on the dedicated disk.
         workspace = "0 0 0 0 0 0 runapp /apps/doom\n"
         tree["settings"] = ("dir", {"workspace": text_entry(workspace)})
+    if previous is not None and previous.exists():
+        restore_data(tree, previous)
     disk = do.BUILD / filename
     disk.write_bytes(mkimage.build_tree(kernel, tree))
     return rom, disk
@@ -99,9 +140,14 @@ def carry_save(disk, previous):
     """Carry the guest checkpoint and control bindings onto the fresh disk."""
     if not previous.exists():
         return
-    old = mkimage.read_tree(previous.read_bytes())
     reader = mkimage._Reader(disk.read_bytes())
     tree = reader.tree()
+    restore_data(tree, previous)
+    disk.write_bytes(mkimage.build_tree(reader.kernel(), tree))
+
+
+def restore_data(tree, previous):
+    old = mkimage.read_tree(previous.read_bytes())
 
     def storage(root):
         if "session" not in root[mkimage.SYSTEM][1]:
@@ -121,7 +167,6 @@ def carry_save(disk, previous):
             if entry[0] != "file" or entry[2] or len(entry[1]) > limit:
                 raise mkimage.ImageError(f"invalid {name} entry")
             target[name] = entry
-    disk.write_bytes(mkimage.build_tree(reader.kernel(), tree))
 
 
 def check_ok(output):
@@ -154,11 +199,12 @@ def main():
         desktop = not args.check and args.map is None
         if desktop:
             validate_game(wad)
-        rom, disk = build(wad, desktop=desktop, audio=args.sound or args.music)
+        previous = None
         if not args.check and not args.build_only:
             previous = play_disk(wad)
             previous.parent.mkdir(parents=True, exist_ok=True)
-            carry_save(disk, previous)
+        rom, disk = build(wad, desktop=desktop, audio=args.sound or args.music,
+                          incremental=not args.check, previous=previous)
     except (mkimage.ImageError, OSError, ValueError) as exc:
         parser.error(str(exc))
     print(f"Local disk {disk}", flush=True)

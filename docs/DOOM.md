@@ -116,6 +116,11 @@ in flight. Version 4 reads versions 1 through 3 with fresh exploration.
 Enemy alerts
 restart when you return.
 
+Play launches and `--build-only` reuse compiled guest programs under
+the build directory when their source and executable hashes match.
+`--check` rebuilds the guest from source. Every launch repacks the IWAD
+and builds the disk with the selected permissions.
+
 The launcher keeps a play disk at `_local/doom-saves/<SHA-256 of IWAD>.timg`.
 Exit the emulator normally to keep changes. On the next launch with the
 same IWAD it copies `doom.sav` and `doom.cfg` onto the freshly built

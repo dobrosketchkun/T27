@@ -13,6 +13,12 @@ def main():
     do.cargo_build_fast()
     wad = (ROOT / "_local/DOOM.WAD").read_bytes()
     rom, disk = doom.build(wad)
+    clean = disk.read_bytes()
+    doom.build(wad, incremental=True)
+    assert disk.read_bytes() == clean
+    (do.BUILD / "doom.texe").write_bytes(b"incomplete")
+    doom.build(wad, incremental=True)
+    assert disk.read_bytes() == clean
     program = compile_fixture(Path(__file__).with_suffix(".t27"))
     base = mkimage.install(disk.read_bytes(), "slot", program, True)
     previous = do.BUILD / "played.timg"
@@ -27,8 +33,8 @@ def main():
 
     disk.write_bytes(base)
     boot("save", "--disk-out", str(previous))
-    disk.write_bytes(base)
-    doom.carry_save(disk, previous)
+    doom.build(wad, incremental=True, previous=previous)
+    disk.write_bytes(mkimage.install(disk.read_bytes(), "slot", program, True))
     boot("load")
     data = mkimage.read_tree(disk.read_bytes())[mkimage.ADDED][1]["doom.sav"][1]
     for broken in (data[:-6], data[:36] + mkimage._words([123456]) + data[42:]):
