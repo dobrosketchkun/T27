@@ -157,6 +157,8 @@ func update_music() {
         track = 102
         if finished_map[1] == 51 && finale_frame >= 1024 { track = 103 }
     }
+    else if demo_active { track = current_map }
+    else if (title_part == 2 || title_part == 4) && in_level == 0 { return }
     else if menu_page == TITLE_SCREEN || menu_page == TITLE_MENU { track = 100 }
     else if menu_page == LEVEL_MENU { track = 101 }
     else if menu_page { return }

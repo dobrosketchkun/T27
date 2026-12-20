@@ -41,6 +41,12 @@ and [Windows short message interface](https://learn.microsoft.com/en-us/windows/
 
 ## Playing
 
+Leave the title idle to watch the WAD's single-player 1.9 demos and
+credit pages. The guest reads [recorded commands](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/g_game.c)
+in [title sequence order](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/d_main.c).
+Playback can diverge because collision, AI and random number consumption
+still differ. A key or click opens the main menu during playback.
+
 Press a key or click at the title. Choose **New Game**, an episode and
 a skill. **Hurt Me Plenty** is selected initially. Use Up and Down to
 highlight a row, Enter to select, Left and Right to adjust, Backspace to

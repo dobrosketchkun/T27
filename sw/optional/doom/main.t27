@@ -69,6 +69,7 @@ func main() {
         update_music()
         if menu_page {
             var pause = 1000
+            if menu_page == TITLE_SCREEN { pause = clipped(page_due - ticks(), 1, pause) }
             if menu_page == END_MENU && finale_due { pause = clipped(finale_due - ticks(), 1, pause) }
             if menu_page == ENTERING { pause = clipped(entering_due - ticks(), 1, pause) }
             if has_skull() { pause = clipped(skull_due - ticks(), 1, pause) }
@@ -89,10 +90,16 @@ func main() {
                     }
                     if choice < 0 { break }
                     if menu_page == 0 {
-                        pointer_mode(1) paint_view() acquire_enemies()
+                        if demo_active == 0 { pointer_mode(1) }
+                        paint_view() acquire_enemies()
                         if enemy_due == 0 { schedule_enemies(ticks()) }
                     } else if choice { paint_menu() }
                 }
+            }
+            if menu_page == TITLE_SCREEN && ticks() >= page_due {
+                advance_title()
+                if demo_active { paint_view() acquire_enemies() schedule_enemies(ticks()) }
+                else { paint_menu() }
             }
             if menu_page == ENTERING && ticks() >= entering_due {
                 enter_play() pointer_mode(1) paint_view() acquire_enemies() schedule_enemies(ticks())
@@ -124,6 +131,7 @@ func main() {
         if floor_due { delay = clipped(floor_due - ticks(), 1, delay) }
         if step_due { delay = clipped(step_due - ticks(), 1, delay) }
         if game_mode && screen_size < 11 { delay = clipped(face_due - ticks(), 1, delay) }
+        if demo_active { delay = clipped(demo_due - ticks(), 1, delay) }
         var waiting = 0
         if next_lift {
             delay = clipped(next_lift - lift_clock, 1, delay)
@@ -138,13 +146,19 @@ func main() {
         while ready > 0 {
             let kind = event[EVENT_OFF_KIND / 3]
             if game_mode && kind == EVENT_FOCUS && event[EVENT_OFF_A / 3] < 0 {
-                open_menu(PAUSE_MENU) break
+                main_menu() break
             }
             if kind == EVENT_CLOSE { changed = -1 break }
             if kind == EVENT_RESIZE { changed = 1 }
             if kind == EVENT_KEY || (game_mode && kind == EVENT_MOUSE) {
                 var result = 0
-                if kind == EVENT_MOUSE {
+                if demo_active {
+                    let action = event[EVENT_OFF_C / 3]
+                    if (kind == EVENT_MOUSE && action > 0) ||
+                       (kind == EVENT_KEY && action == 0 && event[EVENT_OFF_A / 3] != KEY_MODIFIERS) {
+                        main_menu() sound("DSSWTCHN") break
+                    }
+                } else if kind == EVENT_MOUSE {
                     result = mouse_play(event[EVENT_OFF_A / 3], event[EVENT_OFF_B / 3], event[EVENT_OFF_C / 3])
                 }
                 else if game_mode {
@@ -161,7 +175,18 @@ func main() {
             ready = window_event(event)
         }
         if changed < 0 { break }
-        if menu_page == 0 && held_step(ticks()) { changed = 1 }
+        if demo_active && menu_page == 0 {
+            let now = ticks()
+            if now - demo_due > 200 { demo_due = now - 200 }
+            while now >= demo_due {
+                let result_demo = demo_command()
+                if result_demo < 0 {
+                    advance_title() changed = 1 break
+                }
+                if result_demo == 2 { fired = 1 break }
+                if result_demo { changed = 1 }
+            }
+        } else if menu_page == 0 && held_step(ticks()) { changed = 1 }
         if menu_page { paint_menu() continue }
         let stamp = ticks()
         if message_due && stamp >= message_due {
@@ -193,7 +218,8 @@ func main() {
         if shot_changed_map { changed = 1 shot_changed_map = 0 }
         let ground = sector_special[sector_at(camera_x, camera_y)]
         if update_hazard(ground, stamp) { changed = 1 }
-        if game_mode && health <= 0 && menu_page == 0 { open_menu(DEAD_MENU) }
+        if demo_active && (health <= 0 || menu_page) { advance_title() changed = 1 }
+        else if game_mode && health <= 0 && menu_page == 0 { open_menu(DEAD_MENU) }
         if menu_page { paint_menu() continue }
         if enemies_enabled() && surface_due && stamp >= surface_due {
             if bolt_change || enemy_change || weapon_change || weapon_stage { surface_due = stamp + FRAME_MS }

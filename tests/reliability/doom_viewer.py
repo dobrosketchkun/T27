@@ -782,7 +782,10 @@ def check_app(raw, exit_checkpoint):
                     index += size + 4
         print("ok", shot.stem, name, flush=True)
 
-    expect(boot("title", "", 1100), "TITLEPIC", 0, 0)
+    expect(boot("title", "", 580), "TITLEPIC", 0, 0)
+    demo = boot("demo", "\0" * 1000 + "\x1b", 1900)
+    expect(demo, "M_NGAME", 97, 64)
+    expect(demo, "STTPRCNT", 90, 171)
     menu = boot("menu", "\x1b", 1300)
     expect(menu, "M_NGAME", 97, 64)
     expect(menu, "M_QUITG", 97, 144)
@@ -1091,6 +1094,7 @@ def main():
         run_fixture(rom, disk, "ending")
         run_fixture(rom, disk, "nightmare")
         run_fixture(rom, disk, "arsenal")
+        run_fixture(rom, disk, "demo")
         check_app(raw, walk_to_exit(rom, disk))
     if args.live or args.finale_screen or selected or args.screens or args.pistol or args.enemies or args.weapons or args.teleport:
         _, count, offset = struct.unpack_from("<4sII", raw)

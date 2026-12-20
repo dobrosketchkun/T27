@@ -478,7 +478,11 @@ func paint_menu() {
         if menu_page != END_MENU { menu_art() }
     }
     else {
-        if in_level { compose_play() }
+        if in_level || demo_active { compose_play() }
+        else if title_part == 2 || title_part == 4 {
+            if title_part == 4 && map_count < 36 { patch("HELP2", 0, 0) }
+            else { patch("CREDIT", 0, 0) }
+        }
         else {
             if title_ready == 0 { draw_title() title_ready = 1 }
             copy_post(panel_pixels, canvas, VIEW_W * VIEW_H)

@@ -62,7 +62,10 @@ func open_menu(page) {
     firing = 0
     last_row[menu_page] = menu_row
     menu_page = page menu_row = last_row[page]
-    if page == TITLE_SCREEN { in_level = 0 finale_active = 0 title_ready = 0 }
+    if page == TITLE_SCREEN {
+        in_level = 0 finale_active = 0 title_ready = 0
+        title_part = 0 demo_active = 0 page_due = ticks() + 4858
+    }
     if page == SKILL_MENU { menu_row = chosen_difficulty }
     editing = 0 controls_note = 0
     skull_due = ticks() + 230
@@ -73,6 +76,7 @@ func open_menu(page) {
 func resume_game() {
     let elapsed = ticks() - paused_at
     clock_start = clock_start + elapsed
+    if demo_active { demo_due = demo_due + elapsed }
     pause_barrels(elapsed)
     pause_fog(elapsed)
     if round_count { round_due = round_due + elapsed }
@@ -90,7 +94,7 @@ func resume_game() {
 }
 
 func enter_play() {
-    finale_active = 0 in_level = 1 menu_page = 0 title_ready = 0
+    demo_active = 0 finale_active = 0 in_level = 1 menu_page = 0 title_ready = 0
     frozen = 0 textured = 1 view_mode = 3
     message_due = 0 clock_start = ticks()
     if exit_message { message_due = clock_start + 2000 }
@@ -133,7 +137,8 @@ func close_menu() {
     if in_level {
         if health <= 0 { open_menu(DEAD_MENU) }
         else { resume_game() }
-    } else if finale_active { open_menu(END_MENU) }
+    } else if demo_active { resume_game() }
+    else if finale_active { open_menu(END_MENU) }
     else { open_menu(TITLE_SCREEN) }
 }
 

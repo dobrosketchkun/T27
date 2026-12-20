@@ -1,0 +1,47 @@
+func demo_page(map, commands) {
+    advance_title()
+    if demo_active == 0 || menu_page || in_level || difficulty != 3 || skill_mask != 4 ||
+       same_line(level_name, map) == 0 || demo_size != 14 + 4 * commands { fail("demo header") }
+    let before = heading
+    demo_command()
+    if title_part == 1 && (fine_angle != -12 || heading != before || (velocity_x == 0 && velocity_y == 0)) {
+        fail("signed movement")
+    }
+    let position = demo_pos
+    main_menu()
+    if menu_page != TITLE_MENU || in_level { fail("demo menu") }
+    menu_key(KEY_ESCAPE)
+    if menu_page || demo_active == 0 || demo_pos != position { fail("demo resume") }
+    var tic = 1
+    while tic < 35 {
+        if demo_command() < 0 { fail("demo stopped early") }
+        tic = tic + 1
+    }
+    if demo_due != clock_start + 1000 { fail("demo cadence") }
+    draw_preview()
+    demo_pos = demo_size - 1
+    if demo_command() >= 0 { fail("demo marker") }
+    timed_title(title_part, 0)
+}
+
+func main() {
+    open_wad() index_maps() load_palette() prepare_textures()
+    game_mode = 1 canvas = alloc(VIEW_W * VIEW_H * 3)
+    timed_title(0, 170)
+    demo_page("E1M5", 1710)
+    advance_title()
+    if title_part != 2 || menu_page != TITLE_SCREEN { fail("credits") }
+    demo_page("E2M2", 2347)
+    advance_title()
+    if title_part != 4 { fail("second credit") }
+    demo_page("E3M5", 3863)
+    demo_page("E4M2", 818)
+    advance_title()
+    if title_part || demo_active || menu_page != TITLE_SCREEN { fail("title loop") }
+    menu_key(KEY_ESCAPE) menu_key(110) menu_key(13) menu_key(13) menu_key(13)
+    if demo_active || menu_page || in_level == 0 || difficulty != 2 || same_line(level_name, "E1M1") == 0 {
+        fail("demo affected new game")
+    }
+    close(wad_fd)
+    puts("demo passed\n") exit(0)
+}

@@ -1,0 +1,96 @@
+// D_DoAdvanceDemo order for registered and retail episode IWADs.
+var title_part = 0
+var page_due = 0
+var demo_active = 0
+var demo_data = 0
+var demo_size = 0
+var demo_pos = 0
+var demo_due = 0
+var demo_phase = 0
+var demo_use = 0
+
+func timed_title(part, duration) {
+    open_menu(TITLE_SCREEN)
+    title_part = part
+    page_due = ticks() + divide(duration * 1000 + 34, 35)
+}
+
+func start_demo(number) -> word {
+    var name[9]
+    copy_line(name, "DEMO1", 9)
+    name[4] = 48 + number
+    let index = music_lump(name)
+    if index < 0 { return 0 }
+    let size = lump_size(index)
+    if size < 18 || size > MAX_CHUNK || modulo(size - 14, 4) { return 0 }
+    load_lump(index)
+    if @bytes_at != 109 || @(bytes_at + 3) > 4 || @(bytes_at + (size - 1) * 3) != 128 { return 0 }
+    // Single-player 1.9 format: five zero options, player one only.
+    var i = 4
+    while i < 13 {
+        if @(bytes_at + i * 3) != (i == 9) { return 0 }
+        i = i + 1
+    }
+    copy_line(name, "E1M1", 9)
+    name[1] = 48 + @(bytes_at + 6) name[3] = 48 + @(bytes_at + 9)
+    i = 0
+    while i < map_count && named(maps[i], name) == 0 { i = i + 1 }
+    if i >= map_count { return 0 }
+    if demo_data == 0 { demo_data = alloc(MAX_CHUNK * 3) }
+    copy_post(demo_data, bytes_at, size)
+    demo_size = size demo_pos = 13
+    difficulty = @(demo_data + 3)
+    skill_mask = 2
+    if difficulty < 2 { skill_mask = 1 }
+    if difficulty >= 3 { skill_mask = 4 }
+    game_index = 0 passed_secret = 0
+    load_map(i) fit_map() reset_camera()
+    enter_play()
+    in_level = 0 demo_active = 1 demo_use = 0
+    demo_due = clock_start demo_phase = 0
+    return 1
+}
+
+func advance_title() {
+    var limit = 6
+    if map_count >= 36 { limit = 7 }
+    while 1 {
+        title_part = modulo(title_part + 1, limit)
+        if title_part == 0 { timed_title(0, 170) return }
+        if title_part == 2 || title_part == 4 { timed_title(title_part, 200) return }
+        let number = 1 + divide(title_part, 2)
+        if start_demo(number) { return }
+    }
+}
+
+func signed_byte(v) -> word {
+    if v >= 128 { return v - 256 }
+    return v
+}
+
+// G_ReadDemoTiccmd. A byte of angleturn is 1/256 of a revolution.
+// Reuse live movement, inventory, weapon and switch paths.
+func demo_command() -> word {
+    if demo_pos + 4 >= demo_size { return -1 }
+    let p = demo_data + demo_pos * 3
+    if @p == 128 { return -1 }
+    demo_pos = demo_pos + 4
+    demo_phase = demo_phase + 1000
+    demo_due = demo_due + divide(demo_phase, 35)
+    demo_phase = modulo(demo_phase, 35)
+    let moved = player_command(signed_byte(@p), signed_byte(@(p + 3)), signed_byte(@(p + 6)) * 4)
+    if menu_page { return -1 }
+    let buttons = @(p + 9)
+    if buttons >= 128 { return moved }
+    var result = moved
+    if modulo(divide(buttons, 4), 2) {
+        if select_weapon(1 + modulo(divide(buttons, 8), 8)) { result = 1 }
+    }
+    let use = modulo(divide(buttons, 2), 2)
+    if use && demo_use == 0 && dispatch_key(32) { result = 1 }
+    demo_use = use
+    if menu_page { return -1 }
+    firing = modulo(buttons, 2)
+    if firing && weapon_stage == 0 && dispatch_key(106) == 2 { return 2 }
+    return result
+}
