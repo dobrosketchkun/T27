@@ -162,31 +162,39 @@ damage while leaving movement, pickups and weapon controls available.
 | Key | Weapon | Cost per attack | Guest combat rules |
 | --- | --- | --- | --- |
 | 1 | Fists or chainsaw | None | Punch for 10 damage or saw for 30 within 72 units. Press 1 again to toggle once you have the saw. |
-| 2 | Pistol | 1 bullet | 10 damage |
-| 3 | Shotgun | 1 shell | Seven horizontal pellets, 10 damage each, followed by a pump cycle |
-| 4 | Chaingun | Up to 2 bullets | Two 10-damage shots. The second follows your current aim. |
+| 2 | Pistol | 1 bullet | 5, 10 or 15 damage |
+| 3 | Shotgun | 1 shell | Seven pellets, 5?15 damage each, followed by a pump cycle |
+| 4 | Chaingun | Up to 2 bullets | Two shots of 5?15 damage each. The second follows your current aim. |
 | 5 | Rocket launcher | 1 rocket | 80 direct damage and splash within 128 units. Nearby blasts can hurt you and push you across gaps. |
 | 6 | Plasma rifle | 1 cell | 25 damage on contact |
 | 7 | BFG | 40 cells | 200 direct damage and splash within 256 units. No self-damage. |
 
-The guest traces shots horizontally at eye height up to 1,024 map units.
-Walls and closed doors block them. All pellets in a blast select targets
-before damage is applied, so a lethal pellet cannot open a path for
-others in the same blast. A burst or spread can drop several monsters.
-The footer reports MISS, HIT, KILL, EMPTY or OPEN. A pistol, shotgun
-or chaingun round can open a type 46 door, raise a type 24 floor, or
-raise and retexture a type 47 platform. A nearer enemy
-or solid wall blocks it. The opening round stops at a closed door.
+The player uses the [original bullet damage and spread rules](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/p_pspr.c).
+A single pistol tap fires straight. Holding fire adds spread. Each bullet
+or shotgun pellet rolls 5, 10 or 15 damage. T27 supplies the random bytes,
+so the sequence differs from a DOS demo. The developer viewer keeps fixed
+10-damage bullets and a repeatable shotgun pattern for route tests.
+
+The guest checks the [diagonal across the target's box](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/p_maputl.c)
+and [aims through openings](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/p_map.c)
+up to 1,024 units away. Bullets travel up to 2,048 units. A low opening
+can expose the legs of a monster, and shots can reach a higher ledge.
+A pistol, shotgun or chaingun round can open a type 46 door, raise a type
+24 floor or raise and retexture a type 47 platform. A nearer enemy or
+solid wall blocks it. The opening round stops at a closed door.
 
 Launchers support one projectile in flight at a time. A projectile
 keeps its original trajectory if you turn or move. Splash damage falls
 with distance, stops at cover and excludes the direct target. Leaving
 textured first person suspends the weapon cycle until you return.
-Damage and timing are simplified. There is no vertical aiming.
 
-Barrels take 20 damage to burst. An explosion can hurt you, kill
-monsters and set off other barrels within 128 units. Walls and closed
-doors stop the blast.
+[Barrels](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/info.c)
+have 20 HP and can take two to four pistol hits. The five explosion
+frames run independently of recoil. The fourth frame deals damage up
+to 128 units from the nearest side of a target's box, subject to line
+of sight. Chained barrels run their own timers. The cyberdemon and
+spider mastermind are immune to the barrel blast. Saves preserve an
+explosion in progress.
 
 Dead monsters immediately stop blocking shots and movement. Shotgunners
 leave a shotgun with four shells. Troopers leave five bullets. Walk over

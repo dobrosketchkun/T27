@@ -73,6 +73,7 @@ func open_menu(page) {
 func resume_game() {
     let elapsed = ticks() - paused_at
     clock_start = clock_start + elapsed
+    pause_barrels(elapsed)
     if weapon_due { weapon_due = weapon_due + elapsed }
     if bolt_due { bolt_due = bolt_due + elapsed }
     if enemy_due { enemy_due = enemy_due + elapsed }

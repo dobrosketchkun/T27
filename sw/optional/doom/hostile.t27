@@ -79,7 +79,7 @@ func intercept_actor(sx, sy, dx, dy, z, limit) -> word {
                 if t <= intercept_at && ox * ox + oy * oy <= r * r {
                     if thing_sector[i] < 0 { thing_sector[i] = sector_at(thing_x[i], thing_y[i]) }
                     let base = floor_z[thing_sector[i]]
-                    if z >= base && z < base + 56 {
+                    if z >= base && z < base + target_height(thing_kind[i]) {
                         intercept_at = t victim = i
                     }
                 }
@@ -93,7 +93,6 @@ func intercept_actor(sx, sy, dx, dy, z, limit) -> word {
 func hostile_impact(slot, victim, direct) {
     let kind = bolt_kind[slot]
     let old = weapon_result
-    let first = fall_count
     if victim >= 0 && thing_kind[victim] != kind { damage_actor(victim, attack_damage(kind)) }
     var amount = 0
     if direct { amount = attack_damage(kind) }
@@ -104,7 +103,6 @@ func hostile_impact(slot, victim, direct) {
             amount = blast_damage(camera_x, camera_y, floor_z[sector_at(camera_x, camera_y)], 128, 35)
         }
     }
-    explode_barrels(first)
     if weapon_stage == 0 { fall_count = 0 }
     weapon_result = old
     damage_player(amount)

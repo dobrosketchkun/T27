@@ -461,17 +461,50 @@ func check_barrels() {
     if alert_count || monster_hp[0] != 10 || health != 100 { fail("barrel hit") }
     ceiling_z[1] = 0
     fire_weapon() finish_cycle()
-    if monster_hp[0] != -1 || monster_hp[1] != 20 || health != 52 { fail("barrel cover") }
+    if monster_hp[0] != -1 || barrel_frame[0] != 1 || health != 100 { fail("barrel ignition") }
+    if advance_barrels(barrel_due - 1) { fail("early barrel") }
+    advance_barrels(barrel_due) advance_barrels(barrel_due)
+    if health != 100 || barrel_frame[0] != 3 { fail("premature blast") }
+    advance_barrels(barrel_due)
+    if monster_hp[1] != 20 || health != 36 { fail("barrel cover") }
+    while barrel_count { advance_barrels(barrel_due) }
+    if health != 36 || barrel_due || barrel_frame[0] { fail("barrel cleanup") }
+    health = 100
     ceiling_z[1] = 92
     monster_hp[0] = 20
     hit_monster(0, 20)
-    if monster_hp[1] != -1 || fall_count != 2 || health != 4 { fail("barrel chain") }
+    advance_barrels(barrel_due) advance_barrels(barrel_due) advance_barrels(barrel_due)
+    if monster_hp[1] != -1 || barrel_count != 2 || health != 36 { fail("barrel chain") }
+    while barrel_count { advance_barrels(barrel_due) }
     fall_count = 0
     monster_hp[0] = 20 monster_hp[1] = 20
     thing_count = 3 thing_kind[2] = 3001 monster_hp[2] = 40
     thing_x[2] = 144 thing_y[2] = 0 thing_sector[2] = 1
     hit_monster(0, 20)
+    while barrel_count { advance_barrels(barrel_due) }
     if health || monster_hp[2] != -1 { fail("fatal chain interrupted") }
+    // Max-axis distance minus the target radius. The diagonal victim
+    // is outside a circular 128-unit radius, but takes 48 damage.
+    reset_inventory()
+    camera_x = -256
+    thing_x[0] = 8 thing_y[0] = 0 thing_sector[0] = 1 monster_hp[0] = 20
+    thing_kind[1] = 3001 thing_x[1] = 108 thing_y[1] = 100 monster_hp[1] = 60
+    thing_kind[2] = 16 thing_x[2] = 64 monster_hp[2] = 4000
+    hit_monster(0, 20)
+    let due = barrel_due
+    pause_barrels(2300)
+    if barrel_due != due + 2300 || advance_barrels(due) { fail("paused barrel") }
+    while barrel_count { advance_barrels(barrel_due) }
+    if monster_hp[1] != 12 || monster_hp[2] != 4000 { fail("diagonal blast or boss immunity") }
+    // With no intervening geometry a bullet continues past autoaim range.
+    let lines = edge_count
+    edge_count = 0 shot_map = -1
+    thing_count = 1 monster_hp[0] = 20 thing_x[0] = 1536
+    camera_x = 0 invalidate_positions()
+    if weapon_target() != 0 { fail("far bullet") }
+    thing_x[0] = 2049 invalidate_positions()
+    if weapon_target() != -1 { fail("bullet range") }
+    edge_count = lines shot_map = -1
     thing_count = 2
 }
 

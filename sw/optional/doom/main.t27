@@ -107,6 +107,7 @@ func main() {
         if enemies_enabled() && surface_due { delay = clipped(surface_due - ticks(), 1, delay) }
         if enemies_enabled() && alert_count { delay = clipped(enemy_due - ticks(), 1, delay) }
         if enemies_enabled() && bolt_count { delay = clipped(bolt_due - ticks(), 1, delay) }
+        if barrel_due { delay = clipped(barrel_due - ticks(), 1, delay) }
         if weapon_stage && view_mode == 3 && textured { delay = clipped(weapon_due - ticks(), 1, delay) }
         if power_due { delay = clipped(power_due - ticks(), 1, delay) }
         if hazard_due { delay = clipped(hazard_due - ticks(), 1, delay) }
@@ -161,6 +162,7 @@ func main() {
         if message_due && stamp >= message_due {
             message_due = 0 exit_message = 0 door_key_needed = -1 changed = 1
         }
+        if advance_barrels(stamp) { changed = 1 }
         if advance_crushers(stamp) { changed = 1 }
         if power_due && advance_powers(stamp) { changed = 1 }
         if door_due && advance_doors(stamp, 0) { changed = 1 }
@@ -168,7 +170,9 @@ func main() {
         var weapon_change = fired
         if fired == 0 && view_mode == 3 && textured { weapon_change = advance_weapon(stamp) }
         if (firing || mouse_fire) && weapon_change && weapon_stage == 0 && equipped != 5 && equipped != 7 {
+            refiring = 1
             if dispatch_key(106) == 2 { fired = 1 }
+            refiring = 0
         }
         var bolt_change = 0
         if enemies_enabled() && bolt_count && stamp >= bolt_due {

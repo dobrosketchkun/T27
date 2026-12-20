@@ -116,7 +116,7 @@ func trace_actor(sx, sy, fx, fy, z, reach) -> word {
             if depth_at > 0 && depth_at < nearest && side >= 0 - radius && side <= radius {
                 if thing_sector[i] < 0 { thing_sector[i] = sector_at(thing_x[i], thing_y[i]) }
                 let base = floor_z[thing_sector[i]]
-                if z >= base && z < base + 56 {
+                if z >= base && z < base + target_height(thing_kind[i]) {
                     nearest = depth_at
                     target = i
                 }
@@ -341,6 +341,10 @@ func damage_actor(target, damage) {
         if thing_kind[target] == 9 { dropped[target] = 2001 }
         if thing_kind[target] == 3004 { dropped[target] = 2007 }
         if alert_count { update_warning() }
+        if thing_kind[target] == 2035 {
+            queue_barrel(target, 1, ticks() + 143)
+            return
+        }
         fall_ids[fall_count] = target
         fall_count = fall_count + 1
         weapon_result = 3
@@ -349,8 +353,36 @@ func damage_actor(target, damage) {
     }
 }
 
+// P_GunShot uses two random bytes for the angular spread. A difference
+// of 16 is one step in our 1024-direction view. The guest supplies bytes,
+// so damage has the original distribution without demo RNG compatibility.
+var refiring = 0
+func player_bullet(spread) {
+    let damage = 5 * (1 + modulo(modulo(random_word(), 256), 3))
+    var delta = 0
+    if spread {
+        delta = (modulo(random_word(), 256) - modulo(random_word(), 256)) / 16
+        turn_mouse(delta)
+    }
+    let fx = aim_axis(heading) let fy = aim_axis(modulo(heading - 4, 16))
+    if delta { turn_mouse(0 - delta) }
+    hit_monster(shoot_ray(fx, fy, 2048, 1), damage)
+}
+
+func single_round() {
+    if game_mode == 0 { hit_monster(weapon_target(), 10) return }
+    aim_weapon(aim_axis(heading), aim_axis(modulo(heading - 4, 16)), 1024, 1)
+    player_bullet(refiring)
+}
+
 func shotgun_blast() {
-    // Trace the whole fan before applying damage. A lethal first pellet
+    if game_mode {
+        aim_weapon(aim_axis(heading), aim_axis(modulo(heading - 4, 16)), 1024, 1)
+        var pellet = 0
+        while pellet < 7 { player_bullet(1) pellet = pellet + 1 }
+        return
+    }
+    // Deterministic viewer fan for recorded routes. A lethal first pellet
     // must not let the rest pass through to a second monster.
     var hits[7]
     let fx = aim_axis(heading) let fy = aim_axis(modulo(heading - 4, 16))
@@ -390,7 +422,7 @@ func fire_weapon() -> word {
     weapon_stage = 1
     weapon_result = 1
     if equipped == 3 { shotgun_blast() }
-    else { hit_monster(weapon_target(), 10) }
+    else { single_round() }
     return 1
 }
 
@@ -407,7 +439,7 @@ func advance_weapon(stamp) -> word {
         burst_flash = 1
         sound("DSPISTOL")
         ammo[0] = ammo[0] - 1
-        hit_monster(weapon_target(), 10)
+        single_round()
     }
     if weapon_stage >= 2 { fall_count = 0 }
     if weapon_stage < last { weapon_stage = weapon_stage + 1 }

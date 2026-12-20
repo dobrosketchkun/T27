@@ -85,32 +85,112 @@ func splash(sx, sy, sz, target, radius, power) {
     }
 }
 
-// New barrel deaths append to the same list. Drain it iteratively so
-// a chain cannot exhaust the guest stack or revisit a dead barrel.
-func hit_monster(target, damage) {
-    let first = fall_count
-    damage_actor(target, damage)
-    explode_barrels(first)
+// BEXP states in info.c last 5, 5, 5, 10 and 10 tics. Keep the
+// explosion independent of the weapon and the short monster fall list.
+var barrel_count = 0
+var barrel_due = 0
+var barrel_ids[8192]
+var barrel_frame[8192]
+var barrel_at[8192]
+
+func clear_barrels() {
+    while barrel_count {
+        barrel_count = barrel_count - 1
+        barrel_frame[barrel_ids[barrel_count]] = 0
+    }
+    barrel_due = 0
 }
 
-func explode_barrels(first) {
-    var player_damage = 0
-    var j = first
-    while j < fall_count {
-        let i = fall_ids[j]
-        if thing_kind[i] == 2035 {
-            let x = thing_x[i] let y = thing_y[i]
-            if thing_sector[i] < 0 { thing_sector[i] = sector_at(x, y) }
-            let z = floor_z[thing_sector[i]] + 24
-            sound("DSRXPLOD")
-            splash(x, y, z, i, 128, 128)
-            let foot = floor_z[sector_at(camera_x, camera_y)]
-            player_damage = player_damage + blast_damage(camera_x, camera_y, foot, 128, 128)
-        }
+func queue_barrel(id, frame, due) {
+    barrel_ids[barrel_count] = id barrel_count = barrel_count + 1
+    barrel_frame[id] = frame barrel_at[id] = due
+    if barrel_due == 0 || due < barrel_due { barrel_due = due }
+}
+
+func pause_barrels(elapsed) {
+    if barrel_due { barrel_due = barrel_due + elapsed }
+    var i = 0
+    while i < barrel_count {
+        let id = barrel_ids[i]
+        barrel_at[id] = barrel_at[id] + elapsed
+        i = i + 1
+    }
+}
+
+// PIT_RadiusAttack measures to the nearest side of the victim's box.
+// P_CheckSight looks from three quarters of its height to the barrel,
+// whose height was quartered on death. Distances here are ray fractions.
+func barrel_damage(x, y, foot, height, radius) -> word {
+    let dx = blast_x - x let dy = blast_y - y
+    var dist = dx
+    if dist < 0 { dist = 0 - dist }
+    if dy > dist { dist = dy }
+    if 0 - dy > dist { dist = 0 - dy }
+    dist = clipped(dist - radius, 0, 128)
+    if dist == 128 { return 0 }
+    let z = foot + height * 3 / 4
+    slope_low = (blast_z - z) * 64
+    slope_high = slope_low + 42 * 16
+    prepare_ray(x, y, blast_x, blast_y)
+    var j = 0
+    while j < shot_count {
+        let line = shot_edges[j]
+        let d = ray_distance(line, x, y, dx, dy)
+        if d >= 0 && (shoot_opening(line, d, z) == 0 || slope_low >= slope_high) { return 0 }
         j = j + 1
     }
-    // Player death clears fall_count, so finish the chain first.
-    damage_player(player_damage)
+    return 128 - dist
+}
+
+func barrel_blast(id) {
+    blast_x = thing_x[id] blast_y = thing_y[id] blast_z = target_floor(id)
+    let old_result = weapon_result
+    // A blast can start another barrel. Each death schedules its own
+    // frames, so there is no recursive traversal of the chain.
+    var i = 0
+    while i < thing_count {
+        let kind = thing_kind[i]
+        if monster_hp[i] > 0 && kind != 7 && kind != 16 {
+            let amount = barrel_damage(thing_x[i], thing_y[i], target_floor(i),
+                                       target_height(kind), solid_radius(kind))
+            if amount { damage_actor(i, amount) }
+        }
+        i = i + 1
+    }
+    weapon_result = old_result
+    if weapon_stage == 0 { fall_count = 0 }
+    let foot = floor_z[sector_at(camera_x, camera_y)]
+    damage_player(barrel_damage(camera_x, camera_y, foot, PLAYER_HEIGHT, PLAYER_RADIUS))
+}
+
+func advance_barrels(stamp) -> word {
+    if barrel_due == 0 || stamp < barrel_due { return 0 }
+    barrel_due = 0
+    var j = 0
+    while j < barrel_count {
+        let id = barrel_ids[j]
+        if barrel_at[id] <= stamp {
+            let frame = barrel_frame[id] + 1
+            if frame > 5 {
+                barrel_frame[id] = 0
+                barrel_count = barrel_count - 1
+                barrel_ids[j] = barrel_ids[barrel_count]
+                continue
+            }
+            barrel_frame[id] = frame
+            if frame == 2 { sound("DSBAREXP") }
+            if frame == 4 { barrel_blast(id) }
+            if frame >= 4 { barrel_at[id] = stamp + 286 }
+            else { barrel_at[id] = stamp + 143 }
+        }
+        if barrel_due == 0 || barrel_at[id] < barrel_due { barrel_due = barrel_at[id] }
+        j = j + 1
+    }
+    return 1
+}
+
+func hit_monster(target, damage) {
+    damage_actor(target, damage)
 }
 
 func detonate(target) {
@@ -119,7 +199,6 @@ func detonate(target) {
     if equipped == 6 { hit_monster(target, 25) return }
     var radius = 128 var power = 80
     if equipped == 7 { radius = 256 power = 200 }
-    let first = fall_count
     damage_actor(target, power)
     splash(missile_x, missile_y, missile_z, target, radius, power)
     var recoil = 0
@@ -127,7 +206,6 @@ func detonate(target) {
         let foot = floor_z[sector_at(camera_x, camera_y)]
         recoil = blast_damage(camera_x, camera_y, foot, radius, power)
     }
-    explode_barrels(first)
     if recoil {
         damage_player(recoil)
         blast_push(camera_x - missile_x, camera_y - missile_y, recoil)

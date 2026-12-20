@@ -22,10 +22,28 @@ func hangar_barrel() {
         if game_key(KEY_CONTROL) != 2 { fail("barrel pistol") }
         game_input(KEY_CONTROL, 0, -1)
         if monster_hp[n] >= before { fail("barrel missed") }
+        if monster_hp[n] > 0 {
+            let damage = before - monster_hp[n]
+            if damage != 5 && damage != 10 && damage != 15 { fail("pistol damage") }
+        }
         while weapon_stage { advance_weapon(weapon_due) }
         shots = shots + 1
     }
     if monster_hp[n] >= 0 || weapon_target() == n { fail("barrel survived") }
+    var frame[7]
+    copy_line(frame, "BEXPA0", 7)
+    i = 0
+    while i < 5 {
+        frame[4] = 65 + i
+        if named(sprite_index(n), frame) == 0 { fail("explosion picture") }
+        if i == 2 {
+            save_checkpoint() load_checkpoint()
+            if barrel_frame[n] != 3 { fail("pending blast restore") }
+        }
+        advance_barrels(barrel_due)
+        i = i + 1
+    }
+    if barrel_count || sprite_index(n) || health != 100 { fail("spent barrel") }
 }
 
 func main() {

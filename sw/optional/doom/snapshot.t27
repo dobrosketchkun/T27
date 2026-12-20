@@ -59,14 +59,37 @@ func snapshot_level() {
     snapshot_words(thing_y, thing_count)
     snapshot_words(thing_angle, thing_count)
     snapshot_words(thing_kind, thing_count)
+    let health_words = saved_cursor
     snapshot_words(monster_hp, thing_count)
+    // Negative health already means dead in older readers. Reserve -1
+    // for a spent barrel and store a pending frame and its remaining ms.
+    if restoring == 0 && barrel_count {
+        let now = ticks()
+        var j = 0
+        while j < barrel_count {
+            let id = barrel_ids[j]
+            let delay = clipped(barrel_at[id] - now, 1, 286)
+            @(health_words + id * 3) = 0 - barrel_frame[id] * 1000 - delay
+            j = j + 1
+        }
+    }
     snapshot_words(dropped, thing_count)
     if restoring {
+        clear_barrels()
+        let stamp = ticks()
         // Older checkpoints stored intact barrels as scenery with zero HP.
         // Damaged and exploded barrels already have nonzero health values.
         i = 0
         while i < thing_count {
-            if thing_kind[i] == 2035 && monster_hp[i] == 0 { monster_hp[i] = spawn_health(2035) }
+            if thing_kind[i] == 2035 {
+                if monster_hp[i] == 0 { monster_hp[i] = spawn_health(2035) }
+                if monster_hp[i] <= -1001 && monster_hp[i] >= -5286 {
+                    let code = 0 - monster_hp[i]
+                    let wait = modulo(code, 1000)
+                    if wait > 0 && wait <= 286 { queue_barrel(i, divide(code, 1000), stamp + wait) }
+                    monster_hp[i] = -1
+                }
+            }
             i = i + 1
         }
     }

@@ -177,7 +177,7 @@ func bearing(dx, dy) -> word {
 func sprite_index(thing) -> word {
     if monster_hp[thing] < 0 {
         if thing_kind[thing] == 2035 {
-            if is_falling(thing) { return lookup_frame(thing, "BEXPA", clipped(weapon_stage - 1, 0, 4)) }
+            if barrel_frame[thing] { return lookup_frame(thing, "BEXPA", barrel_frame[thing] - 1) }
             return 0
         }
         let last = corpse_frame(thing_kind[thing])

@@ -14,6 +14,10 @@ func main() {
             passed_secret = 1
             sensitivity = 7 low_detail = 1 sfx_volume = 4
             write_options()
+            var barrel = 0
+            while barrel < thing_count && thing_kind[barrel] != 2035 { barrel = barrel + 1 }
+            if barrel == thing_count { fail("barrel missing") }
+            hit_monster(barrel, 20)
             var n = 0
             while n < 6 {
                 slot_number = n
@@ -22,6 +26,7 @@ func main() {
                 health = 90 + n fine_angle = n - 3
                 save_checkpoint()
                 if same_line(exit_message, "Checkpoint saved") == 0 { fail("slot write") }
+                if barrel_count { advance_barrels(barrel_due) }
                 n = n + 1
             }
         } else {
@@ -34,6 +39,9 @@ func main() {
                 load_checkpoint()
                 if health != 90 + j || fine_angle != j - 3 || saved_seconds < 47 ||
                    passed_secret == 0 || current_map != 0 { fail("slot payload") }
+                if j < 5 {
+                    if barrel_count != 1 || barrel_frame[barrel_ids[0]] != j + 1 { fail("saved explosion phase") }
+                } else if barrel_count || barrel_due { fail("spent barrel restored") }
                 j = j + 1
             }
         }
