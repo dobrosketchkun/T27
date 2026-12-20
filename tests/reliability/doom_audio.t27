@@ -9,6 +9,13 @@ func main() {
     }
     equipped = 2
     weapon_sound()
+    open_wad() index_maps()
+    copy_line(level_name, "E1M8", 5)
+    music_enabled = 1
+    update_music()
+    if sound_link == 0 || midi_events < 1000 { fail("score transmission") }
+    putnum(midi_events) space() putnum(midi_tick) newline()
+    close(wad_fd)
     let sent = ticks()
     while ticks() < sent + 200 { yield() }
     modem_hangup_raw()

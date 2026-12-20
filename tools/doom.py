@@ -69,6 +69,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("wad", nargs="?", type=Path, default=ROOT / "_local/DOOM.WAD")
     parser.add_argument("--map", type=str.upper, help="open the developer viewer at a map such as E1M1")
+    parser.add_argument("--music", action="store_true", help="enable music through the Windows MIDI device")
     parser.add_argument("--sound", action="store_true", help="play WAD effects via Windows loopback audio")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--build-only", action="store_true")
@@ -108,10 +109,16 @@ def main():
         print("Choose New game or Continue. Esc opens the pause menu.", flush=True)
     flags.extend(["--disk-out", str(previous)])
     import doom_sound
+    import doom_midi
     try:
-        with doom_sound.player(wad) if args.sound else nullcontext(0) as port:
-            command = f"doom {args.map or 'play'} persist {port}\n"
-            return subprocess.run([str(do.FAST_GUI), *flags], input=command.encode()).returncode
+        with doom_midi.output() if args.music else nullcontext(None) as midi:
+            audio = doom_sound.player(wad, midi=midi) if args.sound or midi else nullcontext(0)
+            with audio as port:
+                mode = "both" if args.sound else "music"
+                if not midi:
+                    mode = "effects"
+                command = f"doom {args.map or 'play'} persist {port} {mode}\n"
+                return subprocess.run([str(do.FAST_GUI), *flags], input=command.encode()).returncode
     except (ImportError, OSError, ValueError) as exc:
         parser.error(str(exc))
 

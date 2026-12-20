@@ -21,6 +21,9 @@ func main() {
     if game_mode || same_line(mode, "persist") { slot = open_slot() }
     arg(3, mode, 16)
     start_sound(number_of(mode))
+    arg(4, mode, 16)
+    music_enabled = same_line(mode, "music") || same_line(mode, "both")
+    effects_enabled = same_line(mode, "music") == 0
     load_map(which)
     if slot < 0 { exit_message = "Invalid save ignored" }
     if slot > 0 { exit_message = "L Restore saved game" }
@@ -47,6 +50,7 @@ func main() {
     schedule_hazard(sector_special[sector_at(camera_x, camera_y)], ticks())
     var event[EVENT_WORDS]
     while 1 {
+        update_music()
         if menu_page {
             if wait_event(event, 1000) > 0 {
                 let menu_event = event[EVENT_OFF_KIND / 3]

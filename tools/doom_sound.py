@@ -29,7 +29,7 @@ def effects(wad):
     return sounds
 
 
-def serve(listener, sounds, play, stop):
+def serve(listener, sounds, play, stop, midi):
     # Only one guest per launch. Unknown names never reach the audio API.
     listener.settimeout(0.2)
     while not stop.is_set():
@@ -52,18 +52,25 @@ def serve(listener, sounds, play, stop):
                 if not data:
                     return
                 pending += data
-                # Single channel. Discard stale events during long effects.
+                # Keep every MIDI packet in order. Effects use a single
+                # voice, so only play the most recent one in each batch.
                 end = len(pending) // 8 * 8
-                if end:
-                    sound = sounds.get(pending[end - 8:end].rstrip(b"\0"))
-                    pending = pending[end:]
-                    if sound:
-                        play(sound)
+                sound = None
+                for i in range(0, end, 8):
+                    packet = pending[i:i + 8]
+                    if packet[0] == 255:
+                        if midi:
+                            midi(packet)
+                    else:
+                        sound = sounds.get(packet.rstrip(b"\0"), sound)
+                pending = pending[end:]
+                if sound:
+                    play(sound)
         return
 
 
 @contextmanager
-def player(wad, play=None):
+def player(wad, play=None, midi=None):
     if play is None:
         import winsound
 
@@ -77,7 +84,7 @@ def player(wad, play=None):
         listener.bind(("127.0.0.1", 0))
         listener.listen(1)
         stop = threading.Event()
-        worker = threading.Thread(target=serve, args=(listener, sounds, play, stop), daemon=True)
+        worker = threading.Thread(target=serve, args=(listener, sounds, play, stop, midi), daemon=True)
         worker.start()
         try:
             yield listener.getsockname()[1]

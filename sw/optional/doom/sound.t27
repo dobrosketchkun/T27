@@ -1,6 +1,7 @@
 // Optional local player. Send one padded lump name per effect over
 // the guest modem. Never wait for the host or send WAD data.
 var sound_link = 0
+var effects_enabled = 1
 
 func start_sound(port) {
     if port > 0 && port <= 65535 {
@@ -9,7 +10,7 @@ func start_sound(port) {
 }
 
 func sound(name) {
-    if sound_link == 0 || modem_state_raw() != 1 { return }
+    if effects_enabled == 0 || sound_link == 0 || modem_state_raw() != 1 { return }
     var packet[8]
     var i = 0
     while i < 8 && @(name + i * 3) {

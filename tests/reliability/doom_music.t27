@@ -1,0 +1,17 @@
+func main() {
+    open_wad() index_maps()
+    var i = 0
+    while i < map_count {
+        copy_line(level_name, lump_name(maps[i]), 5)
+        let index = level_music()
+        if index < 0 { fail("missing score") }
+        let size = load_lump(index)
+        if decode_music(bytes_at, size) == 0 { puts(level_name) fail("invalid score") }
+        puts(level_name) space() putnum(midi_events) space() putnum(midi_tick) newline()
+        if decode_music(bytes_at, size - 1) { fail("truncated score") }
+        i = i + 1
+    }
+    close(wad_fd)
+    puts("music passed\n")
+    exit(0)
+}

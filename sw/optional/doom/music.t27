@@ -1,0 +1,164 @@
+// Decode the score in the guest. The loopback MIDI device takes timestamped
+// short messages in 140 Hz units so a slow frame cannot stretch the music.
+var music_enabled = 0
+var last_track = -1
+var midi_data[512]
+var midi_used = 0
+var midi_velocity[16]
+var midi_events = 0
+var midi_tick = 0
+
+func flush_music() -> word {
+    var sent = 0
+    if sound_link {
+        while sent < midi_used {
+            let amount = modem_send_raw(midi_data + sent * 3, midi_used - sent)
+            if amount <= 0 {
+                sound_link = 0 modem_hangup_raw()
+                return 0
+            }
+            sent = sent + amount
+        }
+    }
+    midi_used = 0
+    return 1
+}
+
+func midi_packet(kind, status, first, second) -> word {
+    var p = midi_data + midi_used * 3
+    @p = 255 @(p + 3) = kind
+    @(p + 6) = modulo(midi_tick, 256)
+    @(p + 9) = modulo(divide(midi_tick, 256), 256)
+    @(p + 12) = divide(midi_tick, 65536)
+    @(p + 15) = status @(p + 18) = first @(p + 21) = second
+    midi_used = midi_used + 8
+    if kind == 2 { midi_events = midi_events + 1 }
+    return midi_used < 512 || flush_music()
+}
+
+func midi_control(code) -> word {
+    if code == 1 { return 0 }
+    if code == 2 { return 1 }
+    if code == 3 { return 7 }
+    if code == 4 { return 10 }
+    if code == 5 { return 11 }
+    if code == 6 { return 91 }
+    if code == 7 { return 93 }
+    if code == 8 { return 64 }
+    if code == 9 { return 67 }
+    if code == 10 { return 120 }
+    if code == 11 { return 123 }
+    if code == 12 { return 126 }
+    if code == 13 { return 127 }
+    return 121
+}
+
+func decode_music(data, size) -> word {
+    midi_used = 0 midi_tick = 0 midi_events = 0
+    if size < 16 || @data != 77 || @(data + 3) != 85 || @(data + 6) != 83 || @(data + 9) != 26 { return 0 }
+    let offset = u16(data + 18)
+    let limit = offset + u16(data + 12)
+    if offset < 16 + u16(data + 36) * 2 || limit > size { return 0 }
+    var p = data + offset * 3
+    let end = data + limit * 3
+    var i = 0
+    while i < 16 { midi_velocity[i] = 100 i = i + 1 }
+    midi_packet(1, 0, 0, 0)
+    while p < end {
+        let descriptor = @p
+        p = p + 3
+        let kind = modulo(divide(descriptor, 16), 8)
+        if kind == 6 {
+            if midi_tick == 0 || midi_events == 0 { return 0 }
+            return midi_packet(3, 0, 0, 0) && flush_music()
+        }
+        if p >= end || kind >= 5 { return 0 }
+        var channel = modulo(descriptor, 16)
+        if channel == 15 { channel = 9 }
+        else if channel >= 9 { channel = channel + 1 }
+        var first = @p
+        p = p + 3
+        var second = 0
+        var status = 128
+        if kind == 0 { first = modulo(first, 128) }
+        if kind == 1 {
+            status = 144
+            if first >= 128 {
+                if p >= end { return 0 }
+                midi_velocity[channel] = modulo(@p, 128)
+                p = p + 3 first = first - 128
+            }
+            second = midi_velocity[channel]
+        }
+        if kind == 2 {
+            status = 224 second = divide(first, 2) first = (modulo(first, 2)) * 64
+        }
+        if kind == 3 {
+            if first < 10 || first > 14 { return 0 }
+            status = 176 first = midi_control(first)
+        }
+        if kind == 4 {
+            if p >= end || first > 9 { return 0 }
+            if first == 0 { status = 192 first = modulo(@p, 128) }
+            else { status = 176 first = midi_control(first) second = clipped(@p, 0, 127) }
+            p = p + 3
+        }
+        if midi_packet(2, status + channel, first, second) == 0 { return 0 }
+        if descriptor >= 128 {
+            var delay = 0
+            while 1 {
+                if p >= end { return 0 }
+                let digit = @p
+                p = p + 3
+                delay = delay * 128 + modulo(digit, 128)
+                if delay + midi_tick > 16777215 { return 0 }
+                if digit < 128 { break }
+            }
+            midi_tick = midi_tick + delay
+        }
+    }
+    return 0
+}
+
+func music_lump(name) -> word {
+    var index = lump_count
+    while index > 0 {
+        index = index - 1
+        if named(index, name) { return index }
+    }
+    return -1
+}
+
+func level_music() -> word {
+    var name[8]
+    copy_line(name, "D_E1M1", 8)
+    name[3] = level_name[1] name[5] = level_name[3]
+    if name[3] == 52 && name[5] >= 49 && name[5] <= 57 {
+        // The fourth episode reuses earlier tracks.
+        let pair = "343233152724262519" + (name[5] - 49) * 6
+        name[3] = @pair name[5] = @(pair + 3)
+    }
+    return music_lump(name)
+}
+
+func update_music() {
+    if music_enabled == 0 || sound_link == 0 || modem_state_raw() != 1 { return }
+    var track = current_map
+    if menu_page == TITLE_MENU { track = 100 }
+    else if menu_page == LEVEL_MENU { track = 101 }
+    else if menu_page == END_MENU { track = 102 }
+    else if menu_page { return }
+    if track == last_track { return }
+    last_track = track
+    var index = -1
+    if track == 100 { index = music_lump("D_INTRO") }
+    else if track == 101 { index = music_lump("D_INTER") }
+    else if track == 102 { index = music_lump("D_VICTOR") }
+    else { index = level_music() }
+    if index >= 0 && lump_size(index) <= 65535 {
+        let size = load_lump(index)
+        if decode_music(bytes_at, size) { return }
+    }
+    midi_used = 0 midi_tick = 0
+    if sound_link { midi_packet(1, 0, 0, 0) flush_music() }
+}

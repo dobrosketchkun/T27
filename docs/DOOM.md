@@ -14,7 +14,7 @@ root in PowerShell, with the project's usual Python environment:
 $python = 'C:/anaconda3/envs/general_env_2/python.exe'
 & $python tools/doom.py
 & $python tools/doom.py _local/DOOM.WAD --map E2M1
-& $python tools/doom.py --sound
+& $python tools/doom.py --sound --music
 ```
 
 The first command uses `_local/DOOM.WAD` and opens the game menu. The
@@ -22,10 +22,18 @@ second starts the developer viewer at a specific map. The launcher types
 the command in the guest shell. Allow time for the initial texture loads.
 From the guest shell on that disk, type `doom` to reopen the game.
 
-On Windows, the third command enables effects. The launcher decodes the
-IWAD's DMX samples in memory and listens on a temporary loopback port.
-The guest sends effect names over the modem. Only one effect plays at
-a time. Music is unsupported. The default launch leaves audio disabled.
+On Windows the third command enables effects and music. You can use
+either flag alone. The default launch is silent. The launcher decodes
+DMX samples in memory and listens on a temporary loopback port. The
+guest sends effect names over the modem. One effect plays at a time.
+
+For music the guest selects a track, parses the MUS events and sends
+timestamped MIDI messages over the same connection. The launcher loops
+the score on the default Windows MIDI output. This keeps the tempo
+independent of rendering. Episode 4 reuses tracks from earlier episodes
+according to the [original track table](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/s_sound.c#L208-L216).
+See the [MUS event mapping](https://github.com/chocolate-doom/chocolate-doom/blob/master/src/mus2mid.c)
+and [Windows short message interface](https://learn.microsoft.com/en-us/windows/win32/api/mmeapi/nf-mmeapi-midioutshortmsg).
 
 ## Playing
 
@@ -628,8 +636,9 @@ movement, pickups, weapons, switches and exits under those conditions.
 episodes. It skips navigation.
 
 The save test uses separate guest boots, rebuilds and damaged saves.
-The audio test checks decoded samples and a guest pistol event through
-a silent receiver. It does not test speakers.
+The audio test decodes all 36 level scores, checks event timing and sends
+a guest pistol event and the E1M8 score through a silent receiver. It
+does not test the sound of the MIDI device or speakers.
 
 ### Rendering benchmark
 
