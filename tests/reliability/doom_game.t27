@@ -324,6 +324,18 @@ func main() {
     if menu_page != CONFIRM_MENU { fail("quit warning") }
     menu_key(110)
     if menu_page || in_level == 0 { fail("cancel quit returns to play") }
+    game_key(KEY_F1)
+    if menu_page != CREDIT_MENU { fail("retail help shortcut") }
+    menu_key(8)
+    if menu_page != HELP_MENU { fail("previous help page") }
+    menu_key(KEY_ESCAPE)
+    last_row[SOUND_MENU] = 2
+    game_key(KEY_F4)
+    if menu_page != SOUND_MENU || menu_row { fail("volume shortcut") }
+    menu_key(KEY_ESCAPE)
+    game_key(KEY_F10)
+    mouse_menu(0, 0, 9)
+    if menu_page { fail("mouse cancel quit") }
     game_key(KEY_F10)
     if menu_key(121) != -1 { fail("quit") }
     close(wad_fd)

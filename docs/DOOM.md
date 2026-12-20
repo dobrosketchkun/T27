@@ -138,7 +138,9 @@ The grid uses the level's BLOCKMAP origin. Holding a zoom key changes
 scale by a factor of 1.02 per tic. With the optional English source header
 installed, the map shows the original level title beside its marker.
 
-F1 opens help, F2 saves, F3 loads and F4 opens sound volume. F5 toggles
+F1 opens the second help page in Ultimate DOOM. Press Backspace to see
+the controls, or choose **Read This!** from the main menu. F2 saves,
+F3 loads and F4 opens sound volume at the sound effects slider. F5 toggles
 detail. F6 selects a quicksave slot the first time you save with it. F9 loads
 that slot. Ordinary F2 and F3 saves and loads leave the selection alone.
 F7 ends the game, F8 toggles messages, F10 quits and F11 cycles brightness.

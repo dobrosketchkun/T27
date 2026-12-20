@@ -152,7 +152,10 @@ func pointer_mode(play) {
 func mouse_menu(x, y, buttons) -> word {
     let previous = menu_buttons
     menu_buttons = buttons
-    if (buttons >> 2) % 3 && (previous >> 2) % 3 == 0 { return menu_key(8) }
+    if (buttons >> 2) % 3 && (previous >> 2) % 3 == 0 {
+        if menu_page == CONFIRM_MENU { return menu_key(110) }
+        return menu_key(8)
+    }
     let click = buttons % 3 && previous % 3 == 0
     if has_skull() == 0 || editing {
         if click {
