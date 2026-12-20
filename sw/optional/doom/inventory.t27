@@ -167,8 +167,11 @@ func solid_radius(kind) -> word {
     if kind == 16 { return 40 }
     if kind == 3002 || kind == 58 { return 30 }
     if kind == 3003 { return 24 }
-    if kind == 3005 { return 31 }
-    if kind == 54 { return 32 }
+    // The fixed-step viewer has its own recorded routes and clearance
+    // model. Keep those footprints separate from the player physics.
+    if kind == 3005 { if game_mode { return 31 } return 24 }
+    if kind == 54 { if game_mode { return 32 } return 16 }
+    if game_mode == 0 && kind >= 49 && kind <= 53 { return 0 }
     if kind == 3006 { return 16 }
     if kind == 9 || kind == 3001 || kind == 3004 { return 20 }
     if kind == 2035 { return 10 }
