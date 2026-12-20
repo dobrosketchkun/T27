@@ -66,7 +66,12 @@ The menu uses the IWAD's original lettering, skull cursor and pictures.
 | Esc | Open the menu and release the pointer |
 
 The emulator captures relative mouse motion during play while its window
-has focus. Adjust **Mouse Sensitivity** under **Options**. In the automap,
+has focus. At the default Mouse Sensitivity of 5, a full turn takes 2,048
+horizontal counts. Adjust it under **Options**. Maximize before entering play
+or press Esc to release the pointer. The picture, menus and status bar scale
+together to fit the window at the original 320 by 200 pixel ratio.
+
+In the automap,
 F toggles follow mode, G toggles the grid, M marks a spot, C clears marks,
 0 toggles the overview and minus / equals change zoom. Turn follow off to
 pan with the arrows.

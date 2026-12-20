@@ -63,6 +63,15 @@ func main() {
     open_menu(TITLE_SCREEN)
     menu_key(KEY_ESCAPE)
     if menu_page != TITLE_MENU { fail("title") }
+    fit_panel(801, 600)
+    if panel_w != 801 || panel_h != 500 || origin_x || origin_y != 50 { fail("tall panel") }
+    fit_panel(1274, 630)
+    if panel_w != 1008 || panel_h != 630 || origin_x != 133 || origin_y { fail("wide panel") }
+    skull_x = 65 skull_y = 59
+    if mouse_menu(120, 265, 1) || menu_page != TITLE_MENU { fail("margin click") }
+    mouse_menu(480, 265, 0)
+    if menu_row != 1 { fail("scaled options") }
+    menu_row = 0 fit_panel(640, 400)
     menu_key(111) menu_key(13) menu_key(109) menu_key(13)
     if menu_page != OPTIONS_MENU || messages { fail("options") }
     menu_key(13) menu_key(8) menu_key(110)
@@ -159,17 +168,20 @@ func main() {
     if game_key(KEY_CONTROL) != 2 || firing == 0 { fail("ctrl fire") }
     game_input(KEY_CONTROL, 0, -1)
     while weapon_stage { advance_weapon(weapon_due) }
-    mouse_play(5, 0, 0)
+    mouse_play(2048, 0, 0)
+    if fine_angle || heading != angle { fail("default mouse revolution") }
+    mouse_play(0, 0, 0)
+    mouse_play(16, 0, 0)
     if fine_angle != -8 || heading != angle || aim_axis(heading) <= 0 { fail("fine turn") }
     save_checkpoint()
     mouse_play(0, 0, 0)
     load_checkpoint()
     if fine_angle != -8 { fail("fine angle restore") }
     turn_mouse(8)
-    if firing || mouse_play(40, 0, 1) != 2 || mouse_fire == 0 || heading == angle { fail("mouse turn and fire") }
+    if firing || mouse_play(128, 0, 1) != 2 || mouse_fire == 0 || heading == angle { fail("mouse turn and fire") }
     mouse_play(0, 0, 0)
     if heading != angle || mouse_fire { fail("mouse release") }
-    mouse_play(-40, 0, 3)
+    mouse_play(-128, 0, 3)
     if camera_x != start - 32 || heading != angle { fail("mouse strafe") }
     mouse_play(0, 0, 3)
     mouse_play(0, 0, 9)

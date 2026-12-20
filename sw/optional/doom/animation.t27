@@ -98,6 +98,7 @@ func upload_group(x, end, y, limit) {
         copy_post(transfer + row * width * 3, canvas + ((y + row) * VIEW_W + x * 2) * 3, width)
         row = row + 1
     }
+    if game_mode { upload_panel(x * 2, y - shift, width, height, transfer) return }
     if draw_image(origin_x + x * 2, origin_y + y - shift, width, height, transfer) < 0 { fail("animation upload failed") }
 }
 

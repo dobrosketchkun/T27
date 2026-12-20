@@ -145,7 +145,7 @@ func bar_art() {
 func game_hud() {
     if screen_size == 11 && view_mode != 0 { return }
     bar_art()
-    draw_image(origin_x, origin_y + 336, 640, 64, panel_pixels + 336 * 1920)
+    upload_panel(0, 336, 640, 64, panel_pixels + 336 * 1920)
 }
 
 extern func scaled_row
@@ -211,15 +211,68 @@ func compose_play() {
     if door_key_needed == 2 { lettering("YOU NEED A RED KEY", 0, 0) }
 }
 
+// Source and destination rectangles share one mapping, including partial
+// updates. Only a strip is expanded at a time so resizing cannot grow the heap.
+extern func expand_row
+var panel_w = 640
+var panel_h = 400
+var client_w = 0
+var client_h = 0
+var sample_x[WIN_MAX_WIDTH]
+var scaled_strip = 0
+
+func fit_panel(w, h) {
+    client_w = w client_h = h
+    panel_w = w panel_h = divide(w * 5, 8)
+    if panel_h > h { panel_h = h panel_w = divide(h * 8, 5) }
+    origin_x = divide(w - panel_w, 2)
+    origin_y = divide(h - panel_h, 2)
+    var i = 0
+    while i < panel_w {
+        sample_x[i] = divide(i * VIEW_W, panel_w) * 3
+        i = i + 1
+    }
+}
+
+func upload_panel(x, y, w, h, source) {
+    if panel_w == VIEW_W && panel_h == VIEW_H {
+        if draw_image(origin_x + x, origin_y + y, w, h, source) < 0 { fail("panel upload") }
+        return
+    }
+    if scaled_strip == 0 { scaled_strip = alloc(WIN_MAX_WIDTH * 32 * 3) }
+    let left = divide(x * panel_w + VIEW_W - 1, VIEW_W)
+    let right = divide((x + w) * panel_w + VIEW_W - 1, VIEW_W)
+    let width = right - left
+    var row = divide(y * panel_h + VIEW_H - 1, VIEW_H)
+    let bottom = divide((y + h) * panel_h + VIEW_H - 1, VIEW_H)
+    if width == 0 { return }
+    while row < bottom {
+        let count = clipped(bottom - row, 1, 32)
+        var j = 0 var previous = -1
+        while j < count {
+            let sy = divide((row + j) * VIEW_H, panel_h) - y
+            let out = scaled_strip + j * width * 3
+            if sy == previous { copy_post(out, out - width * 3, width) }
+            else { expand_row(out, source + (sy * w - x) * 3, sample_x + left * 3, width) }
+            previous = sy j = j + 1
+        }
+        if draw_image(origin_x + left, origin_y + row, width, count, scaled_strip) < 0 { fail("scaled upload") }
+        row = row + count
+    }
+}
+
 func locate_panel() {
     var info[6]
     window_info(win, info)
-    origin_x = (info[1] - VIEW_W) / 2 origin_y = (info[2] - VIEW_H) / 2
+    if client_w != info[1] || client_h != info[2] {
+        fit_panel(info[1], info[2])
+        fill(0, 0, client_w, client_h, palette[0])
+    }
     if panel_pixels == 0 { panel_pixels = alloc(640 * 400 * 3) }
 }
 
 func show_panel() {
-    draw_image(origin_x, origin_y, VIEW_W, VIEW_H, panel_pixels)
+    upload_panel(0, 0, VIEW_W, VIEW_H, panel_pixels)
     present()
 }
 
@@ -258,7 +311,7 @@ func blink_skull() {
         copy_post(skull_transfer + i * 120, start + i * 1920, 40)
         i = i + 1
     }
-    draw_image(origin_x + skull_x * 2, origin_y + skull_y * 2, 40, 40, skull_transfer)
+    upload_panel(skull_x * 2, skull_y * 2, 40, 40, skull_transfer)
     present()
     skull_due = ticks() + 229
 }

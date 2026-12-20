@@ -746,7 +746,7 @@ def check_app(raw):
     pal = directory["PLAYPAL"]
     colours = list(struct.iter_unpack("BBB", raw[pal:pal + 768]))
 
-    def expect(shot, name, x, y):
+    def expect(shot, name, x, y, large=False):
         pos = directory[name]
         width, _, left, top = struct.unpack_from("<HHhh", raw, pos)
         with Image.open(shot) as frame:
@@ -758,6 +758,9 @@ def check_app(raw):
                     for i, value in enumerate(raw[index + 3:index + 3 + size]):
                         px = 52 + 2 * (x - left + col)
                         py = 132 + 2 * (y - top + row + i)
+                        if large:
+                            px = 138 + ((px - 52) * 1004 + 639) // 640
+                            py = 88 + ((py - 132) * 628 + 399) // 400
                         assert pixels[px, py] == colours[value], (shot, name, px, py)
                     index += size + 4
         print("ok", shot.stem, name, flush=True)
@@ -766,6 +769,25 @@ def check_app(raw):
     menu = boot("menu", "\x1b", 1300)
     expect(menu, "M_NGAME", 97, 64)
     expect(menu, "M_QUITG", 97, 144)
+    # Maximize before play captures the mouse. Compare the entire menu
+    # except the cursor and animated skull. Client is 1272 x 628.
+    maximize = ";".join(["0,0,-"] * 900 + ["647,111,l"] * 2 + ["647,111,-"])
+    large = boot("large", "\x1b", 1600, mouse=maximize)
+    with Image.open(menu) as normal, Image.open(large) as full:
+        small, big = normal.load(), full.load()
+        for y in range(628):
+            for x in range(1004):
+                u, v = x * 640 // 1004, y * 400 // 628
+                if 130 <= u < 170 and 118 <= v < 158 or 500 <= x < 545 and y < 64:
+                    continue
+                assert big[138+x, 88+y] == small[52+u, 132+v], (x, y)
+            assert big[137, 88+y] == big[1142, 88+y] == (0, 0, 0)
+    play = boot("large-play", "\x1b" + "\0"*850 + "\n\n\n", 2350, mouse=maximize)
+    with Image.open(play) as full:
+        assert len(full.crop((138, 88, 1142, 173)).getcolors(1024)) >= 2
+    expect(play, "STTNUM5", 16, 171, large=True)
+    expect(play, "STTPRCNT", 90, 171, large=True)
+    print("ok maximized menu and play", flush=True)
     # Start with a mouse click, select the first episode and Hurt Me Plenty.
     mouse = ["0,0,-"] * 1000 + ["285,275,l"] * 5 + ["285,275,-"] * 5
     keys = "\x1b" + "\0" * 750 + "\n\n" + "\0" * 500
@@ -778,7 +800,7 @@ def check_app(raw):
     load = "\x1bl\n\n" + "\0" * 500
     # One shot via the standalone Control key, one via the left button.
     fire = "\x1b[-12;5u\x1b[-12;1;-1u"
-    aim = ["0,0,-"] * 1600 + ["42,0,l", "42,0,-"]
+    aim = ["0,0,-"] * 1600 + ["134,0,l", "134,0,-"]
     shot = boot("mouse", load + fire, 2300, mouse=";".join(aim))
     expect(shot, "STTNUM4", 16, 171)
     expect(shot, "STTNUM8", 30, 171)
@@ -795,9 +817,9 @@ def check_app(raw):
     # Move left against the starting wall, turn with the mouse, then
     # click four times (even four minimum pistol rolls kill a barrel).
     position = load + tap(44) * 6
-    aim = ["0,0,-"] * 1350 + ["-24,0,-"] * 200
+    aim = ["0,0,-"] * 1350 + ["-76,0,-"] * 200
     before = boot("barrel", position, 1750, mouse=";".join(aim))
-    clicks = ["-24,0,l"] + ["-24,0,-"] * 119
+    clicks = ["-76,0,l"] + ["-76,0,-"] * 119
     after = boot("spent", position, 2550, mouse=";".join(aim + clicks * 4))
     expect(after, "STTNUM4", 16, 171)
     expect(after, "STTNUM6", 30, 171)

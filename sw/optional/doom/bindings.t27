@@ -131,6 +131,7 @@ var mouse_y = 0
 var mouse_side = 0
 var mouse_run = 0
 var next_run = 0
+var turning_units = 0
 var accumulated_x = 0
 var accumulated_y = 0
 var side_click = 0
@@ -141,7 +142,7 @@ func pointer_mode(play) {
     clear_patch(held_keys, MOVEMENT_KEYS, 0)
     held_mods = 0 step_due = 0
     mouse_x = 0 mouse_y = 0 mouse_fire = 0 mouse_side = 0 mouse_run = 0
-    next_run = 0 accumulated_x = 0 accumulated_y = 0
+    next_run = 0 turning_units = 0 accumulated_x = 0 accumulated_y = 0
     side_click = 0 run_click = 0 menu_buttons = 0
     if win >= 0 { window_control(win, 10, 1 + play) }
 }
@@ -159,9 +160,12 @@ func mouse_menu(x, y, buttons) -> word {
         }
         return 0
     }
-    let top = origin_y + (skull_y + 5 - 16 * menu_row) * 2
+    if x < origin_x || y < origin_y || x >= origin_x + panel_w || y >= origin_y + panel_h { return 0 }
+    x = divide((x - origin_x) * VIEW_W, panel_w)
+    y = divide((y - origin_y) * VIEW_H, panel_h)
+    let top = (skull_y + 5 - 16 * menu_row) * 2
     var changed = 0
-    if y >= top && x >= origin_x + skull_x * 2 && x < origin_x + 608 {
+    if y >= top && x >= skull_x * 2 && x < 608 {
         var row = divide(y - top, 32)
         let letters = menu_letters()
         var count = 0
@@ -171,7 +175,7 @@ func mouse_menu(x, y, buttons) -> word {
             if slider_row { row = row - 1 }
             if row != menu_row { menu_row = row changed = 1 sound("DSPSTOP") }
             if slider_row && buttons % 3 {
-                let point = divide(x - origin_x - (skull_x + 40) * 2, 16)
+                let point = divide(x - (skull_x + 40) * 2, 16)
                 if menu_page == SOUND_MENU {
                     if row == 0 { sfx_volume = clipped(point, 0, 15) }
                     else { music_volume = clipped(point, 0, 15) }
@@ -203,32 +207,35 @@ func mouse_play(x, y, buttons) -> word {
         else { side_click = stamp }
     }
     mouse_fire = left mouse_side = middle mouse_run = right
-    accumulated_x = accumulated_x + (x - mouse_x) * (sensitivity + 5)
+    // i_video.c supplies four units per count. G_BuildTiccmd turns
+    // eight binary-angle units per unit after applying sensitivity.
+    // One 1024th of a turn therefore costs 20 weighted counts.
+    let strafe = middle || (held_mods >> 2) % 3
+    let motion = (x - mouse_x) * (sensitivity + 5)
+    if strafe { accumulated_x = accumulated_x + motion }
+    else { turning_units = turning_units + motion accumulated_x = 0 }
     accumulated_y = accumulated_y + (y - mouse_y) * (sensitivity + 5)
     mouse_x = x mouse_y = y
-    if view_mode != 3 { accumulated_x = 0 accumulated_y = 0 return 0 }
-    let strafe = middle || (held_mods >> 2) % 3
-    if strafe == 0 && accumulated_x {
-        let delta = accumulated_x * 64 / 400
+    if view_mode != 3 { accumulated_x = 0 accumulated_y = 0 turning_units = 0 return 0 }
+    if strafe == 0 && turning_units {
+        let delta = turning_units / 20
         if delta {
             turn_mouse(0 - delta)
-            accumulated_x = accumulated_x - delta * 400 / 64
+            turning_units = turning_units - delta * 20
             changed = 1
         }
     }
     var steps = 0
     while steps < 8 && menu_page == 0 {
         var key = 0
-        if accumulated_x >= 400 {
-            accumulated_x = accumulated_x - 400 key = KEY_RIGHT
-            if strafe { key = 101 }
-        } else if accumulated_x <= -400 {
-            accumulated_x = accumulated_x + 400 key = KEY_LEFT
-            if strafe { key = 113 }
-        } else if accumulated_y <= -320 {
-            accumulated_y = accumulated_y + 320 key = KEY_UP
-        } else if accumulated_y >= 320 {
-            accumulated_y = accumulated_y - 320 key = KEY_DOWN
+        if accumulated_x >= 1280 {
+            accumulated_x = accumulated_x - 1280 key = 101
+        } else if accumulated_x <= -1280 {
+            accumulated_x = accumulated_x + 1280 key = 113
+        } else if accumulated_y <= -1024 {
+            accumulated_y = accumulated_y + 1024 key = KEY_UP
+        } else if accumulated_y >= 1024 {
+            accumulated_y = accumulated_y - 1024 key = KEY_DOWN
         } else { break }
         if dispatch_key(key) { changed = 1 }
         steps = steps + 1
