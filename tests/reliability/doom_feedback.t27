@@ -122,6 +122,18 @@ func main() {
     begin_episode()
     if active_palette || fixed_light || pain_until || grin_until { fail("stale effects") }
     if art("STFTL00") == 0 || art("STFTR00") == 0 || art("STFEVL0") == 0 { fail("status expressions") }
+    let outer = find_lump("FLOOR4_8")
+    copy_post(flat_names, lump_name(outer), 8)
+    floor_z[1] = 0 sector_special[1] = 5 flat_id[2] = -1
+    start_ring(1, 2, 0)
+    copy_post(flat_names, lump_name(find_lump("NUKAGE1")), 8)
+    advance_floors(floor_due)
+    save_checkpoint() load_checkpoint()
+    if floor_motion[1] != DONUT_RISE + 1 || floor_z[1] { fail("donut half-step save") }
+    advance_floors(floor_due) advance_floors(floor_due) advance_floors(floor_due)
+    if floor_z[1] != 2 || sector_special[1] != 5 || flat_id[2] == outer { fail("donut arrival") }
+    if advance_floors(floor_due) == 0 || sector_special[1] || flat_id[2] != outer ||
+       floor_motion[1] || exact_resource(flat_names + 48) != outer { fail("donut finish") }
     close(wad_fd)
     puts("feedback passed\n") exit(0)
 }

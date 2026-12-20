@@ -545,7 +545,9 @@ floors advance 16 units per step, descending floors and lifts 40.
 Door ceilings rise 24 units per timed step or 56 per input step.
 Walk-triggered doors start with player clearance so the crossing
 that triggers them can finish.
-The pillar and ring action still changes both heights immediately.
+The viewer changes both donut heights immediately. In the game the pillar
+and ring move half a unit per tic. The ring takes the sampled outer flat
+and loses its sector effect on completion.
 Permanent changes show a pressed
 switch when a matching SW2 texture exists.
 

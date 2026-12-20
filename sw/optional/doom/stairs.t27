@@ -14,6 +14,7 @@ const FAST_DOWN = 7
 const FAST_UP = 8
 const HALF_STEP = 10
 const QUARTER_STEP = 12
+const DONUT_RISE = 16
 const WAIT_UP = 300
 const WAIT_DOWN = 500
 const LIFT_WAIT = 700
@@ -187,6 +188,13 @@ func platform_tic(i, mode) {
     }
 }
 
+// A donut ring cannot also be a lift. Keep the sampled flat's directory
+// index in its saved lift slot until T_MoveFloor reaches pastdest.
+func start_ring(i, goal, outer) {
+    lift_home[i] = exact_resource(flat_names + outer * 48)
+    start_floor(i, goal, DONUT_RISE)
+}
+
 func floor_tic(i, stamp) {
     let mode = floor_motion[i]
     if mode == LIFT_UP || mode == LIFT_DOWN || mode == FAST_DOWN || mode == FAST_UP || mode > LIFT_WAIT {
@@ -209,15 +217,26 @@ func floor_tic(i, stamp) {
     if modulo(level_tic(stamp), 8) == 0 { sound("DSSTNMOV") }
     var step = 1
     if mode == FAST_FLOOR { step = 4 }
-    if mode >= HALF_STEP {
-        if mode == HALF_STEP + 1 { floor_motion[i] = HALF_STEP }
+    if mode >= HALF_STEP && floor_z[i] != floor_goal[i] {
+        if mode == DONUT_RISE + 1 { floor_motion[i] = DONUT_RISE }
+        else if mode == HALF_STEP + 1 { floor_motion[i] = HALF_STEP }
         else if mode == QUARTER_STEP + 3 { floor_motion[i] = QUARTER_STEP }
         else { floor_motion[i] = mode + 1 return }
     }
     let distance = floor_goal[i] - floor_z[i]
     if distance >= step { floor_z[i] = floor_z[i] + step }
     else if distance <= 0 - step { floor_z[i] = floor_z[i] - step }
-    else { floor_z[i] = floor_goal[i] floor_motion[i] = 0 sound("DSPSTOP") }
+    else {
+        if mode == DONUT_RISE || mode == DONUT_RISE + 1 {
+            let tile = lift_home[i]
+            if tile >= 0 && tile < lump_count && lump_size(tile) == 4096 {
+                copy_post(flat_names + i * 48, lump_name(tile), 8)
+                flat_id[i * 2] = tile
+            }
+            sector_special[i] = 0
+        }
+        floor_z[i] = floor_goal[i] floor_motion[i] = 0 sound("DSPSTOP")
+    }
     if mode == FLOOR_CRUSH && ceiling_z[i] - floor_z[i] < PLAYER_HEIGHT &&
        modulo(level_tic(stamp), 4) == 0 { crush_occupants(i) }
 }
@@ -254,7 +273,7 @@ func move_floors(stamp) -> word {
             step_floor(i, step)
             if crushing && ceiling_z[i] - floor_z[i] < PLAYER_HEIGHT { crush_occupants(i) }
         }
-        if floor_z[i] != before { changed = 1 }
+        if floor_z[i] != before || (game_mode && floor_motion[i] == 0) { changed = 1 }
         if floor_motion[i] { n = n + 1 }
         else {
             moving_count = moving_count - 1

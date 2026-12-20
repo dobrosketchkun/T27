@@ -98,13 +98,13 @@ func move_donuts(tag) -> word {
                     if floor_z[ring] <= height && height <= floor_z[pillar] &&
                        ceiling_z[ring] - height >= PLAYER_HEIGHT {
                         if game_mode {
+                            start_ring(ring, height, outer)
                             start_floor(pillar, height, HALF_STEP)
-                            start_floor(ring, height, HALF_STEP)
                         } else {
                             floor_z[pillar] = height
                             floor_z[ring] = height
+                            copy_floor(ring, outer)
                         }
-                        copy_floor(ring, outer)
                         changed = 1
                     }
                 }
