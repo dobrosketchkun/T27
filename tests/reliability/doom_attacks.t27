@@ -64,6 +64,23 @@ func main() {
     actor_think(0, 0, 0)
     if thing_angle[0] != 1 || chase_left[0] != 6 || thing_x[0] != player_x + 11 ||
        thing_y[0] != player_y + 169 { fail("sustained pursuit") }
+    shooter(3004)
+    stop_player()
+    damage_actor(0, 8)
+    if recoil_y[0] != 65535 || recoil_due == 0 { fail("guard recoil") }
+    let start = recoil_due
+    if advance_recoil(start) == 0 || thing_y[0] != player_y + 181 ||
+       chase_fy[0] != -1 || recoil_y[0] != 59391 { fail("guard slide") }
+    shooter(3002)
+    damage_actor(0, 8)
+    if recoil_y[0] != 16383 { fail("demon mass") }
+    shooter(3001)
+    equipped = 8
+    damage_actor(0, 8)
+    equipped = 2
+    if recoil_x[0] || recoil_y[0] { fail("chainsaw recoil") }
+    actor_impact(0, 8, 0, (thing_x[0] - 12) * 65536, thing_y[0] * 65536)
+    if recoil_x[0] != 65535 { fail("missile direction") }
     shooter(9)
     reaction[0] = 0
     enemy_turn()

@@ -106,7 +106,7 @@ func round_impact(i, target) {
         if kind == 3003 { damage = 8 }
         damage = damage * (1 + modulo(play_random(), 8))
         if target == -2 { impact_player(round_owner[i], damage, round_x[i] / 1024, round_y[i] / 1024, 1) }
-        else { strike_actor(target, damage, round_owner[i]) }
+        else { actor_impact(target, damage, round_owner[i], round_x[i] * 64, round_y[i] * 64) }
     }
     round_hit[i] = 1
     if kind == 5 || kind == 16 {

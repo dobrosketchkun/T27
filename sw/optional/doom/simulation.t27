@@ -50,6 +50,7 @@ func advance_world(stamp, fired) -> word {
         enemy_flight = 1 bolts_changed = 1
     }
     var enemy_change = 0
+    if recoil_due && advance_recoil(stamp) { moved_enemy = 1 actors_changed = 1 }
     if enemies_enabled() && (simulation_stamp || look_due) && stamp >= look_due { look_for_player() }
     if enemies_enabled() == 0 { reset_enemies() }
     else if alert_count && stamp >= enemy_due { enemy_change = advance_enemies(stamp) }

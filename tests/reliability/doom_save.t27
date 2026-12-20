@@ -43,6 +43,7 @@ func main() {
             rival[first] = alert_id[1] + 1 threshold[first] = 64
             alert_wait[0] = 78 alert_wait[1] = 310
             enemy_state[first] = 2 enemy_pose[first] = 4 aiming[0] = 1
+            recoil_x[first] = -7456 recoil_y[first] = 19991
             after_shot[first] = 1 chase_dir[first] = 6 chase_left[first] = 5
             heard_shot[first] = 1 spawn_phase[first] = 8 stride_phase[first] = 7 chase_fx[first] = -8831 chase_fy[first] = 172
             var n = 0
@@ -86,6 +87,8 @@ func main() {
                 if j < 2 && alert_count { fail("older saves have no active actors") }
                 if j >= 2 {
                     let actor = alert_id[0]
+                    if j <= 3 && (recoil_x[actor] || recoil_y[actor]) { fail("legacy momentum") }
+                    if j >= 4 && (recoil_x[actor] != -7456 || recoil_y[actor] != 19991 || recoil_due == 0) { fail("saved momentum") }
                     if alert_count != 2 || alerted[actor] == 0 || rival[actor] != alert_id[1] + 1 ||
                        threshold[actor] != 64 || enemy_state[actor] != 2 || enemy_pose[actor] != 4 ||
                        attacker != actor || alert_wait[0] != 78 || alert_wait[1] != 310 ||

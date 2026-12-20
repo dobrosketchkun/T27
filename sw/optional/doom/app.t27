@@ -88,6 +88,7 @@ func open_menu(page) {
 func shift_deadlines(elapsed) {
     clock_start = clock_start + elapsed
     if demo_active || recording { demo_due = demo_due + elapsed }
+    if recoil_due { recoil_due = recoil_due + elapsed }
     if look_due { look_due = look_due + elapsed }
     pause_barrels(elapsed)
     pause_deaths(elapsed)

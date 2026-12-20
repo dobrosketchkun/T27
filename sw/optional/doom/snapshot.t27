@@ -209,7 +209,8 @@ const FIXED_WORDS = 45
 const EXTRA_BOLTS = MAX_BOLTS * 8 - 8
 const HAND_WORDS = 9
 var saved_eye = 0
-const ACTOR_WORDS = 15
+const ACTOR_WORDS = 17
+var saved_stride = ACTOR_WORDS
 const SLOT_LIMIT = 1 + HAND_WORDS + MAX_ALERT * ACTOR_WORDS + FIXED_WORDS + EXTRA_BOLTS + 1 + MAX_EDGES * 2 + MAX_SIDES * 3 + 8192 * 9 + MAX_SECTORS * 27 + 3 + 10 + MAX_ROUNDS * 8
 
 func exploration_words() -> word { return 1 + edge_count + sector_count * 2 }
@@ -379,7 +380,7 @@ func snapshot_actors() {
         elapsed = clipped(first - (enemy_due - ticks()), 0, first)
     }
     var limit = alert_count
-    if restoring { limit = divide(saved_actors - 1, ACTOR_WORDS) }
+    if restoring { limit = divide(saved_actors - 1, saved_stride) }
     var slot = 0 var count = 0
     while slot < limit {
         var i = alert_id[slot]
@@ -404,10 +405,17 @@ func snapshot_actors() {
         chase_fx[i] = snapshot_value(chase_fx[i])
         chase_fy[i] = snapshot_value(chase_fy[i])
         after_shot[i] = snapshot_value(after_shot[i])
+        if restoring && saved_stride == 15 {
+            recoil_x[i] = 0 recoil_y[i] = 0
+        } else {
+            recoil_x[i] = snapshot_value(recoil_x[i])
+            recoil_y[i] = snapshot_value(recoil_y[i])
+            if restoring && (recoil_x[i] || recoil_y[i]) { recoil_due = ticks() + 29 }
+        }
         count = count + 1 slot = slot + 1
     }
     let active = snapshot_value(count)
-    saved_actors = count * ACTOR_WORDS + 1
+    if restoring == 0 { saved_stride = ACTOR_WORDS saved_actors = count * ACTOR_WORDS + 1 }
     if restoring {
         alert_count = active
         update_warning() schedule_enemies(ticks())

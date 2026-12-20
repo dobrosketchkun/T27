@@ -159,7 +159,7 @@ func radius_from(source) {
         if monster_hp[i] > 0 && kind != 7 && kind != 16 {
             let damage = barrel_damage(thing_x[i], thing_y[i], target_floor(i),
                                        target_height(kind), solid_radius(kind))
-            if damage { strike_actor(i, damage, source) }
+            if damage { actor_impact(i, damage, source, blast_x * 65536, blast_y * 65536) }
         }
         i = i + 1
     }

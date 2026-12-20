@@ -124,6 +124,7 @@ func new_direction(i) -> word {
 }
 
 func actor_start(i) {
+    recoil_x[i] = 0 recoil_y[i] = 0
     stride_phase[i] = 0
     chase_dir[i] = NO_DIRECTION chase_fx[i] = 0 chase_fy[i] = 0 after_shot[i] = 0
     rival[i] = 0 threshold[i] = 0

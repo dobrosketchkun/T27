@@ -1,0 +1,72 @@
+// P_DamageMobj adds momentum independently of the next chase action.
+// Use the same sub-unit position as walking when applying that momentum.
+var recoil_x[MAX_ALERT]
+var recoil_y[MAX_ALERT]
+var recoil_due = 0
+
+func push_monster(i, damage, x, y) {
+    if alerted[i] == 0 || monster_hp[i] <= damage { return }
+    let kind = thing_kind[i]
+    var mass = 100
+    if kind == 3002 || kind == 58 || kind == 3005 { mass = 400 }
+    if kind == 7 || kind == 16 || kind == 3003 { mass = 1000 }
+    if kind == 3006 { mass = 50 }
+    if movement_ready == 0 { load_movement() }
+    let dx = thing_x[i] * 65536 + chase_fx[i] - x
+    let dy = thing_y[i] * 65536 + chase_fy[i] - y
+    let angle = modulo(divide(binary_angle(dx, dy), 524288), 8192)
+    let force = divide(damage * 819200, mass)
+    recoil_x[i] = clipped(recoil_x[i] + divide(force * fine_sine[angle + 2048], 65536), -1966080, 1966080)
+    recoil_y[i] = clipped(recoil_y[i] + divide(force * fine_sine[angle], 65536), -1966080, 1966080)
+    if recoil_due == 0 { recoil_due = world_time() }
+}
+
+func recoil_step(i) -> word {
+    if thing_sector[i] < 0 { thing_sector[i] = sector_at(thing_x[i], thing_y[i]) }
+    var dx = recoil_x[i] var dy = recoil_y[i]
+    var moved = 0
+    while dx || dy {
+        var sx = dx var sy = dy
+        if dx > 983040 || dy > 983040 {
+            sx = divide(dx, 2) sy = divide(dy, 2)
+            dx = sx dy = sy
+        } else { dx = 0 dy = 0 }
+        let x = chase_fx[i] + sx let y = chase_fy[i] + sy
+        let mx = x / 65536 let my = y / 65536
+        var result = 1
+        if mx || my { result = enemy_position(i, thing_x[i] + mx, thing_y[i] + my) }
+        if result != 1 {
+            recoil_x[i] = 0 recoil_y[i] = 0
+            if result == 2 { chase_fx[i] = 0 chase_fy[i] = 0 return 1 }
+            return moved
+        }
+        chase_fx[i] = x - mx * 65536 chase_fy[i] = y - my * 65536
+        if mx || my { moved = 1 }
+    }
+    if magnitude(recoil_x[i]) < 4096 && magnitude(recoil_y[i]) < 4096 {
+        recoil_x[i] = 0 recoil_y[i] = 0
+    } else {
+        recoil_x[i] = divide(recoil_x[i] * 29, 32)
+        recoil_y[i] = divide(recoil_y[i] * 29, 32)
+    }
+    return moved
+}
+
+func advance_recoil(stamp) -> word {
+    var moved = 0 var budget = 8
+    while recoil_due && stamp >= recoil_due && budget {
+        let next = clock_start + divide((level_tic(recoil_due) + 1) * 1000 + 34, 35)
+        recoil_due = 0
+        var slot = 0
+        while slot < alert_count {
+            let i = alert_id[slot]
+            if monster_hp[i] > 0 && (recoil_x[i] || recoil_y[i]) {
+                if recoil_step(i) { moved = 1 }
+                if recoil_x[i] || recoil_y[i] { recoil_due = next }
+            }
+            slot = slot + 1
+        }
+        budget = budget - 1
+    }
+    return moved
+}

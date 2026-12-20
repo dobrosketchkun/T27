@@ -363,8 +363,19 @@ func damage_actor(target, damage) { strike_actor(target, damage, -1) }
 
 // Source -1 is the player, -2 is environmental damage.
 func strike_actor(target, damage, source) {
+    if source >= 0 {
+        actor_impact(target, damage, source, thing_x[source] * 65536 + chase_fx[source], thing_y[source] * 65536 + chase_fy[source])
+    } else {
+        actor_impact(target, damage, source, camera_x * 65536 + fraction_x, camera_y * 65536 + fraction_y)
+    }
+}
+
+func actor_impact(target, damage, source, x, y) {
     if target < 0 || monster_hp[target] <= 0 { return }
     if enemies_enabled() { alert_monster(target) }
+    if game_mode && source != -2 && (source != -1 || equipped != 8) {
+        push_monster(target, damage, x, y)
+    }
     monster_hp[target] = monster_hp[target] - damage
     if monster_hp[target] > 0 {
         actor_hurt(target)

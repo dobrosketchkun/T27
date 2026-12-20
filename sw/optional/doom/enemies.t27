@@ -19,7 +19,7 @@ func reset_enemies() {
         alert_count = alert_count - 1
         alerted[alert_id[alert_count]] = 0
     }
-    look_due = 0 look_tic = 0
+    recoil_due = 0 look_due = 0 look_tic = 0
     alert_count = 0 attacker = -1 enemy_due = 0
     hurt = 0 moved_enemy = 0
 }

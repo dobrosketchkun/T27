@@ -131,6 +131,7 @@ func main() {
         let running = view_mode == 3 && enemies_enabled() && animated
         if running { delay = animation_delay(ticks()) }
         if view_mode == 3 && enemies_enabled() && surface_due { delay = clipped(surface_due - ticks(), 1, delay) }
+        if recoil_due { delay = clipped(recoil_due - ticks(), 1, delay) }
         if enemies_enabled() && look_due { delay = clipped(look_due - ticks(), 1, delay) }
         if enemies_enabled() && alert_count { delay = clipped(enemy_due - ticks(), 1, delay) }
         if enemies_enabled() && bolt_count { delay = clipped(bolt_due - ticks(), 1, delay) }

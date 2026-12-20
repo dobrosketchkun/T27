@@ -58,7 +58,7 @@ def main():
     def rewrite(name, version, change):
         data = entries[name][1]
         words = [mkimage._word_at(data, i) for i in range(len(data) // 6)]
-        assert words[1] == 11 and words[-1] == 2
+        assert words[1] == 12 and words[-1] == 2
         words[1] = version
         change(words)
         words[4] = len(words) - 30
@@ -71,19 +71,25 @@ def main():
         disk.write_bytes(mkimage.install(disk.read_bytes(), name, mkimage._words(words), False))
 
     def bad_target(words):
-        words[-28] = 8193
+        words[-32] = 8193
 
     def old_layout(words):
-        del words[-40:]
+        del words[-44:]
+
+    def without_momentum(words):
+        del words[-3:-1]
+        del words[-18:-16]
 
     def previous_layout(words):
+        without_momentum(words)
         del words[-33:-31]
 
-    rewrite("doom.sav", 11, bad_target)
+    rewrite("doom.sav", 12, bad_target)
     boot("bad")
     rewrite("doom.sav", 7, old_layout)
     rewrite("doom2.sav", 8, old_layout)
     rewrite("doom3.sav", 9, previous_layout)
+    rewrite("doom4.sav", 11, without_momentum)
     boot("restore")
 
 
