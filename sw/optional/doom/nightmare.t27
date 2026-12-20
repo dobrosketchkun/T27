@@ -41,7 +41,7 @@ func leave_drop(item, x, y) -> word {
 func return_monster(i) -> word {
     let x = spawn_x[i] let y = spawn_y[i]
     let sector = sector_at(x, y)
-    if enemy_clear(i, x, y, floor_z[sector]) == 0 { return 0 }
+    if enemy_clear(i, x, y, floor_z[sector]) != 1 { return 0 }
     if dropped[i] && leave_drop(dropped[i], thing_x[i], thing_y[i]) == 0 { return 0 }
     gate_fog(thing_x[i], thing_y[i], x, y, -1)
     dropped[i] = 0

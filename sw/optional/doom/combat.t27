@@ -210,6 +210,7 @@ func target_floor(i) -> word {
     if thing_kind[i] >= 49 && thing_kind[i] <= 53 {
         return ceiling_z[thing_sector[i]] - target_height(thing_kind[i])
     }
+    if game_mode && alerted[i] && floating_kind(thing_kind[i]) { return floor_z[thing_sector[i]] + altitude(i) }
     return floor_z[thing_sector[i]]
 }
 

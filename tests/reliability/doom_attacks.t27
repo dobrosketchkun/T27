@@ -239,6 +239,19 @@ func main() {
     if round_hit[high] { fail("tree clearance") }
     thing_kind[0] = 50
     if target_floor(0) != ceiling_z[thing_sector[0]] - 84 { fail("hanging obstacle") }
+    // E4M2's northern lip is 160 units over the lava.
+    warp_game(4, 2, 4)
+    shooter(3005)
+    thing_x[0] = 32 thing_y[0] = 464 thing_sector[0] = sector_at(32, 464)
+    if target_floor(0) != 32 || enemy_position(0, 32, 550) != 1 ||
+       target_floor(0) != 32 || altitude(0) != 160 { fail("floating drop") }
+    camera_x = 32 camera_y = 606
+    if advance_flight() == 0 || target_floor(0) != 28 { fail("float toward player") }
+    flight_height[0] = 0
+    if enemy_position(0, 32, 518) != 3 || target_floor(0) != -124 || thing_y[0] != 550 {
+        fail("float up ledge")
+    }
+    if advance_flight() { fail("auto float during climb") }
     close(wad_fd)
     puts("attacks passed\n") exit(0)
 }

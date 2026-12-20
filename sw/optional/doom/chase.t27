@@ -70,6 +70,7 @@ func move_actor(i, dir) -> word {
     let y = speed * move_axis(modulo(dir - 2, 8)) + chase_fy[i]
     let dx = x / 65536 let dy = y / 65536
     let moved = enemy_position(i, thing_x[i] + dx, thing_y[i] + dy)
+    if moved == 3 { return 1 }
     if moved == 1 {
         chase_fx[i] = x - dx * 65536 chase_fy[i] = y - dy * 65536
     } else if moved == 2 {
@@ -124,7 +125,7 @@ func new_direction(i) -> word {
 }
 
 func actor_start(i) {
-    recoil_x[i] = 0 recoil_y[i] = 0
+    flight_height[i] = 0 recoil_x[i] = 0 recoil_y[i] = 0
     stride_phase[i] = 0
     chase_dir[i] = NO_DIRECTION chase_fx[i] = 0 chase_fy[i] = 0 after_shot[i] = 0
     rival[i] = 0 threshold[i] = 0

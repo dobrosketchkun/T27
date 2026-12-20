@@ -40,6 +40,7 @@ func main() {
             }
             if alert_count != 2 { fail("missing opponents") }
             let first = alert_id[0]
+            thing_kind[alert_id[1]] = 3005 flight_height[alert_id[1]] = -13
             rival[first] = alert_id[1] + 1 threshold[first] = 64
             alert_wait[0] = 78 alert_wait[1] = 310
             enemy_state[first] = 2 enemy_pose[first] = 4 aiming[0] = 1
@@ -87,6 +88,8 @@ func main() {
                 if j < 2 && alert_count { fail("older saves have no active actors") }
                 if j >= 2 {
                     let actor = alert_id[0]
+                    if j < 5 && flight_height[alert_id[1]] { fail("legacy height") }
+                    if j == 5 && flight_height[alert_id[1]] != -13 { fail("saved ascent") }
                     if j <= 3 && (recoil_x[actor] || recoil_y[actor]) { fail("legacy momentum") }
                     if j >= 4 && (recoil_x[actor] != -7456 || recoil_y[actor] != 19991 || recoil_due == 0) { fail("saved momentum") }
                     if alert_count != 2 || alerted[actor] == 0 || rival[actor] != alert_id[1] + 1 ||

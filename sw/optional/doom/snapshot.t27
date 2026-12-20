@@ -209,7 +209,7 @@ const FIXED_WORDS = 45
 const EXTRA_BOLTS = MAX_BOLTS * 8 - 8
 const HAND_WORDS = 9
 var saved_eye = 0
-const ACTOR_WORDS = 17
+const ACTOR_WORDS = 18
 var saved_stride = ACTOR_WORDS
 const SLOT_LIMIT = 1 + HAND_WORDS + MAX_ALERT * ACTOR_WORDS + FIXED_WORDS + EXTRA_BOLTS + 1 + MAX_EDGES * 2 + MAX_SIDES * 3 + 8192 * 9 + MAX_SECTORS * 27 + 3 + 10 + MAX_ROUNDS * 8
 
@@ -412,6 +412,8 @@ func snapshot_actors() {
             recoil_y[i] = snapshot_value(recoil_y[i])
             if restoring && (recoil_x[i] || recoil_y[i]) { recoil_due = ticks() + 29 }
         }
+        if restoring && saved_stride < 18 { flight_height[i] = 0 }
+        else { flight_height[i] = snapshot_value(flight_height[i]) }
         count = count + 1 slot = slot + 1
     }
     let active = snapshot_value(count)

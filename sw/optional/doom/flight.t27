@@ -1,0 +1,59 @@
+// MF_FLOAT actors keep their height across a drop. A negative code
+// marks MF_INFLOAT while P_Move is climbing or ducking at an opening.
+var flight_height[8192]
+var fly_floor = 0
+var fly_ceiling = 0
+
+func floating_kind(kind) -> word { return kind == 3005 || kind == 3006 }
+
+func altitude(i) -> word {
+    let value = flight_height[i]
+    if value < 0 { return -1 - value }
+    return value
+}
+
+func flight_opening(line) -> word {
+    let r = edge_side[line * 2] let l = edge_side[line * 2 + 1]
+    if r >= side_count || l >= side_count || modulo(edge_flags[line], 2) { return 0 }
+    let a = side_sector[r] let b = side_sector[l]
+    if floor_z[a] > fly_floor { fly_floor = floor_z[a] }
+    if floor_z[b] > fly_floor { fly_floor = floor_z[b] }
+    if ceiling_z[a] < fly_ceiling { fly_ceiling = ceiling_z[a] }
+    if ceiling_z[b] < fly_ceiling { fly_ceiling = ceiling_z[b] }
+    return fly_ceiling - fly_floor >= 56
+}
+
+func adjust_flight(i, foot) -> word {
+    let sector = thing_sector[i]
+    var next = foot - 4
+    if foot < fly_floor { next = foot + 4 }
+    let z = clipped(next, floor_z[sector], ceiling_z[sector] - 56)
+    if z == foot { return 0 }
+    flight_height[i] = -1 - (z - floor_z[sector])
+    return 3
+}
+
+func float_towards(i) -> word {
+    if flight_height[i] <= 0 { return 0 }
+    if thing_kind[i] == 3006 && enemy_state[i] > 2 && enemy_state[i] < PAIN_RECOVERY { return 0 }
+    let sector = thing_sector[i]
+    let z = floor_z[sector] + flight_height[i]
+    let diff = opponent_floor(i) + 28 - z
+    let distance = approx_distance(opponent_x(i) - thing_x[i], opponent_y(i) - thing_y[i])
+    if distance >= 3 * magnitude(diff) { return 0 }
+    var next = z + 4
+    if diff < 0 { next = z - 4 }
+    next = clipped(next, floor_z[sector], ceiling_z[sector] - 56)
+    flight_height[i] = next - floor_z[sector]
+    return next != z
+}
+
+func advance_flight() -> word {
+    var n = 0 var changed = 0
+    while n < alert_count {
+        let i = alert_id[n]
+        if monster_hp[i] > 0 && flight_height[i] > 0 && float_towards(i) { changed = 1 }
+        n = n + 1
+    }
+    return changed
+}

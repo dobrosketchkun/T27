@@ -97,6 +97,7 @@ func draw_patch_at(thing, side, z, entry) {
         let sector = thing_sector[thing]
         let kind = thing_kind[thing]
         anchor = floor_z[sector]
+        if game_mode && alerted[thing] && monster_hp[thing] > 0 && floating_kind(kind) { anchor = anchor + altitude(thing) }
         if (kind >= 49 && kind <= 53) || (kind >= 59 && kind <= 63) { anchor = ceiling_z[sector] - height }
         shade = scale_shade(scene_light(sector), 0, z)
         if barrel_frame[thing] || (kind == 3006 && death_frame[thing] && death_frame[thing] < 9) { shade = 0 }

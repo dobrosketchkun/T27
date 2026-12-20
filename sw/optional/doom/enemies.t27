@@ -323,7 +323,10 @@ func enemy_clear(i, x, y, foot) -> word {
     let radius = solid_radius(thing_kind[i])
     let dest = sector_at(x, y)
     let base = floor_z[dest]
-    if base > foot + 24 || base < foot - 24 || ceiling_z[dest] - base < 56 { return 0 }
+    let flying = game_mode && floating_kind(thing_kind[i])
+    fly_floor = base fly_ceiling = ceiling_z[dest]
+    if flying == 0 && (base > foot + 24 || base < foot - 24) { return 0 }
+    if fly_ceiling - base < target_height(thing_kind[i]) { return 0 }
     let dx = x - camera_x let dy = y - camera_y
     if touches_actor(dx, dy, radius + 16) { return 0 }
     // Sight and pursuit usually cross the same sector. Reuse the ray
@@ -337,8 +340,12 @@ func enemy_clear(i, x, y, foot) -> word {
            (vx[a] <= x + radius || vx[b] <= x + radius) &&
            (vy[a] >= y - radius || vy[b] >= y - radius) &&
            (vy[a] <= y + radius || vy[b] <= y + radius) &&
-           (blocked_edge(line, foot) || modulo(divide(edge_flags[line], 2), 2)) &&
-           touches_edge(line, x, y, radius) { return 0 }
+           touches_edge(line, x, y, radius) {
+            if modulo(divide(edge_flags[line], 2), 2) { return 0 }
+            if flying {
+                if flight_opening(line) == 0 { return 0 }
+            } else if blocked_edge(line, foot) { return 0 }
+        }
         n = n + 1
     }
     var j = 0
@@ -350,13 +357,18 @@ func enemy_clear(i, x, y, foot) -> word {
         }
         j = j + 1
     }
+    if flying && (fly_floor > foot + 24 || fly_ceiling < foot + 56) { return 2 }
     return 1
 }
 
-// 0 blocked, 1 stepped, 2 teleported. Never take the second pursuit
+// 0 blocked, 1 stepped, 2 teleported, 3 adjusted vertically. Never take the second pursuit
 // substep in the old direction after arriving on a landing pad.
 func enemy_position(i, x, y) -> word {
-    if enemy_clear(i, x, y, floor_z[thing_sector[i]]) == 0 { return 0 }
+    let foot = target_floor(i)
+    let clear = enemy_clear(i, x, y, foot)
+    if clear == 0 { return 0 }
+    if clear == 2 { return adjust_flight(i, foot) }
+    let landing = clipped(foot, fly_floor, fly_ceiling - 56)
     let sx = thing_x[i] let sy = thing_y[i]
     prepare_ray(sx, sy, x, y)
     var n = 0
@@ -366,7 +378,8 @@ func enemy_position(i, x, y) -> word {
         if (action == 39 || action == 97 || action == 125 || action == 126) &&
            ray_distance(j, sx, sy, x - sx, y - sy) > 0 {
             let marker = teleport_marker(j, sx, sy)
-            if marker >= 0 && enemy_clear(i, thing_x[marker], thing_y[marker], floor_z[thing_sector[marker]]) {
+            if marker >= 0 && enemy_clear(i, thing_x[marker], thing_y[marker], floor_z[thing_sector[marker]]) == 1 {
+                flight_height[i] = 0
                 gate_fog(sx, sy, thing_x[marker], thing_y[marker], modulo(thing_angle[marker] * 2, 16))
                 if game_mode { sound("DSTELEPT") }
                 thing_x[i] = thing_x[marker] thing_y[i] = thing_y[marker]
@@ -387,6 +400,7 @@ func enemy_position(i, x, y) -> word {
         n = n + 1
     }
     thing_x[i] = x thing_y[i] = y thing_sector[i] = sector_at(x, y)
+    if game_mode && floating_kind(thing_kind[i]) { flight_height[i] = landing - floor_z[thing_sector[i]] }
     invalidate_positions()
     return 1
 }
