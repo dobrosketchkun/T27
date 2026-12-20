@@ -638,7 +638,14 @@ func check_teleports() {
     edge_action[0] = 97
     walk(32)
     if teleported == 0 || edge_action[0] != 97 { fail("repeat teleport") }
+    camera_x = -16 camera_y = 0 heading = 0
     thing_kind[0] = 3002 monster_hp[0] = 150
+    let before = fall_count
+    walk(32)
+    if teleported == 0 || monster_hp[0] != -1 || fall_count != before + 1 ||
+       camera_x != 256 || camera_y != 16 { fail("player telefrag") }
+    fall_count = before
+    monster_hp[0] = 150
     thing_x[0] = -8 thing_y[0] = 0 thing_sector[0] = 0
     edge_action[0] = 125
     if enemy_position(0, 6, 0) != 1 || edge_action[0] != 125 { fail("occupied monster pad") }

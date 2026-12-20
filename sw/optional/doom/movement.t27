@@ -146,11 +146,12 @@ func teleport_player(edge) -> word {
     let old_x = camera_x let old_y = camera_y
     camera_x = x camera_y = y
     nearby_things()
-    if object_blocks(x, y, foot) {
+    if check_objects(x, y, foot, 1) {
         camera_x = old_x camera_y = old_y
         nearby_things()
         return 0
     }
+    check_objects(x, y, foot, 2)
     nearby_edges()
     heading = modulo(thing_angle[i] * 2, 16)
     collect_nearby(foot)

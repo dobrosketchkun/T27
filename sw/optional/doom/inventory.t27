@@ -151,6 +151,12 @@ func solid_radius(kind) -> word {
 }
 
 func object_blocks(x, y, foot) -> word {
+    return check_objects(x, y, foot, 0)
+}
+
+// A player teleport validates all fixed obstacles before damaging any
+// occupants. Ordinary walking still permits retreat from an overlap.
+func check_objects(x, y, foot, landing) -> word {
     var j = 0
     while j < close_count {
         let i = close_list[j]
@@ -160,9 +166,12 @@ func object_blocks(x, y, foot) -> word {
             let dx = x - thing_x[i] let dy = y - thing_y[i]
             let limit = r + PLAYER_RADIUS
             if base < foot + PLAYER_HEIGHT && base + 56 > foot && dx * dx + dy * dy < limit * limit {
-                // Allow retreat from an overlapping map start.
-                let ox = camera_x - thing_x[i] let oy = camera_y - thing_y[i]
-                if dx * dx + dy * dy <= ox * ox + oy * oy { return 1 }
+                if landing && monster_hp[i] > 0 {
+                    if landing == 2 { hit_monster(i, monster_hp[i]) }
+                } else {
+                    let ox = camera_x - thing_x[i] let oy = camera_y - thing_y[i]
+                    if dx * dx + dy * dy <= ox * ox + oy * oy { return 1 }
+                }
             }
         }
         j = j + 1
