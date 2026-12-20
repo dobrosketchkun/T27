@@ -12,8 +12,8 @@ func hangar_barrel() {
     while i < 100 { held_step(step_due) i = i + 1 }
     key_event(44, 0, -1) held_step(step_due)
     while step_due { held_step(step_due) }
-    if camera_x != 720 || camera_y != -3504 { fail("Hangar position") }
-    turn_mouse(-122)
+    if camera_x != 720 || camera_y != -3509 { fail("Hangar position") }
+    turn_mouse(-120)
     if weapon_target() == n { fail("outside barrel") }
     turn_mouse(1)
     canvas = alloc(VIEW_W * VIEW_H * 3)
@@ -62,8 +62,7 @@ func main() {
     if touches_edge(0, 16, 45, 16) == 0 || touches_edge(0, 16, 48, 16) ||
        touches_edge(0, 80, 80, 16) { fail("diagonal player box") }
     camera_x = 16 camera_y = 52
-    if slide_distance(0, 8, 0) != 512 || tangent_component(8, 0, 64, 64) != 4 ||
-       tangent_component(0, 8, -64, 64) != -4 { fail("diagonal slide") }
+    if slide_distance(0, 8 * 65536, 0) != 32768 { fail("diagonal slide") }
     if pickup_reach(35, 35, 0, -8) == 0 || pickup_reach(36, 0, 0, 0) ||
        pickup_reach(0, 0, 0, -9) || pickup_reach(0, 0, 0, 57) { fail("pickup bounds") }
     prepare_textures()

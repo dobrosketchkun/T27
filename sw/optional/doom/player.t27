@@ -1,6 +1,6 @@
 // P_MovePlayer thrust and P_XYMovement friction in 16.16 map units.
-// Keep fractional displacement between tics even though collision queries
-// use integer coordinates. Side thrust is 90 degrees clockwise.
+// Carry sub-unit displacement through wall contact and between tics.
+// Side thrust is 90 degrees clockwise.
 var velocity_x = 0
 var velocity_y = 0
 var fraction_x = 0
@@ -81,74 +81,133 @@ func stop_player() {
     turn_held = 0 step_due = 0 tic_phase = 0 fall_height = 0 fall_speed = 0
 }
 
-// P_SlideMove traces the three leading corners of the player's box.
-// ray_distance returns a fraction in 1024ths of this step.
+// R_PointToAngle2 folds a 16.16 vector into octants. Preserve the
+// one-unit axis biases until after subtracting the two binary angles.
+func slope_lookup(small, large) -> word {
+    if large < 512 { return slope_angle[2048] }
+    return slope_angle[clipped(divide(small * 8, divide(large, 256)), 0, 2048)]
+}
+
+func binary_angle(x, y) -> word {
+    let u = magnitude(x) let v = magnitude(y)
+    if u == 0 && v == 0 { return 0 }
+    if u > v {
+        let a = slope_lookup(v, u)
+        if x >= 0 {
+            if y >= 0 { return a }
+            return 0 - a
+        }
+        if y >= 0 { return 2147483647 - a }
+        return 2147483648 + a
+    }
+    let b = slope_lookup(u, v)
+    if y >= 0 {
+        if x >= 0 { return 1073741823 - b }
+        return 1073741824 + b
+    }
+    if x >= 0 { return 3221225472 + b }
+    return 3221225471 - b
+}
+
+// P_InterceptVector scales each operand before multiplication. x,y
+// are the trace start relative to the linedef origin in 16.16 units.
 func slide_corner(edge, x, y, dx, dy, best) -> word {
-    let hit = ray_distance(edge, x, y, dx, dy)
-    if hit >= 0 && hit < best { return hit }
-    return best
+    let a = edge_a[edge] let b = edge_b[edge]
+    let ex = vx[b] - vx[a] let ey = vy[b] - vy[a]
+    let den = divide(ey * dx, 256) - divide(ex * dy, 256)
+    if den == 0 { return best }
+    let num = divide(0 - x, 256) * ey + divide(y, 256) * ex
+    if (den < 0 && num > 0) || (den > 0 && num < 0) || magnitude(num) > magnitude(den) { return best }
+    let hit = divide(magnitude(num) * 65536, magnitude(den))
+    if hit >= best { return best }
+    let px = x + divide(dx * hit, 65536)
+    let py = y + divide(dy * hit, 65536)
+    if magnitude(px * 2 - ex * 65536) > magnitude(ex) * 65536 + 512 ||
+       magnitude(py * 2 - ey * 65536) > magnitude(ey) * 65536 + 512 { return best }
+    return hit
 }
 
 func slide_distance(edge, dx, dy) -> word {
-    var rx = PLAYER_RADIUS var ry = PLAYER_RADIUS
+    var rx = PLAYER_RADIUS * 65536 var ry = PLAYER_RADIUS * 65536
     if dx <= 0 { rx = 0 - rx }
     if dy <= 0 { ry = 0 - ry }
-    let first = slide_corner(edge, camera_x + rx, camera_y + ry, dx, dy, 1025)
-    let second = slide_corner(edge, camera_x - rx, camera_y + ry, dx, dy, first)
-    return slide_corner(edge, camera_x + rx, camera_y - ry, dx, dy, second)
+    let a = edge_a[edge]
+    let x = (camera_x - vx[a]) * 65536 + fraction_x
+    let y = (camera_y - vy[a]) * 65536 + fraction_y
+    let first = slide_corner(edge, x + rx, y + ry, dx, dy, 65537)
+    let second = slide_corner(edge, x - rx, y + ry, dx, dy, first)
+    return slide_corner(edge, x + rx, y - ry, dx, dy, second)
 }
 
-// Project onto a line without squaring long fixed-point vectors.
-func tangent_component(x, y, dx, dy) -> word {
-    let norm = dx * dx + dy * dy
-    if norm == 0 { return 0 }
-    let dot = x * dx + y * dy
-    let whole = dot / norm
-    return whole * dx + (dot - whole * norm) * dx / norm
+func fixed_step(dx, dy, base) -> word {
+    let old_x = fraction_x let old_y = fraction_y
+    let x = old_x + dx let y = old_y + dy
+    let sx = x / 65536 let sy = y / 65536
+    fraction_x = x - sx * 65536 fraction_y = y - sy * 65536
+    if try_step(camera_x + sx, camera_y + sy, base, fall_height > 0) { return 1 }
+    fraction_x = old_x fraction_y = old_y
+    return 0
+}
+
+// P_HitSlideLine shortens the momentum to the part after contact.
+func clip_slide(edge, dx, dy) {
+    let a = edge_a[edge] let b = edge_b[edge]
+    let ex = vx[b] - vx[a] let ey = vy[b] - vy[a]
+    if ex == 0 { velocity_x = 0 velocity_y = dy return }
+    if ey == 0 { velocity_x = dx velocity_y = 0 return }
+    if movement_ready == 0 { load_movement() }
+    var angle = binary_angle(ex * 65536, ey * 65536)
+    let x = (camera_x - vx[a]) * 65536 + fraction_x
+    let y = (camera_y - vy[a]) * 65536 + fraction_y
+    if divide(y * ex, 65536) >= divide(x * ey, 65536) { angle = angle + 2147483648 }
+    var delta = modulo(binary_angle(dx, dy) - angle, 4294967296)
+    if delta > 2147483648 { delta = delta - 2147483648 }
+    let u = magnitude(dx) let v = magnitude(dy)
+    var shorter = u
+    if v < u { shorter = v }
+    let length = u + v - divide(shorter, 2)
+    let projected = divide(length * fine_sine[divide(delta, 524288) + 2048], 65536)
+    let index = modulo(divide(angle, 524288), 8192)
+    velocity_x = divide(projected * fine_sine[index + 2048], 65536)
+    velocity_y = divide(projected * fine_sine[index], 65536)
 }
 
 func slide_player(dx, dy, base) {
-    var edge = -1 var nearest = 1025 var j = 0
-    while j < nearby_count {
-        let i = nearby[j]
-        if blocked_edge(i, base) || (fall_height && stops_bullet(i, base + PLAYER_HEIGHT - 1)) {
-            let d = slide_distance(i, dx, dy)
-            if d < nearest { nearest = d edge = i }
+    var attempts = 0
+    while attempts < 2 {
+        var edge = -1 var nearest = 65537 var j = 0
+        while j < nearby_count {
+            let i = nearby[j]
+            if blocked_edge(i, base) || (fall_height && stops_bullet(i, base + PLAYER_HEIGHT - 1)) {
+                let d = slide_distance(i, dx, dy)
+                if d < nearest { nearest = d edge = i }
+            }
+            j = j + 1
         }
-        j = j + 1
-    }
-    let air = fall_height > 0
-    if edge >= 0 {
-        let x = vx[edge_b[edge]] - vx[edge_a[edge]]
-        let y = vy[edge_b[edge]] - vy[edge_a[edge]]
-        let left = 1024 - nearest
-        // Stop 1/32 of the step short of the contact.
-        if nearest > 32 {
-            let approach = nearest - 32
-            try_step(camera_x + dx * approach / 1024, camera_y + dy * approach / 1024, base, air)
+        if edge < 0 { break }
+        if nearest > 2048 {
+            let approach = nearest - 2048
+            if fixed_step(divide(dx * approach, 65536), divide(dy * approach, 65536), base) == 0 { break }
             if teleported || pending_exit { return }
         }
-        let tx = tangent_component(dx, dy, x, y) * left / 1024
-        let ty = tangent_component(dy, dx, y, x) * left / 1024
-        let mx = tangent_component(velocity_x, velocity_y, x, y)
-        let my = tangent_component(velocity_y, velocity_x, y, x)
-        velocity_x = mx velocity_y = my
-        if mx == 0 { fraction_x = 0 }
-        if my == 0 { fraction_y = 0 }
-        if (tx == 0 && ty == 0) || try_step(camera_x + tx, camera_y + ty, base, air) { return }
-        dx = tx dy = ty
+        let left = 65536 - nearest
+        if left == 0 { return }
+        clip_slide(edge, divide(dx * left, 65536), divide(dy * left, 65536))
+        dx = velocity_x dy = velocity_y
+        if fixed_step(dx, dy, base) { return }
+        attempts = attempts + 1
     }
-    // A thing or a line endpoint can block without a corner crossing.
-    if dy && try_step(camera_x, camera_y + dy, base, air) { return }
-    if dx { try_step(camera_x + dx, camera_y, base, air) }
+    if dy && fixed_step(0, dy, base) { return }
+    if dx { fixed_step(dx, 0, base) }
 }
 
-var fine_sine[1280]
+var fine_sine[10240]
+var slope_angle[2049]
 var movement_ready = 0
 
 func load_movement() {
     let fd = open("/apps/doom.sin", OPEN_READ)
-    if fd < 0 || read_slot(fd, fine_sine, 1280) < 0 { fail("movement table") }
+    if fd < 0 || read_slot(fd, fine_sine, 10240) < 0 || read_slot(fd, slope_angle, 2049) < 0 { fail("movement table") }
     close(fd)
     movement_ready = 1
 }
@@ -162,28 +221,26 @@ func player_command(forward, side, turn) -> word {
         // P_Thrust rounds each signed FixedMul down before adding the next.
         let a = modulo(heading * 64 + fine_angle, 1024)
         let b = modulo(a - 256, 1024)
-        velocity_x = velocity_x + divide(fine_sine[a + 256] * forward, 32) + divide(fine_sine[b + 256] * side, 32)
-        velocity_y = velocity_y + divide(fine_sine[a] * forward, 32) + divide(fine_sine[b] * side, 32)
+        velocity_x = velocity_x + divide(fine_sine[a * 8 + 2048] * forward, 32) + divide(fine_sine[b * 8 + 2048] * side, 32)
+        velocity_y = velocity_y + divide(fine_sine[a * 8] * forward, 32) + divide(fine_sine[b * 8] * side, 32)
     }
     velocity_x = clipped(velocity_x, -1966080, 1966080)
     velocity_y = clipped(velocity_y, -1966080, 1966080)
     let x = camera_x let y = camera_y
-    fraction_x = fraction_x + velocity_x fraction_y = fraction_y + velocity_y
-    let dx = fraction_x / 65536 let dy = fraction_y / 65536
-    fraction_x = fraction_x - dx * 65536 fraction_y = fraction_y - dy * 65536
     teleported = 0
     var base = floor_z[sector_at(x, y)] + fall_height
     let previous_base = base
+    var dx = velocity_x var dy = velocity_y
     if dx || dy {
         nearby_edges() nearby_things()
-        let steps = 1 + divide(clipped(magnitude(dx), magnitude(dy), 30) - 1, 8)
-        var i = 0
-        while i < steps {
-            i = i + 1
-            let sx = dx * i / steps - dx * (i - 1) / steps
-            let sy = dy * i / steps - dy * (i - 1) / steps
-            if try_step(camera_x + sx, camera_y + sy, base, fall_height > 0) == 0 {
-                slide_player(sx, sy, base)
+        while dx || dy {
+            var sx = dx var sy = dy
+            if dx > 983040 || dy > 983040 {
+                sx = divide(dx, 2) sy = divide(dy, 2)
+                dx = sx dy = sy
+            } else { dx = 0 dy = 0 }
+            if fixed_step(sx, sy, base) == 0 {
+                slide_player(velocity_x, velocity_y, base)
             }
             if teleported || pending_exit {
                 stop_player()

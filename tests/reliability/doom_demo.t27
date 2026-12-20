@@ -24,6 +24,22 @@ func demo_page(map, commands) {
     if title_part == 1 && (camera_x * 65536 + fraction_x != -12530137 ||
        camera_y * 65536 + fraction_y != -38877317 || velocity_x != 44364 ||
        velocity_y != 18388) { fail("demo movement at tic 35") }
+    if title_part == 1 {
+        // E1M5 linedef 692. The leading corner crosses at 62429/65536
+        // on tic 109. Check both the slide and the following free motion.
+        while tic < 155 {
+            if demo_command() < 0 { fail("early marker") }
+            tic = tic + 1
+            let px = camera_x * 65536 + fraction_x
+            let py = camera_y * 65536 + fraction_y
+            if tic == 108 && (px != -1422383 || py != -38427792 || velocity_x != 74544 ||
+               velocity_y != 27492) { fail("pre-slide") }
+            if tic == 109 && (px != -1352193 || py != -38403865 || velocity_x != 618 ||
+               velocity_y != 2067) { fail("diagonal slide") }
+            if tic == 155 && (px != -18518139 || py != -33147416 || velocity_x != -466492 ||
+               velocity_y != 633865) { fail("post-slide") }
+        }
+    }
     draw_preview()
     demo_pos = demo_size - 1
     if demo_command() >= 0 { fail("demo marker") }

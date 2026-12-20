@@ -151,8 +151,8 @@ func impact_player(source, amount, x, y, push) {
             angle = modulo(point_angle(camera_x - x, camera_y - y), 1024)
         }
         // Player mass 100. Each point adds 1/8 map unit per tic.
-        velocity_x = velocity_x + divide(fine_sine[angle + 256] * amount, 8)
-        velocity_y = velocity_y + divide(fine_sine[angle] * amount, 8)
+        velocity_x = velocity_x + divide(fine_sine[angle * 8 + 2048] * amount, 8)
+        velocity_y = velocity_y + divide(fine_sine[angle * 8] * amount, 8)
         start_motion(ticks())
     }
     if (god_mode || powers[INVULNERABLE]) && amount < 1000 { return }

@@ -95,10 +95,10 @@ strafe. The [command speeds](https://github.com/id-Software/DOOM/blob/master/lin
 [thrust and view bob](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/p_user.c)
 and [friction](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/p_mobj.c)
 follow the original single-player calculations. The build generates the
-16.16 sine and cosine samples for all 1,024 player angles. Each forward
+8,192 fine angles and 2,049 slope samples used for wall slides. Each forward
 and sideways impulse rounds independently before friction. Collision checks use square footprints and trace the three leading
-corners to slide along angled walls. The final contact position is still
-rounded to integer map coordinates. Pickups are within 36 units on both
+corners to slide along angled walls. Wall contact and the remaining slide use 16.16 coordinates. Sector lookup,
+trigger tests and object positions still use rounded map coordinates. Pickups are within 36 units on both
 axes and between 8 units below and 56 units above the player's feet.
 
 The emulator captures relative mouse motion during play while its window

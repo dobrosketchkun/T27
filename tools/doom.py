@@ -137,7 +137,7 @@ def episode_text(header):
 
 
 def movement_table():
-    """Sample the 8192-step fine sine at the 1024 angles the player can face."""
+    """Generate fine sine and slope-to-angle samples for movement and wall slides."""
     single = struct.Struct("<f")
     def sample(index):
         # tables.c uses the midpoint of each interval and single-precision angles.
@@ -145,7 +145,10 @@ def movement_table():
         return int(65536 * math.sin(radians))
 
     # Include the extra quarter turn for cosine.
-    return ("file", mkimage._words([sample(i) for i in range(0, 10240, 8)]), False)
+    sine = [sample(i) for i in range(10240)]
+    angles = [int(single.unpack(single.pack(math.atan(i / 2048) * 2147483648 / 3.141592657))[0])
+              for i in range(2049)]
+    return ("file", mkimage._words(sine + angles), False)
 
 
 def random_table(source):

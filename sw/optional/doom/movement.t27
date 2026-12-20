@@ -46,6 +46,23 @@ func box_edge(i, x, y, radius) -> word {
     return magnitude(ax * dy - ay * dx) < radius * (magnitude(dx) + magnitude(dy))
 }
 
+// P_BoxOnLineSide uses the proposed fractional position, including on
+// tics where the rounded camera coordinates remain unchanged.
+func player_edge(i, x, y) -> word {
+    if game_mode == 0 { return near_edge(i, x, y, PLAYER_RADIUS) }
+    let a = edge_a[i] let b = edge_b[i]
+    let ax = (x - vx[a]) * 65536 + fraction_x
+    let ay = (y - vy[a]) * 65536 + fraction_y
+    let dx = vx[b] - vx[a] let dy = vy[b] - vy[a]
+    let radius = PLAYER_RADIUS * 65536
+    if magnitude(2 * ax - dx * 65536) >= magnitude(dx) * 65536 + 2 * radius ||
+       magnitude(2 * ay - dy * 65536) >= magnitude(dy) * 65536 + 2 * radius { return 0 }
+    if dx == 0 || dy == 0 { return 1 }
+    let offset = divide(ay * dx, 65536) - divide(ax * dy, 65536)
+    let width = PLAYER_RADIUS * (magnitude(dx) + magnitude(dy))
+    return offset >= 0 - width && offset < width
+}
+
 func touches_edge(i, x, y, radius) -> word {
     if game_mode { return box_edge(i, x, y, radius) }
     return near_edge(i, x, y, radius)
@@ -235,7 +252,7 @@ func try_step(x, y, foot, airborne) -> word {
     var j = 0
     while j < nearby_count {
         let i = nearby[j]
-        if (airborne || blocked_edge(i, foot)) && touches_edge(i, x, y, PLAYER_RADIUS) {
+        if (airborne || blocked_edge(i, foot)) && player_edge(i, x, y) {
             if airborne {
                 if blocked_edge(i, foot) || stops_bullet(i, foot + PLAYER_HEIGHT - 1) { return 0 }
             } else if clearing_drop(i, x, y, foot) == 0 { return 0 }
