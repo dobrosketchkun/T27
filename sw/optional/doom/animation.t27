@@ -65,6 +65,8 @@ func idle_pose(k, tic) -> word {
     if torch(k) { return pose_for(tic, 4, 4) }
     if is_key_sprite(k) || k == 7 || k == 9 || k == 16 || k == 58 ||
        (k >= 3001 && k <= 3004) || k == 3006 { return pose_for(tic, 10, 2) }
+    if k == 23 { return pose_for(tic, 6, 1) }
+    if k == 29 { return pose_for(tic, 6, 2) }
     if k == 36 { return pose_for(tic, 14, 2) }
     if k == 2035 || k == 2019 || k == 2045 { return pose_for(tic, 6, 2) }
     if k == 2022 || k == 2024 { return pose_for(tic, 6, 4) }
@@ -92,7 +94,7 @@ func bright_pose(i, k, frame) -> word {
     if k == 3005 { return frame == 3 }
     if k == 2045 { return frame == 0 }
     if k == 2018 || k == 2019 || is_key_sprite(k) { return frame == 1 }
-    return k == 34 || k == 35 || k == 41 || k == 42 || torch(k) ||
+    return k == 29 || k == 34 || k == 35 || k == 41 || k == 42 || torch(k) ||
            k == 2013 || (k >= 2022 && k <= 2026) || k == 2028
 }
 

@@ -209,7 +209,8 @@ Enter. In the viewer use K to save
 and L to restore, including after death or changing maps. A save keeps
 the player, inventory, remaining power-up time, actors, pickups,
 switches, moving sectors, map exploration, secrets and enemy projectiles
-in flight. Version 10 preserves eye height and recovery speed during a stair
+in flight. Version 11 keeps the randomized initial animation phases.
+Version 10 preserves eye height and recovery speed during a stair
 step or a hard landing. Version 9 also stores active monsters in decision order, with
 their targets, remaining delays, movement and attack states. Saving
 mid-shot preserves the weapon pose, queued switch and firing deadline. Version 8

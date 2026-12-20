@@ -2,6 +2,11 @@ func demo_page(map, commands) {
     advance_title()
     if demo_active == 0 || menu_page || in_level || difficulty != 3 || skill_mask != 4 ||
        same_line(level_name, map) == 0 || demo_size != 14 + 4 * commands { fail("demo header") }
+    // P_SpawnMobj, randomized spawn tics and level lighting, in WAD order.
+    if (title_part == 1 && game_index != 201) || (title_part == 3 && game_index != 217) ||
+       (title_part == 5 && game_index != 158) || (title_part == 6 && game_index != 95) {
+        putnum(game_index) fail("demo spawn random index")
+    }
     let before = heading
     demo_command()
     if title_part == 1 && (fine_angle != -12 || heading != before || velocity_x != -5433 || velocity_y != -74041) {

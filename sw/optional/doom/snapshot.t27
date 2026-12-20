@@ -121,7 +121,19 @@ func snapshot_level() {
     }
     snapshot_words(thing_x, thing_count)
     snapshot_words(thing_y, thing_count)
-    snapshot_words(thing_angle, thing_count)
+    if game_mode {
+        // Version 11 packs the pose offset above a signed map angle.
+        // Older slots use only the signed low part and start in phase.
+        var t = 0
+        while t < thing_count {
+            let angle_code = snapshot_value(thing_angle[t] + 2048 * spawn_phase[t])
+            if restoring {
+                spawn_phase[t] = clipped(divide(angle_code + 1024, 2048), 0, 13)
+                thing_angle[t] = modulo(angle_code + 1024, 2048) - 1024
+            }
+            t = t + 1
+        }
+    } else { snapshot_words(thing_angle, thing_count) }
     snapshot_words(thing_kind, thing_count)
     let health_words = saved_cursor
     snapshot_words(monster_hp, thing_count)

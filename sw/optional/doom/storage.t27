@@ -34,7 +34,7 @@ func slot_key(key) -> word {
     return 1
 }
 
-const SLOT_VERSION = 10
+const SLOT_VERSION = 11
 const SLOT_HEADER = 6
 
 func slot_sum(which, count) -> word {

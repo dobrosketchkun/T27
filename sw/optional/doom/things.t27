@@ -131,6 +131,21 @@ func counted_bonus(kind) -> word {
            kind == 2026 || kind == 2045
 }
 
+// P_SpawnMobj draws lastlook even in a single-player game. Then
+// P_SpawnMapThing shortens positive first states by a second random draw.
+var spawn_phase[8192]
+
+func spawn_tics(k) -> word {
+    if torch(k) { return 4 }
+    if is_key_sprite(k) || k == 7 || k == 9 || k == 16 || k == 49 || k == 58 || k == 63 ||
+       (k >= 3001 && k <= 3006) { return 10 }
+    if k == 36 { return 14 }
+    if k == 23 || k == 26 || k == 29 || k == 41 || k == 42 ||
+       (k >= 2013 && k <= 2015) || k == 2018 || k == 2019 || k == 2022 || k == 2024 ||
+       k == 2026 || k == 2035 || k == 2045 { return 6 }
+    return 0
+}
+
 func collect_things(count) {
     bonus_total = 0
     index_sprites()
@@ -141,6 +156,7 @@ func collect_things(count) {
     while p < bytes_at + count * 30 {
         let kind = u16(p + 18)
         let flags = u16(p + 24)
+        if game_mode && kind == 1 { play_random() }
         if (kind == 14 || (kind <= 3006 && frame_name[kind])) &&
            modulo(divide(flags, skill_mask), 2) && modulo(divide(flags, 16), 2) == 0 {
             var slot = thing_count
@@ -161,6 +177,12 @@ func collect_things(count) {
             // Keep stable save indices even for things omitted by -nomonsters.
             if no_monsters && monster_hp[slot] && kind != 2035 {
                 thing_kind[slot] = 0 monster_hp[slot] = 0
+            }
+            spawn_phase[slot] = 0
+            if game_mode && thing_kind[slot] {
+                play_random()
+                let tics = spawn_tics(kind)
+                if tics { spawn_phase[slot] = tics - 1 - modulo(play_random(), tics) }
             }
             thing_sector[slot] = -1
         }
@@ -215,7 +237,14 @@ func sprite_index(thing) -> word {
     var delta = modulo(animation_phase, frame_count(thing_kind[thing]))
     if game_mode {
         if alerted[thing] { delta = walk_pose(thing) }
-        else { delta = idle_pose(thing_kind[thing], pose_tic) }
+        else {
+            if thing_kind[thing] == 23 && pose_tic + spawn_phase[thing] >= 6 { return 0 }
+            let next = next_pose
+            next_pose = pose_tic + spawn_phase[thing] + 15
+            delta = idle_pose(thing_kind[thing], pose_tic + spawn_phase[thing])
+            next_pose = next_pose - spawn_phase[thing]
+            if next < next_pose { next_pose = next }
+        }
     }
     let index = resolve_frame(thing, delta)
     if index == 0 && delta != 0 { return resolve_frame(thing, 0) }

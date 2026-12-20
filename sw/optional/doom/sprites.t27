@@ -97,9 +97,7 @@ func draw_patch_at(thing, side, z, entry) {
         if game_mode {
             if bright_pose(thing, kind, visible_frame[thing]) { shade = 0 }
             cycling = monster_hp[thing] >= 0 && alerted[thing] == 0 &&
-                      (frame_count(kind) > 1 || is_key_sprite(kind) || kind == 26 || kind == 36 ||
-                       kind == 41 || kind == 42 || kind == 49 || kind == 63 || kind == 2022 ||
-                       kind == 2024 || kind == 2026 || kind == 2045)
+                      kind != 3005 && spawn_tics(kind) > 0
         } else { cycling = monster_hp[thing] >= 0 && frame_count(kind) > 1 }
     }
     let top = 200 + (eye - anchor - sprite_top[slot]) * 320 / z
