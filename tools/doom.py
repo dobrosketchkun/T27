@@ -99,7 +99,7 @@ def main():
                              input=b" doom check\n exit\n", stdout=subprocess.PIPE)
         sys.stdout.buffer.write(run.stdout)
         return run.returncode or int(not check_ok(run.stdout))
-    print("W/S move, A/D turn, Space uses doors, switches and exits, 1-7 weapons, J fire, I inventory, "
+    print("W/S move, G run, A/D turn, Space uses doors, switches and exits, 1-7 weapons, J fire, I inventory, "
           "F pause enemies, K save, L restore, R restart after death, M map, V first person, Esc exits.", flush=True)
     flags.extend(["--disk-out", str(previous)])
     import doom_sound

@@ -30,6 +30,7 @@ a time. Music is unsupported. The default launch leaves audio disabled.
 | Input | Action |
 | --- | --- |
 | W / S or up / down | Walk forward / backward |
+| G | Run forward up to 192 units. Start near a ledge to cross a short gap. |
 | A / D or left / right | Turn by 22.5 degrees |
 | 1 through 7 | Select an owned weapon in textured first person |
 | J | Attack with the selected weapon |
@@ -84,7 +85,7 @@ enemies and floor damage while leaving movement, pickups and weapon controls ava
 | 2 | Pistol | 1 bullet | 10 damage |
 | 3 | Shotgun | 1 shell | Seven horizontal pellets, 10 damage each, followed by a pump cycle |
 | 4 | Chaingun | Up to 2 bullets | Two 10-damage shots. The second follows your current aim. |
-| 5 | Rocket launcher | 1 rocket | 80 direct damage and splash within 128 units. Nearby blasts can hurt you. |
+| 5 | Rocket launcher | 1 rocket | 80 direct damage and splash within 128 units. Nearby blasts can hurt you and push you across gaps. |
 | 6 | Plasma rifle | 1 cell | 25 damage on contact |
 | 7 | BFG | 40 cells | 200 direct damage and splash within 256 units. No self-damage. |
 
@@ -100,8 +101,11 @@ Launchers support one projectile in flight at a time. A projectile
 keeps its original trajectory if you turn or move. Splash damage falls
 with distance, stops at cover and excludes the direct target. Leaving
 textured first person suspends the weapon cycle until you return.
-Damage and timing are simplified. There is no vertical aiming or barrel
-detonation.
+Damage and timing are simplified. There is no vertical aiming.
+
+Barrels take 20 damage to burst. An explosion can hurt you, kill
+monsters and set off other barrels within 128 units. Walls and closed
+doors stop the blast.
 
 Dead monsters immediately stop blocking shots and movement. Shotgunners
 leave a shotgun with four shells. Troopers leave five bullets. Walk over
@@ -152,7 +156,8 @@ Press Space within 64 units of a manual door. A colour lock accepts
 either the matching card or the matching skull. The key stays in your
 inventory. A missing key shows a colour prompt above the view. Manual
 door actions 1, 31, 117 and 118 and locked actions 26 through 28 and 32 through 34
-use the same opening speed. The gap grows as the ceiling rises.
+use the same opening speed. Switches 99 and 133 through 137 check the
+matching colour before opening tagged doors. The gap grows as the ceiling rises.
 You can shoot through it once the shot clears the door, then walk
 through when the gap is tall enough.
 
@@ -276,8 +281,9 @@ the ending. Changing views or pressing F suspends the timer. A slow
 redraw cannot cause a burst of accumulated damage.
 
 Teleporters work from the front side. You arrive facing the direction
-of the destination marker. An occupied or low landing leaves you on
-the source map at the crossing and keeps a one-shot trigger available.
+of the destination marker. Landing on monsters kills them. A solid
+decoration, intact barrel or low ceiling prevents the jump and keeps
+a one-shot trigger available. Monsters cannot telefrag the player.
 Some landing pads must be lowered first. To try the first E2M1 jump,
 press W 17 times, A four times, then W twice.
 
@@ -318,8 +324,8 @@ switch when a matching SW2 texture exists.
 In E2M8 and E3M8, defeating the last cyberdemon or spider mastermind
 respectively ends the episode. In E4M6, the last cyberdemon opens
 the tagged doors. In E4M8, the last spider mastermind lowers the exit
-floor. Crushers and intermissions remain unsupported. Episodes 3 and 4
-still need full campaign replays.
+floor. Crushers and intermissions remain unsupported. Episode 4 still
+needs a continuous replay from E4M3 through the finale.
 Lighting, sky projection and texture alignment are
 approximations. Masked middle textures are omitted.
 
@@ -421,7 +427,13 @@ scene and inventory with a fresh start.
 
 ```powershell
 & $python tests/reliability/doom_viewer.py --enemies
+& $python tests/reliability/doom_viewer.py --encounter
 ```
+
+The headless `--encounter` test keeps enemies active and advances
+their turns explicitly. It checks that the closed door hides the player,
+takes one shotgun hit, interrupts the guard's next attack with pistol
+fire and equips the dropped shotgun.
 
 ### Weapon checks
 
@@ -505,7 +517,7 @@ message, health and remaining ammunition from the final screenshot.
 ### Later episodes
 
 ```powershell
-& $python tests/reliability/doom_viewer.py --shores --finales --episodes
+& $python tests/reliability/doom_viewer.py --shores --inferno --flesh --finales --episodes
 & $python tests/reliability/doom_viewer.py --finale-screen E4M8
 & $python tests/reliability/doom_save.py
 & $python tests/reliability/doom_audio.py
@@ -516,6 +528,17 @@ with a pistol. Then it carries inventory from E2M1 through E2M5's secret
 exit, E2M9 and E2M6 through E2M8. In E2M6 the route collects blue, red and
 yellow in that order. In E2M7 it lowers the red card pedestal, unlocks
 the switch and raises the bridge to the exit.
+
+`--inferno` plays Episode 3 from pistol starts and continuously. In E3M6
+the route uses rocket recoil to reach the secret exit to E3M9.
+
+`--flesh` follows E4M1, E4M2 and E4M9 into E4M3 under both starting
+conditions. In E4M2, run from the stair landings to reach the skull
+switches. Shoot the barrel on the narrow staircase. Cross the upper
+platform to open the central pad, then return to it to telefrag the
+Cyberdemon. Use the switch there and hurry southwest to the temporary
+opening in the lava pit. In E4M9, run south from the east side of the
+starting room to reach the yellow skull walkway.
 
 `--finales` plays E2M8, E3M8 and E4M8 from pistol starts. Use
 `--finale-screen` with one of those names for a desktop replay.
