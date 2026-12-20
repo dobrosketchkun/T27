@@ -41,36 +41,51 @@ and [Windows short message interface](https://learn.microsoft.com/en-us/windows/
 
 ## Playing
 
-Choose **New game**, an episode and a difficulty. Use arrows or W/S to
-move through menus, Enter or Space to select and Esc to go back.
-**Continue** loads the saved checkpoint. Esc during play pauses the
-simulation. Use the pause menu to resume, save, load or quit.
+Press a key or click at the title. Choose **New Game**, an episode and
+a skill. **Hurt Me Plenty** is selected initially. Use Up and Down to
+highlight a row, Enter to select, Left and Right to adjust, Backspace to
+return one page, or Esc to close the menu. You can also point and click.
+The menu uses the IWAD's original lettering, skull cursor and pictures.
 
-| Default | Action |
+| Input | Action |
 | --- | --- |
-| W / S | Forward / backward |
-| A / D | Strafe left / right |
-| Q / E or left / right arrows | Turn |
-| Shift + movement | Double step, including backward and sideways |
-| Ctrl + movement or turn | Fire while moving or turning |
-| G | Run forward across a short gap |
-| Space | Use |
-| J | Fire |
-| 1-7 | Select weapon |
-| M | Open or close the automap |
+| Up / Down | Move forward / backward |
+| Left / Right | Turn |
+| Alt + Left / Right or comma / period | Strafe |
+| Shift | Run while moving |
+| Ctrl or left mouse button | Fire, hold for repeated fire with most weapons |
+| Space | Use a door or switch, restart after death |
+| 1?7 | Select weapon, with 1 switching fists and chainsaw |
+| Mouse left / right | Turn, or strafe while holding the middle button or Alt |
+| Mouse forward / back | Move forward / backward |
+| Right mouse button | Move forward |
+| Double-click the right or middle button | Use |
+| Tab | Toggle automap |
+| Minus / equals | Shrink / enlarge the view |
+| Pause | Pause or resume |
+| Esc | Open the menu and release the pointer |
 
-Choose **Controls** on the title or pause menu to change a binding.
-Select an action and press a letter or Space. Assigning an existing
-binding swaps the two actions. Arrow keys and weapon numbers stay
-available. The guest processes key presses and repeats individually.
-The map supports arrow panning, +/- zoom and 0 to fit. It fills in
-as walls enter view. A computer area map reveals unexplored lines
-in gray. Hidden lines stay hidden. The developer map shows all lines.
+The emulator captures relative mouse motion during play while its window
+has focus. Adjust **Mouse Sensitivity** under **Options**. In the automap,
+F toggles follow mode, G toggles the grid, M marks a spot, C clears marks,
+0 toggles the overview and minus / equals change zoom. Turn follow off to
+pan with the arrows.
 
-The HUD shows health, armor, current ammo, weapon and colored keys.
-Each intermission shows kills, bonus items and discovered secrets.
-Entering a secret area displays a brief message once per level. After a death,
-restart the map or load a checkpoint.
+F1 opens help, F2 saves, F3 loads and F4 opens sound volume. F5 toggles
+detail. F6 and F9 quicksave and quickload using the last selected slot.
+F7 ends the game, F8 toggles messages, F10 quits and F11 cycles brightness.
+Answer confirmation prompts with Y or N. Use Space or Ctrl to advance
+the results and next-map screens.
+
+The [original key and button defaults](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/m_misc.c),
+[menu definitions](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/m_menu.c),
+[status bar](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/st_stuff.c)
+and [world map layout](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/wi_stuff.c)
+guide the T27 player. The renderer, movement, monster behavior, timing and
+episode endings still differ. Mouse aim has 1,024 directions. The five
+skill choices use the three IWAD placement masks. The easiest skill
+reduces damage, the two extreme skills give extra ammo and Nightmare
+shortens enemy delays. Nightmare monster respawning is still missing.
 
 ## Developer viewer
 
@@ -108,13 +123,15 @@ nor its data is installed on the normal desktop disk.
 
 ## Checkpoints
 
-Save between shots through the pause menu. In the viewer use K to save
+Press F2 between shots, select one of six slots, enter a name and press
+Enter. In the viewer use K to save
 and L to restore, including after death or changing maps. A save keeps
 the player, inventory, remaining power-up seconds, actors, pickups,
 switches, moving sectors, map exploration, secrets and enemy projectiles
-in flight. Version 4 reads versions 1 through 3 with fresh exploration.
-Enemy alerts
-restart when you return.
+in flight. Player saves use version 5, including the name, difficulty,
+fine aim and level time. The viewer writes version 4. Both read older files,
+with fresh exploration for versions 1 through 3. Enemy alerts restart
+when you return.
 
 Play launches and `--build-only` reuse compiled guest programs under
 the build directory when their source and executable hashes match.
@@ -123,11 +140,13 @@ and builds the disk with the selected permissions.
 
 The launcher keeps a play disk at `_local/doom-saves/<SHA-256 of IWAD>.timg`.
 Exit the emulator normally to keep changes. On the next launch with the
-same IWAD it copies `doom.sav` and `doom.cfg` onto the freshly built
-disk. The desktop uses `/data/apps/doom/` and the standalone developer
+same IWAD it copies `doom.sav`, `doom2.sav` through `doom6.sav` and
+`options.cfg` onto the new disk. Legacy `doom.cfg` files are preserved
+and ignored. Quit the game to save options. The desktop uses
+`/data/apps/doom/` and the standalone developer
 viewer uses `/apps/`. The launcher transfers these files between both
-layouts. Choose Continue to resume. The guest checks the format version, length and checksum.
-A failed disk write leaves the in-memory checkpoint available. The play
+layouts. Choose Load Game to resume. The guest checks the format version, length and checksum.
+The game displays a warning if it cannot write a save. The play
 disk contains game data, so keep it private. A plain guest command such
 as `doom E1M1` keeps the checkpoint in memory for that session only.
 `--check` and `--build-only` leave the play disk alone.
@@ -135,9 +154,10 @@ as `doom E1M1` keeps the checkpoint in memory for that session only.
 ## Weapons
 
 You start with fists, a pistol and 50 bullets. Walk over a weapon to
-collect it, then press its number to equip it. Press J once per attack.
-Let the current attack finish before switching or firing again. F pauses
-enemies and floor damage while leaving movement, pickups and weapon controls available.
+collect it, then press its number to equip it. Use Ctrl or the left mouse
+button to attack. Let the attack finish before switching. The developer
+viewer uses J for individual attacks and F to freeze enemies and floor
+damage while leaving movement, pickups and weapon controls available.
 
 | Key | Weapon | Cost per attack | Guest combat rules |
 | --- | --- | --- | --- |
@@ -387,7 +407,7 @@ press W 17 times, A four times, then W twice.
 
 Exits look up the next map by name. Secret exits lead to M9, which
 returns to M4, M6, M7 or M3 in episodes 1 through 4 respectively.
-An ordinary exit on M8 displays an episode completion message.
+In the viewer an ordinary exit on M8 displays an episode completion message.
 Press N to start the next episode with a fresh inventory when available.
 R restarts the current map.
 An unavailable destination leaves you on the current map.
@@ -548,13 +568,13 @@ scene and inventory with a fresh start.
 & $python tests/reliability/doom_viewer.py --starts
 ```
 
-The `--app` check drives the real T27 desktop. It rebinds a key,
-starts on medium, saves, rebuilds the disk and checks the binding.
-It also quits from the pause menu, searches for DOOM in Applications,
-continues the save and verifies the results screen and E1M2 HUD.
+The `--app` check compares desktop captures to pixels decoded directly
+from the local IWAD. It clicks New Game, saves, transfers the save to a
+fresh disk and fires via Ctrl and the mouse. It walks E1M1, checks the
+results, quits, relaunches from Applications and continues to E1M2.
 
 The `--starts` check exercises the opening of all 36 levels on each
-difficulty in the player controller. It renders each start, fires the
+placement mask in the player controller. It renders each start, fires the
 pistol, moves, turns, uses, saves, advances live enemy turns and
 projectiles, then restores and redraws. The longer navigation tests
 below cover the exits separately.

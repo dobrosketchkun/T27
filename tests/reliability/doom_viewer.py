@@ -782,8 +782,10 @@ def check_app(raw):
     shot = boot("mouse", load + fire, 2300, mouse=";".join(aim))
     expect(shot, "STTNUM4", 16, 171)
     expect(shot, "STTNUM8", 30, 171)
+
     def tap(code):
-        return f"\x1b[{code};1u\x1b[{code};1;-1u"
+        # Leave room for rendering between pairs of device transitions.
+        return f"\x1b[{code};1u\x1b[{code};1;-1u" + "\0" * 3
 
     route = progression_keys().translate(str.maketrans(
         {"w": tap(-2), "a": tap(-4), "d": tap(-5)}))
@@ -791,13 +793,21 @@ def check_app(raw):
     expect(result, "WIOSTK", 50, 50)
     expect(result, "WIOSTI", 50, 66)
     expect(result, "WISCRT2", 50, 82)
+    expect(result, "WITIME", 16, 168)
+    expect(result, "WIPAR", 176, 168)
     # Quit, relaunch from the desktop, load the same slot and continue.
     mouse = ["0,0,-"] * 1800 + ["76,23,l"] * 6 + ["76,23,-"] * 6
     quit_game = load + "\x1bq\ny"
     relaunch = quit_game.ljust(1650, "\0") + "doom\n" + "\0" * 700
-    next_map = boot("next", relaunch + load + route + "\0" * 180 + " ", 5500,
-                    mouse=";".join(mouse))
+    advance = relaunch + load + route + "\0" * 450 + "  " + "\0" * 300 + "\t"
+    next_map = boot("next", advance, 5700, mouse=";".join(mouse))
     expect(next_map, "STTPRCNT", 90, 171)
+    # The automap prints the destination's actual name in the WAD font.
+    x = 0
+    for letter in "E1M2":
+        name = f"STCFN{ord(letter):03d}"
+        expect(next_map, name, x, 158)
+        x += struct.unpack_from("<H", raw, directory[name])[0]
 
 
 def check_live(rom, disk, palette):
