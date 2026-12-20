@@ -263,7 +263,7 @@ def main():
     import doom_midi
     try:
         with doom_midi.output() if args.music else nullcontext(None) as midi:
-            audio = doom_sound.player(wad, midi=midi) if args.sound or midi else nullcontext(0)
+            audio = doom_sound.player(wad, midi=midi, enable_effects=args.sound) if args.sound or midi else nullcontext(0)
             with audio as port:
                 mode = "both" if args.sound else "music"
                 if not midi:

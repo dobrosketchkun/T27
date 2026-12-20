@@ -76,8 +76,8 @@ func monster_attack(i) {
     if close_attack(kind) && dist < 44 + opponent_radius(i) {
         let roll = play_random()
         var damage = (1 + modulo(roll, 10)) * 4
-        if kind == 3001 { sound("DSCLAW") damage = (1 + modulo(roll, 8)) * 3 }
-        if kind == 3003 { sound("DSCLAW") damage = (1 + modulo(roll, 8)) * 10 }
+        if kind == 3001 { actor_sound(i, "DSCLAW") damage = (1 + modulo(roll, 8)) * 3 }
+        if kind == 3003 { actor_sound(i, "DSCLAW") damage = (1 + modulo(roll, 8)) * 10 }
         if kind == 3005 { damage = (1 + modulo(roll, 6)) * 10 }
         if rival[i] { strike_actor(rival[i] - 1, damage, i) }
         else { damage_from(i, damage) }
@@ -86,15 +86,15 @@ func monster_attack(i) {
     if throws_bolt(kind) { enemy_missile(i, angle) return }
     if kind == 3002 || kind == 58 { return }
     if kind == 3006 {
-        sound("DSSKLATK") charge_angle[i] = angle
+        actor_sound(i, "DSSKLATK") charge_angle[i] = angle
         return
     }
     let z = target_floor(i) + target_height(kind) / 2 + 8
     let range = segment_length(dx, dy)
     let pitch = (opponent_floor(i) + opponent_height(i) / 2 - z) * 65536 / clipped(range, 1, 65536)
     var pellets = 1
-    if kind == 3004 { sound("DSPISTOL") }
-    else { sound("DSSHOTGN") pellets = 3 }
+    if kind == 3004 { actor_sound(i, "DSPISTOL") }
+    else { actor_sound(i, "DSSHOTGN") pellets = 3 }
     while pellets {
         enemy_pellet(i, angle, pitch)
         pellets = pellets - 1

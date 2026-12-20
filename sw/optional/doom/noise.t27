@@ -56,7 +56,7 @@ func gun_noise() {
     while i < thing_count && alert_count < MAX_ALERT {
         if monster_hp[i] > 0 && thing_kind[i] != 2035 && alerted[i] == 0 {
             if thing_sector[i] < 0 { thing_sector[i] = sector_at(thing_x[i], thing_y[i]) }
-            if sound_seen[thing_sector[i]] && (ambush[i] == 0 || enemy_sight(i)) { alert_monster(i) }
+            if sound_seen[thing_sector[i]] && (ambush[i] == 0 || enemy_sight(i)) { wake_monster(i) }
         }
         i = i + 1
     }

@@ -29,7 +29,11 @@ map using the terminal. The default T27 system image stays unchanged.
 On Windows the third command enables effects and music. You can use
 either flag alone. The default launch is silent. The launcher decodes
 DMX samples in memory and listens on a temporary loopback port. The
-guest sends effect names over the modem. One effect plays at a time.
+guest sends effect names over the modem. The Windows PCM mixer plays
+three simultaneous voices at 11,025 Hz, using the original channel
+priorities for common effects. Monster attacks, wakeup calls, deaths and
+explosions use distance and stereo separation at the start of playback.
+The mix doesn't track moving sources after a sound starts.
 
 For music the guest selects a track, parses the MUS events and sends
 timestamped MIDI messages over the same connection. The launcher loops
@@ -801,7 +805,8 @@ episodes. It skips navigation.
 
 The save test uses separate guest boots, rebuilds and damaged saves.
 The audio test decodes all 36 level scores, checks event timing and sends
-a guest pistol event and the E1M8 score through a silent receiver. It
+guest sound events and the E1M8 score through a silent receiver. It
+checks channel replacement, panning, distance and clipping. It
 does not test the sound of the MIDI device or speakers.
 
 ### Rendering benchmark

@@ -1,5 +1,5 @@
 """Optional loopback audio sink for the local WAD launcher."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from io import BytesIO
 import socket
 import struct
@@ -37,7 +37,7 @@ def attenuate(sound, volume):
     return sound[:44] + sound[44:].translate(table)
 
 
-def serve(listener, sounds, play, stop, midi):
+def serve(listener, sounds, play, stop, midi, mixer):
     # A desktop relaunch creates a new guest connection.
     listener.settimeout(0.2)
     while not stop.is_set():
@@ -51,6 +51,7 @@ def serve(listener, sounds, play, stop, midi):
             connection.settimeout(0.2)
             volume = 15
             pending = b""
+            spatial = ()
             while not stop.is_set():
                 try:
                     data = connection.recv(1024)
@@ -61,10 +62,8 @@ def serve(listener, sounds, play, stop, midi):
                 if not data:
                     break
                 pending += data
-                # Keep every MIDI packet in order. Effects use a single
-                # voice, so only play the most recent one in each batch.
+                # TCP may split a position and its sound name across reads.
                 end = len(pending) // 8 * 8
-                sound = None
                 for i in range(0, end, 8):
                     packet = pending[i:i + 8]
                     if packet[:2] == bytes([255, 4]):
@@ -74,31 +73,36 @@ def serve(listener, sounds, play, stop, midi):
                     elif packet[0] == 255:
                         if midi:
                             midi(packet)
+                    elif packet[0] == 254:
+                        spatial = struct.unpack_from("<HBB", packet, 1)
                     else:
-                        sound = sounds.get(packet.rstrip(b"\0"), sound)
+                        name = packet.rstrip(b"\0")
+                        if mixer:
+                            mixer.start(name, volume, *spatial)
+                        elif play and volume and name in sounds:
+                            play(attenuate(sounds[name], volume))
+                        spatial = ()
                 pending = pending[end:]
-                if sound and volume:
-                    play(attenuate(sound, volume))
         if midi:
             midi(bytes([255, 1, 0, 0, 0, 0, 0, 0]))
 
 
 @contextmanager
-def player(wad, play=None, midi=None):
-    if play is None:
-        import winsound
+def player(wad, play=None, midi=None, *, enable_effects=True, mixer=None):
+    import doom_mix
 
-        def play(data):
-            winsound.PlaySound(data, winsound.SND_MEMORY | winsound.SND_NODEFAULT)
-
-    sounds = effects(wad)
-    if not sounds:
+    sounds = effects(wad) if enable_effects else {}
+    if enable_effects and not sounds:
         raise ValueError("no supported WAD sound effects")
-    with socket.socket() as listener:
+    output = nullcontext()
+    if enable_effects and play is None and mixer is None:
+        mixer = doom_mix.Mixer(sounds)
+        output = doom_mix.output(mixer)
+    with output, socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         listener.listen(1)
         stop = threading.Event()
-        worker = threading.Thread(target=serve, args=(listener, sounds, play, stop, midi), daemon=True)
+        worker = threading.Thread(target=serve, args=(listener, sounds, play, stop, midi, mixer), daemon=True)
         worker.start()
         try:
             yield listener.getsockname()[1]

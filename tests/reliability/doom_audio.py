@@ -1,12 +1,14 @@
 """Check sound decoding and the guest modem path without audible playback."""
 from io import BytesIO
 from pathlib import Path
+import struct
 import subprocess
 import threading
 import wave
 
 from doom_viewer import ROOT, do, doom, mkimage, run_fixture
 from doom_motion import compile_fixture
+import doom_mix
 import doom_sound
 from doom_midi import Sequencer
 
@@ -50,6 +52,27 @@ def check_sequencer():
         assert not worker.is_alive()
 
 
+def check_mixer(sounds):
+    mixer = doom_mix.Mixer(sounds)
+    mixer.start(b"DSSTNMOV", 15, 1)
+    mixer.start(b"DSPISTOL", 15, 2)
+    mixer.start(b"DSSHOTGN", 15, 3)
+    mixer.start(b"DSPLDETH", 15, 4)
+    mixer.start(b"DSSTNMOV", 15, 5)
+    assert [v.origin for v in mixer.voices] == [4, 2, 3]
+    mixer.start(b"DSPISTOL", 15, 2, 32)
+    assert mixer.voices[1].left > mixer.voices[1].right
+    mixer.start(b"DSPISTOL", 15, 2, 224)
+    assert mixer.voices[1].right > mixer.voices[1].left
+    mixer.mix(6 * doom_mix.RATE)
+    assert not mixer.voices and not any(mixer.mix(8))
+    # A short synthetic peak should saturate without wrapping.
+    mixer.sounds[b"peak"] = bytes([255, 0])
+    mixer.start(b"peak", 15)
+    mixer.start(b"peak", 15)
+    assert struct.unpack("<hhhh", mixer.mix(2)) == (32767, 32767, -32768, -32768)
+
+
 def main():
     do.require_conda_env()
     check_sequencer()
@@ -59,6 +82,7 @@ def main():
     raw = (ROOT / "_local/DOOM.WAD").read_bytes()
     sounds = doom_sound.effects(raw)
     assert not doom_sound.effects(raw[:20])
+    check_mixer(sounds)
     shot = sounds[b"DSPISTOL"]
     assert doom_sound.attenuate(shot, 15) == shot
     assert set(doom_sound.attenuate(shot, 0)[44:]) == {128}
@@ -73,9 +97,13 @@ def main():
     disk.write_bytes(mkimage.install(disk.read_bytes(), "audio", program, True))
     received = threading.Event()
 
-    def capture(data):
-        if data == sounds[b"DSPISTOL"]:
-            received.set()
+    class Capture(doom_mix.Mixer):
+        def start(self, *args):
+            super().start(*args)
+            if len(self.voices) == 3:
+                received.set()
+
+    mixer = Capture(sounds)
 
     ready = threading.Event()
     midi = Sequencer(lambda msg: None, lambda: None)
@@ -88,11 +116,15 @@ def main():
             tracks.append(midi.track)
             ready.set()
 
-    with doom_sound.player(raw, capture, packet) as port:
+    with doom_sound.player(raw, midi=packet, mixer=mixer) as port:
         run = subprocess.run([str(do.FAST_CLI), "--rom", str(rom), "--disk", str(disk),
                               "--max-steps", "100000000"], input=f" audio {port}\n exit\n".encode(),
                              capture_output=True, timeout=60, check=True)
         assert b"audio passed" in run.stdout and received.wait(2), run.stdout
+        centre, left, right = mixer.voices
+        assert centre.samples == doom_mix.samples(shot)
+        assert left.origin == 1 and left.left > left.right
+        assert right.origin == 502 and right.left < right.right < left.left
         assert ready.wait(2), "incomplete MIDI stream"
         events, duration = tracks[0]
         assert f"{len(events)} {duration}".encode() in run.stdout.splitlines()

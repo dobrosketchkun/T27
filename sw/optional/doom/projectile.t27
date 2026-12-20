@@ -198,7 +198,7 @@ func advance_barrels(stamp) -> word {
                 continue
             }
             barrel_frame[id] = frame
-            if frame == 2 { sound("DSBAREXP") }
+            if frame == 2 { actor_sound(id, "DSBAREXP") }
             if frame == 4 { barrel_blast(id) }
             if frame >= 4 { barrel_at[id] = stamp + 286 }
             else { barrel_at[id] = stamp + 143 }

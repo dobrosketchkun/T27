@@ -50,19 +50,19 @@ func death_duration(kind, frame, extreme) -> word {
     return 8
 }
 
-func death_sound(kind, extreme) {
-    if extreme { sound("DSSLOP") }
+func death_sound(i, kind, extreme) {
+    if extreme { actor_sound(i, "DSSLOP") }
     else if kind == 9 || kind == 3004 {
         let n = modulo(play_random(), 3)
-        if n == 0 { sound("DSPODTH1") }
-        else if n == 1 { sound("DSPODTH2") }
-        else { sound("DSPODTH3") }
+        if n == 0 { actor_sound(i, "DSPODTH1") }
+        else if n == 1 { actor_sound(i, "DSPODTH2") }
+        else { actor_sound(i, "DSPODTH3") }
     } else if kind == 3001 {
-        if modulo(play_random(), 2) { sound("DSBGDTH2") } else { sound("DSBGDTH1") }
-    } else if kind == 3002 || kind == 58 { sound("DSSGTDTH") }
-    else if kind == 3005 { sound("DSCACDTH") }
-    else if kind == 3003 { sound("DSBRSDTH") }
-    else if kind == 3006 { sound("DSFIRXPL") }
+        if modulo(play_random(), 2) { actor_sound(i, "DSBGDTH2") } else { actor_sound(i, "DSBGDTH1") }
+    } else if kind == 3002 || kind == 58 { actor_sound(i, "DSSGTDTH") }
+    else if kind == 3005 { actor_sound(i, "DSCACDTH") }
+    else if kind == 3003 { actor_sound(i, "DSBRSDTH") }
+    else if kind == 3006 { actor_sound(i, "DSFIRXPL") }
     else if kind == 7 { sound("DSSPIDTH") }
     else if kind == 16 { sound("DSCYBDTH") }
 }
@@ -88,7 +88,7 @@ func begin_death(i, remaining) {
     let duration = death_duration(kind, first, extreme) - shorten
     let now = ticks()
     queue_death(i, first, now * 35 + duration * 1000)
-    if kind == 7 { death_sound(kind, 0) }
+    if kind == 7 { death_sound(i, kind, 0) }
     if difficulty == 4 && kind != 3006 {
         var length = death_tics(kind)
         if extreme { length = (20 - first) * 5 }
@@ -110,7 +110,7 @@ func advance_deaths(now) -> word {
         while death_frame[i] < end && death_at[i] <= now * 35 {
             let frame = death_frame[i] + 1
             death_frame[i] = frame
-            if frame == first_death(kind, extreme) + 1 && kind != 7 { death_sound(kind, extreme) }
+            if frame == first_death(kind, extreme) + 1 && kind != 7 { death_sound(i, kind, extreme) }
             death_at[i] = death_at[i] + death_duration(kind, frame, extreme) * 1000
         }
         if death_frame[i] >= end {

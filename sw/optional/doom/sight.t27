@@ -92,7 +92,7 @@ func look_for_player() {
     var i = 0
     while i < thing_count {
         if monster_hp[i] > 0 && thing_kind[i] != 2035 && alerted[i] == 0 &&
-           facing_player(i) && sees_player(i) { alert_monster(i) }
+           facing_player(i) && sees_player(i) { wake_monster(i) }
         i = i + 1
     }
 }

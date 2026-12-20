@@ -24,6 +24,64 @@ func sound(name) {
     }
 }
 
+// S_AdjustSoundParams. Prefix the usual name with an optional position
+// packet so the mixer can replace a voice from the same origin.
+func positional_sound(name, id, x, y) {
+    if effects_enabled == 0 || sound_link == 0 || modem_state_raw() != 1 { return }
+    let dx = x - camera_x let dy = y - camera_y
+    let distance = approx_distance(dx, dy)
+    var gain = 127 var separation = 128
+    if distance > 160 {
+        let scale = clipped(1200 - distance, 0, 1040)
+        gain = divide(127 * scale, 1040)
+        if level_name[3] == 56 { gain = 15 + divide(112 * scale, 1040) }
+        if gain == 0 { return }
+    }
+    if dx || dy {
+        let angle = point_angle(dx, dy) - heading * 64 - fine_angle
+        separation = clipped(128 - 96 * bob_axis(angle - 256) / 1024, 0, 255)
+    }
+    var packet[8]
+    packet[0] = 254 packet[1] = modulo(id, 256) packet[2] = divide(id, 256)
+    packet[3] = separation packet[4] = gain
+    packet[5] = 0 packet[6] = 0 packet[7] = 0
+    if modem_send_raw(packet, 8) != 8 {
+        sound_link = 0 modem_hangup_raw() return
+    }
+    sound(name)
+}
+
+func actor_sound(i, name) {
+    if sound_link { positional_sound(name, i + 1, thing_x[i], thing_y[i]) }
+}
+
+// A_Look and A_Chase consume gameplay rolls even when the output
+// device is disabled. Boss wakeup sounds are audible throughout the map.
+func wake_monster(i) {
+    alert_monster(i)
+    let kind = thing_kind[i]
+    if kind == 9 || kind == 3004 {
+        let n = modulo(play_random(), 3)
+        if n == 0 { actor_sound(i, "DSPOSIT1") }
+        else if n == 1 { actor_sound(i, "DSPOSIT2") }
+        else { actor_sound(i, "DSPOSIT3") }
+    } else if kind == 3001 {
+        if modulo(play_random(), 2) { actor_sound(i, "DSBGSIT2") }
+        else { actor_sound(i, "DSBGSIT1") }
+    } else if kind == 3002 || kind == 58 { actor_sound(i, "DSSGTSIT") }
+    else if kind == 3003 { actor_sound(i, "DSBRSSIT") }
+    else if kind == 3005 { actor_sound(i, "DSCACSIT") }
+    else if kind == 16 { sound("DSCYBSIT") }
+    else if kind == 7 { sound("DSSPISIT") }
+}
+
+func chase_sound(i, kind) {
+    if play_random() >= 3 { return }
+    if kind == 9 || kind == 3004 { actor_sound(i, "DSPOSACT") }
+    else if kind == 3001 { actor_sound(i, "DSBGACT") }
+    else { actor_sound(i, "DSDMACT") }
+}
+
 func weapon_sound() {
     if equipped == 1 { sound("DSPUNCH") }
     else if equipped == 3 { sound("DSSHOTGN") }

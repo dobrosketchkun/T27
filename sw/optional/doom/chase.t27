@@ -66,8 +66,8 @@ func actor_hurt(i) {
     if kind == 3006 { enemy_pose[i] = 4 }
     if kind == 16 { duration = 10 }
     if kind == 7 { enemy_pose[i] = 8 }
-    if kind == 3004 || kind == 9 || kind == 3001 { sound("DSPOPAIN") }
-    else { sound("DSDMPAIN") }
+    if kind == 3004 || kind == 9 || kind == 3001 { actor_sound(i, "DSPOPAIN") }
+    else { actor_sound(i, "DSDMPAIN") }
     enemy_pain[i] = 1 aiming[n] = 0 enemy_state[i] = 0
     alert_wait[n] = duration * 1000 / 35
     if enemy_due > ticks() + alert_wait[n] { enemy_due = ticks() + alert_wait[n] }
@@ -170,5 +170,6 @@ func actor_think(slot, i, sight) -> word {
     else { chase_left[i] = modulo(play_random(), 16) }
     moved_enemy = head_toward(i, last_x[slot], last_y[slot])
     if moved_enemy == 0 { chase_left[i] = 0 }
+    chase_sound(i, kind)
     return chase_delay(kind)
 }

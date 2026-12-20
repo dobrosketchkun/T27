@@ -75,7 +75,7 @@ func enemy_missile(actor, angle) {
     let i = add_round(kind, thing_x[actor], thing_y[actor], base + 32, angle, slope)
     if i < 0 { return }
     round_owner[i] = actor
-    if kind == 16 { sound("DSRLAUNC") } else { sound("DSFIRSHT") }
+    if kind == 16 { actor_sound(actor, "DSRLAUNC") } else { actor_sound(actor, "DSFIRSHT") }
     round_step(i)
 }
 
@@ -94,12 +94,12 @@ func round_impact(i, target) {
     round_hit[i] = 1
     round_age[i] = modulo(play_random(), 4)
     if kind == 5 || kind == 16 {
-        sound("DSBAREXP")
+        positional_sound("DSBAREXP", 0, round_x[i] / 1024, round_y[i] / 1024)
         blast_x = round_x[i] / 1024 blast_y = round_y[i] / 1024 blast_z = round_z[i] / 1024
         blast_height = 8 * 64
         radius_from(1, round_owner[i])
-    } else if kind != 7 { sound("DSFIRXPL") }
-    else { sound("DSRXPLOD") }
+    } else if kind != 7 { positional_sound("DSFIRXPL", 0, round_x[i] / 1024, round_y[i] / 1024) }
+    else { positional_sound("DSRXPLOD", 0, round_x[i] / 1024, round_y[i] / 1024) }
     if weapon_stage == 0 { fall_count = 0 }
 }
 

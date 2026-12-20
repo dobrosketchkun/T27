@@ -9,6 +9,10 @@ func main() {
     }
     equipped = 2
     weapon_sound()
+    reset_camera()
+    positional_sound("DSPISTOL", 1, 0, 100)
+    positional_sound("DSPISTOL", 502, 0, -680)
+    positional_sound("DSPISTOL", 503, 0, 1250)
     open_wad() index_maps()
     copy_line(level_name, "E1M8", 5)
     music_enabled = 1
