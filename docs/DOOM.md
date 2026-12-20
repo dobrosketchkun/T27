@@ -59,6 +59,14 @@ These options apply to the launch session. Title demos use their own flags.
 Leave the title idle to watch the WAD's single-player 1.9 demos and
 credit pages. Use `-playdemo path/to/run.lmp` to play a standalone single-player
 DOOM 1.9 recording up to 128 KiB. The app returns to the title afterward.
+
+Use `-record run.lmp` to start a fresh single-player recording, optionally
+with `-warp`, `-skill` and monster switches. The destination must be new.
+Press Q to finish recording and close the game. The first death, end of
+level, change of game or recording limit also stops capture. Quit the T27
+session to export the file. Recording uses the classic four-byte command
+format and quantizes turns to 1/256 of a circle during play. Cheats are
+disabled during recording.
 The guest reads [recorded commands](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/g_game.c)
 in [title sequence order](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/d_main.c).
 Playback can diverge because collision, AI and random number consumption

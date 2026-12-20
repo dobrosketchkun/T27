@@ -20,7 +20,8 @@ var step_due = 0
 
 func key_event(key, mods, action) -> word {
     held_mods = mods
-    if action == 0 && in_level && menu_page == 0 && type_code(key) { return 1 }
+    if recording && action == 0 && (key == 113 || key == 81) { finish_recording() return -1 }
+    if recording == 0 && action == 0 && in_level && menu_page == 0 && type_code(key) { return 1 }
     if key == KEY_MODIFIERS {
         if action < 0 {
             clear_patch(held_keys, MOVEMENT_KEYS, 0)
@@ -52,6 +53,15 @@ func key_event(key, mods, action) -> word {
 
 func game_input(key, mods, repeated) -> word {
     key = movement_alias(key)
+    if recording {
+        if key == KEY_CONTROL {
+            record_held = repeated >= 0
+            if repeated == 0 { record_attack = 1 }
+            return 0
+        }
+        if key == 32 && repeated == 0 { record_use = 1 return 0 }
+        if key >= 49 && key <= 55 && repeated == 0 { record_weapon = key - 48 return 0 }
+    }
     if key == KEY_CONTROL {
         firing = repeated >= 0 && live_view()
         if firing && repeated == 0 { return dispatch_key(106) }
@@ -93,6 +103,8 @@ func pointer_mode(play) {
     clear_patch(tapped, MOVEMENT_KEYS, 0)
     turn_held = 0 turning_units = 0 accumulated_x = 0 accumulated_y = 0
     side_click = 0 run_click = 0 menu_buttons = 0
+    record_held = 0
+    if recording && play { start_motion(ticks()) }
     if win >= 0 { window_control(win, 10, 1 + play) }
 }
 
@@ -168,12 +180,18 @@ func mouse_play(x, y, buttons) -> word {
         var delta = divide(magnitude(turning_units), 20)
         if turning_units < 0 { delta = 0 - delta }
         if delta {
-            turn_mouse(0 - delta)
+            if recording { record_turn = record_turn - delta }
+            else { turn_mouse(0 - delta) }
             turning_units = turning_units - delta * 20
             changed = 1
         }
     }
     if accumulated_x || accumulated_y || right { start_motion(stamp) }
+    if recording {
+        if use { record_use = 1 }
+        if shoot { record_attack = 1 }
+        return 0
+    }
     if use && dispatch_key(32) { changed = 1 }
     if shoot && menu_page == 0 && dispatch_key(106) == 2 {
         if changed { shot_changed_map = 1 }

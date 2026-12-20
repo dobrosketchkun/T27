@@ -27,6 +27,23 @@ def demo_start(data):
     return [data[2], data[3], data[1] + 1, 0]
 
 
+def export_demo(disk, output):
+    """Export the guest's bytes only after validating a complete recording."""
+    tree = mkimage.read_tree(disk.read_bytes())
+    try:
+        entry = tree["data"][1]["apps"][1]["doom"][1]["record.lmp"]
+    except KeyError:
+        raise ValueError("no recording on disk, finish with Q or quit from the game menu") from None
+    data = entry[1]
+    if entry[0] != "file" or len(data) % 6 or len(data) > 131072 * 6:
+        raise ValueError("invalid recording size")
+    demo = bytes(mkimage._word_at(data, i) for i in range(len(data) // 6))
+    demo_start(demo)
+    with output.open("xb") as target:
+        target.write(demo)
+    print(f"Recorded {output} ({(len(demo) - 14) // 4} tics)", flush=True)
+
+
 def validate_game(wad, start=None):
     """Explain common data mistakes before opening a desktop with no terminal."""
     if len(wad) < 12 or wad[:4] != b"IWAD":
@@ -162,7 +179,7 @@ def random_table(source):
     return {}
 
 
-def build(wad, *, desktop=False, audio=False, filename="doom.timg", incremental=False, previous=None, start=None, demo=None):
+def build(wad, *, desktop=False, audio=False, filename="doom.timg", incremental=False, previous=None, start=None, demo=None, record=False):
     do.BUILD.mkdir(parents=True, exist_ok=True)
     rom = do.build_rom()
     commands = ["user/sh"]
@@ -184,6 +201,8 @@ def build(wad, *, desktop=False, audio=False, filename="doom.timg", incremental=
     apps.update(episode_text(ROOT / "_local/linuxdoom-1.10/d_englsh.h"))
     apps.update(random_table(ROOT / "_local/linuxdoom-1.10/m_random.c"))
     if desktop:
+        if record:
+            apps["doom.rec"] = text_entry("1")
         if demo is not None:
             apps["doom.lmp"] = ("file", mkimage._words([len(demo), *demo]), False)
         elif start:
@@ -257,6 +276,7 @@ def main():
     start_mode.add_argument("-playdemo", type=Path, metavar="FILE", help="play a single-player 1.9 .lmp")
     start_mode.add_argument("-loadgame", type=int, choices=range(6), help="load a slot numbered 0 through 5")
     parser.add_argument("-skill", type=int, choices=range(1, 6), help="start at skill 1 through 5")
+    parser.add_argument("-record", type=Path, metavar="FILE", help="record one level to a new 1.9 .lmp file")
     parser.add_argument("-fast", action="store_true", help="use fast monsters")
     parser.add_argument("-respawn", action="store_true", help="respawn dead monsters")
     parser.add_argument("-nomonsters", action="store_true", help="omit monsters at level start")
@@ -269,13 +289,18 @@ def main():
     if args.map is not None and not re.fullmatch(r"E[1-9]M[1-9]", args.map):
         parser.error("expected a map name such as E1M1")
     start = None
+    if args.record:
+        if args.playdemo or args.loadgame is not None or args.check or args.map:
+            parser.error("-record requires a fresh single-player level")
+        if args.record.exists() or not args.record.parent.is_dir():
+            parser.error("-record requires a new file in an existing directory")
     if args.playdemo and (args.skill or args.fast or args.respawn or args.nomonsters or args.map or args.check):
         parser.error("-playdemo uses the skill, level and monster settings recorded in the demo")
     if args.loadgame is not None:
         if args.skill:
             parser.error("-loadgame restores the saved skill")
         start = [0, 0, 0, args.loadgame + 1]
-    elif args.warp or args.episode or args.skill:
+    elif args.warp or args.episode or args.skill or args.record:
         episode, level = args.warp or (args.episode or 1, 1)
         if not 1 <= episode <= 4 or not 1 <= level <= 9:
             parser.error("-warp expects episode 1..4 and map 1..9")
@@ -306,7 +331,7 @@ def main():
             previous = play_disk(wad)
             previous.parent.mkdir(parents=True, exist_ok=True)
         rom, disk = build(wad, desktop=desktop, audio=args.sound or args.music,
-                          incremental=not args.check, previous=previous, start=start, demo=demo)
+                          incremental=not args.check, previous=previous, start=start, demo=demo, record=bool(args.record))
     except (mkimage.ImageError, OSError, ValueError) as exc:
         parser.error(str(exc))
     print(f"Local disk {disk}", flush=True)
@@ -339,7 +364,10 @@ def main():
                         config = mkimage._words([port, int(args.sound), int(args.music)])
                         disk.write_bytes(mkimage.install(disk.read_bytes(), "doom.audio", config, False))
                     command = ""
-                return subprocess.run([str(do.FAST_GUI), *flags], input=command.encode()).returncode
+                status = subprocess.run([str(do.FAST_GUI), *flags], input=command.encode()).returncode
+                if args.record and status == 0:
+                    export_demo(previous, args.record)
+                return status
     except (ImportError, OSError, ValueError) as exc:
         parser.error(str(exc))
 

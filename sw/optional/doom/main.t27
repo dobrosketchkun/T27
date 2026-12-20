@@ -61,6 +61,10 @@ func main() {
     draw_on(win)
     clock_start = ticks()
     if game_mode && managed && external_demo() == 0 { direct_start() }
+    if game_mode && managed && in_level {
+        let record_fd = open("/apps/doom.rec", OPEN_READ)
+        if record_fd >= 0 { close(record_fd) start_recording() }
+    }
     if game_mode && menu_page { pointer_mode(0) paint_menu() }
     else {
         if game_mode && demo_active == 0 { pointer_mode(1) }
@@ -249,7 +253,7 @@ func main() {
         if update_hazard(ground, stamp) { changed = 1 }
         if game_mode && menu_page == 0 && feedback(stamp) { changed = 1 }
         if demo_active && (health <= 0 || menu_page) { advance_title() changed = 1 }
-        else if game_mode && health <= 0 && menu_page == 0 { open_menu(DEAD_MENU) }
+        else if game_mode && health <= 0 && menu_page == 0 { finish_recording() open_menu(DEAD_MENU) }
         if menu_page { paint_menu() continue }
         if view_mode == 3 && enemies_enabled() && surface_due && stamp >= surface_due {
             if bolt_change || enemy_change || weapon_change || weapon_stage { surface_due = stamp + FRAME_MS }
@@ -288,6 +292,7 @@ func main() {
         if bolt_count && (enemy_flight || bolt_due == 0) { bolt_due = ticks() + 120 }
         if weapon_change && weapon_stage && game_mode == 0 { weapon_due = ticks() + 120 }
     }
+    finish_recording()
     if game_mode { write_options() }
     if sound_link { modem_hangup_raw() }
     close(wad_fd)

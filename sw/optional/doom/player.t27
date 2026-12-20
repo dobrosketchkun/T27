@@ -351,6 +351,7 @@ func build_command() -> word {
     side = side + accumulated_x * 8 / 10
     accumulated_y = 0 accumulated_x = 0
     clear_patch(tapped, MOVEMENT_KEYS, 0)
+    if recording { return record_command(clipped(forward, -50, 50), clipped(side, -50, 50), turn) || pan }
     return player_command(clipped(forward, -50, 50), clipped(side, -50, 50), turn) || pan
 }
 
@@ -361,7 +362,7 @@ func held_step(stamp) -> word {
     while step_due && step_due <= stamp && menu_page == 0 {
         next_command()
         if build_command() { changed = 1 }
-        if velocity_x == 0 && velocity_y == 0 && fall_height == 0 && eye_speed == 0 && mouse_run == 0 {
+        if recording == 0 && velocity_x == 0 && velocity_y == 0 && fall_height == 0 && eye_speed == 0 && mouse_run == 0 {
             var i = 0
             while i < MOVEMENT_KEYS && held_keys[i] == 0 { i = i + 1 }
             if i == MOVEMENT_KEYS { turn_held = 0 step_due = 0 }

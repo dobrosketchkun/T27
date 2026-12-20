@@ -1,0 +1,62 @@
+// Single-player DOOM 1.9 ticcmd recordings. The same four bytes drive
+// the game while recording and while playing the file back.
+var recording = 0
+var record_size = 0
+var record_data = 0
+var record_use = 0
+var record_attack = 0
+var record_held = 0
+var record_weapon = 0
+var record_turn = 0
+
+func start_recording() {
+    if record_data == 0 { record_data = alloc(MAX_CHUNK * 3) }
+    clear_patch(record_data, 13, 0)
+    @record_data = 109
+    @(record_data + 3) = difficulty
+    @(record_data + 6) = level_name[1] - 48
+    @(record_data + 9) = level_name[3] - 48
+    @(record_data + 15) = respawn_monsters
+    @(record_data + 18) = fast_monsters
+    @(record_data + 21) = no_monsters
+    @(record_data + 27) = 1
+    record_size = 13 recording = 1 demo_use = 0
+    record_attack = 0 record_use = 0 record_held = 0 record_weapon = 0 record_turn = 0
+    start_motion(ticks())
+}
+
+func finish_recording() {
+    if recording == 0 { return }
+    recording = 0
+    if record_size == 13 { return }
+    @(record_data + record_size * 3) = 128
+    record_size = record_size + 1
+    let fd = open("record.lmp", OPEN_WRITE)
+    var n = 0
+    if fd >= 0 {
+        while n < record_size {
+            let count = write(fd, record_data + n * 3, record_size - n)
+            if count <= 0 { break }
+            n = n + count
+        }
+        if close(fd) < 0 { n = 0 }
+    }
+    if n != record_size || sync() < 0 { option_notice("Demo write failed") }
+    else { option_notice("Demo recorded") }
+}
+
+func record_command(forward, side, turn) -> word {
+    let p = record_data + record_size * 3
+    @p = modulo(forward, 256)
+    @(p + 3) = modulo(side, 256)
+    // G_WriteDemoTiccmd rounds angleturn to the high byte.
+    @(p + 6) = modulo(divide(turn + record_turn + 2, 4), 256)
+    var buttons = (record_attack || record_held || mouse_fire) + 2 * record_use
+    if record_weapon { buttons = buttons + 4 + (record_weapon - 1) * 8 }
+    @(p + 9) = buttons
+    record_attack = 0 record_use = 0 record_weapon = 0 record_turn = 0
+    record_size = record_size + 4
+    let result = apply_demo_command(p)
+    if record_size + 5 > MAX_CHUNK { finish_recording() }
+    return result
+}

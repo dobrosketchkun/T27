@@ -102,6 +102,10 @@ func demo_command() -> word {
     demo_phase = demo_phase + 1000
     demo_due = demo_due + divide(demo_phase, 35)
     demo_phase = modulo(demo_phase, 35)
+    return apply_demo_command(p)
+}
+
+func apply_demo_command(p) -> word {
     let moved = player_command(signed_byte(@p), signed_byte(@(p + 3)), signed_byte(@(p + 6)) * 4)
     if menu_page { return -1 }
     let buttons = @(p + 9)
