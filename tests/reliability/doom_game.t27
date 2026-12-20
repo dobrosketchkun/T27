@@ -104,6 +104,11 @@ func main() {
     while hand_step { advance_weapon(weapon_due) }
     hangar_barrel()
     begin_episode()
+    velocity_x = -65537 velocity_y = 1048577
+    player_command(0, 0, 0)
+    if (camera_x - player_x) * 65536 + fraction_x != -65537 ||
+       (camera_y - player_y) * 65536 + fraction_y != 1048576 { fail("split diagonal") }
+    reset_camera()
     climb_step(16)
     if eye_offset != -1048576 || eye_speed != 131072 { fail("stair rise") }
     player_command(0, 0, 0)

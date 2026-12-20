@@ -154,6 +154,9 @@ func main() {
     go(-1920, -2608, 256, 1)
     go(-1856, -2608, 0, 1)
     go(-1664, -2560, 0, 1)
+    // Hold the corner while the shotgun comes up.
+    var defend = 0
+    while defend < 110 { step_cmd(0, 0, 256, 1) defend = defend + 1 }
     go(-1872, -2560, 512, 1)
     go(-1888, -2552, 256, 1)
     press_door(256)
@@ -190,10 +193,13 @@ func main() {
     go(-1824, -792, 0, 1)
     go(-1824, -1528, 256, 1)
     go(-1888, -1528, 0, 1)
+    // Reopen the corridor door on the return trip.
+    go(-1888, -1584, 768, 0)
+    press_door(768)
     go(-1888, -2008, 256, 1)
     go(-1856, -2008, 0, 1)
     go(-1856, -2392, 256, 1)
-    go(-1888, -2392, 512, 1)
+    go(-1888, -2470, 768, 0)
     // Return to the entrance hall and unlock the east door.
     press_door(768)
     go(-1888, -2616, 768, 1)
@@ -208,6 +214,8 @@ func main() {
     go(-1184, -2424, 256, 1)
     press_door(256)
     go(-1184, -2200, 256, 1)
+    // Grab the armour inside the blue door.
+    go(-1312, -2160, 256, 1)
     go(-704, -2200, 0, 1)
     go(-704, -1880, 256, 1)
     go(-704, -1720, 256, 1)
@@ -220,7 +228,7 @@ func main() {
     key_event(50, 0, 0)
     go(-120, -1612, 0, 1)
     var wait = 0
-    while wait < 310 { step_cmd(0, 0, 0, 1) wait = wait + 1 }
+    while wait < 170 { step_cmd(0, 0, 0, 1) wait = wait + 1 }
     key_event(51, 0, 0)
     go(148, -1612, 0, 1)
     // Detour for shells and the medikit before opening the exit door.

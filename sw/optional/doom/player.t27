@@ -269,8 +269,12 @@ func move_body(forward, side, turn, old_eye) -> word {
         while dx || dy {
             var sx = dx var sy = dy
             if dx > 983040 || dy > 983040 {
-                sx = divide(dx, 2) sy = divide(dy, 2)
-                dx = sx dy = sy
+                // P_XYMovement uses C division for the first step and
+                // arithmetic right shift for the remainder. They differ
+                // on a negative odd component of a fast diagonal.
+                dx = divide(dx, 2) dy = divide(dy, 2)
+                if sx < 0 { sx = sx - dx } else { sx = dx }
+                if sy < 0 { sy = sy - dy } else { sy = dy }
             } else { dx = 0 dy = 0 }
             if fixed_step(sx, sy, base) == 0 {
                 slide_player(velocity_x, velocity_y, base)
