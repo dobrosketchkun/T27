@@ -116,10 +116,12 @@ func trace_shot(fx, fy, reach, bullet) -> word {
     // opens a closed door must stop there even if it exposes a target.
     var blocked = 0
     i = 0
-    while i < edge_count {
-        let distance = use_distance(i, fx, fy)
-        if distance >= 0 && distance <= shot_depth && stops_bullet(i, z) {
-            if i != trigger && distance <= limit { return -1 }
+    prepare_shot(fx, fy, shot_depth)
+    while i < shot_count {
+        let line = shot_edges[i]
+        let distance = use_distance(line, fx, fy)
+        if distance >= 0 && distance <= shot_depth && stops_bullet(line, z) {
+            if line != trigger && distance <= limit { return -1 }
             blocked = 1
         }
         i = i + 1

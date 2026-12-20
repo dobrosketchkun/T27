@@ -65,6 +65,29 @@ func collect_edges(out, west, east, south, north) -> word {
     return count
 }
 
+// Reuse line candidates across nearby hitscan rays. Keep only indices
+// so an opening door or moving platform still changes cover immediately.
+var shot_edges[MAX_EDGES]
+var shot_count = 0
+var shot_map = -1
+var shot_west = 0 var shot_east = 0
+var shot_south = 0 var shot_north = 0
+
+func prepare_shot(fx, fy, depth_at) {
+    // Include two units beyond the rounded intersection and endpoint.
+    let x = camera_x + fx * (depth_at + 2) / 1024
+    let y = camera_y + fy * (depth_at + 2) / 1024
+    if shot_map == edge_count && camera_x > shot_west && camera_x < shot_east &&
+       camera_y > shot_south && camera_y < shot_north &&
+       x > shot_west && x < shot_east && y > shot_south && y < shot_north { return }
+    shot_map = edge_count
+    shot_west = camera_x - 96 shot_east = camera_x + 96
+    shot_south = camera_y - 96 shot_north = camera_y + 96
+    if x < camera_x { shot_west = x - 96 } else { shot_east = x + 96 }
+    if y < camera_y { shot_south = y - 96 } else { shot_north = y + 96 }
+    shot_count = collect_edges(shot_edges, shot_west, shot_east, shot_south, shot_north)
+}
+
 func rebuild_edges() {
     local_x = camera_x local_y = camera_y
     cached_edges = edge_count

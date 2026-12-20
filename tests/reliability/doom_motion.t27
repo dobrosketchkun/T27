@@ -1047,6 +1047,20 @@ func check_locality() {
     nearby_edges()
     if nearby_count != 2 || nearby[0] || nearby[1] != 1 { fail("edge cache order") }
     camera_x = 0
+    shot_map = -1
+    prepare_shot(1024, 0, 72)
+    if shot_count { fail("short shot extent") }
+    prepare_shot(1024, 0, 512)
+    if shot_count != 2 || shot_edges[0] || shot_edges[1] != 1 { fail("far shot extent") }
+    let east = shot_east
+    prepare_shot(1016, 131, 512)
+    if shot_east != east || shot_count != 2 { fail("pellet reuse") }
+    prepare_shot(-1024, 0, 512)
+    if shot_count { fail("turned shot extent") }
+    camera_x = 600
+    prepare_shot(-1024, 0, 512)
+    if shot_count != 2 { fail("moved shot extent") }
+    camera_x = 0
     thing_count = 2 thing_kind[0] = 7 thing_kind[1] = 16
     thing_sector[0] = 0 thing_sector[1] = 0
     thing_x[0] = THING_MARGIN + 176 thing_x[1] = THING_MARGIN + 88
