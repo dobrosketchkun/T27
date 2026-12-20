@@ -86,6 +86,7 @@ func main() {
         if message_due { delay = clipped(message_due - ticks(), 1, delay) }
         let running = enemies_enabled() && animated
         if running { delay = animation_delay(ticks()) }
+        if enemies_enabled() && surface_due { delay = clipped(surface_due - ticks(), 1, delay) }
         if enemies_enabled() && alert_count { delay = clipped(enemy_due - ticks(), 1, delay) }
         if enemies_enabled() && bolt_count { delay = clipped(bolt_due - ticks(), 1, delay) }
         if weapon_stage && view_mode == 3 && textured { delay = clipped(weapon_due - ticks(), 1, delay) }
@@ -148,6 +149,10 @@ func main() {
         if update_hazard(ground, stamp) { changed = 1 }
         if game_mode && health <= 0 && menu_page == 0 { open_menu(DEAD_MENU) }
         if menu_page { paint_menu() continue }
+        if enemies_enabled() && surface_due && stamp >= surface_due {
+            if bolt_change || enemy_change || weapon_change || weapon_stage { surface_due = stamp + FRAME_MS }
+            else { changed = 1 }
+        }
         let next = phase_at(stamp)
         if changed {
             animation_phase = next

@@ -23,6 +23,7 @@ func flat_pixels(id) -> word {
         if index < 0 || lump_size(index) != 4096 { fail("missing 64 by 64 flat") }
         flat_id[id] = index
     }
+    if game_mode && liquid_count[index] && frozen == 0 { index = scene_tile(id, index) }
     let cached = last_flat[id]
     if flat_data[cached] && flat_lump[cached] == index { return flat_data[cached] }
     var i = 0
@@ -67,7 +68,7 @@ func plane(x, top, bottom, sector, upper, ink) {
     var height = floor_z[sector]
     if upper { height = ceiling_z[sector] }
     let numerator = (eye - height) * 640
-    var base_light = (255 - light[sector]) / 8
+    var base_light = (255 - segment_light) / 8
     // The raster loop adds distance / 84 and clamps to [0, 31].
     if powers[GOGGLES] { base_light = -4096 }
     let out = canvas + (top * VIEW_W + x * 2) * 3

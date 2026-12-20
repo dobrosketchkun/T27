@@ -131,6 +131,27 @@ func check_resources() {
     patch_names = 0 patch_count = 0 directory = 0 lump_count = 0
 }
 
+func check_surfaces() {
+    game_mode = 1 frozen = 0 clock_start = 0
+    light[0] = 192 sector_special[0] = 8
+    liquid_count[8] = 3 liquid_first[8] = 7
+    start_surfaces(0)
+    if scene_light(0) != 192 || scene_tile(0, 8) != 8 { fail("scene start") }
+    start_surfaces(1000)
+    if scene_light(0) != 144 || light[0] != 192 || scene_tile(0, 8) != 9 { fail("scene phase") }
+    finish_surfaces(1000, 1400)
+    if surface_due != 2200 { fail("scene recovery") }
+    sector_special[0] = 13 light[1] = 192 sector_special[1] = 13
+    start_surfaces(1250)
+    if scene_light(0) != 96 || scene_light(1) != 96 { fail("synchronized flash") }
+    frozen = 1
+    if scene_light(0) != 192 { fail("frozen light") }
+    game_mode = 0 frozen = 0
+    sector_special[0] = 0 sector_special[1] = 0 liquid_count[8] = 0
+    start_surfaces(1500) finish_surfaces(1500, 1600)
+    if surface_due { fail("static scene wakeup") }
+}
+
 func check_sprites() {
     record_opening(2, 16, 40, 360)
     record_opening(2, 32, 90, 310)
@@ -1322,6 +1343,7 @@ func main() {
     check_placements()
     check_patch()
     check_resources()
+    check_surfaces()
     check_sprites()
     check_inventory()
     thing_count = 0

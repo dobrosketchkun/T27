@@ -1,0 +1,95 @@
+// Visual effects share one time sample per picture. They never change
+// the light levels used by switches or the flat names stored in a save.
+var surface_due = 0
+var surface_visible = 0
+var world_tic = 0
+var world_frame = 0
+var light_frame[MAX_SECTORS]
+var frame_light[MAX_SECTORS]
+var liquid_first[MAX_LUMPS]
+var liquid_count[MAX_LUMPS]
+var tile_frame[MAX_SECTORS * 2]
+var frame_tile[MAX_SECTORS * 2]
+
+func add_liquid(name, digit, count) {
+    var frame[9]
+    clear_patch(frame, 9, 0)
+    copy_line(frame, name, 9)
+    let first = exact_resource(frame)
+    if first < 0 || first + count > lump_count { return }
+    var i = 0
+    while i < count {
+        frame[digit] = 49 + i
+        if named(first + i, frame) == 0 || lump_size(first + i) != 4096 { return }
+        i = i + 1
+    }
+    i = 0
+    while i < count {
+        liquid_first[first + i] = first
+        liquid_count[first + i] = count
+        i = i + 1
+    }
+}
+
+func init_liquids() {
+    add_liquid("NUKAGE1", 6, 3)
+    add_liquid("FWATER1", 6, 4)
+    add_liquid("SWATER1", 6, 4)
+    add_liquid("LAVA1", 4, 4)
+    add_liquid("BLOOD1", 5, 3)
+}
+
+func scene_tile(id, index) -> word {
+    if tile_frame[id] == world_frame { return frame_tile[id] }
+    tile_frame[id] = world_frame
+    let first = liquid_first[index]
+    let count = liquid_count[index]
+    frame_tile[id] = first + modulo(index - first + world_tic, count)
+    surface_visible = 1
+    return frame_tile[id]
+}
+
+// Approximate glow, fire and flashes at the guest's refresh cadence.
+// Synchronized strobes share a phase. The other effects use sector offsets.
+func scene_light(i) -> word {
+    if game_mode == 0 || frozen { return light[i] }
+    if light_frame[i] == world_frame { return frame_light[i] }
+    light_frame[i] = world_frame
+    let base = light[i]
+    let k = sector_special[i]
+    var dim = 0
+    if k == 8 {
+        let wave = modulo(world_tic, 8)
+        dim = wave * 12
+        if wave > 4 { dim = (8 - wave) * 12 }
+    } else if k == 1 || k == 17 {
+        let seed = modulo(world_tic * 37 + i * 13, 67)
+        if k == 1 && seed < 13 { dim = 80 }
+        if k == 17 { dim = modulo(seed, 4) * 12 }
+    } else if k == 2 || k == 3 || k == 4 || k == 12 || k == 13 {
+        var phase = world_tic
+        if k < 12 { phase = phase + i }
+        var period = 2
+        if k == 3 || k == 12 { period = 4 }
+        if modulo(phase, period) { dim = 96 }
+    } else {
+        frame_light[i] = base
+        return base
+    }
+    surface_visible = 1
+    frame_light[i] = clipped(base - dim, 0, 255)
+    return frame_light[i]
+}
+
+func start_surfaces(stamp) {
+    world_tic = divide(stamp - clock_start, FRAME_MS)
+    world_frame = world_frame + 1
+    surface_visible = 0 surface_due = 0
+}
+
+func finish_surfaces(start, stamp) {
+    if surface_visible {
+        // Leave headroom for the player's next input after a slow redraw.
+        surface_due = stamp + clipped(2 * (stamp - start), FRAME_MS, 2000)
+    }
+}

@@ -417,8 +417,12 @@ skip walk-over traps that close doors, raise crushing floors or start
 cycling platforms. In live play a stopped platform remembers its direction
 and any remaining wait. Rising crushing floors stop eight units below
 the target ceiling.
-Lighting, sky projection and texture alignment are
-approximations. Two-sided middle textures such as grates and vines
+In the game, walls marked 48 scroll and liquid surfaces cycle through
+the IWAD's water, slime, lava and blood tiles. Sectors can glow, flicker
+or flash. Visible effects schedule a new scene after at least 250 guest
+milliseconds, leaving more time after an expensive frame. Weapon and
+enemy events take priority. The developer renderer uses static surfaces.
+Lighting, sky projection and texture alignment are approximations. Two-sided middle textures such as grates and vines
 use transparent posts. Each screen column retains up to 16 layers.
 The renderer draws them over the room, then reapplies foreground
 posts where animated sprites or projectiles intersect them.

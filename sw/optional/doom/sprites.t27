@@ -90,7 +90,7 @@ func draw_patch_at(thing, side, z, entry) {
         let kind = thing_kind[thing]
         anchor = floor_z[sector]
         if (kind >= 49 && kind <= 53) || (kind >= 59 && kind <= 63) { anchor = ceiling_z[sector] - height }
-        if powers[GOGGLES] == 0 { shade = clipped((255 - light[sector]) / 8 + z / 84, 0, 31) }
+        if powers[GOGGLES] == 0 { shade = clipped((255 - scene_light(sector)) / 8 + z / 84, 0, 31) }
         cycling = monster_hp[thing] >= 0 && frame_count(kind) > 1
     }
     let top = 200 + (eye - anchor - sprite_top[slot]) * 320 / z

@@ -61,12 +61,14 @@ func clipped(y, low, high) -> word {
     return y
 }
 
+var segment_light = 0
+
 func column(x, distance, front, back, shade) {
     let begin = clip_top[x]
     let end = clip_bottom[x]
     let upper = clipped(200 + (eye - ceiling_z[front]) * 320 / distance, begin, end)
     let lower = clipped(200 + (eye - floor_z[front]) * 320 / distance, upper, end)
-    let dim = clipped((255 - light[front]) / 24 + distance / 112, 0, 13)
+    let dim = clipped((255 - segment_light) / 24 + distance / 112, 0, 13)
     // A portal can span the entire remaining column. Only compute
     // a plane ray when there are exposed floor or ceiling pixels.
     if upper > begin || lower < end {
@@ -143,10 +145,19 @@ func project_segment(i) {
         vertical_offset = s16(seg_side[i] + 6)
         length = segment_length(dx, dz)
     }
-    var discover = game_mode && seen_edge[seg_edge[i]] == 0
+    while x < end && clip_top[x] >= clip_bottom[x] { x = x + 1 }
+    if x >= end { return }
+    segment_light = scene_light(front)
+    var offset = seg_offset[i]
+    if game_mode {
+        seen_edge[seg_edge[i]] = 1
+        if edge_action[seg_edge[i]] == 48 && frozen == 0 {
+            offset = offset + world_tic * 8
+            surface_visible = 1
+        }
+    }
     while x < end {
         if clip_top[x] < clip_bottom[x] {
-            if discover { seen_edge[seg_edge[i]] = 1 discover = 0 }
             // Intersect the column's centre ray with this segment in
             // camera space, retaining integer precision until division.
             let divisor = (bx - ax) * 320 - (x * 2 - 319) * (bz - az)
@@ -155,7 +166,7 @@ func project_segment(i) {
                 if distance > 0 {
                     if textured && has_wall {
                         let hit = (x * 2 - 319) * distance / 320
-                        along = seg_offset[i] + ((hit - near_x[a]) * dx + (distance - depth[a]) * dz) / length
+                        along = offset + ((hit - near_x[a]) * dx + (distance - depth[a]) * dz) / length
                     }
                     column(x, distance, front, back, shade)
                 }
@@ -166,6 +177,8 @@ func project_segment(i) {
 }
 
 func draw_preview() {
+    let start = ticks()
+    start_surfaces(start)
     if textured { prepare_textures() }
     let forward = cosine[heading]
     let side = cosine[modulo(heading - 4, 16)]
@@ -214,4 +227,5 @@ func draw_preview() {
         }
     }
     if textured { finish_masks() draw_sprites(forward, side) }
+    finish_surfaces(start, ticks())
 }

@@ -4,6 +4,11 @@ func game_key(key) -> word { return game_input(key, 0, 0) }
 func main() {
     open_wad() index_maps() load_palette()
     game_mode = 1
+    prepare_textures()
+    if liquid_count[find_lump("NUKAGE1")] != 3 || liquid_count[find_lump("BLOOD2")] != 3 ||
+       liquid_count[find_lump("FWATER3")] != 4 || liquid_count[find_lump("LAVA4")] != 4 {
+        fail("liquid sequences")
+    }
     default_keys()
     open_menu(TITLE_MENU)
     menu_key(13) menu_key(13) menu_key(13)
