@@ -65,6 +65,12 @@ func main() {
     if slide_distance(0, 8 * 65536, 0) != 32768 { fail("diagonal slide") }
     if pickup_reach(35, 35, 0, -8) == 0 || pickup_reach(36, 0, 0, 0) ||
        pickup_reach(0, 0, 0, -9) || pickup_reach(0, 0, 0, 57) { fail("pickup bounds") }
+    fraction_x = 1 fraction_y = -1
+    if pickup_reach(36, -36, 0, 0) == 0 || pickup_reach(-36, -36, 0, 0) ||
+       player_overlap(0, -36, 36, 36, 0) == 0 || player_overlap(0, -36, 36, 36, 1) {
+        fail("subunit contact")
+    }
+    fraction_x = 0 fraction_y = 0
     prepare_textures()
     if liquid_count[find_lump("NUKAGE1")] != 3 || liquid_count[find_lump("BLOOD2")] != 3 ||
        liquid_count[find_lump("FWATER3")] != 4 || liquid_count[find_lump("LAVA4")] != 4 {

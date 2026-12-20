@@ -244,6 +244,9 @@ func try_step(x, y, foot, airborne) -> word {
         visit_sector(sector)
         return 1
     }
+    // PIT_CheckThing runs before the linedef pass. A pickup can be
+    // touched even when a wall prevents completing the step.
+    if game_mode { collect_at(x, y, foot) }
     if floor_z[sector] > foot + MAX_STEP || ceiling_z[sector] - floor_z[sector] < PLAYER_HEIGHT { return 0 }
     // On narrow stairs the leading edge reaches the next riser as the
     // centre steps up. Check that riser from the newly accepted height.
@@ -279,8 +282,8 @@ func try_step(x, y, foot, airborne) -> word {
         j = j + 1
     }
     camera_x = x camera_y = y
-    collect_nearby(base)
     if game_mode { visit_sector(sector) }
+    else { collect_nearby(base) }
     return 1
 }
 
