@@ -216,6 +216,8 @@ pub struct BlitRequest {
     pub keyed: bool,
     /// `true` fills with `value`, `false` copies from `source`.
     pub fill: bool,
+    /// Source consists of VALUE word-sized pixels per row.
+    pub upload: bool,
 }
 
 #[derive(Default)]
@@ -276,7 +278,7 @@ impl Device for Blitter {
             9 => {
                 // The sign picks the operation, as it does for the block
                 // device's COMMAND and for SHF's amount.
-                if value != 0 && self.width > 0 && self.height > 0 {
+                if value != 0 && self.width > 0 && self.height > 0 && (value != 2 || self.value > 0) {
                     self.pending = Some(BlitRequest {
                         destination: self.destination,
                         source: self.source,
@@ -286,8 +288,9 @@ impl Device for Blitter {
                         source_stride: self.source_stride,
                         value: self.value,
                         key: self.key,
-                        keyed: self.keyed,
+                        keyed: self.keyed && value != 2,
                         fill: value < 0,
+                        upload: value == 2,
                     });
                 }
             }

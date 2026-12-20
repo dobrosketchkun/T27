@@ -160,7 +160,7 @@ func authority_check(slot, number, a0, a1) -> word {
     }
     if number == SYS_DRIVE_WRITE || number == SYS_DRIVE_SECTORS { return permitted(slot, AUTH_RAW) }
     if number == SYS_MODEM_DIAL || number == SYS_MODEM_STATE || number == SYS_MODEM_SEND || number == SYS_MODEM_TAKE || number == SYS_MODEM_HANGUP || number == SYS_NET_SEND || number == SYS_NET_RECV || number == SYS_NET_OPEN { return permitted(slot, AUTH_NETWORK) }
-    if number == SYS_WINDOW || number == SYS_SURFACE || number == SYS_FILL || number == SYS_TEXT || number == SYS_PIXEL || number == SYS_PRESENT || number == SYS_IMAGE || number == SYS_COPY { return permitted(slot, AUTH_DESKTOP) }
+    if number == SYS_WINDOW || number == SYS_SURFACE || number == SYS_FILL || number == SYS_TEXT || number == SYS_PIXEL || number == SYS_PRESENT || number == SYS_IMAGE || number == SYS_IMAGE_SCALE || number == SYS_COPY { return permitted(slot, AUTH_DESKTOP) }
     if number == SYS_SPAWN || number == SYS_DEBUG && a0 == 0 { return permitted(slot, AUTH_SPAWN) }
     if number == SYS_OPEN { return path_allowed(slot, a0, a1 != OPEN_READ) }
     if number == SYS_STAT || number == SYS_CHDIR { return path_allowed(slot, a0, 0) }

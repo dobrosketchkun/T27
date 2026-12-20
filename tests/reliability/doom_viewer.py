@@ -665,6 +665,27 @@ def check_views(rom, disk):
     print("ok 144 starting views", flush=True)
 
 
+def benchmark_frames(rom, disk):
+    from doom_motion import compile_fixture
+
+    program = compile_fixture(Path(__file__).with_name("doom_frame.t27"))
+    bench = do.BUILD / "frame.timg"
+    out = do.BUILD / "frame-result.timg"
+    bench.write_bytes(mkimage.install(disk.read_bytes(), "bench", program, True))
+    run = subprocess.run([str(do.FAST_GUI), "--rom", str(rom), "--disk", str(bench),
+                          "--disk-out", str(out), "--frames", "1150", "--input-trace",
+                          "--screenshot", str(do.BUILD / "frame.ppm")],
+                         input=b" bench\n", capture_output=True, timeout=180, check=True)
+    (do.BUILD / "frame.log").write_bytes(run.stderr)
+    tree = mkimage.read_tree(out.read_bytes())
+    assert "speed" in tree, "frame benchmark failed, see frame.ppm"
+    data = tree["speed"][1]
+    assert len(data) == 6 * 6
+    print("Average guest ms per turn frame: render, compose, upload and present")
+    for i, size in enumerate(("640x400", "1000x625")):
+        print(size, *(round(mkimage._word_at(data, 3 * i + j) / 16, 2) for j in range(3)))
+
+
 def benchmark_views(rom, disk):
     output = run_fixture(rom, disk, "render")
     rows = re.findall(rb"^E1M[1-9](?: \d+){4}$", output, re.MULTILINE)
@@ -1052,6 +1073,7 @@ def main():
     parser.add_argument("--teleport", action="store_true", help="compare E2M1 teleport with its destination")
     parser.add_argument("--render-check", action="store_true", help="compare 144 classic IWAD view checksums")
     parser.add_argument("--starts", action="store_true", help="exercise 36 live starts on all three skills")
+    parser.add_argument("--frame-bench", action="store_true", help="measure full desktop turn frames at two sizes")
     parser.add_argument("--render-bench", action="store_true", help="measure 36 Episode 1 first-person views")
     parser.add_argument("--flesh", action="store_true", help="play all nine episode four maps on the headless guest")
     parser.add_argument("--inferno", action="store_true", help="play all nine episode three maps on the headless guest")
@@ -1094,6 +1116,8 @@ def main():
             run_fixture(rom, disk, "starts", argument=f"E{episode}")
     if args.render_check:
         check_views(rom, disk)
+    if args.frame_bench:
+        benchmark_frames(rom, disk)
     if args.render_bench:
         benchmark_views(rom, disk)
     if args.finales:

@@ -1,0 +1,69 @@
+// Time full turns on the desktop. Guest sync points delimit each batch
+// in the GUI's host trace, outside the timed render and upload work.
+func boundary() {
+    let fd = open("frame.log", OPEN_WRITE)
+    if fd < 0 || write(fd, "ok", 2) != 2 || close(fd) < 0 || sync() < 0 { fail("benchmark sync") }
+}
+
+func main() {
+    open_wad() index_maps() load_palette()
+    game_mode = 1
+    canvas = alloc(VIEW_W * VIEW_H * 3)
+    panel_pixels = alloc(VIEW_W * VIEW_H * 3)
+    prepare_textures()
+    win = surface("Frame test", 1000, 625)
+    if win < 0 { fail("surface") }
+    draw_on(win)
+    var invalid[3]
+    invalid[0] = panel_pixels invalid[1] = 640 invalid[2] = 400
+    if draw_scaled_image(-1, 0, 640, 400, invalid) != -1 ||
+       draw_scaled_image(0, 0, 0, 400, invalid) != -1 { fail("invalid destination") }
+    invalid[1] = WIN_MAX_WIDTH + 1
+    if draw_scaled_image(0, 0, 640, 400, invalid) != -1 { fail("invalid source") }
+    warp_game(1, 1, 3)
+    frozen = 1
+    var n = 0
+    while n < 16 {
+        heading = n draw_preview() compose_play()
+        n = n + 1
+    }
+    var stats[6]
+    clear_patch(stats, 6, 0)
+    var batch = 0
+    while batch < 2 {
+        if batch == 0 { fit_panel(640, 400) }
+        else { fit_panel(1000, 625) }
+        boundary()
+        n = 0
+        while n < 16 {
+            heading = n
+            let a = ticks()
+            draw_preview()
+            let b = ticks()
+            compose_play()
+            let c = ticks()
+            show_panel()
+            let d = ticks()
+            stats[batch * 3] = stats[batch * 3] + b - a
+            stats[batch * 3 + 1] = stats[batch * 3 + 1] + c - b
+            stats[batch * 3 + 2] = stats[batch * 3 + 2] + d - c
+            n = n + 1
+        }
+        boundary()
+        var y = 0
+        while y < panel_h {
+            var x = 0
+            while x < panel_w {
+                let i = divide(y * VIEW_H, panel_h) * VIEW_W + divide(x * VIEW_W, panel_w)
+                if pixel(x, y) != @(panel_pixels + i * 3) { fail("scaled pixels") }
+                x = x + 97
+            }
+            y = y + 61
+        }
+        batch = batch + 1
+    }
+    let fd = open("speed", OPEN_WRITE)
+    if fd < 0 || write(fd, stats, 6) != 6 || close(fd) < 0 || sync() < 0 { fail("frame results") }
+    close(wad_fd)
+    exit(0)
+}

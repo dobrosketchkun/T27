@@ -1086,6 +1086,36 @@ fn ram_blits_match_pixel_order_across_overlaps_and_faults() {
 }
 
 #[test]
+fn blitter_converts_word_pixels_at_fractional_scales() {
+    let mut m = screen_machine();
+    let src = 100_000;
+    let dst = 102_000;
+    for col in 0..7 {
+        m.write_word(src + col * 3, 1_000_000_000 + col).unwrap();
+    }
+    m.write_word(isa::dev::BLIT_SRC, src).unwrap();
+    m.write_word(isa::dev::BLIT_DST, dst).unwrap();
+    m.write_word(isa::dev::BLIT_HEIGHT, 2).unwrap();
+    m.write_word(isa::dev::BLIT_SRC_STRIDE, 0).unwrap();
+    m.write_word(isa::dev::BLIT_DST_STRIDE, 32).unwrap();
+    m.write_word(isa::dev::BLIT_VALUE, 7).unwrap();
+    m.write_word(isa::dev::BLIT_KEYED, 1).unwrap();
+    let key = m.read_pixel(src).unwrap();
+    m.write_word(isa::dev::BLIT_KEY, key).unwrap();
+    for width in [1, 4, 7, 11] {
+        m.write_word(isa::dev::BLIT_WIDTH, width).unwrap();
+        m.write_word(isa::dev::BLIT_OP, 2).unwrap();
+        for row in 0..2 {
+            for x in 0..width {
+                let expected = m.read_pixel(src + x * 7 / width * 3).unwrap();
+                assert_eq!(m.read_pixel(dst + row * 32 + x * 2).unwrap(), expected);
+            }
+            assert_eq!(m.read_pixel(dst + row * 32 + width * 2).unwrap(), 0);
+        }
+    }
+}
+
+#[test]
 fn the_blitter_fills_a_rectangle() {
     let mut m = screen_machine();
     let base = 100_000i64;

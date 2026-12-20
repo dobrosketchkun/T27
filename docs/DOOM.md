@@ -918,9 +918,17 @@ does not test the sound of the MIDI device or speakers.
 ### Rendering benchmark
 
 ```powershell
+& $python tests/reliability/doom_viewer.py --frame-bench
 & $python tests/reliability/doom_viewer.py --render-bench
 & $python tests/reliability/doom_viewer.py --render-check
 ```
+
+The `--frame-bench` test warms the texture cache, turns through 16 headings
+in Hangar at each of two window sizes and checks sampled surface pixels.
+It prints guest milliseconds for rendering, composition and presentation.
+The game is frozen during these turns. Guest timings measure instruction
+cost and exclude most host work. The GUI writes wall-clock flush timestamps
+to `frame.log` at the batch boundaries.
 
 `--render-bench` draws the start of each Episode 1 map at four headings with
 the real guest renderer. The table reports guest milliseconds spent

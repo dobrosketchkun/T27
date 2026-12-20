@@ -414,7 +414,7 @@ summary = "rectangle fill and copy, done by the host at host speed"
   address = -4384
   width   = "word"
   access  = "w"
-  summary = "+1 copies, -1 fills with VALUE, 0 does nothing; a copy may overlap"
+  summary = "+1 copies, -1 fills with VALUE, 0 does nothing; a copy may overlap. +2 uploads nonoverlapping rows of VALUE pixel words, ignoring KEYED. Output column x takes the low two trytes of word floor(x*VALUE/WIDTH). Nonpositive VALUE does nothing."
 
 
 # ─── slot 7: keyboard ──────────────────────────────────────────────────────

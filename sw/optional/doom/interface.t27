@@ -222,6 +222,11 @@ func fit_panel(w, h) {
 }
 
 func upload_panel(x, y, w, h, source) {
+    if x == 0 && y == 0 && w == VIEW_W && h == VIEW_H {
+        var image[3]
+        image[0] = source image[1] = w image[2] = h
+        if draw_scaled_image(origin_x, origin_y, panel_w, panel_h, image) == 0 { return }
+    }
     if panel_w == VIEW_W && panel_h == VIEW_H {
         if draw_image(origin_x + x, origin_y + y, w, h, source) < 0 { fail("panel upload") }
         return

@@ -293,7 +293,7 @@ func repaint_call(slot, number) -> word {
         return id >= 0 && win_count_of[id] > 0
     }
     return number == SYS_TICKS || number == SYS_EVENT || number == SYS_FILL || number == SYS_DRAW_ON ||
-        number == SYS_COPY || number == SYS_IMAGE || number == SYS_PIXEL ||
+        number == SYS_COPY || number == SYS_IMAGE || number == SYS_IMAGE_SCALE || number == SYS_PIXEL ||
         number == SYS_TEXT || number == SYS_UI_TEXT || number == SYS_PRESENT
 }
 

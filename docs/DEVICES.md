@@ -52,7 +52,7 @@ owning 729 tryte addresses.
 | blit | 6 | `VALUE` | `-4381` | rw | the pixel a fill writes |
 | blit | 6 | `KEY` | `-4382` | rw | source pixels equal to this are skipped while KEYED is +1 |
 | blit | 6 | `KEYED` | `-4383` | rw | +1 to honour KEY, so a glyph can have a transparent background |
-| blit | 6 | `OP` | `-4384` | w | +1 copies, -1 fills with VALUE, 0 does nothing; a copy may overlap |
+| blit | 6 | `OP` | `-4384` | w | +1 copies, -1 fills with VALUE, 0 does nothing; a copy may overlap. +2 uploads nonoverlapping rows of VALUE pixel words, ignoring KEYED. Output column x takes the low two trytes of word floor(x*VALUE/WIDTH). Nonpositive VALUE does nothing. |
 | kbd | 7 | `EVENT` | `-5104` | r | pops one: >0 a Unicode scalar, <0 a special key, 0 nothing waiting |
 | kbd | 7 | `READY` | `-5105` | r | +1 when an event is waiting |
 | kbd | 7 | `MODIFIERS` | `-5106` | r | modifiers captured with the last event popped from EVENT: trit 0 shift, trit 1 control, trit 2 alt, each +1 if held when that event arrived |

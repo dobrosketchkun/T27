@@ -252,6 +252,13 @@ func handle_syscall(slot, number) {
         }
         return
     }
+    if number == SYS_IMAGE_SCALE {
+        saved[base + SLOT_A0] = -1
+        if draw_target(slot) == 0 {
+            saved[base + SLOT_A0] = sys_image_scale(proc_root[slot], a0, a1, a2, a3, a4)
+        }
+        return
+    }
     if number == SYS_IMAGE {
         saved[base + SLOT_A0] = -1
         if draw_target(slot) == 0 {

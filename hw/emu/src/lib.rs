@@ -874,7 +874,29 @@ impl Machine {
             return false;
         }
         let dst = to as usize;
-        if blit.fill {
+        if blit.upload {
+            let Ok(width) = usize::try_from(blit.value) else { return false };
+            let Some(bytes) = width.checked_mul(3) else { return false };
+            if self.physical_window(from, bytes).is_none() { return false; }
+            let src = from as usize;
+            let columns = len / 2;
+            // Advance the source by a rational step, keeping the remainder
+            // across pixels so that fractional zoom never drifts.
+            let mut index = src;
+            let mut phase = 0;
+            let step = width / columns * 3;
+            let extra = width % columns;
+            for at in (dst..dst + len).step_by(2) {
+                self.ram[at] = self.ram[index];
+                self.ram[at + 1] = self.ram[index + 1];
+                index += step;
+                phase += extra;
+                if phase >= columns {
+                    phase -= columns;
+                    index += 3;
+                }
+            }
+        } else if blit.fill {
             let pair = screen::pixel_trytes(blit.value);
             for pixel in self.ram[dst..dst + len].chunks_exact_mut(2) {
                 pixel.copy_from_slice(&pair);
@@ -928,7 +950,12 @@ impl Machine {
                 if blit.fill {
                     self.write_pixel(at, blit.value)?;
                 } else {
-                    let value = self.read_pixel(from + column * per_pixel)?;
+                    let offset = if blit.upload {
+                        ((column as i128 * blit.value as i128) / blit.width as i128) as i64 * 3
+                    } else {
+                        column * per_pixel
+                    };
+                    let value = self.read_pixel(from + offset)?;
                     if !(blit.keyed && value == blit.key) {
                         self.write_pixel(at, value)?;
                     }

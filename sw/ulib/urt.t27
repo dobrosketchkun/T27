@@ -900,6 +900,12 @@ func draw_image(x, y, w, h, from) -> word {
     return syscall(SYS_IMAGE, x, y, w, h, from)
 }
 
+// Nearest-neighbour upload into a fully visible destination rectangle.
+// The three source words are the pixel address, width and height.
+func draw_scaled_image(x, y, w, h, source) -> word {
+    return syscall(SYS_IMAGE_SCALE, x, y, w, h, source)
+}
+
 func present() -> word {
     return syscall(SYS_PRESENT)
 }

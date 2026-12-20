@@ -443,6 +443,41 @@ func sys_image(root, x, y, w, h, from) -> word {
     return 0
 }
 
+// Scale only whole rectangles. A partial repaint must keep its original
+// sampling origin, so callers with their own clipping use SYS_IMAGE.
+func sys_image_scale(root, x, y, w, h, descriptor) -> word {
+    if x < 0 || y < 0 || w <= 0 || h <= 0 || w > WIN_MAX_WIDTH || h > WIN_MAX_HEIGHT ||
+       x > draw_w - w || y > draw_h - h { return -1 }
+    var src[3]
+    if copy_from_user(root, src, descriptor, 3) != 3 { return -1 }
+    let width = src[1] let height = src[2]
+    if width <= 0 || width > WIN_MAX_WIDTH || height <= 0 || height > WIN_MAX_HEIGHT { return -1 }
+    @BLIT_WIDTH = w
+    @BLIT_VALUE = width
+    @BLIT_SRC_STRIDE = 0
+    @BLIT_DST_STRIDE = draw_stride
+    var row = 0
+    while row < h {
+        let sy = floor_div(row * height, h)
+        let next = floor_div((sy + 1) * h + height - 1, height)
+        let address = src[0] + sy * width * 3
+        // The blitter works in physical memory. Only pass a direct row
+        // when all its words have the same validated page translation.
+        var physical = image_row
+        if words_left_in_page(address) >= width {
+            physical = user_translate(root, address)
+            if physical == 0 { return -1 }
+        } else if copy_from_user(root, image_row, address, width) != width { return -1 }
+        @BLIT_SRC = physical
+        @BLIT_DST = draw_at(x, y + row)
+        @BLIT_HEIGHT = next - row
+        @BLIT_OP = 2
+        row = next
+    }
+    win_touch(x, y, w, h)
+    return 0
+}
+
 func sys_copy(sx, sy, dx, dy, w, h) -> word {
     // Clip the source, then the destination, and move whatever both allow: a
     // copy that ran off either edge would read or write outside the surface
