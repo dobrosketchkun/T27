@@ -5,10 +5,11 @@ func encounter_start(which, skill) {
     begin_episode()
     if enemies_enabled() == 0 || skill_mask != skill || current_map != which { fail("live start") }
     draw_preview() acquire_enemies()
-    if game_input(106, 0, 0) != 2 { fail("pistol start") }
+    if game_input(KEY_CONTROL, 0, 0) != 2 { fail("pistol start") }
+    game_input(KEY_CONTROL, 0, -1)
     while weapon_stage { advance_weapon(weapon_due) }
-    game_input(119, 0, 0)
-    game_input(101, 0, 0)
+    game_input(KEY_UP, 0, 0)
+    game_input(KEY_RIGHT, 0, 0)
     game_input(32, 0, 0)
     if menu_page || health <= 0 { fail("opening move") }
     save_checkpoint()
@@ -33,7 +34,7 @@ func encounter_start(which, skill) {
 
 func main() {
     open_wad() index_maps() load_palette()
-    game_mode = 1 default_keys()
+    game_mode = 1
     canvas = alloc(VIEW_W * VIEW_H * 3)
     var name[5]
     arg(1, name, 5)

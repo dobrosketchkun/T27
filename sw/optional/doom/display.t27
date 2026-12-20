@@ -11,6 +11,25 @@ func colour(r, g, b) -> word {
     return rgb(r * 728 / 255 - 364, g * 728 / 255 - 364, b * 728 / 255 - 364)
 }
 
+var gamma_level = 0
+
+func gamma_channel(c) -> word {
+    if gamma_level == 0 { return c }
+    return c + divide(c * (255 - c) * gamma_level, 1024)
+}
+
+func cycle_gamma() {
+    gamma_level = modulo(gamma_level + 1, 5)
+    load_palette()
+    let table = load_lump(find_lump("COLORMAP"))
+    if table < 8192 { fail("short colour table") }
+    var i = 0
+    while i < 8192 {
+        @(shade_table + i * 3) = palette[@(bytes_at + i * 3)]
+        i = i + 1
+    }
+}
+
 func load_palette() {
     let index = find_lump("PLAYPAL")
     if lump_size(index) < 768 { fail("short palette") }
@@ -18,7 +37,7 @@ func load_palette() {
     var i = 0
     while i < 256 {
         let p = bytes_at + i * 9
-        palette[i] = colour(@p, @(p + 3), @(p + 6))
+        palette[i] = colour(gamma_channel(@p), gamma_channel(@(p + 3)), gamma_channel(@(p + 6)))
         i = i + 1
     }
 }
@@ -85,6 +104,13 @@ func draw_title() {
 }
 
 func paint_view() {
+    if game_mode {
+        locate_panel()
+        if view_mode == 0 { draw_map() }
+        else { draw_preview() }
+        compose_play() show_panel()
+        return
+    }
     var info[6]
     window_info(win, info)
     origin_x = (info[1] - VIEW_W) / 2

@@ -8,7 +8,33 @@ func private_files() -> word {
     return managed_files
 }
 
-const SLOT_VERSION = 4
+var slot_number = 0
+var slot_names[144]
+var edit_label[24]
+var slot_file[20]
+
+func slot_label(row) -> word { return slot_names + row * 72 }
+
+func slot_key(key) -> word {
+    if key == KEY_ESCAPE { editing = 0 return 1 }
+    var length = 0
+    while length < 23 && edit_label[length] { length = length + 1 }
+    if key == 8 && length { edit_label[length - 1] = 0 }
+    if key == 13 || key == 10 {
+        if length {
+            copy_line(slot_label(slot_number), edit_label, 24)
+            slot_action(0)
+        }
+        editing = 0
+    }
+    if key >= 97 && key <= 122 { key = key - 32 }
+    if key >= 32 && key <= 95 && length < 23 && text_width(edit_label) < 174 {
+        edit_label[length] = key edit_label[length + 1] = 0
+    }
+    return 1
+}
+
+const SLOT_VERSION = 5
 const SLOT_HEADER = 6
 
 func slot_sum(which, count) -> word {
@@ -27,11 +53,14 @@ func store_slot() -> word {
     header[0] = 270027 header[1] = SLOT_VERSION header[2] = wad_size
     // The checksum covers both the map and the placement mask.
     header[3] = saved_map * 8 + saved_skill
+    if game_mode { header[3] = header[3] + difficulty * 1024 }
+    else { header[1] = 4 }
     header[4] = count header[5] = slot_sum(header[3], count)
     let temp = save_temp()
     let fd = open(temp, OPEN_WRITE)
     if fd < 0 { return 0 }
     var ok = write(fd, header, SLOT_HEADER) == SLOT_HEADER
+    if game_mode && ok { ok = write(fd, slot_label(slot_number), 24) == 24 }
     var done = 0
     while ok && done < count {
         let n = write(fd, saved_data + done * 3, count - done)
@@ -61,6 +90,11 @@ func decode_slot(fd) -> word {
        (header[1] < 1 || header[1] > SLOT_VERSION) || header[2] != wad_size { return 0 }
     var which = header[3] let count = header[4]
     var mask = 2
+    var mode = 2
+    if header[1] >= 5 {
+        if which < 0 || which >= 5120 || read_slot(fd, edit_label, 24) < 0 { return 0 }
+        mode = divide(which, 1024) which = modulo(which, 1024)
+    }
     if header[1] >= 2 {
         if which < 0 { return 0 }
         mask = modulo(which, 8)
@@ -72,20 +106,33 @@ func decode_slot(fd) -> word {
     var extra[1]
     if read_slot(fd, saved_data, count) < 0 || read(fd, extra, 1) != 0 ||
        slot_sum(header[3], count) != header[5] { return 0 }
-    let original = skill_mask
-    skill_mask = mask
-    load_map(which)
-    skill_mask = original
+    // Validate against the target IWAD without replacing a running world.
+    let base = maps[which]
+    let lines = lump_size(base + 2) / 14
+    let sides = lump_size(base + 3) / 30
+    let sectors = lump_size(base + 8) / 26
+    let things = records(base + 1, "THINGS", 10, 8192)
+    index_sprites()
+    var objects = 0 var t = 0
+    while t < things {
+        let p = bytes_at + t * 30
+        let kind = u16(p + 18) let flags = u16(p + 24)
+        if kind != 14 && kind <= 3006 && frame_name[kind] &&
+           modulo(divide(flags, mask), 2) && modulo(divide(flags, 16), 2) == 0 {
+            objects = objects + 1
+        }
+        t = t + 1
+    }
     var extra_words = 0
     if header[1] >= 3 { extra_words = EXTRA_BOLTS }
     var world = 0
-    if header[1] >= 4 { world = exploration_words() }
-    if count != FIXED_WORDS + world + extra_words + edge_count + side_count * 3 + thing_count * 6 + sector_count * 25 { return 0 }
+    if header[1] >= 4 { world = 1 + lines + sectors * 2 }
+    if count != FIXED_WORDS + world + extra_words + lines + sides * 3 + objects * 6 + sectors * 25 { return 0 }
     let angle = @(saved_data + 6) let weapon = @(saved_data + 21)
     if angle < 0 || angle >= 16 || weapon < 1 || weapon > 8 { return 0 }
-    let kinds = saved_data + (35 + edge_count + side_count * 3 + thing_count * 3) * 3
+    let kinds = saved_data + (35 + lines + sides * 3 + objects * 3) * 3
     var i = 0
-    while i < thing_count {
+    while i < objects {
         let k = @(kinds + i * 3)
         if k < 0 || k > 3006 { return 0 }
         i = i + 1
@@ -101,7 +148,10 @@ func decode_slot(fd) -> word {
         i = 0
         while i < EXTRA_BOLTS { @(end + i * 3) = 0 i = i + 1 }
     }
+    difficulty = mode
     if world == 0 {
+        let original = skill_mask
+        skill_mask = mask load_map(which) skill_mask = original
         // Reconstruct the unexplored map and original sector effects.
         saved_cursor = end + (EXTRA_BOLTS - extra_words) * 3
         snapshot_exploration()
@@ -121,8 +171,39 @@ func open_slot() -> word {
 }
 
 func save_path() -> word {
+    if slot_number {
+        copy_line(slot_file, "/apps/doom1.sav", 20)
+        slot_file[10] = 49 + slot_number
+        if managed_files { return slot_file + 18 }
+        return slot_file
+    }
     if managed_files { return "doom.sav" }
     return "/apps/doom.sav"
+}
+
+func scan_slots() {
+    if persistent == 0 { return }
+    var header[SLOT_HEADER]
+    slot_number = 0
+    while slot_number < 6 {
+        let label = slot_label(slot_number)
+        @label = 0
+        let fd = open(save_path(), OPEN_READ)
+        if fd >= 0 {
+            if read_slot(fd, header, SLOT_HEADER) == 0 && header[0] == 270027 && header[2] == wad_size {
+                var which = header[3]
+                if header[1] == 5 && read_slot(fd, label, 24) == 0 {
+                    @(label + 69) = 0
+                } else if header[1] > 0 && header[1] < 5 {
+                    if header[1] >= 2 { which = divide(which, 8) }
+                    if which >= 0 && which < map_count { copy_line(label, lump_name(maps[which]), 5) }
+                }
+            }
+            close(fd)
+        }
+        slot_number = slot_number + 1
+    }
+    slot_number = 0
 }
 
 func save_temp() -> word {

@@ -45,18 +45,21 @@ func main() {
     var title = "DOOM  /  WAD viewer"
     if game_mode {
         title = "DOOM"
-        read_bindings()
-        open_menu(TITLE_MENU)
+        prepare_textures()
+        open_menu(TITLE_SCREEN)
         if slot < 0 { controls_note = "Invalid checkpoint ignored" }
     }
-    win = surface(title, VIEW_W, VIEW_H + 60)
+    var height = VIEW_H + 60
+    if game_mode { height = VIEW_H }
+    win = surface(title, VIEW_W, height)
     if win < 0 { fail("cannot create window") }
     var dimensions[2]
-    dimensions[0] = VIEW_W dimensions[1] = VIEW_H + 60
+    dimensions[0] = VIEW_W dimensions[1] = height
     window_control(win, 7, dimensions)
+    if game_mode { window_control(win, 9, 1) }
     draw_on(win)
     clock_start = ticks()
-    if game_mode { paint_menu() }
+    if game_mode { pointer_mode(0) paint_menu() }
     else { paint_view() acquire_enemies() }
     schedule_enemies(ticks())
     schedule_hazard(sector_special[sector_at(camera_x, camera_y)], ticks())
@@ -64,25 +67,35 @@ func main() {
     while 1 {
         update_music()
         if menu_page {
-            if wait_event(event, 1000) > 0 {
+            var pause = 1000
+            if has_skull() { pause = clipped(skull_due - ticks(), 1, pause) }
+            if wait_event(event, pause) > 0 {
                 let menu_event = event[EVENT_OFF_KIND / 3]
                 if menu_event == EVENT_CLOSE { break }
                 if menu_event == EVENT_RESIZE { paint_menu() }
-                if menu_event == EVENT_KEY {
-                    let press = event[EVENT_OFF_A / 3]
-                    if event[EVENT_OFF_C / 3] && (capture_key || (press != KEY_UP && press != KEY_DOWN &&
-                       press != 119 && press != 115)) { continue }
-                    let choice = menu_key(press)
+                if menu_event == EVENT_KEY || menu_event == EVENT_MOUSE {
+                    var choice = 0
+                    if menu_event == EVENT_MOUSE {
+                        choice = mouse_menu(event[EVENT_OFF_A / 3], event[EVENT_OFF_B / 3], event[EVENT_OFF_C / 3])
+                    } else {
+                        let press = event[EVENT_OFF_A / 3]
+                        if event[EVENT_OFF_C / 3] < 0 { continue }
+                        if event[EVENT_OFF_C / 3] && press != KEY_UP && press != KEY_DOWN &&
+                           press != KEY_LEFT && press != KEY_RIGHT && press != 8 { continue }
+                        choice = menu_key(press)
+                    }
                     if choice < 0 { break }
                     if menu_page == 0 {
-                        paint_view() acquire_enemies()
+                        pointer_mode(1) paint_view() acquire_enemies()
                         if enemy_due == 0 { schedule_enemies(ticks()) }
                     } else if choice { paint_menu() }
                 }
             }
+            if has_skull() && ticks() >= skull_due { blink_skull() }
             continue
         }
         var delay = 1000
+        if mouse_run && view_mode == 3 { delay = clipped(next_run - ticks(), 1, delay) }
         if message_due { delay = clipped(message_due - ticks(), 1, delay) }
         let running = enemies_enabled() && animated
         if running { delay = animation_delay(ticks()) }
@@ -107,11 +120,17 @@ func main() {
         var budget = 16
         while ready > 0 {
             let kind = event[EVENT_OFF_KIND / 3]
+            if game_mode && kind == EVENT_FOCUS && event[EVENT_OFF_A / 3] < 0 {
+                open_menu(PAUSE_MENU) break
+            }
             if kind == EVENT_CLOSE { changed = -1 break }
             if kind == EVENT_RESIZE { changed = 1 }
-            if kind == EVENT_KEY {
+            if kind == EVENT_KEY || (game_mode && kind == EVENT_MOUSE) {
                 var result = 0
-                if game_mode {
+                if kind == EVENT_MOUSE {
+                    result = mouse_play(event[EVENT_OFF_A / 3], event[EVENT_OFF_B / 3], event[EVENT_OFF_C / 3])
+                }
+                else if game_mode {
                     result = game_input(event[EVENT_OFF_A / 3], event[EVENT_OFF_B / 3], event[EVENT_OFF_C / 3])
                 }
                 else { result = dispatch_key(event[EVENT_OFF_A / 3]) }
@@ -125,6 +144,10 @@ func main() {
             ready = window_event(event)
         }
         if changed < 0 { break }
+        if mouse_run && view_mode == 3 && menu_page == 0 && ticks() >= next_run {
+            next_run = ticks() + 95
+            if dispatch_key(KEY_UP) { changed = 1 }
+        }
         if menu_page { paint_menu() continue }
         let stamp = ticks()
         if message_due && stamp >= message_due {
@@ -136,6 +159,9 @@ func main() {
         if floor_due && advance_floors(stamp) { changed = 1 }
         var weapon_change = fired
         if fired == 0 && view_mode == 3 && textured { weapon_change = advance_weapon(stamp) }
+        if (firing || mouse_fire) && weapon_change && weapon_stage == 0 && equipped != 5 && equipped != 7 {
+            if dispatch_key(106) == 2 { fired = 1 }
+        }
         var bolt_change = 0
         if enemies_enabled() && bolt_count && stamp >= bolt_due {
             advance_bolts()

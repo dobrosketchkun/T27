@@ -32,6 +32,7 @@ func reset_inventory() {
 }
 
 func give_ammo(slot, amount) -> word {
+    if game_mode && (difficulty == 0 || difficulty == 4) { amount = amount * 2 }
     if ammo[slot] >= capacity[slot] { return 0 }
     ammo[slot] = clipped(ammo[slot] + amount, 0, capacity[slot])
     return 1

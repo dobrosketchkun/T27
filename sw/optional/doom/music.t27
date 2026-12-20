@@ -144,7 +144,7 @@ func level_music() -> word {
 func update_music() {
     if music_enabled == 0 || sound_link == 0 || modem_state_raw() != 1 { return }
     var track = current_map
-    if menu_page == TITLE_MENU { track = 100 }
+    if menu_page == TITLE_SCREEN || menu_page == TITLE_MENU { track = 100 }
     else if menu_page == LEVEL_MENU { track = 101 }
     else if menu_page == END_MENU { track = 102 }
     else if menu_page { return }

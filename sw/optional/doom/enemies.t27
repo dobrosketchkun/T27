@@ -102,6 +102,7 @@ func attack_damage(kind) -> word {
 
 func damage_player(amount) {
     if episode_done || powers[INVULNERABLE] || health <= 0 || amount <= 0 { return }
+    if game_mode && difficulty == 0 { amount = divide(amount, 2) }
     var absorb = divide(amount, 3)
     if blue_armour { absorb = divide(amount, 2) }
     if absorb > armour { absorb = armour }
@@ -211,6 +212,7 @@ func enemy_turn() -> word {
 func schedule_enemies(stamp) {
     enemy_due = 0
     if alert_count { enemy_due = stamp + alert_wait[first_enemy()] }
+    if alert_count && game_mode && difficulty == 4 { enemy_due = stamp + divide(alert_wait[first_enemy()], 2) }
     moved_enemy = 0
 }
 

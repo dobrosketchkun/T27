@@ -299,6 +299,7 @@ func weapon_patch(which, name) {
     let left = 0 - sprite_left[slot]
     var offset = 32
     if equipped == 4 || equipped == 5 || equipped == 7 { offset = 0 }
+    if game_mode && screen_size != 11 { offset = offset - 16 }
     let top = (offset - sprite_top[slot]) * 2
     let height = sprite_height[slot]
     let low = clipped(top, 0, VIEW_H)

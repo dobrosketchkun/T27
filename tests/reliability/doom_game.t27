@@ -9,8 +9,12 @@ func main() {
        liquid_count[find_lump("FWATER3")] != 4 || liquid_count[find_lump("LAVA4")] != 4 {
         fail("liquid sequences")
     }
-    default_keys()
-    open_menu(TITLE_MENU)
+    open_menu(TITLE_SCREEN)
+    menu_key(KEY_ESCAPE)
+    if menu_page != TITLE_MENU { fail("title") }
+    menu_key(111) menu_key(13) menu_key(109) menu_key(13)
+    if menu_page != OPTIONS_MENU || messages { fail("options") }
+    menu_key(13) menu_key(8) menu_key(110)
     menu_key(13) menu_key(13) menu_key(13)
     if menu_page || skill_mask != 2 || enemies_enabled() == 0 || same_line(level_name, "E1M1") == 0 {
         fail("new game")
@@ -24,21 +28,22 @@ func main() {
     message_due = 0 visit_sector(0)
     if found_secret[0] != 1 || message_due { fail("secret repeat") }
     let start = camera_x let start_y = camera_y let angle = heading
-    game_key(97)
+    game_key(44)
     if camera_x >= start || camera_y != start_y || heading != angle { fail("strafe") }
-    game_key(100)
+    game_input(KEY_RIGHT, 9, 0)
     if camera_x != start || heading != angle { fail("return strafe") }
-    game_key(113) game_key(101)
+    game_key(KEY_LEFT) game_key(KEY_RIGHT)
     if heading != angle { fail("turn") }
-    game_key(119)
+    game_key(KEY_UP)
     let moved = camera_y
+    game_key(119) game_key(106) game_key(109)
     game_key(93) game_key(91) game_key(48) game_key(102) game_key(120) game_key(116) game_key(112)
     if camera_y != moved || moved == start_y || frozen || view_mode != 3 || textured == 0 ||
        same_line(level_name, "E1M1") == 0 { fail("viewer shortcut") }
-    game_key(109)
-    game_input(109, 0, 1)
+    game_key(9)
+    game_input(9, 0, 1)
     if view_mode || game_input(KEY_ESCAPE, 0, 1) || menu_page { fail("repeat toggle") }
-    game_key(109)
+    game_key(9)
     if view_mode != 3 { fail("map toggle") }
     game_key(KEY_ESCAPE)
     if menu_page != PAUSE_MENU { fail("escape") }
@@ -47,21 +52,34 @@ func main() {
     paused_at = paused_at - 2000
     menu_key(KEY_ESCAPE)
     if menu_page || enemy_due < due + 2000 { fail("resume deadline") }
-    game_key(KEY_ESCAPE) menu_key(115) menu_key(13)
+    game_key(KEY_ESCAPE) menu_key(115) menu_key(13) menu_key(13) menu_key(97) menu_key(13)
     if saved_map != current_map || menu_page { fail("save") }
-    game_key(119)
-    game_key(KEY_ESCAPE) menu_key(115) menu_key(13)
-    if menu_page != CONFIRM_MENU { fail("overwrite warning") }
-    menu_key(13)
-    if menu_page != PAUSE_MENU { fail("cancel") }
-    menu_key(115) menu_key(115) menu_key(13) menu_key(115) menu_key(13)
+    game_key(KEY_UP)
+    game_key(KEY_F2) menu_key(13) menu_key(KEY_ESCAPE)
+    if menu_page != SAVE_MENU || editing { fail("cancel name") }
+    menu_key(KEY_ESCAPE)
+    game_key(KEY_F3) menu_key(13)
     if menu_page || camera_y != moved { fail("load") }
     let bullets = ammo[0]
     shot_changed_map = 0
-    if game_input(65, 4, 1) != 2 || camera_x != start - 64 ||
+    if game_input(KEY_LEFT, 13, 1) != 2 || camera_x != start - 64 ||
        ammo[0] != bullets - 1 || shot_changed_map == 0 { fail("fast strafe and fire") }
-    game_input(100, 1, 0)
+    game_input(46, 1, 0)
     if camera_x != start { fail("fast return") }
+    while weapon_stage { advance_weapon(weapon_due) }
+    if game_key(KEY_CONTROL) != 2 || firing == 0 { fail("ctrl fire") }
+    game_input(KEY_CONTROL, 0, -1)
+    while weapon_stage { advance_weapon(weapon_due) }
+    if firing || mouse_play(40, 0, 1) != 2 || mouse_fire == 0 || heading == angle { fail("mouse turn and fire") }
+    mouse_play(0, 0, 0)
+    if heading != angle || mouse_fire { fail("mouse release") }
+    mouse_play(-40, 0, 3)
+    if camera_x != start - 32 || heading != angle { fail("mouse strafe") }
+    mouse_play(0, 0, 3)
+    mouse_play(0, 0, 9)
+    if camera_x != start || camera_y <= moved || mouse_run == 0 { fail("mouse forward") }
+    mouse_play(0, 0, 0)
+    if mouse_run { fail("mouse forward release") }
     pending_exit = 1 follow_exit()
     if finished_secrets != 1 || full_map || found_secret[0] { fail("level discovery") }
     if menu_page != LEVEL_MENU || same_line(finished_map, "E1M1") == 0 ||
@@ -70,14 +88,16 @@ func main() {
     finish_episode()
     if menu_page != END_MENU { fail("episode results") }
     menu_key(13)
-    if same_line(level_name, "E2M1") == 0 || menu_page { fail("next episode") }
+    if menu_page != TITLE_SCREEN { fail("title after episode") }
+    menu_key(13) menu_key(110) menu_key(13) menu_key(KEY_DOWN) menu_key(13)
+    menu_key(117) menu_key(13)
+    if same_line(level_name, "E2M1") == 0 || menu_page || difficulty != 3 { fail("next episode") }
     damage_player(1000)
-    open_menu(DEAD_MENU) menu_key(13)
+    open_menu(DEAD_MENU) menu_key(32)
     if health != 100 || menu_page { fail("restart") }
-    game_key(KEY_ESCAPE) menu_key(119) menu_key(13)
+    game_key(KEY_ESCAPE) menu_key(113) menu_key(13)
     if menu_page != CONFIRM_MENU { fail("quit warning") }
-    menu_key(115)
-    if menu_key(13) != -1 { fail("quit") }
+    if menu_key(121) != -1 { fail("quit") }
     close(wad_fd)
     puts("game passed\n")
     exit(0)

@@ -161,7 +161,9 @@ def restore_data(tree, previous):
 
     source = storage(old)
     target = storage(tree)
-    for name, limit in (("doom.sav", 600000), ("doom.cfg", 60)):
+    files = [("doom.sav", 600000), ("doom.cfg", 60)]
+    files.extend((f"doom{i}.sav", 600000) for i in range(2, 7))
+    for name, limit in files:
         if name in source:
             entry = source[name]
             if entry[0] != "file" or entry[2] or len(entry[1]) > limit:

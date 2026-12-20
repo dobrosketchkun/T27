@@ -6,6 +6,7 @@ var world_tic = 0
 var world_frame = 0
 var light_frame[MAX_SECTORS]
 var frame_light[MAX_SECTORS]
+var ui_images[MAX_LUMPS]
 var liquid_first[MAX_LUMPS]
 var liquid_count[MAX_LUMPS]
 var tile_frame[MAX_SECTORS * 2]

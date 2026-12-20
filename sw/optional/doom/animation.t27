@@ -84,6 +84,12 @@ func restore_scene() {
 }
 
 func upload_group(x, end, y, limit) {
+    var shift = 0
+    if game_mode && screen_size != 11 {
+        shift = 32
+        y = clipped(y, 32, 368) limit = clipped(limit, 32, 368)
+        if y >= limit { return }
+    }
     if transfer == 0 { transfer = alloc(VIEW_W * VIEW_H * 3) }
     let width = (end - x) * 2
     let height = limit - y
@@ -92,7 +98,7 @@ func upload_group(x, end, y, limit) {
         copy_post(transfer + row * width * 3, canvas + ((y + row) * VIEW_W + x * 2) * 3, width)
         row = row + 1
     }
-    if draw_image(origin_x + x * 2, origin_y + y, width, height, transfer) < 0 { fail("animation upload failed") }
+    if draw_image(origin_x + x * 2, origin_y + y - shift, width, height, transfer) < 0 { fail("animation upload failed") }
 }
 
 func animate_scene() {
