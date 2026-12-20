@@ -785,11 +785,32 @@ def check_app(raw):
     # A missing expression patch leaves a solid black hole in STBAR.
     with Image.open(shot) as frame:
         face = frame.crop((348, 472, 396, 526))
-        assert len(set(face.getdata())) > 12, "missing face after firing"
+        assert len(face.getcolors(48 * 54)) > 12, "missing face after firing"
 
     def tap(code):
         # Leave room for rendering between pairs of device transitions.
         return f"\x1b[{code};1u\x1b[{code};1;-1u" + "\0" * 3
+
+    # Reproduce a near-edge shot at the left barrel in the Hangar.
+    # Move left against the starting wall, turn with the mouse, then
+    # click four times (even four minimum pistol rolls kill a barrel).
+    position = load + tap(44) * 6
+    aim = ["0,0,-"] * 1350 + ["-24,0,-"] * 200
+    before = boot("barrel", position, 1750, mouse=";".join(aim))
+    clicks = ["-24,0,l"] + ["-24,0,-"] * 119
+    after = boot("spent", position, 2550, mouse=";".join(aim + clicks * 4))
+    expect(after, "STTNUM4", 16, 171)
+    expect(after, "STTNUM6", 30, 171)
+    # The barrel projects to x=298..321 at this angle. Check the
+    # green lid against the exposed stone floor, above the weapon.
+    def green_pixels(shot):
+        with Image.open(shot) as frame:
+            pixels = frame.load()
+            return sum(g > r and g > b for x in range(302, 318) for y in range(185, 207)
+                       for r, g, b in [pixels[52 + x, 132 + y]])
+
+    assert green_pixels(before) > 40 and green_pixels(after) < 10, "barrel still visible"
+    print("ok Hangar barrel cleared", flush=True)
 
     route = progression_keys().translate(str.maketrans(
         {"w": tap(-2), "a": tap(-4), "d": tap(-5)}))
