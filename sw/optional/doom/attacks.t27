@@ -1,5 +1,5 @@
 // P_CheckMeleeRange and P_CheckMissileRange operate on the approximate
-// distance. The target here is the 16-unit-radius player.
+// distance and the current target's radius.
 func close_attack(kind) -> word {
     return kind == 3001 || kind == 3005 || kind == 3003 || kind == 3002 || kind == 58
 }
@@ -14,10 +14,10 @@ func missile_range(kind, distance) -> word {
 }
 
 func face_angle(i) -> word {
-    let dx = camera_x - thing_x[i] let dy = camera_y - thing_y[i]
+    let dx = opponent_x(i) - thing_x[i] let dy = opponent_y(i) - thing_y[i]
     thing_angle[i] = bearing(dx, dy)
     var angle = point_angle(dx, dy)
-    if powers[PARTIAL_INVIS] {
+    if (rival[i] == 0 && powers[PARTIAL_INVIS]) || (rival[i] && thing_kind[rival[i] - 1] == 58) {
         let first = play_random()
         angle = angle + (first - play_random()) / 2
     }
@@ -63,7 +63,7 @@ func enemy_pellet(i, angle, pitch) {
     }
     if victim == -2 { damage_from(i, damage) }
     else {
-        damage_actor(victim, damage)
+        strike_actor(victim, damage, i)
         if weapon_stage == 0 { fall_count = 0 }
     }
 }
@@ -71,12 +71,16 @@ func enemy_pellet(i, angle, pitch) {
 func monster_attack(i) {
     let kind = thing_kind[i]
     let angle = face_angle(i)
-    let dist = approx_distance(camera_x - thing_x[i], camera_y - thing_y[i])
-    if close_attack(kind) && dist < 60 {
-        if kind == 3001 { sound("DSCLAW") damage_from(i, (1 + modulo(play_random(), 8)) * 3) }
-        else if kind == 3003 { sound("DSCLAW") damage_from(i, (1 + modulo(play_random(), 8)) * 10) }
-        else if kind == 3005 { damage_from(i, (1 + modulo(play_random(), 6)) * 10) }
-        else { damage_from(i, (1 + modulo(play_random(), 10)) * 4) }
+    let dx = opponent_x(i) - thing_x[i] let dy = opponent_y(i) - thing_y[i]
+    let dist = approx_distance(dx, dy)
+    if close_attack(kind) && dist < 44 + opponent_radius(i) {
+        let roll = play_random()
+        var damage = (1 + modulo(roll, 10)) * 4
+        if kind == 3001 { sound("DSCLAW") damage = (1 + modulo(roll, 8)) * 3 }
+        if kind == 3003 { sound("DSCLAW") damage = (1 + modulo(roll, 8)) * 10 }
+        if kind == 3005 { damage = (1 + modulo(roll, 6)) * 10 }
+        if rival[i] { strike_actor(rival[i] - 1, damage, i) }
+        else { damage_from(i, damage) }
         return
     }
     if throws_bolt(kind) { enemy_missile(i, angle) return }
@@ -86,8 +90,8 @@ func monster_attack(i) {
         return
     }
     let z = target_floor(i) + target_height(kind) / 2 + 8
-    let range = segment_length(camera_x - thing_x[i], camera_y - thing_y[i])
-    let pitch = (floor_z[sector_at(camera_x, camera_y)] + fall_height + 28 - z) * 65536 / clipped(range, 1, 65536)
+    let range = segment_length(dx, dy)
+    let pitch = (opponent_floor(i) + opponent_height(i) / 2 - z) * 65536 / clipped(range, 1, 65536)
     var pellets = 1
     if kind == 3004 { sound("DSPISTOL") }
     else { sound("DSSHOTGN") pellets = 3 }

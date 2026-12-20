@@ -29,14 +29,18 @@ func sector_reject(from, to) -> word {
 }
 
 func sees_player(i) -> word {
+    return sight_to(i, camera_x, camera_y, floor_z[sector_at(camera_x, camera_y)] + fall_height, PLAYER_HEIGHT)
+}
+
+func sight_to(i, tx, ty, base, height) -> word {
     let x = thing_x[i] let y = thing_y[i]
     let foot = target_floor(i)
-    let sector = sector_at(camera_x, camera_y)
+    let sector = sector_at(tx, ty)
     if sector_reject(thing_sector[i], sector) { return 0 }
     let z = foot + target_height(thing_kind[i]) * 3 / 4
-    slope_low = (floor_z[sector] + fall_height - z) * 64
-    slope_high = slope_low + PLAYER_HEIGHT * 64
-    let dx = camera_x - x let dy = camera_y - y
+    slope_low = (base - z) * 64
+    slope_high = slope_low + height * 64
+    let dx = tx - x let dy = ty - y
     sight_pass = sight_pass + 1
     var count = 1
     sight_stack[0] = root_node
@@ -45,7 +49,7 @@ func sees_player(i) -> word {
         var node = sight_stack[count]
         while node >= 0 {
             let left = left_of(node, x, y)
-            let other = left_of(node, camera_x, camera_y)
+            let other = left_of(node, tx, ty)
             if left != other {
                 if left { sight_stack[count] = right_node[node] }
                 else { sight_stack[count] = left_node[node] }

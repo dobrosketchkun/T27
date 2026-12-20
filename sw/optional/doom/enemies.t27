@@ -39,13 +39,13 @@ func alert_monster(i) {
     if thing_kind[i] == 2035 || alert_count >= MAX_ALERT || monster_hp[i] <= 0 || alerted[i] { return }
     if game_mode == 0 && (alert_count >= 4 || distance_squared(i) > 768 * 768) { return }
     alerted[i] = 1
-    remember_target(alert_count)
     alert_id[alert_count] = i
     alert_wait[alert_count] = 1000 + 300 * alert_count
     if game_mode {
         actor_start(i)
         alert_wait[alert_count] = chase_delay(thing_kind[i]) * 1000 / 35
     }
+    remember_target(alert_count)
     if reaction_until[i] {
         // A respawn starts with an 18-tic delay.
         let remaining = clipped(reaction_until[i] - level_tic(ticks()), 0, 18)
@@ -57,7 +57,8 @@ func alert_monster(i) {
 }
 
 func remember_target(slot) {
-    last_x[slot] = camera_x last_y[slot] = camera_y
+    let i = alert_id[slot]
+    last_x[slot] = opponent_x(i) last_y[slot] = opponent_y(i)
     search_steps[slot] = 12
 }
 
@@ -84,6 +85,12 @@ func forget_enemy(slot) {
 
 func enemy_sight(i) -> word {
     if monster_hp[i] <= 0 { return 0 }
+    if game_mode && rival[i] {
+        let id = rival[i] - 1
+        if monster_hp[id] > 0 { return sight_to(i, thing_x[id], thing_y[id], target_floor(id), opponent_height(i)) }
+        rival[i] = 0 threshold[i] = 0
+        enemy_state[i] = 0 enemy_pose[i] = -1
+    }
     if game_mode && map_count { return sees_player(i) }
     if distance_squared(i) > 768 * 768 { return 0 }
     let dx = thing_x[i] - camera_x let dy = thing_y[i] - camera_y
@@ -197,6 +204,7 @@ func enemy_turn() -> word {
     let kind = thing_kind[i]
     let sight = enemy_sight(i)
     if sight { remember_target(slot) }
+    if game_mode && enemy_state[i] == 0 { aiming[slot] = 0 }
     if game_mode && monster_hp[i] > 0 && (sight || (thing_kind[i] == 3006 && enemy_state[i] > 2)) {
         let duration = actor_think(slot, i, sight)
         alert_wait[slot] = duration * 1000 / 35

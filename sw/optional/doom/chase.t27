@@ -6,7 +6,38 @@ var chase_left[8192]
 var charge_angle[8192]
 var enemy_pain[8192]
 
+// Store placement plus one. Zero is the player. P_DamageMobj holds
+// the chosen opponent for BASETHRESHOLD calls to A_Chase.
+var rival[8192]
+var threshold[8192]
+
+func opponent_x(i) -> word {
+    if rival[i] { return thing_x[rival[i] - 1] }
+    return camera_x
+}
+
+func opponent_y(i) -> word {
+    if rival[i] { return thing_y[rival[i] - 1] }
+    return camera_y
+}
+
+func opponent_floor(i) -> word {
+    if rival[i] { return target_floor(rival[i] - 1) }
+    return floor_z[sector_at(camera_x, camera_y)] + fall_height
+}
+
+func opponent_radius(i) -> word {
+    if rival[i] { return solid_radius(thing_kind[rival[i] - 1]) }
+    return PLAYER_RADIUS
+}
+
+func opponent_height(i) -> word {
+    if rival[i] { return target_height(thing_kind[rival[i] - 1]) }
+    return PLAYER_HEIGHT
+}
+
 func actor_start(i) {
+    rival[i] = 0 threshold[i] = 0
     enemy_state[i] = 0 enemy_pose[i] = -1
     reaction[i] = 8 chase_left[i] = 0 enemy_pain[i] = 0
     if difficulty == 4 { reaction[i] = 0 }
@@ -60,6 +91,14 @@ func charge_step(i) -> word {
     if magnitude(x - camera_x) < 32 && magnitude(y - camera_y) < 32 {
         damage_from(i, (1 + modulo(play_random(), 8)) * 3)
         return 0
+    }
+    if rival[i] {
+        let target = rival[i] - 1
+        let reach = 16 + opponent_radius(i)
+        if magnitude(x - thing_x[target]) < reach && magnitude(y - thing_y[target]) < reach {
+            strike_actor(target, (1 + modulo(play_random(), 8)) * 3, i)
+            return 0
+        }
     }
     if enemy_position(i, x, y) == 0 { return 0 }
     moved_enemy = 1
@@ -117,11 +156,12 @@ func actor_attack(slot, i, kind) -> word {
 
 func actor_think(slot, i, sight) -> word {
     let kind = thing_kind[i]
-    let dist = approx_distance(camera_x - thing_x[i], camera_y - thing_y[i])
+    let dist = approx_distance(opponent_x(i) - thing_x[i], opponent_y(i) - thing_y[i])
     if enemy_pain[i] { enemy_pain[i] = 0 enemy_pose[i] = -1 }
     if enemy_state[i] { return actor_attack(slot, i, kind) }
+    if threshold[i] { threshold[i] = threshold[i] - 1 }
     if reaction[i] { reaction[i] = reaction[i] - 1 }
-    if sight && ((close_attack(kind) && dist < 60) ||
+    if sight && ((close_attack(kind) && dist < 44 + opponent_radius(i)) ||
        (reaction[i] == 0 && (difficulty == 4 || chase_left[i] == 0) && missile_range(kind, dist))) {
         aiming[slot] = 1 enemy_state[i] = 1
         return actor_attack(slot, i, kind)

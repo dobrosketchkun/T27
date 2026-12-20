@@ -53,7 +53,7 @@ func crush_occupants(sector) {
     while j < thing_count {
         if monster_hp[j] > 0 {
             if thing_sector[j] < 0 { thing_sector[j] = sector_at(thing_x[j], thing_y[j]) }
-            if thing_sector[j] == sector { hit_monster(j, 10) }
+            if thing_sector[j] == sector { strike_actor(j, 10, -2) }
         }
         j = j + 1
     }

@@ -35,6 +35,24 @@ func main() {
     invalidate_positions()
     monster_attack(0)
     if health != 85 || monster_hp[1] != 57 { fail("intercept") }
+    if rival[1] != 1 || threshold[1] != 100 || enemy_sight(1) == 0 { fail("retaliation") }
+    damage_actor(1, 1)
+    if rival[1] != 1 { fail("threshold") }
+    monster_attack(1)
+    if round_count != 1 || round_owner[0] != 1 { fail("return fire") }
+    var flight = 0
+    while flight < 15 && round_hit[0] == 0 { advance_rounds(round_due) flight = flight + 1 }
+    if health != 85 || monster_hp[0] != 17 || rival[0] != 2 { fail("infighting missile") }
+    thing_y[1] = thing_y[0] - 62
+    monster_attack(1)
+    if monster_hp[0] != 14 || health != 85 { fail("infighting reach") }
+    threshold[1] = 1 enemy_state[1] = 0
+    actor_think(1, 1, 1)
+    damage_actor(1, 1)
+    if rival[1] || threshold[1] != 100 { fail("player retarget") }
+    monster_hp[1] = -1
+    enemy_sight(0)
+    if rival[0] || threshold[0] { fail("dead opponent") }
     shooter(3001)
     monster_attack(0)
     if round_count != 1 || round_owner[0] != 0 || round_patch(0) == 0 { fail("imp shot") }

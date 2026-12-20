@@ -68,10 +68,10 @@ func missile_speed(kind) -> word {
 func enemy_missile(actor, angle) {
     let kind = thing_kind[actor]
     let speed = missile_speed(kind)
-    let dx = camera_x - thing_x[actor] let dy = camera_y - thing_y[actor]
+    let dx = opponent_x(actor) - thing_x[actor] let dy = opponent_y(actor) - thing_y[actor]
     let base = target_floor(actor)
     let time = clipped(divide(approx_distance(dx, dy), speed), 1, 65536)
-    let slope = (floor_z[sector_at(camera_x, camera_y)] + fall_height - base) * 65536 / (time * speed)
+    let slope = (opponent_floor(actor) - base) * 65536 / (time * speed)
     let i = add_round(kind, thing_x[actor], thing_y[actor], base + 32, angle, slope)
     if i < 0 { return }
     round_owner[i] = actor
@@ -89,7 +89,7 @@ func round_impact(i, target) {
         if kind == 3003 { damage = 8 }
         damage = damage * (1 + modulo(play_random(), 8))
         if target == -2 { damage_from(round_owner[i], damage) }
-        else { damage_actor(target, damage) }
+        else { strike_actor(target, damage, round_owner[i]) }
     }
     round_hit[i] = 1
     round_age[i] = modulo(play_random(), 4)
@@ -97,7 +97,7 @@ func round_impact(i, target) {
         sound("DSBAREXP")
         blast_x = round_x[i] / 1024 blast_y = round_y[i] / 1024 blast_z = round_z[i] / 1024
         blast_height = 8 * 64
-        radius_attack(1)
+        radius_from(1, round_owner[i])
     } else if kind != 7 { sound("DSFIRXPL") }
     else { sound("DSRXPLOD") }
     if weapon_stage == 0 { fall_count = 0 }

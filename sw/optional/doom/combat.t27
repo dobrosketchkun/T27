@@ -338,11 +338,20 @@ func boss_fell(kind) {
     } else if change_sectors(666, -1, effect) { shot_changed_map = 1 }
 }
 
-func damage_actor(target, damage) {
+func damage_actor(target, damage) { strike_actor(target, damage, -1) }
+
+// Source -1 is the player, -2 is environmental damage.
+func strike_actor(target, damage, source) {
     if target < 0 || monster_hp[target] <= 0 { return }
     if enemies_enabled() { alert_monster(target) }
     monster_hp[target] = monster_hp[target] - damage
-    if monster_hp[target] > 0 { actor_hurt(target) }
+    if monster_hp[target] > 0 {
+        actor_hurt(target)
+        if game_mode && alerted[target] && source != target && source >= -1 && threshold[target] == 0 {
+            rival[target] = source + 1
+            threshold[target] = 100
+        }
+    }
     if weapon_result != 3 { weapon_result = 2 }
     if monster_hp[target] <= 0 {
         monster_hp[target] = -1

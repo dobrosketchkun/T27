@@ -267,8 +267,11 @@ ranged attacks and fixed damage for route replays.
 
 Monsters still pursue the last known position for up to twelve steps
 and use simplified sliding and obstacle avoidance. Their movements and
-missile collision tests use integer map coordinates. They can intercept
-one another's shots but do not yet retaliate against each other.
+missile collision tests use integer map coordinates. Monsters can intercept
+one another's shots and retaliate with melee, hitscan or missile attacks.
+The damage source takes priority for 100 chase decisions. A dead target
+releases that priority. Loading a save reacquires targets, so a fight in
+progress can change after a reload.
 
 ## Inventory
 

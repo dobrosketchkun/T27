@@ -149,7 +149,9 @@ func barrel_blast(id) {
     radius_attack(0)
 }
 
-func radius_attack(push) {
+func radius_attack(push) { radius_from(push, -1) }
+
+func radius_from(push, source) {
     let old_result = weapon_result
     // A blast can start another barrel. Each death schedules its own
     // frames, so there is no recursive traversal of the chain.
@@ -159,7 +161,7 @@ func radius_attack(push) {
         if monster_hp[i] > 0 && kind != 7 && kind != 16 {
             let damage = barrel_damage(thing_x[i], thing_y[i], target_floor(i),
                                        target_height(kind), solid_radius(kind))
-            if damage { damage_actor(i, damage) }
+            if damage { strike_actor(i, damage, source) }
         }
         i = i + 1
     }
