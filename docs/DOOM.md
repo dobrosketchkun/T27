@@ -196,14 +196,14 @@ Enter. In the viewer use K to save
 and L to restore, including after death or changing maps. A save keeps
 the player, inventory, remaining power-up time, actors, pickups,
 switches, moving sectors, map exploration, secrets and enemy projectiles
-in flight. Version 9 also stores active monsters in decision order, with
+in flight. Version 10 preserves eye height and recovery speed during a stair
+step or a hard landing. Version 9 also stores active monsters in decision order, with
 their targets, remaining delays, movement and attack states. Saving
 mid-shot preserves the weapon pose, queued switch and firing deadline. Version 8
 introduced power-up times in game tics. Earlier saves convert remaining
 seconds to tics on load. Player saves include the name, difficulty,
 fine aim, level time, gameplay random index, respawn timers, loose drops, movement and active missiles. The viewer writes version 4. Both read older files,
-with fresh exploration for versions 1 through 3. Enemy alerts restart
-when you return.
+with fresh exploration for versions 1 through 3. Saves earlier than version 9 restart enemy alerts on load.
 
 Play launches and `--build-only` reuse compiled guest programs under
 the build directory when their source and executable hashes match.

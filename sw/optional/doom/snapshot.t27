@@ -193,7 +193,8 @@ func snapshot_level() {
 
 const FIXED_WORDS = 45
 const EXTRA_BOLTS = MAX_BOLTS * 8 - 8
-const HAND_WORDS = 7
+const HAND_WORDS = 9
+var saved_eye = 0
 const ACTOR_WORDS = 15
 const SLOT_LIMIT = 1 + HAND_WORDS + MAX_ALERT * ACTOR_WORDS + FIXED_WORDS + EXTRA_BOLTS + 1 + MAX_EDGES * 2 + MAX_SIDES * 3 + 8192 * 9 + MAX_SECTORS * 27 + 3 + 10 + MAX_ROUNDS * 8
 
@@ -338,6 +339,11 @@ func snapshot_hand() {
     inaccurate = snapshot_value(inaccurate)
     plasma_flash = snapshot_value(plasma_flash)
     burst_flash = snapshot_value(burst_flash)
+    if saved_eye {
+        eye_offset = snapshot_value(eye_offset)
+        eye_speed = snapshot_value(eye_speed)
+        if restoring && eye_speed { start_motion(ticks()) }
+    }
     if restoring && (weapon_stage || hand_step) {
         weapon_due = ticks() + remaining
         var count = attack_tics
@@ -408,7 +414,7 @@ func save_checkpoint() {
     snapshot_level()
     snapshot_bolts()
     snapshot_exploration()
-    saved_power_tics = game_mode
+    saved_power_tics = game_mode saved_eye = game_mode
     save_extras = 0 saved_flight = 0 saved_actors = 0
     if game_mode { snapshot_flight() snapshot_returns() snapshot_hand() snapshot_actors() }
     exit_message = "Checkpoint saved    L Restore"

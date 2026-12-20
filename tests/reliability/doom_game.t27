@@ -99,6 +99,19 @@ func main() {
     while hand_step { advance_weapon(weapon_due) }
     hangar_barrel()
     begin_episode()
+    climb_step(16)
+    if eye_offset != -1048576 || eye_speed != 131072 { fail("stair rise") }
+    player_command(0, 0, 0)
+    if eye_offset != -917504 || eye_speed != 147456 { fail("stair recovery") }
+    stop_player()
+    fall_height = 2 fall_speed = 10
+    player_command(0, 0, 0)
+    if fall_height || eye_speed != -81920 { fail("hard landing") }
+    player_command(0, 0, 0)
+    if eye_offset != -81920 || eye_speed != -65536 { fail("landing compression") }
+    var settle = 24
+    while settle { player_command(0, 0, 0) settle = settle - 1 }
+    if eye_offset || eye_speed { fail("landing recovery") }
     while hand_step { advance_weapon(weapon_due) }
     seen_edge[0] = 0 edge_flags[0] = 0
     if map_colour(0) != -1 || give_item(2026) == 0 || map_colour(0) != 0 { fail("map reveal") }

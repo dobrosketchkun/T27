@@ -10,7 +10,31 @@ var tic_phase = 0
 var fall_height = 0
 var fall_speed = 0
 
+// P_CalcHeight integrates the eye's offset from VIEWHEIGHT in 16.16.
+// P_ZMovement then adjusts it for stairs and hard landings.
+var eye_offset = 0
+var eye_speed = 0
+
+func recover_eye() {
+    eye_offset = eye_offset + eye_speed
+    if eye_offset > 0 { eye_offset = 0 eye_speed = 0 }
+    if eye_offset < -1343488 {
+        eye_offset = -1343488
+        if eye_speed <= 0 { eye_speed = 1 }
+    }
+    if eye_speed {
+        eye_speed = eye_speed + 16384
+        if eye_speed == 0 { eye_speed = 1 }
+    }
+}
+
+func climb_step(rise) {
+    eye_offset = eye_offset - rise * 65536
+    eye_speed = divide(0 - eye_offset, 8)
+}
+
 func stop_player() {
+    eye_offset = 0 eye_speed = 0
     velocity_x = 0 velocity_y = 0 fraction_x = 0 fraction_y = 0
     turn_held = 0 step_due = 0 tic_phase = 0 fall_height = 0 fall_speed = 0
 }
@@ -88,6 +112,8 @@ func load_movement() {
 }
 
 func player_command(forward, side, turn) -> word {
+    let old_eye = eye_offset
+    if fall_height == 0 { recover_eye() }
     if turn { turn_mouse(turn) }
     if fall_height == 0 && (forward || side) {
         if movement_ready == 0 { load_movement() }
@@ -105,6 +131,7 @@ func player_command(forward, side, turn) -> word {
     fraction_x = fraction_x - dx * 65536 fraction_y = fraction_y - dy * 65536
     teleported = 0
     var base = floor_z[sector_at(x, y)] + fall_height
+    let previous_base = base
     if dx || dy {
         nearby_edges() nearby_things()
         let steps = 1 + divide(clipped(magnitude(dx), magnitude(dy), 30) - 1, 8)
@@ -125,10 +152,15 @@ func player_command(forward, side, turn) -> word {
             if ground > base { base = ground }
         }
     }
+    if base > previous_base { climb_step(base - previous_base) }
     let previous = fall_height
     fall_height = base - floor_z[sector_at(camera_x, camera_y)]
     if fall_height {
         fall_height = clipped(fall_height - fall_speed, 0, fall_height)
+        if fall_height == 0 && fall_speed > 8 {
+            eye_speed = 0 - fall_speed * 8192
+            sound("DSOOF")
+        }
         if fall_speed { fall_speed = fall_speed + 1 }
         else { fall_speed = 2 }
     }
@@ -141,7 +173,7 @@ func player_command(forward, side, turn) -> word {
             velocity_y = divide(velocity_y * 29, 32)
         }
     }
-    return turn || camera_x != x || camera_y != y || previous != fall_height
+    return turn || camera_x != x || camera_y != y || previous != fall_height || old_eye != eye_offset
 }
 
 // P_CalcHeight and A_WeaponReady use different angular rates.
@@ -230,7 +262,7 @@ func held_step(stamp) -> word {
     while step_due && step_due <= stamp && menu_page == 0 {
         next_command()
         if build_command() { changed = 1 }
-        if velocity_x == 0 && velocity_y == 0 && fall_height == 0 && mouse_run == 0 {
+        if velocity_x == 0 && velocity_y == 0 && fall_height == 0 && eye_speed == 0 && mouse_run == 0 {
             var i = 0
             while i < MOVEMENT_KEYS && held_keys[i] == 0 { i = i + 1 }
             if i == MOVEMENT_KEYS { turn_held = 0 step_due = 0 }

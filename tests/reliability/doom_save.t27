@@ -57,6 +57,7 @@ func main() {
                 if n == 3 { advance_weapon(weapon_due) game_index = 187 }
                 let field = side_data + 184 * 90 + 42
                 @field = 50 button_count = 0 next_button = 0
+                eye_offset = -655360 eye_speed = 81920
                 start_button(field, 49, level_tic(ticks()) + 35)
                 save_checkpoint()
                 if same_line(exit_message, "Checkpoint saved") == 0 { fail("slot write") }
@@ -80,6 +81,8 @@ func main() {
                 if @button != 50 || button_count != 1 || next_button <= lamp_clock ||
                    release_buttons(next_button) == 0 || @button != 49 { fail("saved button") }
                 if light[64] != lamp_min[64] || lamp_at[64] != lamp_clock + 33 { fail("strobe restore") }
+                if j < 3 && (eye_offset || eye_speed) { fail("legacy eye height") }
+                if j >= 3 && (eye_offset != -655360 || eye_speed != 81920 || step_due == 0) { fail("saved view recovery") }
                 if j < 2 && alert_count { fail("older saves have no active actors") }
                 if j >= 2 {
                     let actor = alert_id[0]

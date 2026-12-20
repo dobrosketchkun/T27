@@ -58,7 +58,7 @@ def main():
     def rewrite(name, version, change):
         data = entries[name][1]
         words = [mkimage._word_at(data, i) for i in range(len(data) // 6)]
-        assert words[1] == 9 and words[-1] == 2
+        assert words[1] == 10 and words[-1] == 2
         words[1] = version
         change(words)
         words[4] = len(words) - 30
@@ -74,12 +74,16 @@ def main():
         words[-28] = 8193
 
     def old_layout(words):
-        del words[-38:]
+        del words[-40:]
 
-    rewrite("doom.sav", 9, bad_target)
+    def previous_layout(words):
+        del words[-33:-31]
+
+    rewrite("doom.sav", 10, bad_target)
     boot("bad")
     rewrite("doom.sav", 7, old_layout)
     rewrite("doom2.sav", 8, old_layout)
+    rewrite("doom3.sav", 9, previous_layout)
     boot("restore")
 
 

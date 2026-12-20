@@ -213,7 +213,7 @@ func draw_preview() {
     eye = floor_z[sector_at(camera_x, camera_y)] + 41
     if game_mode {
         view_bob(level_tic(start))
-        eye = eye + fall_height + head_bob
+        eye = eye + fall_height + head_bob + eye_offset / 65536
         let limit = ceiling_z[sector_at(camera_x, camera_y)] - 4
         if eye > limit { eye = limit }
     }

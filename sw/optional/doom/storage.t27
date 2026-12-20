@@ -34,7 +34,7 @@ func slot_key(key) -> word {
     return 1
 }
 
-const SLOT_VERSION = 9
+const SLOT_VERSION = 10
 const SLOT_HEADER = 6
 
 func slot_sum(which, count) -> word {
@@ -209,6 +209,12 @@ func decode_slot(fd) -> word {
         if n < 0 || n > objects { return 0 }
         actors = 1 + n * ACTOR_WORDS
         hand = HAND_WORDS
+        if header[1] == 9 { hand = hand - 2 }
+        if header[1] >= 10 {
+            if count < base_count + flight + actors + hand { return 0 }
+            let view = saved_data + (count - actors - 2) * 3
+            if @view > 0 || @view < -8388608 || magnitude(@(view + 3)) > 4194304 { return 0 }
+        }
         if count < base_count + flight + actors + hand ||
            valid_hand(saved_data + (count - actors - hand) * 3, @(saved_data + 21)) == 0 ||
            valid_actors(saved_data + (count - actors) * 3, n, objects, kinds) == 0 { return 0 }
@@ -255,6 +261,7 @@ func decode_slot(fd) -> word {
     }
     saved_seconds = divide(progress, 2) saved_secret = modulo(progress, 2)
     saved_power_tics = header[1] >= 8
+    saved_eye = header[1] >= 10
     saved_flight = flight
     saved_actors = actors
     save_extras = count - base_count - flight - hand - actors
