@@ -230,7 +230,10 @@ func collect_nearby(foot) {
         let i = close_list[j]
         let dx = thing_x[i] - camera_x let dy = thing_y[i] - camera_y
         let dz = floor_z[thing_sector[i]] - foot
-        if thing_kind[i] && pickup_reach(dx, dy, foot, dz) && take_pickup(i) {
+        var item = thing_kind[i]
+        if dropped[i] { item = dropped[i] }
+        if item && pickup_reach(dx, dy, foot, dz) && take_pickup(i) {
+            if game_mode { pickup_message(item) }
             sound("DSITEMUP")
             show_inventory = 1
         }

@@ -1,0 +1,185 @@
+// Menu labels and the player HUD use the desktop font. The title art
+// and the scene beneath the pause panel come from the guest canvas.
+func menu_heading() -> word {
+    if menu_page == TITLE_MENU { return "MAIN MENU" }
+    if menu_page == PAUSE_MENU { return "PAUSED" }
+    if menu_page == DEAD_MENU { return "YOU DIED" }
+    if menu_page == LEVEL_MENU { return "LEVEL COMPLETE" }
+    if menu_page == END_MENU { return "EPISODE COMPLETE" }
+    if menu_page == CONTROLS_MENU { return "CONTROLS" }
+    if menu_page == EPISODES_MENU { return "SELECT EPISODE" }
+    if menu_page == SKILL_MENU { return "DIFFICULTY" }
+    if confirm_action == SAVE_GAME { return "Replace checkpoint?" }
+    if confirm_action == QUIT_GAME { return "Quit to desktop?" }
+    return "Discard current progress?"
+}
+
+func menu_label(row) -> word {
+    if menu_page == CONTROLS_MENU {
+        if row == 10 { return "Back" }
+        return binding_name(row)
+    }
+    if menu_page == TITLE_MENU {
+        if row == 0 { return "New game" }
+        if row == 1 { return "Continue" }
+        if row == 2 { return "Controls" }
+        return "Quit"
+    }
+    if menu_page == PAUSE_MENU {
+        if row == 0 { return "Resume" }
+        if row == 1 { return "Save game" }
+        if row == 2 { return "Load game" }
+        if row == 3 { return "Controls" }
+        if row == 4 { return "New game" }
+        return "Quit"
+    }
+    if menu_page == DEAD_MENU {
+        if row == 0 { return "Restart level" }
+        if row == 1 { return "Load game" }
+        return "Main menu"
+    }
+    if menu_page == EPISODES_MENU {
+        if row == 0 { return "1   Knee-Deep in the Dead" }
+        if row == 1 { return "2   The Shores of Hell" }
+        if row == 2 { return "3   Inferno" }
+        return "4   Thy Flesh Consumed"
+    }
+    if menu_page == SKILL_MENU {
+        if row == 0 { return "Easy" }
+        if row == 1 { return "Medium" }
+        return "Hard"
+    }
+    if menu_page == CONFIRM_MENU {
+        if row == 0 { return "Cancel" }
+        return "Confirm"
+    }
+    if menu_page == LEVEL_MENU { return "Continue" }
+    if row == 0 && next_episode() >= 0 { return "Next episode" }
+    return "Main menu"
+}
+
+func paint_menu() {
+    var info[6]
+    window_info(win, info)
+    origin_x = (info[1] - VIEW_W) / 2
+    origin_y = (info[2] - VIEW_H) / 2
+    let dark = colour(12, 10, 12)
+    let panel = colour(29, 22, 22)
+    let gold = colour(255, 197, 86)
+    let text = colour(244, 228, 202)
+    let red = colour(137, 34, 22)
+    fill(0, 0, info[1], info[2], dark)
+    if menu_page == TITLE_MENU && title_ready == 0 { draw_title() title_ready = 1 }
+    draw_image(origin_x, origin_y, VIEW_W, VIEW_H, canvas)
+    let count = menu_size()
+    let x = origin_x + 122
+    var height = 68 + count * 28
+    let results = menu_page == LEVEL_MENU || menu_page == END_MENU
+    if results { height = height + 68 }
+    var y = origin_y + (VIEW_H - height) / 2
+    if menu_page == TITLE_MENU { y = origin_y + 206 }
+    fill(x - 2, y - 2, 400, height + 4, dark)
+    fill(x, y, 396, height, panel)
+    fill(x, y, 396, 4, red)
+    draw_text(x + 22, y + 16, menu_heading(), gold, panel)
+    y = y + 48
+    if results {
+        var score[28]
+        copy_line(score, "        Kills 000 / 000", 28)
+        copy_post(score, finished_map, 4)
+        status_number(score + 42, finished_kills)
+        status_number(score + 60, finished_total)
+        draw_text(x + 22, y, score, text, panel)
+        if menu_page == LEVEL_MENU {
+            draw_text(x + 22, y + 26, "Entering", text, panel)
+            draw_text(x + 142, y + 26, level_name, gold, panel)
+        }
+        y = y + 68
+    }
+    var row = 0
+    while row < count {
+        var paper = panel
+        if row == menu_row {
+            paper = red
+            fill(x + 10, y - 4, 376, 26, red)
+            draw_text(x + 18, y, ">", gold, red)
+        }
+        draw_text(x + 42, y, menu_label(row), text, paper)
+        if menu_page == CONTROLS_MENU && row < BIND_COUNT {
+            var letter[2]
+            letter[0] = bindings[row] - 32 letter[1] = 0
+            var key_name = letter
+            if bindings[row] == 32 { key_name = "Space" }
+            if capture_key && row == menu_row { key_name = "..." }
+            draw_text(x + 292, y, key_name, gold, paper)
+        }
+        row = row + 1 y = y + 28
+    }
+    var hint = "W/S or arrows    Enter select    Esc back"
+    if menu_page == CONTROLS_MENU { hint = "Enter rebind    1-7 weapons    Esc back" }
+    if controls_note { hint = controls_note }
+    draw_text(origin_x + 24, origin_y + VIEW_H + 6, hint, gold, dark)
+    present()
+}
+
+func pickup_message(item) {
+    door_key_needed = -1
+    exit_message = "Ammo picked up"
+    if item >= 2001 && item <= 2006 { exit_message = "Weapon picked up" }
+    if item == 8 { exit_message = "Backpack" }
+    if item >= 2011 && item <= 2014 { exit_message = "Health restored" }
+    if item == 2015 || item == 2018 || item == 2019 { exit_message = "Armor picked up" }
+    if item == 5 || item == 40 { exit_message = "Blue key" }
+    if item == 6 || item == 39 { exit_message = "Yellow key" }
+    if item == 13 || item == 38 { exit_message = "Red key" }
+    if item == 2022 { exit_message = "Invulnerability" }
+    if item == 2023 { exit_message = "Berserk" }
+    if item == 2024 { exit_message = "Partial invisibility" }
+    if item == 2025 { exit_message = "Radiation suit" }
+    if item == 2045 { exit_message = "Light goggles" }
+    message_due = ticks() + 1600
+}
+
+func game_hud() {
+    let dark = colour(22, 18, 17)
+    let cream = colour(249, 228, 184)
+    let gold = colour(255, 187, 64)
+    let red = colour(255, 92, 64)
+    let y = origin_y + VIEW_H
+    fill(origin_x, y, VIEW_W, 30, dark)
+    fill(origin_x, origin_y - 30, VIEW_W, 30, dark)
+    draw_text(origin_x + 10, origin_y - 24, level_name, gold, dark)
+    var note = 0
+    if view_mode == 0 { note = "Automap   Arrows pan   +/- zoom" }
+    if exit_message { note = exit_message }
+    if door_key_needed == 0 { note = "Blue key required" }
+    if door_key_needed == 1 { note = "Yellow key required" }
+    if door_key_needed == 2 { note = "Red key required" }
+    if attacker >= 0 { note = attack_warning() }
+    if weapon_result == 4 { note = "Out of ammo" }
+    if note { draw_text(origin_x + 88, origin_y - 24, note, cream, dark) }
+    var stats[36]
+    copy_line(stats, "Health 000   Armor 000   Ammo 000", 36)
+    status_number(stats + 21, health)
+    status_number(stats + 57, armour)
+    var slot = 0
+    if equipped == 3 { slot = 1 }
+    if equipped == 5 { slot = 2 }
+    if equipped == 6 || equipped == 7 { slot = 3 }
+    status_number(stats + 90, ammo[slot])
+    if equipped == 1 || equipped == 8 { copy_line(stats + 90, "---", 4) }
+    var ink = cream
+    if health <= 25 || hurt { ink = red }
+    draw_text(origin_x + 8, y + 6, stats, ink, dark)
+    draw_text(origin_x + 422, y + 6, weapon_label(), gold, dark)
+    var i = 0
+    while i < 3 {
+        if keys_held[i] || keys_held[i + 3] {
+            var key_ink = red
+            if i == 0 { key_ink = colour(64, 164, 255) }
+            if i == 1 { key_ink = gold }
+            fill(origin_x + 572 + i * 20, y + 8, 14, 14, key_ink)
+        }
+        i = i + 1
+    }
+}

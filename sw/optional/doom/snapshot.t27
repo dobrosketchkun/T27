@@ -111,7 +111,11 @@ func save_checkpoint() {
     snapshot_level()
     snapshot_bolt()
     exit_message = "Checkpoint saved    L Restore"
-    if persistent && store_slot() == 0 { exit_message = "Disk save failed    L restores RAM" }
+    if game_mode { exit_message = "Checkpoint saved" }
+    if persistent && store_slot() == 0 {
+        exit_message = "Disk save failed    L restores RAM"
+        if game_mode { exit_message = "Save failed - memory only" }
+    }
 }
 
 func load_checkpoint() {

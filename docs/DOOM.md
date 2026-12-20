@@ -1,6 +1,6 @@
-# Native WAD walkthrough
+# DOOM on T27
 
-Explore a classic DOOM episode map in a T27 window. The guest reads the
+Play the classic episodes in a T27 window. The guest reads the
 directory, builds the map, resolves the player's starting sector, handles
 movement and draws the scene. The host packs the supplied file, builds a
 separate disk and starts the standard emulator.
@@ -17,15 +17,49 @@ $python = 'C:/anaconda3/envs/general_env_2/python.exe'
 & $python tools/doom.py --sound
 ```
 
-The first command uses `_local/DOOM.WAD` and starts at E1M1. The second
-chooses a file and a starting map. The launcher types the command in the
-guest shell. Allow time for the initial texture loads. If you exit to that
-shell, type `doom E1M1 persist` to start again with disk saves.
+The first command uses `_local/DOOM.WAD` and opens the game menu. The
+second starts the developer viewer at a specific map. The launcher types
+the command in the guest shell. Allow time for the initial texture loads.
+From the guest shell on that disk, type `doom` to reopen the game.
 
 On Windows, the third command enables effects. The launcher decodes the
 IWAD's DMX samples in memory and listens on a temporary loopback port.
 The guest sends effect names over the modem. Only one effect plays at
 a time. Music is unsupported. The default launch leaves audio disabled.
+
+## Playing
+
+Choose **New game**, an episode and a difficulty. Use arrows or W/S to
+move through menus, Enter or Space to select and Esc to go back.
+**Continue** loads the saved checkpoint. Esc during play pauses the
+simulation. Use the pause menu to resume, save, load or quit.
+
+| Default | Action |
+| --- | --- |
+| W / S | Forward / backward |
+| A / D | Strafe left / right |
+| Q / E or left / right arrows | Turn |
+| G | Run forward across a short gap |
+| Space | Use |
+| J | Fire |
+| 1?7 | Select weapon |
+| M | Open or close the automap |
+
+Choose **Controls** on the title or pause menu to change a binding.
+Select an action and press a letter or Space. Assigning an existing
+binding swaps the two actions. Arrow keys and weapon numbers stay
+available. The guest processes key presses and repeats individually.
+The map supports arrow panning, +/? zoom and 0 to fit.
+
+The HUD shows health, armor, current ammo, weapon and colored keys.
+Each intermission shows kills and the destination. After a death,
+restart the map or load a checkpoint.
+
+## Developer viewer
+
+Use `--map E1M1` or the guest command `doom E1M1` for diagnostics and
+automated routes. The following controls and the detailed walkthrough
+instructions below use the viewer layout.
 
 | Input | Action |
 | --- | --- |
@@ -57,16 +91,16 @@ nor its data is installed on the normal desktop disk.
 
 ## Checkpoints
 
-Press K in textured first person between shots to replace the checkpoint.
-Press L to restore it, including after death or changing maps. It keeps
+Save between shots through the pause menu. In the viewer use K to save
+and L to restore, including after death or changing maps. A save keeps
 the player, inventory, remaining power-up seconds, actors, pickups,
 switches, moving sectors and an enemy projectile in flight. Enemy alerts
 restart when you return.
 
 The launcher keeps a play disk at `_local/doom-saves/<SHA-256 of IWAD>.timg`.
 Exit the emulator normally to keep changes. On the next launch with the
-same IWAD it copies only `/apps/doom.sav` into the freshly built disk.
-Press L to resume. The guest checks the format version, length and checksum.
+same IWAD it copies `/apps/doom.sav` and the controls in `/apps/doom.cfg`
+onto the freshly built disk. Choose Continue to resume. The guest checks the format version, length and checksum.
 A failed disk write leaves the in-memory checkpoint available. The play
 disk contains game data, so keep it private. A plain guest command such
 as `doom E1M1` keeps the checkpoint in memory for that session only.
@@ -333,7 +367,7 @@ switch when a matching SW2 texture exists.
 In E2M8 and E3M8, defeating the last cyberdemon or spider mastermind
 respectively ends the episode. In E4M6, the last cyberdemon opens
 the tagged doors. In E4M8, the last spider mastermind lowers the exit
-floor. Intermissions remain unsupported.
+floor. The developer viewer skips the game intermissions.
 
 Crushers move every 100 guest milliseconds. A descending crusher
 deals 10 damage per step to occupants below player clearance. Stopped
@@ -442,6 +476,7 @@ scene and inventory with a fresh start.
 & $python tests/reliability/doom_viewer.py --enemies
 & $python tests/reliability/doom_viewer.py --encounter
 & $python tests/reliability/doom_viewer.py --live
+& $python tests/reliability/doom_viewer.py --app
 ```
 
 The desktop `--live` check finishes E1M1 twice with enemies and hazards

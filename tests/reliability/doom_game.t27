@@ -1,0 +1,59 @@
+// Exercise the player controller independently of GUI event timing.
+func main() {
+    open_wad() index_maps() load_palette()
+    game_mode = 1
+    default_keys()
+    open_menu(TITLE_MENU)
+    menu_key(13) menu_key(13) menu_key(13)
+    if menu_page || skill_mask != 2 || enemies_enabled() == 0 || same_line(level_name, "E1M1") == 0 {
+        fail("new game")
+    }
+    let start = camera_x let start_y = camera_y let angle = heading
+    game_key(97)
+    if camera_x >= start || camera_y != start_y || heading != angle { fail("strafe") }
+    game_key(100)
+    if camera_x != start || heading != angle { fail("return strafe") }
+    game_key(113) game_key(101)
+    if heading != angle { fail("turn") }
+    game_key(119)
+    let moved = camera_y
+    game_key(93) game_key(91) game_key(48) game_key(102) game_key(120) game_key(116) game_key(112)
+    if camera_y != moved || moved == start_y || frozen || view_mode != 3 || textured == 0 ||
+       same_line(level_name, "E1M1") == 0 { fail("viewer shortcut") }
+    game_key(109) game_key(109)
+    if view_mode != 3 { fail("map toggle") }
+    game_key(KEY_ESCAPE)
+    if menu_page != PAUSE_MENU { fail("escape") }
+    let due = ticks() + 500
+    enemy_due = due
+    paused_at = paused_at - 2000
+    menu_key(KEY_ESCAPE)
+    if menu_page || enemy_due < due + 2000 { fail("resume deadline") }
+    game_key(KEY_ESCAPE) menu_key(115) menu_key(13)
+    if saved_map != current_map || menu_page { fail("save") }
+    game_key(119)
+    game_key(KEY_ESCAPE) menu_key(115) menu_key(13)
+    if menu_page != CONFIRM_MENU { fail("overwrite warning") }
+    menu_key(13)
+    if menu_page != PAUSE_MENU { fail("cancel") }
+    menu_key(115) menu_key(115) menu_key(13) menu_key(115) menu_key(13)
+    if menu_page || camera_y != moved { fail("load") }
+    pending_exit = 1 follow_exit()
+    if menu_page != LEVEL_MENU || same_line(finished_map, "E1M1") == 0 ||
+       same_line(level_name, "E1M2") == 0 { fail("intermission") }
+    menu_key(13)
+    finish_episode()
+    if menu_page != END_MENU { fail("episode results") }
+    menu_key(13)
+    if same_line(level_name, "E2M1") == 0 || menu_page { fail("next episode") }
+    damage_player(1000)
+    open_menu(DEAD_MENU) menu_key(13)
+    if health != 100 || menu_page { fail("restart") }
+    game_key(KEY_ESCAPE) menu_key(119) menu_key(13)
+    if menu_page != CONFIRM_MENU { fail("quit warning") }
+    menu_key(115)
+    if menu_key(13) != -1 { fail("quit") }
+    close(wad_fd)
+    puts("game passed\n")
+    exit(0)
+}

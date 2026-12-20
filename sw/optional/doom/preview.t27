@@ -28,6 +28,11 @@ func camera_key(key) -> word {
     if key == KEY_LEFT || key == 97 { heading = modulo(heading + 1, 16) return 1 }
     if key == KEY_RIGHT || key == 100 { heading = modulo(heading - 1, 16) return 1 }
     if key == 103 { return run_forward() }
+    if game_mode && (key == 113 || key == 101) {
+        var side = 4
+        if key == 101 { side = 12 }
+        return walk_direction(32, modulo(heading + side, 16))
+    }
     if key == 32 { return use_door() || door_key_needed >= 0 }
     if key == 48 { reset_camera() return 1 }
     var step = 0

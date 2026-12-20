@@ -1,0 +1,92 @@
+// Store portable printable keys. Arrow movement and weapon digits stay
+// available even after rebinding. Map the action before dispatching it.
+const BIND_COUNT = 10
+var bindings[BIND_COUNT]
+var capture_key = 0
+var controls_note = 0
+
+func default_keys() {
+    copy_post(bindings, "wsadqegj m", BIND_COUNT)
+}
+
+func binding_name(n) -> word {
+    if n == 0 { return "Forward" }
+    if n == 1 { return "Backward" }
+    if n == 2 { return "Strafe left" }
+    if n == 3 { return "Strafe right" }
+    if n == 4 { return "Turn left" }
+    if n == 5 { return "Turn right" }
+    if n == 6 { return "Run forward" }
+    if n == 7 { return "Fire" }
+    if n == 8 { return "Use" }
+    return "Automap"
+}
+
+func valid_key(k) -> word {
+    return k == 32 || (k >= 97 && k <= 122)
+}
+
+func read_bindings() {
+    default_keys()
+    let fd = open("/apps/doom.cfg", OPEN_READ)
+    if fd < 0 { return }
+    var data[BIND_COUNT + 1]
+    let got = read(fd, data, BIND_COUNT + 1)
+    close(fd)
+    if got != BIND_COUNT { return }
+    var i = 0
+    while i < BIND_COUNT {
+        if valid_key(data[i]) == 0 { return }
+        var j = 0
+        while j < i {
+            if data[j] == data[i] { return }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    copy_post(bindings, data, BIND_COUNT)
+}
+
+func write_bindings() -> word {
+    let temp = "/apps/keys.tmp"
+    let fd = open(temp, OPEN_WRITE)
+    if fd < 0 { return 0 }
+    let wrote = write(fd, bindings, BIND_COUNT)
+    if close(fd) < 0 || wrote != BIND_COUNT || rename(temp, "/apps/doom.cfg") < 0 {
+        delete(temp)
+        return 0
+    }
+    return sync() >= 0
+}
+
+func rebind(slot, key) {
+    if valid_key(key) == 0 { controls_note = "Use a letter or Space" return }
+    var i = 0
+    while i < BIND_COUNT {
+        if bindings[i] == key { bindings[i] = bindings[slot] }
+        i = i + 1
+    }
+    bindings[slot] = key
+    capture_key = 0
+    controls_note = "Binding updated"
+    if write_bindings() == 0 { controls_note = "Session only - save failed" }
+}
+
+func game_key(key) -> word {
+    if key == KEY_ESCAPE { open_menu(PAUSE_MENU) return 1 }
+    if key >= 65 && key <= 90 { key = key + 32 }
+    if key == bindings[9] {
+        if view_mode == 0 { return dispatch_key(118) }
+        return dispatch_key(109)
+    }
+    if view_mode == 0 { return map_key(key) }
+    if key == KEY_UP || key == KEY_DOWN || key == KEY_LEFT || key == KEY_RIGHT ||
+       (key >= 49 && key <= 55) { return dispatch_key(key) }
+    var i = 0
+    let actions = "wsqeadgj "
+    while i < BIND_COUNT - 1 {
+        if bindings[i] == key { return dispatch_key(@(actions + i * 3)) }
+        i = i + 1
+    }
+    return 0
+}

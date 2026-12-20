@@ -1,7 +1,7 @@
 func handle_key(key) -> word {
-    door_key_needed = -1
-    if episode_done == 0 { exit_message = 0 }
-    if key == KEY_ESCAPE || key == 113 { return -1 }
+    if game_mode == 0 || key == 32 { door_key_needed = -1 }
+    if episode_done == 0 && (game_mode == 0 || message_due == 0) { exit_message = 0 }
+    if key == KEY_ESCAPE || (key == 113 && game_mode == 0) { return -1 }
     if key == 108 {
         if saved_map < 0 && (health <= 0 || episode_done || view_mode != 3) { return 0 }
         load_checkpoint()
@@ -71,12 +71,13 @@ func dispatch_key(key) -> word {
     if next_lift && advance_lifts(28) { changed = 1 }
     if key >= 65 && key <= 90 { key = key + 32 }
     if (door_count || moving_count) && view_mode == 3 && (key == 103 || key == 119 || key == 115 ||
-       key == KEY_UP || key == KEY_DOWN || key == 106) {
+       key == KEY_UP || key == KEY_DOWN || key == 106 || (game_mode && (key == 113 || key == 101))) {
         if door_count { advance_doors(ticks(), 1) }
         if moving_count { move_floors(ticks()) }
         changed = 1
     }
     let result = handle_key(key)
+    if game_mode && key == 32 && door_key_needed >= 0 { message_due = ticks() + 1800 }
     if result == 2 && changed { shot_changed_map = 1 }
     if result { return result }
     return changed

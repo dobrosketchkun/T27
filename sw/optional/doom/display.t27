@@ -128,6 +128,7 @@ func paint_view() {
 }
 
 func paint_footer() {
+    if game_mode { game_hud() return }
     let paper = colour(20, 24, 30)
     let text = colour(222, 228, 236)
     let accent = colour(255, 186, 75)

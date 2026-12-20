@@ -1,4 +1,4 @@
-"""Build and run the optional T27 WAD viewer on a separate disk."""
+"""Build and run the optional T27 DOOM game on a separate disk."""
 
 import argparse
 from contextlib import nullcontext
@@ -45,15 +45,18 @@ def play_disk(wad):
 
 
 def carry_save(disk, previous):
-    """Import only the guest checkpoint into the newly built disk."""
+    """Carry the guest checkpoint and control bindings onto the fresh disk."""
     if not previous.exists():
         return
     apps = mkimage.read_tree(previous.read_bytes())[mkimage.ADDED][1]
-    if "doom.sav" in apps:
-        entry = apps["doom.sav"]
-        if entry[0] != "file" or entry[2] or len(entry[1]) > 600000:
-            raise mkimage.ImageError("invalid checkpoint entry")
-        disk.write_bytes(mkimage.install(disk.read_bytes(), "doom.sav", entry[1], False))
+    image = disk.read_bytes()
+    for name, limit in (("doom.sav", 600000), ("doom.cfg", 60)):
+        if name in apps:
+            entry = apps[name]
+            if entry[0] != "file" or entry[2] or len(entry[1]) > limit:
+                raise mkimage.ImageError(f"invalid {name} entry")
+            image = mkimage.install(image, name, entry[1], False)
+    disk.write_bytes(image)
 
 
 def check_ok(output):
@@ -65,13 +68,13 @@ def check_ok(output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("wad", nargs="?", type=Path, default=ROOT / "_local/DOOM.WAD")
-    parser.add_argument("--map", default="E1M1", type=str.upper, help="initial episode map (default E1M1)")
+    parser.add_argument("--map", type=str.upper, help="open the developer viewer at a map such as E1M1")
     parser.add_argument("--sound", action="store_true", help="play WAD effects via Windows loopback audio")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--build-only", action="store_true")
     mode.add_argument("--check", action="store_true", help="inspect all maps in the guest")
     args = parser.parse_args()
-    if not re.fullmatch(r"E[1-9]M[1-9]", args.map):
+    if args.map is not None and not re.fullmatch(r"E[1-9]M[1-9]", args.map):
         parser.error("expected a map name such as E1M1")
     do.require_conda_env()
     if not do.build_tag:
@@ -99,13 +102,15 @@ def main():
                              input=b" doom check\n exit\n", stdout=subprocess.PIPE)
         sys.stdout.buffer.write(run.stdout)
         return run.returncode or int(not check_ok(run.stdout))
-    print("W/S move, G run, A/D turn, Space uses doors, switches and exits, 1-7 weapons, J fire, I inventory, "
-          "F pause enemies, K save, L restore, R restart after death, M map, V first person, Esc exits.", flush=True)
+    if args.map:
+        print("Developer viewer. F freezes enemies, Esc exits.", flush=True)
+    else:
+        print("Choose New game or Continue. Esc opens the pause menu.", flush=True)
     flags.extend(["--disk-out", str(previous)])
     import doom_sound
     try:
         with doom_sound.player(wad) if args.sound else nullcontext(0) as port:
-            command = f"doom {args.map} persist {port}\n"
+            command = f"doom {args.map or 'play'} persist {port}\n"
             return subprocess.run([str(do.FAST_GUI), *flags], input=command.encode()).returncode
     except (ImportError, OSError, ValueError) as exc:
         parser.error(str(exc))

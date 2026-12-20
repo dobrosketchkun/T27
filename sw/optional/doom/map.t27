@@ -69,6 +69,7 @@ func next_episode() -> word {
 }
 
 func finish_episode() {
+    level_results(END_MENU)
     pending_exit = 0
     episode_done = 1
     exit_message = "Episode complete    R Replay    Esc Exit"
@@ -98,6 +99,7 @@ func follow_exit() {
     var i = 0
     while i < map_count {
         if i != current_map && named(maps[i], next_name) {
+            level_results(LEVEL_MENU)
             reset_level_state()
             enter_map(i)
             fit_map()
