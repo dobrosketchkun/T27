@@ -7,25 +7,44 @@ unpack_group:
         ldw t1, a0, 0
         br3 t1, unpack_bad, unpack_begin, unpack_begin
 unpack_begin:
-        li t3, 4
-unpack_octet:
         rem t2, t1, t0
-        br3 t2, unpack_wrap, unpack_store, unpack_store
-unpack_wrap:
+        br3 t2, unpack_wrap0, unpack_store0, unpack_store0
+unpack_wrap0:
         add t2, t2, t0
-unpack_store:
+unpack_store0:
         stw t2, a1, 0
         sub t1, t1, t2
         div t1, t1, t0
-        addi a1, a1, 3
-        addi t3, t3, -1
-        br3 t3, unpack_last, unpack_last, unpack_octet
+        rem t2, t1, t0
+        br3 t2, unpack_wrap1, unpack_store1, unpack_store1
+unpack_wrap1:
+        add t2, t2, t0
+unpack_store1:
+        stw t2, a1, 3
+        sub t1, t1, t2
+        div t1, t1, t0
+        rem t2, t1, t0
+        br3 t2, unpack_wrap2, unpack_store2, unpack_store2
+unpack_wrap2:
+        add t2, t2, t0
+unpack_store2:
+        stw t2, a1, 6
+        sub t1, t1, t2
+        div t1, t1, t0
+        rem t2, t1, t0
+        br3 t2, unpack_wrap3, unpack_store3, unpack_store3
+unpack_wrap3:
+        add t2, t2, t0
+unpack_store3:
+        stw t2, a1, 9
+        sub t1, t1, t2
+        div t1, t1, t0
 unpack_last:
         sub t2, t1, t0
         br3 t2, unpack_next, unpack_bad, unpack_bad
 unpack_next:
-        stw t1, a1, 0
-        addi a1, a1, 3
+        stw t1, a1, 12
+        addi a1, a1, 15
         addi a0, a0, 3
         addi a2, a2, -1
         br3 a2, unpack_ok, unpack_ok, unpack_group

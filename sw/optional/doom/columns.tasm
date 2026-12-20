@@ -201,18 +201,65 @@ sprite_done:
 ; Patch preprocessing. The caller bounds both spans and skips empty ones.
 ; clear_patch(pixels, count, background)
 clear_patch:
+        ; Process eight words per iteration, then the remaining 0..7.
+        addi t1, a1, -8
+        br3 t1, clear_patch_tail, clear_patch_eight, clear_patch_eight
+clear_patch_eight:
+        stw a2, a0, 0
+        stw a2, a0, 3
+        stw a2, a0, 6
+        stw a2, a0, 9
+        stw a2, a0, 12
+        stw a2, a0, 15
+        stw a2, a0, 18
+        stw a2, a0, 21
+        addi a0, a0, 24
+        addi a1, a1, -8
+        addi t1, a1, -8
+        br3 t1, clear_patch_tail, clear_patch_eight, clear_patch_eight
+clear_patch_tail:
+        br3 a1, patch_done, patch_done, clear_patch_one
+clear_patch_one:
         stw a2, a0, 0
         addi a0, a0, 3
         addi a1, a1, -1
-        br3 a1, patch_done, patch_done, clear_patch
+        br3 a1, patch_done, patch_done, clear_patch_one
 ; copy_post(destination, source, count)
 copy_post:
+        ; Process eight words per iteration, then the remaining 0..7.
+        addi t1, a2, -8
+        br3 t1, copy_post_tail, copy_post_eight, copy_post_eight
+copy_post_eight:
+        ldw t0, a1, 0
+        stw t0, a0, 0
+        ldw t0, a1, 3
+        stw t0, a0, 3
+        ldw t0, a1, 6
+        stw t0, a0, 6
+        ldw t0, a1, 9
+        stw t0, a0, 9
+        ldw t0, a1, 12
+        stw t0, a0, 12
+        ldw t0, a1, 15
+        stw t0, a0, 15
+        ldw t0, a1, 18
+        stw t0, a0, 18
+        ldw t0, a1, 21
+        stw t0, a0, 21
+        addi a0, a0, 24
+        addi a1, a1, 24
+        addi a2, a2, -8
+        addi t1, a2, -8
+        br3 t1, copy_post_tail, copy_post_eight, copy_post_eight
+copy_post_tail:
+        br3 a2, patch_done, patch_done, copy_post_one
+copy_post_one:
         ldw t0, a1, 0
         stw t0, a0, 0
         addi a1, a1, 3
         addi a0, a0, 3
         addi a2, a2, -1
-        br3 a2, patch_done, patch_done, copy_post
+        br3 a2, patch_done, patch_done, copy_post_one
 patch_done:
         jr ra, 0
 
