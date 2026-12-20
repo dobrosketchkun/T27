@@ -23,6 +23,9 @@ func hangar_barrel() {
         let before = monster_hp[n]
         if game_key(KEY_CONTROL) != 2 { fail("barrel pistol") }
         game_input(KEY_CONTROL, 0, -1)
+        if monster_hp[n] != before || weapon_due != attack_clock + 115 ||
+           advance_weapon(weapon_due - 1) { fail("premature pistol") }
+        advance_weapon(weapon_due)
         if monster_hp[n] >= before { fail("barrel missed") }
         if monster_hp[n] > 0 {
             let damage = before - monster_hp[n]
@@ -177,6 +180,7 @@ func main() {
     key_event(KEY_LEFT, 13, 0)
     if key_event(KEY_CONTROL, 13, 0) != 2 { fail("chord attack") }
     held_step(step_due)
+    advance_weapon(weapon_due)
     if velocity_x != -74240 || ammo[0] != bullets - 1 { fail("fast strafe and fire") }
     key_event(KEY_LEFT, 0, -1) key_event(KEY_CONTROL, 0, -1)
     reset_camera()

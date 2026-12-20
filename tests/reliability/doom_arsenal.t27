@@ -1,0 +1,45 @@
+func finish_hand(duration) {
+    while weapon_stage { advance_weapon(weapon_due) }
+    if attack_tics != duration { fail("weapon duration") }
+}
+
+func main() {
+    open_wad() index_maps() load_palette()
+    game_mode = 1
+    begin_episode()
+    if fire_weapon() == 0 || ammo[0] != 50 { fail("pistol windup") }
+    advance_weapon(weapon_due)
+    if ammo[0] != 49 || attack_tics != 10 { fail("pistol shot") }
+    finish_hand(19)
+    firing = 1 fire_weapon() finish_hand(14) firing = 0
+    if ammo[0] != 48 { fail("pistol held") }
+    give_item(2001)
+    if equipped != 3 || ammo[1] != 8 { fail("shotgun pickup") }
+    fire_weapon()
+    if attack_tics != 3 || ammo[1] != 8 { fail("shotgun windup") }
+    advance_weapon(weapon_due)
+    if attack_tics != 7 || ammo[1] != 7 { fail("shotgun shot") }
+    finish_hand(44)
+    firing = 1 fire_weapon() finish_hand(37) firing = 0
+    give_item(2002)
+    ammo[0] = 2
+    fire_weapon()
+    if ammo[0] != 1 || equipped != 4 { fail("chaingun first") }
+    advance_weapon(weapon_due)
+    if ammo[0] || equipped != 4 { fail("chaingun second") }
+    finish_hand(8)
+    if equipped != 3 { fail("shotgun fallback") }
+    select_weapon(1)
+    fire_weapon() finish_hand(22)
+    give_item(2005)
+    fire_weapon()
+    select_weapon(3)
+    if equipped != 8 || pending_weapon != 3 { fail("queued switch") }
+    finish_hand(8)
+    if equipped != 3 || pending_weapon { fail("switch") }
+    ammo[1] = 0 fire_weapon()
+    if equipped != 8 || weapon_stage { fail("dry weapon") }
+    close(wad_fd)
+    puts("arsenal passed\n")
+    exit(0)
+}

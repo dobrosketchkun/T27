@@ -132,6 +132,7 @@ func main() {
         var changed = 0
         if next_lift { changed = advance_lifts(ticks() - waiting) }
         var fired = 0
+        ammo_changed = 0
         var budget = 16
         while ready > 0 {
             let kind = event[EVENT_OFF_KIND / 3]
@@ -204,7 +205,7 @@ func main() {
             acquire_enemies()
         } else if bolt_change || enemy_change || (weapon_change && view_mode == 3 && textured) ||
                   (running && stamp >= refresh_after && next != animation_phase) {
-            if fired || bolt_change || enemy_change || (weapon_change && (equipped == 4 || heavy_weapon())) { paint_footer() }
+            if ammo_changed || fired || bolt_change || enemy_change || (weapon_change && (equipped == 4 || heavy_weapon())) { paint_footer() }
             animation_phase = next
             animate_scene()
             let done = ticks()
@@ -218,7 +219,7 @@ func main() {
         if enemy_change || enemy_due == 0 { schedule_enemies(ticks()) }
         // Start each interval once its picture has reached the window.
         if bolt_count && (bolt_change || bolt_due == 0) { bolt_due = ticks() + 120 }
-        if weapon_change && weapon_stage { weapon_due = ticks() + 120 }
+        if weapon_change && weapon_stage && (game_mode == 0 || heavy_weapon()) { weapon_due = ticks() + 120 }
     }
     if game_mode { write_options() }
     if sound_link { modem_hangup_raw() }

@@ -179,14 +179,14 @@ as `doom E1M1` keeps the checkpoint in memory for that session only.
 ## Weapons
 
 You start with fists, a pistol and 50 bullets. Walk over a weapon to
-collect it, then press its number to equip it. Use Ctrl or the left mouse
-button to attack. Let the attack finish before switching. The developer
+collect and equip it. Use Ctrl or the left mouse button to attack. A weapon
+change requested during an attack takes effect after the firing sequence. The developer
 viewer uses J for individual attacks and F to freeze enemies and floor
 damage while leaving movement, pickups and weapon controls available.
 
 | Key | Weapon | Cost per attack | Guest combat rules |
 | --- | --- | --- | --- |
-| 1 | Fists or chainsaw | None | Punch for 10 damage or saw for 30 within 72 units. Press 1 again to toggle once you have the saw. |
+| 1 | Fists or chainsaw | None | Roll 2 to 20 damage in even steps. Punch within 64 units or saw within 65. Press 1 again to toggle once you have the saw. |
 | 2 | Pistol | 1 bullet | 5, 10 or 15 damage |
 | 3 | Shotgun | 1 shell | Seven pellets, 5?15 damage each, followed by a pump cycle |
 | 4 | Chaingun | Up to 2 bullets | Two shots of 5?15 damage each. The second follows your current aim. |
@@ -195,6 +195,8 @@ damage while leaving movement, pickups and weapon controls available.
 | 7 | BFG | 40 cells | 200 direct damage and splash within 256 units. No self-damage. |
 
 The player uses the [original bullet damage and spread rules](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/p_pspr.c).
+The [weapon states](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/info.c)
+fire the pistol four tics into its cycle and the shotgun three tics in.
 A single pistol tap fires straight. Holding fire adds spread. Each bullet
 or shotgun pellet rolls 5, 10 or 15 damage. When the local
 `_local/linuxdoom-1.10/m_random.c` reference is present, the build includes

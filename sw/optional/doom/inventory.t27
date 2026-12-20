@@ -10,6 +10,7 @@ var show_inventory = 0
 
 func reset_level_state() {
     fog_count = 0 fog_due = 0
+    pending_weapon = 0
     clear_barrels()
     reset_enemies()
     bolt_count = 0 bolt_due = 0
@@ -36,6 +37,14 @@ func reset_inventory() {
 func give_ammo(slot, amount) -> word {
     if game_mode && (difficulty == 0 || difficulty == 4) { amount = amount * 2 }
     if ammo[slot] >= capacity[slot] { return 0 }
+    if game_mode && ammo[slot] == 0 {
+        if slot == 0 && equipped == 1 {
+            if weapons[1] { request_weapon(4) } else { request_weapon(2) }
+        }
+        if slot == 1 && equipped <= 2 && weapons[0] { request_weapon(3) }
+        if slot == 2 && equipped == 1 && weapons[2] { request_weapon(5) }
+        if slot == 3 && equipped <= 2 && weapons[3] { request_weapon(6) }
+    }
     ammo[slot] = clipped(ammo[slot] + amount, 0, capacity[slot])
     return 1
 }
@@ -54,6 +63,7 @@ func give_weapon(kind) -> word {
     let slot = kind - 2001
     var changed = 1 - weapons[slot]
     weapons[slot] = 1
+    if game_mode && changed { request_weapon(@("345687" + slot * 3) - 48) }
     if kind == 2001 { return changed + give_ammo(1, 8) }
     if kind == 2002 { return changed + give_ammo(0, 20) }
     if kind == 2003 { return changed + give_ammo(2, 2) }
@@ -207,6 +217,7 @@ func take_pickup(i) -> word {
     if dropped[i] || i >= thing_count {
         var taken = 0
         if dropped[i] == 2001 || thing_kind[i] == 2001 {
+            if game_mode && weapons[0] == 0 { request_weapon(3) }
             taken = 1 - weapons[0] + give_ammo(1, 4)
             weapons[0] = 1
         } else { taken = give_ammo(0, 5) }
