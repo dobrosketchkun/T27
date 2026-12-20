@@ -75,7 +75,7 @@ func lettering(line, x, y) -> word {
 func text_width(line) -> word { return lettering(line, 0, -1) }
 
 func centered_line(line, y) {
-    lettering(line, (320 - text_width(line)) / 2, y)
+    lettering(line, 160 - divide(text_width(line), 2), y)
 }
 
 func digits(prefix, number, right, y) {
@@ -375,29 +375,42 @@ func menu_art() {
     else if menu_page == CREDIT_MENU { patch("CREDIT", 0, 0) }
     else if menu_page == LOAD_MENU || menu_page == SAVE_MENU { slot_menu() }
     else if menu_page == CONFIRM_MENU {
-        if confirm_action == QUIT_GAME { centered_line("ARE YOU SURE YOU WANT TO QUIT?", 88) }
-        if confirm_action == END_GAME { centered_line("ARE YOU SURE YOU WANT TO END THE GAME?", 88) }
+        // M_Drawer counts blank lines and measures the first HUD glyph.
+        let first = glyph(33)
+        var h = 7
+        if first { h = @(first + 3) }
+        var lines = 3
+        if confirm_action == NEW_GAME || confirm_action == QUIT_GAME { lines = 4 }
+        if confirm_action == SAVE_GAME || confirm_action == LOAD_GAME { lines = 5 }
+        let top = 100 - divide(lines * h, 2)
+        if confirm_action == QUIT_GAME {
+            centered_line("ARE YOU SURE YOU WANT TO", top)
+            centered_line("QUIT THIS GREAT GAME?", top + h)
+            centered_line("(PRESS Y TO QUIT)", top + 3 * h)
+            return
+        }
+        if confirm_action == END_GAME { centered_line("ARE YOU SURE YOU WANT TO END THE GAME?", top) }
         if confirm_action == NEW_GAME {
-            centered_line("ARE YOU SURE? THIS SKILL LEVEL", 80)
-            centered_line("ISN'T EVEN REMOTELY FAIR.", 88)
+            centered_line("ARE YOU SURE? THIS SKILL LEVEL", top)
+            centered_line("ISN'T EVEN REMOTELY FAIR.", top + h)
         }
         if confirm_action == NO_QUICKSAVE {
-            centered_line("YOU HAVEN'T PICKED A QUICKSAVE SLOT YET!", 88)
-            centered_line("PRESS A KEY.", 104)
+            centered_line("YOU HAVEN'T PICKED A QUICKSAVE SLOT YET!", top)
+            centered_line("PRESS A KEY.", top + 2 * h)
             return
         }
         if confirm_action == SAVE_GAME || confirm_action == LOAD_GAME {
-            if confirm_action == SAVE_GAME { centered_line("QUICKSAVE OVER YOUR GAME NAMED", 72) }
-            else { centered_line("DO YOU WANT TO QUICKLOAD THE GAME NAMED", 72) }
+            if confirm_action == SAVE_GAME { centered_line("QUICKSAVE OVER YOUR GAME NAMED", top) }
+            else { centered_line("DO YOU WANT TO QUICKLOAD THE GAME NAMED", top) }
             var quoted[27]
             quoted[0] = 39
             copy_line(quoted + 3, slot_label(slot_number), 24)
             var end = 1
             while end < 24 && quoted[end] { end = end + 1 }
             quoted[end] = 39 quoted[end + 1] = 63 quoted[end + 2] = 0
-            centered_line(quoted, 88)
+            centered_line(quoted, top + 2 * h)
         }
-        centered_line("PRESS Y OR N.", 104)
+        centered_line("PRESS Y OR N.", top + (lines - 1) * h)
     }
 }
 

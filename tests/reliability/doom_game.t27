@@ -322,6 +322,9 @@ func main() {
     }
     game_key(KEY_ESCAPE) menu_key(113) menu_key(13)
     if menu_page != CONFIRM_MENU { fail("quit warning") }
+    menu_key(110)
+    if menu_page || in_level == 0 { fail("cancel quit returns to play") }
+    game_key(KEY_F10)
     if menu_key(121) != -1 { fail("quit") }
     close(wad_fd)
     puts("game passed\n")

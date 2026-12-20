@@ -25,7 +25,6 @@ const NEW_GAME = 4
 var game_mode = 0
 var menu_page = 0
 var menu_row = 0
-var menu_parent = 0
 var confirm_action = 0
 var chosen_map = 0
 var paused_at = 0
@@ -170,7 +169,7 @@ func close_menu() {
 }
 
 func ask_game(action) {
-    menu_parent = menu_page confirm_action = action
+    confirm_action = action
     open_menu(CONFIRM_MENU)
 }
 
@@ -258,15 +257,15 @@ func slot_action(loading) {
 }
 
 func confirm_key(key) -> word {
-    if confirm_action == NO_QUICKSAVE { close_menu() return 1 }
+    if confirm_action == NO_QUICKSAVE { close_menu() sound("DSSWTCHX") return 1 }
     if key != 121 && key != 110 && key != KEY_ESCAPE && key != 32 { return 0 }
     if key != 121 {
-        if menu_parent { open_menu(menu_parent) }
-        else { resume_game() }
+        close_menu()
     } else if confirm_action == QUIT_GAME { return -1 }
     else if confirm_action == NEW_GAME { begin_episode() }
     else if confirm_action == END_GAME { finish_recording() title_ready = 0 open_menu(TITLE_SCREEN) }
     else { slot_action(confirm_action == LOAD_GAME) }
+    sound("DSSWTCHX")
     return 1
 }
 
