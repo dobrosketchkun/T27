@@ -52,6 +52,7 @@ func finish_recording() {
 
 func record_command(forward, side, turn) -> word {
     turn = turn + record_turn
+    if mouse_use() { record_use = 1 }
     var buttons = (record_attack || record_held || mouse_fire) + 2 * record_use
     if record_weapon { buttons = buttons + 4 + (record_weapon - 1) * 8 }
     record_attack = 0 record_use = 0 record_weapon = 0 record_turn = 0

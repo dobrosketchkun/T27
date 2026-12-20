@@ -192,6 +192,29 @@ func main() {
     if record_held || record_attack || record_turn || record_weapon || record_use ||
        mouse_fire || mouse_side || mouse_run || accumulated_y || tapped[6] ||
        held_keys[6] || velocity_y != drift { fail("release all") }
+    // No use on bouncing edges. Each source has its own 20-tic timeout.
+    mouse_use() mouse_use()
+    mouse_run = 1
+    if mouse_use() { fail("first click") }
+    mouse_run = 0
+    mouse_use()
+    mouse_run = 1
+    if mouse_use() { fail("click bounce") }
+    mouse_run = 0
+    mouse_use() mouse_use() mouse_use()
+    mouse_run = 1
+    if mouse_use() == 0 { fail("forward double click") }
+    mouse_side = 1
+    mouse_use()
+    mouse_side = 0
+    n = 0
+    while n < 25 { mouse_use() n = n + 1 }
+    mouse_side = 1
+    if mouse_use() { fail("expired click") }
+    mouse_side = 0
+    mouse_use() mouse_use() mouse_use() mouse_use() mouse_use()
+    mouse_side = 1
+    if mouse_use() == 0 { fail("strafe double click") }
     let lamps = lamp_clock
     let rng = game_index
     start_surfaces(clock_start + 9000)

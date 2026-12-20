@@ -103,7 +103,9 @@ The menu uses the IWAD's original lettering, skull cursor and pictures.
 | Pause | Pause or resume |
 | Esc | Open the menu and release the pointer |
 
-Holding a direction builds momentum at 35 game ticks per second. Tapping
+Live play, recording and playback run the same simulation at 35 game ticks
+per second. Live turns keep finer angles than the single byte stored in
+a demo. Holding a direction builds momentum. Tapping
 an arrow gives a small movement or turn. Holding left or right accelerates
 the turn after five ticks. WASD uses the same commands, including Alt to
 strafe. The [command speeds](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/g_game.c),
@@ -113,12 +115,17 @@ follow the original single-player calculations. The build generates the
 8,192 fine angles and 2,049 slope samples used for wall slides. Each forward
 and sideways impulse rounds independently before friction. Collision checks use square footprints and trace the three leading
 corners to slide along angled walls. Wall contact and the remaining slide use 16.16 coordinates. Sector lookup,
-trigger tests and object positions still use rounded map coordinates. Pickups are within 36 units on both
-axes and between 8 units below and 56 units above the player's feet.
+trigger tests and many object positions still use rounded map coordinates.
+Player contact uses the fractional player position. A pickup must be
+within 36 units on both axes and between 8 units below and 56 units above
+the player's feet. Ground monsters check steps, drops and headroom across
+their width. Flying monsters can float over drops and adjust altitude
+toward a target.
 
 The emulator captures relative mouse motion during play while its window
 has focus. At the default Mouse Sensitivity of 5, a full turn takes 2,048
-horizontal counts. Adjust it under **Options**. Maximize before entering play
+horizontal counts. Adjust it under **Options**. Forward and strafe track
+double-clicks separately in game ticks, with a 20-tick timeout. Maximize before entering play
 or press Esc to release the pointer. The picture, menus and status bar scale
 together to fit the window at the original 320 by 200 pixel ratio.
 
@@ -224,7 +231,8 @@ Enter. In the viewer use K to save
 and L to restore, including after death or changing maps. A save keeps
 the player, inventory, remaining power-up time, actors, pickups,
 switches, moving sectors, map exploration, secrets and enemy projectiles
-in flight. Version 11 keeps the randomized initial animation phases.
+in flight. Version 13 adds flying monster height and climb state.
+Version 12 added monster recoil. Version 11 keeps the randomized initial animation phases.
 Version 10 preserves eye height and recovery speed during a stair
 step or a hard landing. Version 9 also stores active monsters in decision order, with
 their targets, remaining delays, movement and attack states. Saving
@@ -729,6 +737,10 @@ fresh disk and fires via Ctrl and the mouse. A guest replay walks E1M1
 in movement ticks and saves at the exit switch. The desktop test resumes
 that save, uses the switch, checks the results, quits, relaunches from
 Applications and continues to E1M2.
+
+The `--live` check includes an uninterrupted Hurt Me Plenty run from
+E1M1 to the start of E1M4. The guest steers with movement, turn, fire and
+use commands. Enemies remain active and inventory carries between levels.
 
 The `--starts` check exercises the opening of all 36 levels on each
 placement mask in the player controller. It renders each start, fires the
