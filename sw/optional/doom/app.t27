@@ -100,6 +100,11 @@ func resume_game() {
 }
 
 func enter_play() {
+    resume_level()
+    bring_up(clock_start)
+}
+
+func resume_level() {
     demo_active = 0 finale_active = 0 in_level = 1 menu_page = 0 title_ready = 0
     frozen = 0 textured = 1 view_mode = 3
     message_due = 0 clock_start = ticks()
@@ -193,7 +198,7 @@ func slot_action(loading) {
     if loading {
         if persistent && open_slot() != 1 { controls_note = "BAD SAVEGAME" return }
         if saved_map < 0 { return }
-        load_checkpoint() enter_play()
+        load_checkpoint() resume_level()
         clock_start = clock_start - saved_elapsed
     } else {
         resume_game() save_checkpoint()

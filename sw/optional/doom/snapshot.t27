@@ -321,16 +321,29 @@ func snapshot_flight() {
 // the clock from the remaining delay and cumulative attack tics.
 func snapshot_hand() {
     if restoring && saved_actors == 0 { return }
-    weapon_stage = snapshot_value(weapon_stage)
+    // Negative stage codes reserve 1..15 for lowering and 16..30 for
+    // raising. The normal attack stages are always nonnegative.
+    var stage = weapon_stage
+    if hand_step > 0 { stage = 0 - hand_step }
+    if hand_step < 0 { stage = hand_step - 15 }
+    stage = snapshot_value(stage)
+    if restoring {
+        if stage >= 0 { weapon_stage = stage }
+        else if stage >= -15 { hand_step = 0 - stage }
+        else { hand_step = stage + 15 }
+    }
     attack_tics = snapshot_value(attack_tics)
     let remaining = snapshot_value(clipped(weapon_due - ticks(), 0, 572))
     pending_weapon = snapshot_value(pending_weapon)
     inaccurate = snapshot_value(inaccurate)
     plasma_flash = snapshot_value(plasma_flash)
     burst_flash = snapshot_value(burst_flash)
-    if restoring && weapon_stage {
+    if restoring && (weapon_stage || hand_step) {
         weapon_due = ticks() + remaining
-        attack_clock = weapon_due - divide(attack_tics * 1000 + 34, 35)
+        var count = attack_tics
+        if hand_step > 0 { count = hand_step }
+        if hand_step < 0 { count = 16 + hand_step }
+        attack_clock = weapon_due - divide(count * 1000 + 34, 35)
     }
 }
 

@@ -12,7 +12,7 @@ func reset_level_state() {
     reset_feedback()
     round_count = 0 round_due = 0
     fog_count = 0 fog_due = 0
-    pending_weapon = 0
+    pending_weapon = 0 hand_step = 0
     clear_barrels() clear_deaths()
     reset_enemies()
     bolt_count = 0 bolt_due = 0

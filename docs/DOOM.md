@@ -226,7 +226,9 @@ as `doom E1M1` keeps the checkpoint in memory for that session only.
 
 You start with fists, a pistol and 50 bullets. Walk over a weapon to
 collect and equip it. Use Ctrl or the left mouse button to attack. A weapon
-change requested during an attack takes effect after the firing sequence. The developer
+change requested during an attack takes effect after the firing sequence.
+Weapons lower and rise six pixels per tic, with firing disabled during
+the change. Saves retain the transition and queued weapon. The developer
 viewer uses J for individual attacks and F to freeze enemies and floor
 damage while leaving movement, pickups and weapon controls available.
 

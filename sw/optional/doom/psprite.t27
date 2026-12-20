@@ -26,16 +26,49 @@ func fallback_weapon() -> word {
     return 1
 }
 
+// A_Lower and A_Raise move six pixels on each tic, between y=32 and
+// y=128. Positive steps lower the old weapon, negative steps raise it.
+var hand_step = 0
+
+func bring_up(stamp) {
+    hand_step = -15
+    attack_clock = stamp
+    weapon_due = stamp + 29
+    if equipped == 8 { sound("DSSAWUP") }
+}
+
 func request_weapon(choice) {
     pending_weapon = choice
-    if weapon_stage == 0 { equip_pending() }
+    if weapon_stage == 0 && hand_step == 0 { equip_pending() }
 }
 
 func equip_pending() {
-    if pending_weapon {
-        equipped = pending_weapon pending_weapon = 0
-        ammo_changed = 1
+    if pending_weapon == 0 || pending_weapon == equipped {
+        pending_weapon = 0
+        return
     }
+    hand_step = 1
+    attack_clock = ticks()
+    weapon_due = attack_clock + 29
+}
+
+func move_hand(stamp) -> word {
+    if stamp < weapon_due { return 0 }
+    while hand_step && stamp >= weapon_due {
+        hand_step = hand_step + 1
+        if hand_step == 16 {
+            equipped = pending_weapon pending_weapon = 0 ammo_changed = 1
+            bring_up(weapon_due)
+        } else if hand_step == 0 {
+            weapon_due = 0
+            if pending_weapon { equip_pending() }
+        } else {
+            var count = hand_step
+            if count < 0 { count = 16 + count }
+            weapon_due = attack_clock + divide(count * 1000 + 34, 35)
+        }
+    }
+    return 1
 }
 
 func melee_attack() {

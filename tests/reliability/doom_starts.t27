@@ -5,6 +5,7 @@ func encounter_start(which, skill) {
     begin_episode()
     if enemies_enabled() == 0 || skill_mask != skill || current_map != which { fail("live start") }
     draw_preview() acquire_enemies()
+    while hand_step { advance_weapon(weapon_due) }
     if game_input(KEY_CONTROL, 0, 0) != 2 { fail("pistol start") }
     game_input(KEY_CONTROL, 0, -1)
     while weapon_stage { advance_weapon(weapon_due) }

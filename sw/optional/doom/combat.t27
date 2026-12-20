@@ -443,7 +443,7 @@ func shotgun_blast() {
 }
 
 func fire_weapon() -> word {
-    if health <= 0 || weapon_stage { return 0 }
+    if health <= 0 || weapon_stage || hand_step { return 0 }
     hurt = 0
     show_inventory = 1
     if game_mode { return begin_attack() }
@@ -470,6 +470,7 @@ func fire_weapon() -> word {
 }
 
 func advance_weapon(stamp) -> word {
+    if hand_step { return move_hand(stamp) }
     if weapon_stage == 0 || stamp < weapon_due { return 0 }
     if game_mode { weapon_stage = weapon_stage + 1 hand_state() return 1 }
     if heavy_weapon() { return advance_projectile() }
@@ -510,7 +511,8 @@ func weapon_patch(which, name) {
     // for every weapon. The 168-line view is already cropped at y=16.
     if game_mode {
         left = left + 1
-        if weapon_stage == 0 { left = left + hand_x offset = offset + hand_y }
+        if hand_step { offset = offset + magnitude(hand_step) * 6 }
+        else if weapon_stage == 0 { left = left + hand_x offset = offset + hand_y }
     } else if equipped == 4 || equipped == 5 || equipped == 7 { offset = 0 }
     let top = (offset - sprite_top[slot]) * 2
     let height = sprite_height[slot]

@@ -134,7 +134,7 @@ func main() {
         if round_count { delay = clipped(round_due - ticks(), 1, delay) }
         if death_due { delay = clipped(death_due - ticks(), 1, delay) }
         if barrel_due { delay = clipped(barrel_due - ticks(), 1, delay) }
-        if weapon_stage && live_view() { delay = clipped(weapon_due - ticks(), 1, delay) }
+        if (weapon_stage || hand_step) && live_view() { delay = clipped(weapon_due - ticks(), 1, delay) }
         if flash_due { delay = clipped(flash_due - ticks(), 1, delay) }
         if power_due { delay = clipped(power_due - ticks(), 1, delay) }
         if hazard_due { delay = clipped(hazard_due - ticks(), 1, delay) }
@@ -218,9 +218,10 @@ func main() {
         if door_due && advance_doors(stamp, 0) { changed = 1 }
         if floor_due && advance_floors(stamp) { changed = 1 }
         var weapon_change = fired
+        let switching = hand_step
         if fired == 0 && live_view() { weapon_change = advance_weapon(stamp) }
-        if (firing || mouse_fire) && weapon_change && weapon_stage == 0 && health > 0 {
-            refiring = 1
+        if (firing || mouse_fire) && weapon_change && weapon_stage == 0 && hand_step == 0 && health > 0 {
+            refiring = switching == 0
             if dispatch_key(106) == 2 { fired = 1 }
             refiring = 0
         }

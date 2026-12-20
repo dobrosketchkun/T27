@@ -96,8 +96,10 @@ func main() {
     if menu_page || skill_mask != 2 || enemies_enabled() == 0 || same_line(level_name, "E1M1") == 0 {
         fail("new game")
     }
+    while hand_step { advance_weapon(weapon_due) }
     hangar_barrel()
     begin_episode()
+    while hand_step { advance_weapon(weapon_due) }
     seen_edge[0] = 0 edge_flags[0] = 0
     if map_colour(0) != -1 || give_item(2026) == 0 || map_colour(0) != 0 { fail("map reveal") }
     edge_flags[0] = 128
