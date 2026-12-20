@@ -233,8 +233,7 @@ func wall(x, top, bottom, part, distance, ink) {
     let height = part_height[part]
     let tex = cache_pixels[slot] + modulo(along, part_width[part]) * height * 3
     let anchor = part_anchor[part]
-    var shade = 0
-    if game_mode || powers[GOGGLES] == 0 { shade = clipped((255 - segment_light) / 8 + distance / 84, 0, 31) }
+    let shade = scale_shade(segment_light, segment_bias, distance)
     wall_light = shade_table + shade * 768
     var v = (anchor - eye + vertical_offset) * 320 + (top - 200) * distance
     var out = canvas + (top * VIEW_W + x * 2) * 3

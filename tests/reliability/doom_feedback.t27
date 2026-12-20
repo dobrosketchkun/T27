@@ -13,6 +13,14 @@ func check_colour(row) {
 func main() {
     open_wad() index_maps() load_palette() prepare_textures()
     game_mode = 1 begin_episode()
+    if scale_shade(160, 0, 160) != 12 || scale_shade(160, -1, 160) != 16 ||
+       scale_shade(160, 1, 160) != 8 || scale_shade(128, 0, 16) != 5 ||
+       scale_shade(0, 0, 4096) != 31 { fail("wall lighting") }
+    weapon_stage = 2 start_surfaces(ticks())
+    if extra_light != 1 || scale_shade(160, 0, 160) != 8 { fail("pistol light") }
+    equipped = 3 weapon_stage = 3
+    if gun_light() != 2 { fail("shotgun light") }
+    weapon_stage = 0 equipped = 2 start_surfaces(ticks())
     init_sky_angles()
     var col = 0 var sum = 0
     while col < 320 {
@@ -22,6 +30,15 @@ func main() {
     if sky_angles[0] != 128 || sky_angles[160] || sky_angles[319] != -128 ||
        sum != -2384445 { fail("sky view angles") }
     canvas = alloc(VIEW_W * VIEW_H * 3)
+    let tile = alloc(4096 * 3)
+    clear_patch(tile, 4096, 42)
+    var d = 1
+    while d < 2100 {
+        flat_span(canvas, 1, 1, tile, d, 84)
+        let grade = clipped(20 - divide(80, 1 + divide(d, 16)), 0, 31)
+        if @canvas != @(shade_table + grade * 768 + 126) { fail("plane light") }
+        d = d + 1
+    }
     sky_band(160, 0, 400)
     if sky_slot < 0 || sky_height != 128 || sky_width != 256 { fail("sky patch") }
     var row = 0

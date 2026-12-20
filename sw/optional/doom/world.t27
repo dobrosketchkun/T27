@@ -82,7 +82,46 @@ func scene_light(i) -> word {
     return frame_light[i]
 }
 
+// The independent weapon flash changes the light of the world, but not
+// the sky or status bar. Pistol and shotgun flashes span two poses.
+var extra_light = 0
+func gun_light() -> word {
+    let s = weapon_stage
+    if s == 0 || fixed_light { return 0 }
+    if equipped == 2 { return s == 2 || s == 3 }
+    if equipped == 3 || equipped == 7 {
+        if s == 2 || (s == 3 && equipped == 7) { return 1 }
+        if (s == 3 && equipped == 3) || (s == 4 && equipped == 7) { return 2 }
+    }
+    if equipped == 4 && burst_flash { return s }
+    if equipped == 5 && s <= 5 { return 1 + (s >= 3) }
+    if equipped == 6 { return s == 1 }
+    return 0
+}
+
+// R_ExecuteSetViewSize uses 16 light bands and 48 projected scales.
+func start_map(brightness, bias) -> word {
+    return 4 * (15 - clipped(divide(brightness, 16) + extra_light + bias, 0, 15))
+}
+
+func scale_shade(brightness, bias, distance) -> word {
+    if game_mode == 0 {
+        if powers[GOGGLES] { return 0 }
+        return clipped((255 - brightness) / 8 + distance / 84, 0, 31)
+    }
+    let scale = clipped(divide(2560, distance), 0, 47)
+    return clipped(start_map(brightness, bias) - divide(scale, 2), 0, 31)
+}
+
+func wall_bias(i) -> word {
+    let a = seg_a[i] let b = seg_b[i]
+    if vy[a] == vy[b] { return -1 }
+    if vx[a] == vx[b] { return 1 }
+    return 0
+}
+
 func start_surfaces(stamp) {
+    if game_mode { extra_light = gun_light() }
     world_tic = divide(stamp - clock_start, FRAME_MS)
     world_frame = world_frame + 1
     surface_visible = 0 surface_due = 0

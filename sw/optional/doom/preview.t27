@@ -87,6 +87,7 @@ func clipped(y, low, high) -> word {
 }
 
 var segment_light = 0
+var segment_bias = 0
 
 func column(x, distance, front, back, shade) {
     let begin = clip_top[x]
@@ -173,6 +174,7 @@ func project_segment(i) {
     while x < end && clip_top[x] >= clip_bottom[x] { x = x + 1 }
     if x >= end { return }
     segment_light = scene_light(front)
+    if game_mode && has_wall { segment_bias = wall_bias(i) }
     var offset = seg_offset[i]
     if game_mode {
         seen_edge[seg_edge[i]] = 1

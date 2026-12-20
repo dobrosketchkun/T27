@@ -106,7 +106,8 @@ func plane(x, top, bottom, sector, upper, ink) {
     if upper { height = ceiling_z[sector] }
     let numerator = (eye - height) * 640
     var base_light = (255 - segment_light) / 8
-    // The raster loop adds distance / 84 and clamps to [0, 31].
+    // Live spans use the upper range for the original distance table.
+    if game_mode { base_light = 64 + start_map(segment_light, 0) }
     if game_mode == 0 && powers[GOGGLES] { base_light = -4096 }
     let out = canvas + (top * VIEW_W + x * 2) * 3
     // Sample pixel centres. An odd denominator never vanishes at the horizon.

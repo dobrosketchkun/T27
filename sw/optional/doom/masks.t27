@@ -63,8 +63,7 @@ func mask_span(x, n, low, high) {
     if top > low { low = top }
     if top + size < high { high = top + size }
     if high <= low { return }
-    var shade = 0
-    if game_mode || powers[GOGGLES] == 0 { shade = clipped((255 - scene_light(seg_front[i])) / 8 + z / 84, 0, 31) }
+    let shade = scale_shade(scene_light(seg_front[i]), wall_bias(i), z)
     let old = sprite_light
     sprite_light = shade_table + shade * 768
     let column = cache_pixels[mask_slot] + modulo(mask_u[n], mask_width) * mask_height * 3

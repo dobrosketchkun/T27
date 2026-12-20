@@ -49,8 +49,31 @@ flat_read:
         shfi s2, s2, 1
         add s2, s2, a3
         ldw s2, s2, 0
+        addi s3, a5, -64
+        br3 s3, flat_preview, flat_live, flat_live
+flat_live:
+        ; zlight: subtract floor(80 / (1 + floor(distance / 16))).
+        ; Bias the balanced divisions to truncate positive values.
+        br3 s0, flat_nearest, flat_nearest, flat_depth
+flat_nearest:
+        li s0, 0
+        j flat_colour
+flat_depth:
+        add s0, s0, s0
+        addi s0, s0, -15
+        li t7, 32
+        div s0, s0, t7
+        addi s0, s0, 1
+        li t7, 161
+        sub t7, t7, s0
+        add s0, s0, s0
+        div s0, t7, s0
+        sub s0, s3, s0
+        j flat_clamp
+flat_preview:
         div s0, s0, t7
         add s0, s0, a5
+flat_clamp:
         br3 s0, flat_dark_min, flat_colour, flat_limit
 flat_dark_min:
         li s0, 0

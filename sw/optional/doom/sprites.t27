@@ -92,7 +92,7 @@ func draw_patch_at(thing, side, z, entry) {
         let kind = thing_kind[thing]
         anchor = floor_z[sector]
         if (kind >= 49 && kind <= 53) || (kind >= 59 && kind <= 63) { anchor = ceiling_z[sector] - height }
-        if game_mode || powers[GOGGLES] == 0 { shade = clipped((255 - scene_light(sector)) / 8 + z / 84, 0, 31) }
+        shade = scale_shade(scene_light(sector), 0, z)
         if barrel_frame[thing] || (kind == 3006 && death_frame[thing] && death_frame[thing] < 9) { shade = 0 }
         cycling = monster_hp[thing] >= 0 && frame_count(kind) > 1
     }
