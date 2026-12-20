@@ -573,6 +573,14 @@ FLESH = {
         "12w2d2w2dw2d2w2d17w2a6w2a8wg4d8w4dw4aw 8w.w8w2a2w2a3w4a5w4dw4a4w4d2ws4d[6]160j"
         ".4a17w4d2w2a3w2a7w2a5w2d "
     ),
+    # Take the west pad for red and use the recessed switch to raise the exit bridge.
+    "E4M7": (
+        "9w2aw2d2w2a4w2a7w2d3w4a2w2a9w2aw2dw2w.7w[3]j13w.3w4dg4d5w2aw2a4w2a10w2d3w2a4w"
+        "2a10w9w2aw2d2w2dw2d10w2a4w2a8w2dw2a .18wj4a2w4d2w2a11w2a28w2a3w2a5w2d2w2a .4w"
+        "4a2djaawj 5w.2dj2a5wj3w .2dj2a2w .4dw4a8j[2]48j3w .2aw2a2w4d4w2d3w2ag15w4a12w"
+        "4a "
+    ),
+    "E4M8": FINALES["E4M8"],
 }
 
 
@@ -798,7 +806,7 @@ def main():
     parser.add_argument("--weapons", action="store_true", help="test drops and weapon selection on E2M5")
     parser.add_argument("--teleport", action="store_true", help="compare E2M1 teleport with its destination")
     parser.add_argument("--render-bench", action="store_true", help="measure 36 Episode 1 first-person views")
-    parser.add_argument("--flesh", action="store_true", help="play the episode four opening and secret map on the headless guest")
+    parser.add_argument("--flesh", action="store_true", help="play all nine episode four maps on the headless guest")
     parser.add_argument("--inferno", action="store_true", help="play all nine episode three maps on the headless guest")
     parser.add_argument("--shores", action="store_true", help="play all nine episode two maps on the headless guest")
     parser.add_argument("--finales", action="store_true", help="play E2M8, E3M8 and E4M8 on the headless guest")
