@@ -331,7 +331,7 @@ def check_anomaly(rom, disk, palette):
 def run_fixture(rom, disk, label, extra=()):
     from doom_motion import compile_fixture
 
-    if label in ("campaign", "finales", "shores", "inferno"):
+    if label in ("campaign", "finales", "shores", "inferno", "flesh"):
         replay = Path(__file__).with_name("doom_replay.t27").read_text()
         extra = [*extra, ("replay.t27", replay)]
     program = compile_fixture(Path(__file__).with_name(f"doom_{label}.t27"), extra)
@@ -519,6 +519,30 @@ INFERNO = {
 }
 
 
+FLESH = {
+    # Cross the lift gap in both directions for the keys.
+    "E4M1": (
+        "7w2a9w2d11w2dw2d12j10w .10s2as2a11s2a9s2d2aw2d2w2d7w2d[3]6j12w4d7w4a5w4a16wj6w"
+        "2j15wdja4w4a6w6s4d14s4aw d3ja3w.g9w2a2w2aw2dw2d6w2d4w2d3w4a g2a5w2a2w4d2ww5a ."
+        "5d5w4d4w4j4w4a2j4w13s8a4a2w4dg4d6w4a10w4a3w4d12w4d8w2a4w2a9w2a7w2a5w4d 7w4aw4d"
+        "w"
+    ),
+    # Visit both skull switches, telefrag the boss and race the lift to the secret exit.
+    "E4M2": (
+        "3w4a3j4w4d7wg4d2w 2s8a[3]jg4aw5dga2w4dw4d2w4aj5w[6]40j2w8s5dga4a2w4a4w4a2w4d8w"
+        "4d23w[3]2j13ww4d3j4w4a7wg4a2w 2s4dj4wgd2ja7wd2ja2w4d5w4aw3dg5wd6w4d4wa3ja2wd2w"
+        "d2w2d3w2aw2a2w4d5w2d3j2w4a4w2aw2d3w2a2w2a3w2d4w2d3w2d5w4j4wa2ja2wd[6]40j6waw7s"
+        "w4a4w4d7wg[3]j4wgaj2waj4wj3w2d2w .2w4d5w2aw2d5w2aw2a6w.6s2ds2d5s2as2d5s4a2s6dg"
+        "j2w2d4w4a4w 3w4d20w4d11w4a11w4d3w4a3w "
+    ),
+    # Run onto the yellow skull walkway and take the centre teleport.
+    "E4M9": (
+        "2aw2a2w2aw2a9w4d18w4aw8ag15w15s8ag4a7w4d2w .24w6a14w2a3w4dw2d2w2d9w2w4a4w4a2w "
+        ".7w2a4w2a3jw4dw "
+    ),
+}
+
+
 def expand_route(route):
     route = re.sub(r"(\d+)([wasdj])", lambda m: m[2] * int(m[1]), route)
     return re.sub(r"\[([1-7])\]", r"\1", route)
@@ -528,7 +552,7 @@ def check_routes(rom, disk, label, routes):
     source = []
     for name, path in routes.items():
         route = expand_route(path)
-        assert re.fullmatch(r"[wasdj1-7. ]+", route)
+        assert re.fullmatch(r"[wasdjg1-7. ]+", route)
         source.append(f'func path_{name}() -> word {{ return "{route}" }}')
     run_fixture(rom, disk, label, [("routes.t27", "\n".join(source))])
 
@@ -740,6 +764,7 @@ def main():
     parser.add_argument("--weapons", action="store_true", help="test drops and weapon selection on E2M5")
     parser.add_argument("--teleport", action="store_true", help="compare E2M1 teleport with its destination")
     parser.add_argument("--render-bench", action="store_true", help="measure 36 Episode 1 first-person views")
+    parser.add_argument("--flesh", action="store_true", help="play the episode four opening and secret map on the headless guest")
     parser.add_argument("--inferno", action="store_true", help="play all nine episode three maps on the headless guest")
     parser.add_argument("--shores", action="store_true", help="play all nine episode two maps on the headless guest")
     parser.add_argument("--finales", action="store_true", help="play E2M8, E3M8 and E4M8 on the headless guest")
@@ -779,6 +804,8 @@ def main():
         benchmark_views(rom, disk)
     if args.finales:
         check_routes(rom, disk, "finales", FINALES)
+    if args.flesh:
+        check_routes(rom, disk, "flesh", FLESH)
     if args.inferno:
         check_routes(rom, disk, "inferno", INFERNO)
     if args.shores:

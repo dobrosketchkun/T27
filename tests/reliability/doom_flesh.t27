@@ -1,0 +1,15 @@
+func flesh(fresh) {
+    play_map("E4M1", path_E4M1(), "E4M2", fresh)
+    play_map("E4M2", path_E4M2(), "E4M9", fresh)
+    play_map("E4M9", path_E4M9(), "E4M3", fresh)
+}
+
+func main() {
+    open_wad() index_maps() load_palette()
+    flesh(1)
+    pistol_start("E4M1")
+    flesh(0)
+    close(wad_fd)
+    puts("flesh passed\n")
+    exit(0)
+}
