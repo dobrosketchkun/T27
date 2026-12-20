@@ -1,0 +1,137 @@
+// Navigate using only run, turn, strafe, attack and use. No camera,
+// inventory, monster or map edits. Each input runs a complete 35 Hz tic.
+var played_tics = 0
+func step_cmd(forward, side, angle, buttons) {
+    let turn = modulo(angle - heading * 64 - fine_angle + 512, 1024) - 512
+    held_mods = 1
+    held_keys[0] = forward > 0 held_keys[KEY_UP - KEY_DOWN] = forward < 0
+    held_keys[4] = side < 0 held_keys[5] = side > 0
+    record_turn = clipped(turn / 4, -5, 5) * 4
+    record_held = buttons == 1 record_use = buttons == 2
+    begin_frame()
+    command_tic()
+    played_tics = played_tics + 1
+    if health <= 0 {
+        puts(level_name) space() putnum(played_tics) space() putnum(camera_x) space() putnum(camera_y)
+        fail("route death")
+    }
+}
+
+// Correct for five tics of momentum when steering around corners.
+// Waypoints are approximate. Move on if the player is sliding along a wall.
+func go(x, y, angle, buttons) {
+    var j = 0
+    while j < 115 && menu_page == 0 {
+        let dx = x - camera_x let dy = y - camera_y
+        if magnitude(dx) < 20 && magnitude(dy) < 20 { break }
+        let a = heading * 64 + fine_angle
+        let ex = dx - velocity_x * 5 / 65536 let ey = dy - velocity_y * 5 / 65536
+        let f = ex * bob_axis(a) + ey * bob_axis(a - 256)
+        let s = ex * bob_axis(a - 256) - ey * bob_axis(a)
+        var forward = 0 var side = 0
+        if f > 8192 { forward = 50 }
+        if f < -8192 { forward = -50 }
+        if s > 8192 { side = 40 }
+        if s < -8192 { side = -40 }
+        step_cmd(forward, side, angle, buttons)
+        j = j + 1
+    }
+}
+
+func press_door(angle) {
+    var wait = 0
+    while wait < 10 { step_cmd(0, 0, angle, 0) wait = wait + 1 }
+    step_cmd(0, 0, angle, 2)
+    var j = 0
+    while j < 25 && menu_page == 0 { step_cmd(0, 0, angle, 0) j = j + 1 }
+}
+
+func continue_to(map) {
+    if menu_page != LEVEL_MENU || same_line(level_name, map) == 0 { fail("route exit") }
+    let hp = health let bullets = ammo[0]
+    menu_key(32) menu_key(32) menu_key(32)
+    pointer_mode(1)
+    if menu_page || health != hp || ammo[0] != bullets || enemies_enabled() == 0 { fail("route carry") }
+    puts(level_name) space() putnum(played_tics) space() putnum(health) newline()
+}
+
+func main() {
+    open_wad() index_maps() load_palette() prepare_textures()
+    game_mode = 1 canvas = alloc(VIEW_W * VIEW_H * 3)
+    interactive = 1 warp_game(1, 1, 3)
+    go(1056, -2957, 256, 0)
+    go(1280, -2957, 256, 0)
+    go(1280, -2536, 256, 0)
+    go(1481, -2536, 0, 0)
+    press_door(0)
+    go(2031, -2536, 0, 0)
+    go(2031, -2640, 0, 0)
+    go(2608, -2640, 0, 0)
+    go(2731, -2768, 0, 0)
+    go(2982, -2768, 0, 0)
+    go(2982, -3993, 768, 0)
+    press_door(768)
+    go(2982, -4217, 768, 0)
+    go(3082, -4217, 768, 0)
+    go(3082, -4496, 768, 0)
+    go(3016, -4496, 768, 0)
+    go(3016, -4595, 768, 0)
+    press_door(768)
+    go(3016, -4762, 768, 0)
+    go(2950, -4762, 512, 0)
+    press_door(512)
+    continue_to("E1M2")
+    // East for the red key, back west to the locked door.
+    go(-32, -48, 256, 0)
+    go(800, -48, 0, 0)
+    press_door(0)
+    go(960, -48, 0, 0)
+    go(960, -80, 0, 0)
+    go(1120, -80, 0, 0)
+    go(1120, -144, 0, 0)
+    go(1440, -144, 0, 0)
+    go(1440, 368, 256, 0)
+    go(1152, 368, 512, 0)
+    go(1440, 368, 0, 0)
+    go(1440, -144, 768, 0)
+    go(1120, -144, 512, 0)
+    go(1120, -80, 512, 0)
+    go(960, -80, 512, 0)
+    go(960, -48, 512, 0)
+    go(-384, -48, 512, 0)
+    go(-384, 368, 256, 0)
+    go(-672, 368, 512, 0)
+    press_door(512)
+    go(-992, 368, 512, 0)
+    go(-992, 528, 256, 0)
+    go(-1728, 528, 512, 0)
+    go(-1728, 976, 256, 0)
+    go(-1536, 976, 0, 0)
+    // Shoot through the ambush, take the northern passage and medikit.
+    go(-1536, 1840, 256, 1)
+    go(-1536, 2064, 256, 1)
+    press_door(256)
+    go(-1408, 2064, 0, 0)
+    go(-1408, 2096, 0, 0)
+    go(-1376, 2096, 0, 0)
+    go(-1376, 2128, 0, 0)
+    go(-1344, 2128, 0, 0)
+    go(-1344, 2256, 256, 0)
+    go(-1248, 2256, 0, 0)
+    go(-1248, 2224, 0, 0)
+    go(-928, 2224, 0, 0)
+    go(-928, 2256, 0, 0)
+    go(-736, 2256, 0, 0)
+    go(-736, 2320, 0, 0)
+    go(-672, 2320, 0, 0)
+    press_door(0)
+    go(-576, 2432, 0, 1)
+    go(-352, 2432, 0, 1)
+    go(-288, 2320, 768, 1)
+    go(-288, 2320, 0, 0)
+    press_door(0)
+    continue_to("E1M3")
+    close(wad_fd)
+    puts("journey passed\n")
+    exit(0)
+}

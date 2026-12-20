@@ -1139,6 +1139,7 @@ def main():
         if args.weapons:
             check_weapons(rom, disk, palette, raw)
         if args.live:
+            run_fixture(rom, disk, "journey")
             check_live(rom, disk, palette)
         if args.enemies:
             check_enemies(rom, disk, palette)
