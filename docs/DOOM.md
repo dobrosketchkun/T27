@@ -744,7 +744,8 @@ Applications and continues to E1M2.
 The `--live` check includes an uninterrupted Hurt Me Plenty run from
 E1M1 through the yellow door to the west lift in E1M5. The guest checks
 for the key before using the door and verifies that the player crosses
-alive. It steers with movement, turn, fire and
+alive. It then circles the pit and checks that the east passage switch
+activates. It steers with movement, turn, fire and
 use commands. Enemies remain active and inventory carries between levels.
 
 The `--starts` check exercises the opening of all 36 levels on each

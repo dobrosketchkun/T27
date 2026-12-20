@@ -357,10 +357,11 @@ func main() {
     go(128, 352, 640, 1)
     go(128, 160, 768, 1)
     go(80, 112, 640, 1)
+    ambush = 0
+    while ambush < 50 { step_cmd(0, 0, 384, 1) ambush = ambush + 1 }
     go(-112, 304, 384, 1)
     press_door(256)
     go(-112, 368, 256, 1)
-    go(-256, 800, 384, 1)
     go(-496, 752, 384, 1)
     go(-496, 784, 256, 1)
     go(-624, 826, 512, 0)
@@ -369,6 +370,17 @@ func main() {
     go(-912, 784, 512, 1)
     if camera_x >= -704 || menu_page || health <= 0 { fail("yellow door") }
     puts("west lift ") putnum(played_tics) space() putnum(health) newline()
+    // Circle the pit and open the east passage from its far side.
+    if edge_action[189] != 103 { fail("lab switch before use") }
+    go(-912, 720, 768, 1)
+    go(-1176, 456, 640, 1)
+    go(-1560, 456, 512, 1)
+    go(-1656, 552, 384, 1)
+    go(-1368, 840, 128, 1)
+    go(-1112, 832, 0, 0)
+    press_door(0)
+    if edge_action[189] || menu_page || health <= 0 { fail("lab switch") }
+    puts("lab switch ") putnum(played_tics) space() putnum(health) newline()
     close(wad_fd)
     puts("journey passed\n")
     exit(0)
