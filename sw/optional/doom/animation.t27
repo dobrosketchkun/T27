@@ -89,7 +89,7 @@ func idle_pose(k, tic) -> word {
 
 func bright_pose(i, k, frame) -> word {
     if k == 3006 { return monster_hp[i] > 0 || (death_frame[i] && death_frame[i] < 9) }
-    if k == 7 { return alerted[i] && enemy_state[i] && monster_hp[i] > 0 }
+    if k == 7 { return alerted[i] && enemy_state[i] && enemy_pose[i] != 8 && monster_hp[i] > 0 }
     if k == 9 { return frame == 5 }
     if k == 3005 { return frame == 3 }
     if k == 2045 { return frame == 0 }

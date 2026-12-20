@@ -133,6 +133,23 @@ func actor_start(i) {
     if difficulty == 4 { reaction[i] = 0 }
 }
 
+// Reserve the two highest saved state values for the transitions
+// before A_Pain and the cacodemon's additional recovery frame.
+const PAIN_SOUND = 65535
+const PAIN_RECOVERY = 65534
+
+func pain_duration(kind) -> word {
+    if kind == 3001 || kind == 3003 { return 2 }
+    if kind == 3002 || kind == 58 { return 2 - fast_enemies() }
+    if kind == 16 { return 10 }
+    return 3
+}
+
+func monster_pain_sound(i, kind) {
+    if kind == 3004 || kind == 9 || kind == 3001 { actor_sound(i, "DSPOPAIN") }
+    else { actor_sound(i, "DSDMPAIN") }
+}
+
 func actor_hurt(i) {
     if game_mode == 0 { return }
     // P_DamageMobj still draws for a surviving barrel (painchance 0).
@@ -147,22 +164,17 @@ func actor_hurt(i) {
     if kind == 16 { chance = 20 }
     if kind == 7 { chance = 40 }
     if kind == 3006 { chance = 256 }
-    if play_random() >= chance || (kind == 3006 && enemy_state[i] > 2) { return }
+    if play_random() >= chance || (kind == 3006 && enemy_state[i] > 2 && enemy_state[i] < PAIN_RECOVERY) { return }
     var n = 0
     while n < alert_count && alert_id[n] != i { n = n + 1 }
     if n == alert_count { return }
-    var duration = 6
     enemy_pose[i] = 6
-    if kind == 3001 || kind == 3002 || kind == 58 || kind == 3003 { duration = 4 enemy_pose[i] = 7 }
-    if fast_enemies() && (kind == 3002 || kind == 58) { duration = 2 }
-    if kind == 3005 { duration = 12 enemy_pose[i] = 4 }
-    if kind == 3006 { enemy_pose[i] = 4 }
-    if kind == 16 { duration = 10 }
+    if kind == 3001 || kind == 3002 || kind == 58 || kind == 3003 { enemy_pose[i] = 7 }
+    if kind == 3005 || kind == 3006 { enemy_pose[i] = 4 }
     if kind == 7 { enemy_pose[i] = 8 }
-    if kind == 3004 || kind == 9 || kind == 3001 { actor_sound(i, "DSPOPAIN") }
-    else { actor_sound(i, "DSDMPAIN") }
-    enemy_pain[i] = 1 aiming[n] = 0 enemy_state[i] = 0
-    actor_delay(n, duration * 1000 / 35)
+    enemy_pain[i] = 1 aiming[n] = 0 enemy_state[i] = PAIN_SOUND
+    if kind == 16 { enemy_state[i] = 0 monster_pain_sound(i, kind) }
+    actor_delay(n, pain_duration(kind) * 1000 / 35)
     update_warning()
 }
 
@@ -260,6 +272,16 @@ func wants_missile(i, kind, dist) -> word {
 func actor_think(slot, i, sight) -> word {
     let kind = thing_kind[i]
     let dist = approx_distance(opponent_x(i) - thing_x[i], opponent_y(i) - thing_y[i])
+    if enemy_state[i] == PAIN_SOUND {
+        monster_pain_sound(i, kind)
+        enemy_state[i] = 0
+        if kind == 3005 { enemy_state[i] = PAIN_RECOVERY }
+        return pain_duration(kind)
+    }
+    if enemy_state[i] == PAIN_RECOVERY {
+        enemy_pose[i] = 5 enemy_state[i] = 0
+        return 6
+    }
     if enemy_state[i] {
         let wait = actor_attack(slot, i, kind)
         if wait { return wait }
