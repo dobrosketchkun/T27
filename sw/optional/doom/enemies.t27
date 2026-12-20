@@ -8,6 +8,7 @@ var alert_wait[MAX_ALERT]
 var aiming[MAX_ALERT]
 var attacker = -1
 var enemy_due = 0
+var enemy_base = 0
 var hurt = 0
 var projected[8192]
 var moved_enemy = 0
@@ -35,6 +36,16 @@ func distance_squared(i) -> word {
     return dx * dx + dy * dy
 }
 
+// Adding an alert or interrupting an attack must not restart everyone
+// else's countdown. Deadlines share the previous decision as their base.
+func actor_delay(slot, delay) {
+    if enemy_due {
+        let now = ticks()
+        alert_wait[slot] = delay + clipped(now - enemy_base, 0, 640)
+        enemy_due = enemy_base + alert_wait[first_enemy()]
+    } else { alert_wait[slot] = delay }
+}
+
 func alert_monster(i) {
     if thing_kind[i] == 2035 || alert_count >= MAX_ALERT || monster_hp[i] <= 0 || alerted[i] { return }
     if game_mode == 0 && (alert_count >= 4 || distance_squared(i) > 768 * 768) { return }
@@ -52,6 +63,12 @@ func alert_monster(i) {
         reaction_until[i] = 0
     }
     aiming[alert_count] = 0
+    if game_mode && enemy_due {
+        let now = ticks()
+        let delay = alert_wait[alert_count]
+        alert_wait[alert_count] = delay + clipped(now - enemy_base, 0, 640)
+        if now + delay < enemy_due { enemy_due = now + delay }
+    }
     alert_count = alert_count + 1
 }
 
@@ -180,9 +197,52 @@ func first_enemy() -> word {
     return slot
 }
 
-// Spend only the interval due for this event. Rendering a slow frame
-// cannot cause several overdue hits before the player can react.
+// Live play advances every actor due at the same time before drawing.
+// Keep the previous deadline as the time base even on expensive frames.
+func advance_enemies(stamp) -> word {
+    if alert_count == 0 { return 0 }
+    if game_mode == 0 { return enemy_turn() }
+    if enemy_due == 0 { schedule_enemies(stamp) }
+    var batches = 0 var moved = 0
+    hurt = 0
+    while alert_count && stamp >= enemy_due && batches < 8 && health > 0 {
+        let deadline = enemy_due
+        let elapsed = alert_wait[first_enemy()]
+        enemy_base = deadline
+        var slot = 0
+        while slot < alert_count {
+            alert_wait[slot] = alert_wait[slot] - elapsed
+            slot = slot + 1
+        }
+        slot = 0
+        while slot < alert_count && health > 0 {
+            let i = alert_id[slot]
+            if monster_hp[i] <= 0 {
+                forget_enemy(slot)
+                continue
+            }
+            if alert_wait[slot] == 0 {
+                let sight = enemy_sight(i)
+                if enemy_state[i] == 0 { aiming[slot] = 0 }
+                alert_wait[slot] = actor_think(slot, i, sight) * 1000 / 35
+                if moved_enemy { moved = 1 }
+            }
+            slot = slot + 1
+        }
+        schedule_enemies(deadline)
+        batches = batches + 1
+    }
+    moved_enemy = moved
+    if batches && health > 0 { update_warning() }
+    return batches > 0
+}
+
+// The developer viewer advances one event per picture.
 func enemy_turn() -> word {
+    if game_mode {
+        if enemy_due == 0 { schedule_enemies(ticks()) }
+        return advance_enemies(enemy_due)
+    }
     hurt = 0
     if alert_count == 0 { return 0 }
     let slot = first_enemy()
@@ -195,11 +255,7 @@ func enemy_turn() -> word {
     let i = alert_id[slot]
     let kind = thing_kind[i]
     let sight = enemy_sight(i)
-    if game_mode && enemy_state[i] == 0 { aiming[slot] = 0 }
-    if game_mode && monster_hp[i] > 0 {
-        let duration = actor_think(slot, i, sight)
-        alert_wait[slot] = duration * 1000 / 35
-    } else if sight == 0 {
+    if sight == 0 {
         forget_enemy(slot)
         projected[i] = -1
         acquire_enemies()
@@ -226,6 +282,7 @@ func enemy_turn() -> word {
 }
 
 func schedule_enemies(stamp) {
+    enemy_base = stamp
     enemy_due = 0
     if alert_count { enemy_due = stamp + alert_wait[first_enemy()] }
     moved_enemy = 0

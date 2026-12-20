@@ -227,7 +227,7 @@ func main() {
         var enemy_change = 0
         if enemies_enabled() && look_pending && stamp >= look_due { look_for_player() }
         if enemies_enabled() == 0 { reset_enemies() }
-        else if alert_count && stamp >= enemy_due { enemy_change = enemy_turn() }
+        else if alert_count && stamp >= enemy_due { enemy_change = advance_enemies(stamp) }
         if shot_changed_map { changed = 1 shot_changed_map = 0 }
         let ground = sector_special[sector_at(camera_x, camera_y)]
         if update_hazard(ground, stamp) { changed = 1 }
@@ -265,7 +265,8 @@ func main() {
         }
         schedule_hazard(ground, ticks())
         if game_mode == 0 { schedule_powers(ticks()) }
-        if enemy_change || enemy_due == 0 { schedule_enemies(ticks()) }
+        if (enemy_change && game_mode == 0) || enemy_due == 0 { schedule_enemies(ticks()) }
+        if game_mode { moved_enemy = 0 }
         // Start each interval once its picture has reached the window.
         if bolt_count && (enemy_flight || bolt_due == 0) { bolt_due = ticks() + 120 }
         if weapon_change && weapon_stage && game_mode == 0 { weapon_due = ticks() + 120 }

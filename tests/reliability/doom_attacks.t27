@@ -17,6 +17,18 @@ func main() {
     open_wad() index_maps() load_palette()
     game_mode = 1 begin_episode()
     let records_count = thing_count
+    shooter(3004)
+    thing_count = 2 thing_kind[1] = 3004 monster_hp[1] = 20
+    thing_x[1] = player_x + 64 thing_y[1] = player_y + 128
+    thing_sector[1] = sector_at(thing_x[1], thing_y[1])
+    alert_monster(1)
+    reaction[0] = 0 reaction[1] = 0
+    schedule_enemies(1000)
+    let due = enemy_due
+    if advance_enemies(due - 1) || advance_enemies(due + 25) == 0 ||
+       enemy_state[0] != 2 || enemy_state[1] != 2 || enemy_due != due + 286 { fail("simultaneous aim") }
+    if advance_enemies(due + 515) == 0 || enemy_state[0] != 4 || enemy_state[1] != 4 ||
+       enemy_due != due + 744 { fail("late attack frames") }
     shooter(3001)
     camera_x = player_x + 80
     game_bytes[1] = 7

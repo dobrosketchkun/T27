@@ -602,8 +602,10 @@ groups. After a redraw, idle animation waits for twice the measured
 render time before it can update again. Input wakes the guest immediately.
 Views without animated objects sleep until input or a timeout.
 Up to 16 queued events share one redraw. A shot ends the batch so the
-flash appears before the next action. Weapon stages last at least 120 guest
-milliseconds each, measured from the presentation of their frames.
+flash appears before the next action. In the game, monsters due together
+act before the next redraw. A late frame can process up to eight groups of
+decisions per iteration. The developer viewer advances one enemy event per
+picture and holds each weapon stage for at least 120 guest milliseconds.
 
 The T27 assembly loops in `columns.tasm` assume a
 640 by 400 canvas, 320 column pairs and three trytes per word. Keep those

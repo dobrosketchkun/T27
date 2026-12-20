@@ -111,7 +111,7 @@ func valid_actors(p, n, objects, kinds) -> word {
         checked_actor[i] = 1
         let kind = @(kinds + i * 3)
         if kind == 2035 || spawn_health(kind) <= 0 || @(kinds + (objects + i) * 3) <= 0 { return 0 }
-        if @(p + 3) < 0 || @(p + 3) > 1000 || @(p + 6) < 0 || @(p + 6) > 1 ||
+        if @(p + 3) < 0 || @(p + 3) > 1300 || @(p + 6) < 0 || @(p + 6) > 1 ||
            @(p + 12) < 0 || @(p + 12) > 100 || @(p + 15) < 0 || @(p + 15) > 65535 ||
            @(p + 18) < -1 || @(p + 18) > 8 || @(p + 21) < 0 || @(p + 21) > 18 ||
            @(p + 24) < 0 || @(p + 24) > 1 || magnitude(@(p + 27)) > 2048 ||

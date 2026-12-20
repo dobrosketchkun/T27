@@ -150,8 +150,7 @@ func actor_hurt(i) {
     if kind == 3004 || kind == 9 || kind == 3001 { actor_sound(i, "DSPOPAIN") }
     else { actor_sound(i, "DSDMPAIN") }
     enemy_pain[i] = 1 aiming[n] = 0 enemy_state[i] = 0
-    alert_wait[n] = duration * 1000 / 35
-    if enemy_due > ticks() + alert_wait[n] { enemy_due = ticks() + alert_wait[n] }
+    actor_delay(n, duration * 1000 / 35)
     update_warning()
 }
 

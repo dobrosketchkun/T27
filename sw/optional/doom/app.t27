@@ -83,7 +83,7 @@ func shift_deadlines(elapsed) {
     if round_count { round_due = round_due + elapsed }
     if weapon_due { weapon_due = weapon_due + elapsed attack_clock = attack_clock + elapsed }
     if bolt_due { bolt_due = bolt_due + elapsed }
-    if enemy_due { enemy_due = enemy_due + elapsed }
+    if enemy_due { enemy_due = enemy_due + elapsed enemy_base = enemy_base + elapsed }
     if flash_due { flash_due = flash_due + elapsed }
     if power_due { power_due = power_due + elapsed }
     if hazard_due { hazard_due = hazard_due + elapsed }
