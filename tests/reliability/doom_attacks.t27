@@ -17,6 +17,16 @@ func main() {
     open_wad() index_maps() load_palette()
     game_mode = 1 begin_episode()
     let records_count = thing_count
+    shooter(3001)
+    camera_x = player_x + 80
+    game_bytes[1] = 7
+    if new_direction(0) == 0 || chase_dir[0] != 7 || chase_left[0] != 7 ||
+       thing_x[0] != player_x + 6 || thing_y[0] != player_y + 174 { fail("southeast pursuit") }
+    // Carry sub-unit motion and turn only one octant per decision.
+    thing_angle[0] = 2
+    actor_think(0, 0, 0)
+    if thing_angle[0] != 1 || chase_left[0] != 6 || thing_x[0] != player_x + 11 ||
+       thing_y[0] != player_y + 169 { fail("sustained pursuit") }
     shooter(9)
     reaction[0] = 0
     enemy_turn()

@@ -1185,16 +1185,16 @@ func check_noise() {
     sector_count = 2 side_count = 2 edge_count = 1 thing_sector[0] = 0
     edge_flags[0] = 4 sound_ready = 0
     gun_noise()
-    if alert_count != 1 || last_x[0] != 96 { fail("shot through portal") }
+    if alert_count != 1 || chase_dir[0] != NO_DIRECTION { fail("shot through portal") }
     ceiling_z[1] = 0
     edge_action[0] = 26 thing_x[0] = -24
-    if head_toward(0, 96, 0) || door_count { fail("monster used lock") }
+    if move_actor(0, 0) || door_count { fail("monster used lock") }
     edge_action[0] = 1 camera_x = 144
     enemy_turn()
-    if opening[1] != DOOR_RAISE || last_x[0] != 96 || attacker >= 0 { fail("search door") }
+    if opening[1] != DOOR_RAISE || chase_dir[0] != 0 || reaction[0] != 7 || attacker >= 0 { fail("search door") }
     door_tics(46)
     enemy_turn()
-    if alert_count != 1 || last_x[0] != 144 || reaction[0] != 7 { fail("search reacquire") }
+    if alert_count != 1 || thing_x[0] <= -24 || reaction[0] != 6 { fail("search reacquire") }
     reset_enemies()
     ceiling_z[1] = 0 opening[1] = 0 door_count = 0 door_due = 0
     shot_changed_map = 0 edge_flags[0] = 0 thing_count = 0 monster_hp[0] = 0

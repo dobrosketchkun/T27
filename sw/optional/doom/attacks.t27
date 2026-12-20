@@ -73,7 +73,7 @@ func monster_attack(i) {
     let angle = face_angle(i)
     let dx = opponent_x(i) - thing_x[i] let dy = opponent_y(i) - thing_y[i]
     let dist = approx_distance(dx, dy)
-    if close_attack(kind) && dist < 44 + opponent_radius(i) {
+    if close_attack(kind) && dist < 44 + opponent_radius(i) && enemy_sight(i) {
         let roll = play_random()
         var damage = (1 + modulo(roll, 10)) * 4
         if kind == 3001 { actor_sound(i, "DSCLAW") damage = (1 + modulo(roll, 8)) * 3 }

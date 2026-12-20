@@ -306,9 +306,10 @@ down and limited by the remaining armour. Press Space after death to
 restart the map. The developer viewer uses R and retains stationary
 ranged attacks and fixed damage for route replays.
 
-Monsters still pursue the last known position for up to twelve steps
-and use simplified sliding and obstacle avoidance. Their movements and
-missile collision tests use integer map coordinates. Monsters can intercept
+Alert monsters keep pursuing their target out of sight. They try the
+direct diagonal, the two axes, the previous heading, then sweep the
+remaining directions before reversing. Diagonal steps carry fractional
+distance between decisions. Collision tests use integer map coordinates. Monsters can intercept
 one another's shots and retaliate with melee, hitscan or missile attacks.
 The damage source takes priority for 100 chase decisions. A dead target
 releases that priority. Loading a save reacquires targets, so a fight in

@@ -36,7 +36,88 @@ func opponent_height(i) -> word {
     return PLAYER_HEIGHT
 }
 
+// P_Move uses eight fixed directions, east first and counter-clockwise.
+// Direction 8 means that the actor has no chosen path.
+const NO_DIRECTION = 8
+var chase_dir[8192]
+var chase_fx[8192]
+var chase_fy[8192]
+var after_shot[8192]
+
+func move_axis(dir) -> word {
+    if dir == 0 { return 65536 }
+    if dir == 1 || dir == 7 { return 47000 }
+    if dir == 3 || dir == 5 { return -47000 }
+    if dir == 4 { return -65536 }
+    return 0
+}
+
+func move_actor(i, dir) -> word {
+    if dir == NO_DIRECTION { return 0 }
+    let kind = thing_kind[i]
+    var speed = 8
+    if kind == 3002 || kind == 58 { speed = 10 }
+    if kind == 7 { speed = 12 }
+    if kind == 16 { speed = 16 }
+    let x = speed * move_axis(dir) + chase_fx[i]
+    let y = speed * move_axis(modulo(dir - 2, 8)) + chase_fy[i]
+    let dx = x / 65536 let dy = y / 65536
+    let moved = enemy_position(i, thing_x[i] + dx, thing_y[i] + dy)
+    if moved == 1 {
+        chase_fx[i] = x - dx * 65536 chase_fy[i] = y - dy * 65536
+    } else if moved == 2 {
+        chase_fx[i] = 0 chase_fy[i] = 0
+    } else {
+        return chase_door(i, dx, dy)
+    }
+    return 1
+}
+
+func try_heading(i, dir) -> word {
+    if dir == NO_DIRECTION || move_actor(i, dir) == 0 { return 0 }
+    chase_dir[i] = dir
+    chase_left[i] = modulo(play_random(), 16)
+    return 1
+}
+
+// P_NewChaseDir prefers a direct diagonal. Defer reversing direction
+// until the axis choices, previous direction and sweep have failed.
+func new_direction(i) -> word {
+    let old = chase_dir[i]
+    var reverse = NO_DIRECTION
+    if old < NO_DIRECTION { reverse = modulo(old + 4, 8) }
+    let x = opponent_x(i) - thing_x[i] let y = opponent_y(i) - thing_y[i]
+    var first = NO_DIRECTION var second = NO_DIRECTION
+    if x > 10 { first = 0 }
+    if x < -10 { first = 4 }
+    if y > 10 { second = 2 }
+    if y < -10 { second = 6 }
+    if first != NO_DIRECTION && second != NO_DIRECTION {
+        var diagonal = second - 1
+        if (x < 0 && y > 0) || (x > 0 && y < 0) { diagonal = second + 1 }
+        if diagonal != reverse && try_heading(i, diagonal) { return 1 }
+    }
+    if play_random() > 200 || magnitude(y) > magnitude(x) {
+        let swap = first first = second second = swap
+    }
+    if first != reverse && try_heading(i, first) { return 1 }
+    if second != reverse && try_heading(i, second) { return 1 }
+    if try_heading(i, old) { return 1 }
+    let ascending = modulo(play_random(), 2)
+    var index = 0
+    while index < 8 {
+        var dir = index
+        if ascending == 0 { dir = 7 - index }
+        if dir != reverse && try_heading(i, dir) { return 1 }
+        index = index + 1
+    }
+    if try_heading(i, reverse) { return 1 }
+    chase_dir[i] = NO_DIRECTION chase_left[i] = 0
+    return 0
+}
+
 func actor_start(i) {
+    chase_dir[i] = NO_DIRECTION chase_fx[i] = 0 chase_fy[i] = 0 after_shot[i] = 0
     rival[i] = 0 threshold[i] = 0
     enemy_state[i] = 0 enemy_pose[i] = -1
     reaction[i] = 8 chase_left[i] = 0 enemy_pain[i] = 0
@@ -150,7 +231,10 @@ func actor_attack(slot, i, kind) -> word {
         return duration
     }
     enemy_state[i] = 0 enemy_pose[i] = -1 aiming[slot] = 0
-    chase_left[i] = modulo(play_random(), 16)
+    if after_shot[i] {
+        after_shot[i] = 0
+        if difficulty != 4 { moved_enemy = new_direction(i) }
+    }
     return chase_delay(kind)
 }
 
@@ -161,15 +245,23 @@ func actor_think(slot, i, sight) -> word {
     if enemy_state[i] { return actor_attack(slot, i, kind) }
     if threshold[i] { threshold[i] = threshold[i] - 1 }
     if reaction[i] { reaction[i] = reaction[i] - 1 }
-    if sight && ((close_attack(kind) && dist < 44 + opponent_radius(i)) ||
-       (reaction[i] == 0 && (difficulty == 4 || chase_left[i] == 0) && missile_range(kind, dist))) {
+    if chase_dir[i] < NO_DIRECTION {
+        let delta = modulo(chase_dir[i] - thing_angle[i], 8)
+        if delta && delta <= 4 { thing_angle[i] = modulo(thing_angle[i] + 1, 8) }
+        else if delta { thing_angle[i] = modulo(thing_angle[i] - 1, 8) }
+    }
+    let close = close_attack(kind) && dist < 44 + opponent_radius(i)
+    if sight && (close || (reaction[i] == 0 && (difficulty == 4 || chase_left[i] == 0) && missile_range(kind, dist))) {
+        after_shot[i] = 1 - close
         aiming[slot] = 1 enemy_state[i] = 1
         return actor_attack(slot, i, kind)
     }
-    if chase_left[i] { chase_left[i] = chase_left[i] - 1 }
-    else { chase_left[i] = modulo(play_random(), 16) }
-    moved_enemy = head_toward(i, last_x[slot], last_y[slot])
-    if moved_enemy == 0 { chase_left[i] = 0 }
+    moved_enemy = 0
+    if chase_left[i] {
+        chase_left[i] = chase_left[i] - 1
+        moved_enemy = move_actor(i, chase_dir[i])
+    }
+    if moved_enemy == 0 { moved_enemy = new_direction(i) }
     chase_sound(i, kind)
     return chase_delay(kind)
 }

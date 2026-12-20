@@ -6,9 +6,6 @@ var alert_id[MAX_ALERT]
 var alert_count = 0
 var alert_wait[MAX_ALERT]
 var aiming[MAX_ALERT]
-var last_x[MAX_ALERT]
-var last_y[MAX_ALERT]
-var search_steps[MAX_ALERT]
 var attacker = -1
 var enemy_due = 0
 var hurt = 0
@@ -48,7 +45,6 @@ func alert_monster(i) {
         actor_start(i)
         alert_wait[alert_count] = chase_delay(thing_kind[i]) * 1000 / 35
     }
-    remember_target(alert_count)
     if reaction_until[i] {
         // A respawn starts with an 18-tic delay.
         let remaining = clipped(reaction_until[i] - level_tic(ticks()), 0, 18)
@@ -57,12 +53,6 @@ func alert_monster(i) {
     }
     aiming[alert_count] = 0
     alert_count = alert_count + 1
-}
-
-func remember_target(slot) {
-    let i = alert_id[slot]
-    last_x[slot] = opponent_x(i) last_y[slot] = opponent_y(i)
-    search_steps[slot] = 12
 }
 
 func acquire_enemies() {
@@ -82,8 +72,6 @@ func forget_enemy(slot) {
     alert_id[slot] = alert_id[alert_count]
     alert_wait[slot] = alert_wait[alert_count]
     aiming[slot] = aiming[alert_count]
-    last_x[slot] = last_x[alert_count] last_y[slot] = last_y[alert_count]
-    search_steps[slot] = search_steps[alert_count]
 }
 
 func enemy_sight(i) -> word {
@@ -207,18 +195,10 @@ func enemy_turn() -> word {
     let i = alert_id[slot]
     let kind = thing_kind[i]
     let sight = enemy_sight(i)
-    if sight { remember_target(slot) }
     if game_mode && enemy_state[i] == 0 { aiming[slot] = 0 }
-    if game_mode && monster_hp[i] > 0 && (sight || (thing_kind[i] == 3006 && enemy_state[i] > 2)) {
+    if game_mode && monster_hp[i] > 0 {
         let duration = actor_think(slot, i, sight)
         alert_wait[slot] = duration * 1000 / 35
-    } else if sight == 0 && game_mode && monster_hp[i] > 0 && search_steps[slot] {
-        enemy_state[i] = 0 enemy_pose[i] = -1
-        aiming[slot] = 0
-        search_steps[slot] = search_steps[slot] - 1
-        moved_enemy = head_toward(i, last_x[slot], last_y[slot])
-        if moved_enemy == 0 { search_steps[slot] = 0 }
-        alert_wait[slot] = 350
     } else if sight == 0 {
         forget_enemy(slot)
         projected[i] = -1
@@ -333,21 +313,11 @@ func chase_step(i, dx, dy) -> word {
     return enemy_position(i, x, y + dy)
 }
 
-// Search only toward the last position actually seen or heard. A stuck
-// monster can open an ordinary manual door, never a lock or a switch.
-func head_toward(i, x, y) -> word {
+// A blocked step can open an ordinary manual door, never a lock.
+func chase_door(i, dx, dy) -> word {
     let sx = thing_x[i] let sy = thing_y[i]
-    let dx = x - sx let dy = y - sy
     let length = segment_length(dx, dy)
-    if length < 16 { return 0 }
-    thing_angle[i] = bearing(dx, dy)
-    var speed = 8
-    let kind = thing_kind[i]
-    if kind == 3002 || kind == 58 { speed = 10 }
-    if kind == 7 { speed = 12 }
-    if kind == 16 { speed = 16 }
-    let moved = chase_step(i, dx * speed / length, dy * speed / length)
-    if moved { return moved }
+    if length == 0 { return 0 }
     let fx = dx * 64 / length let fy = dy * 64 / length
     prepare_ray(sx, sy, sx + fx, sy + fy)
     var n = 0 var nearest = 1025 var hit = -1
@@ -359,7 +329,7 @@ func head_toward(i, x, y) -> word {
         }
         n = n + 1
     }
-    if hit < 0 || edge_action[hit] != 1 || modulo(edge_flags[hit], 4) { return 0 }
+    if hit < 0 || nearest * 64 > (solid_radius(thing_kind[i]) + length + 2) * 1024 || edge_action[hit] != 1 || modulo(edge_flags[hit], 4) { return 0 }
     let side = edge_side[hit * 2 + 1]
     if side >= side_count { return 0 }
     let door = side_sector[side]
