@@ -86,6 +86,12 @@ func draw_patch_at(thing, side, z, entry) {
     else if thing <= -2 - MAX_BOLTS { anchor = fog_z[-2 - MAX_BOLTS - thing] }
     else if thing <= -2 { anchor = bolt_z[-2 - thing] }
     var shade = 0 var cycling = 0
+    if thing <= -2 - MAX_BOLTS && thing > -2 - MAX_BOLTS - MAX_FOG {
+        let effect = -2 - MAX_BOLTS - thing
+        if fog_type[effect] == BLOOD || (fog_type[effect] == PUFF && fog_frame[effect]) {
+            shade = scale_shade(scene_light(sector_at(fog_x[effect], fog_y[effect])), 0, z)
+        }
+    }
     if thing >= 0 {
         if thing_sector[thing] < 0 { thing_sector[thing] = sector_at(thing_x[thing], thing_y[thing]) }
         let sector = thing_sector[thing]
@@ -241,12 +247,12 @@ func paint_sprites() {
             if slot >= MAX_BOLTS + MAX_FOG {
                 draw_patch_at(-2 - slot, sides[count], depth, round_patch(slot - MAX_BOLTS - MAX_FOG))
             } else if slot >= MAX_BOLTS {
-                draw_patch_at(-2 - slot, sides[count], depth, rotated_patch("TFOGA", fog_frame[slot - MAX_BOLTS], 48))
+                draw_patch_at(-2 - slot, sides[count], depth, effect_patch(slot - MAX_BOLTS))
             } else { draw_patch_at(-2 - slot, sides[count], depth, bolt_patch(slot)) }
         } else {
             draw_patch_at(-1, shot_side, shot_z, projectile_patch())
             shot_z = 0
         }
     }
-    if health > 0 { draw_weapon() }
+    if health > 0 || game_mode { draw_weapon() }
 }

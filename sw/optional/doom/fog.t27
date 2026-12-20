@@ -1,5 +1,10 @@
-// Transient MT_TFOG effects share the projectile depth sort.
-const MAX_FOG = 16
+// Teleport fog, bullet puffs and blood share the projectile depth sort.
+const MAX_FOG = 64
+const PUFF = 1
+const BLOOD = 2
+var fog_type[MAX_FOG]
+var fog_skip[MAX_FOG]
+var fog_base[MAX_FOG]
 var fog_x[MAX_FOG]
 var fog_y[MAX_FOG]
 var fog_z[MAX_FOG]
@@ -12,9 +17,42 @@ func add_fog(x, y, z) {
     if fog_count == MAX_FOG { return }
     let now = ticks()
     fog_x[fog_count] = x fog_y[fog_count] = y fog_z[fog_count] = z
+    fog_type[fog_count] = 0
     fog_frame[fog_count] = 0 fog_start[fog_count] = now
     fog_count = fog_count + 1
     if fog_due == 0 { fog_due = now + 172 }
+}
+
+// P_SpawnPuff and P_SpawnBlood draw vertical jitter, lastlook and
+// the first frame's duration, even when the effect will be offscreen.
+func impact_sprite(x, y, z, damage, punch) {
+    let first = play_random()
+    z = z + (first - play_random()) / 64
+    play_random()
+    var skip = modulo(play_random(), 4)
+    if fog_count == MAX_FOG { return }
+    let i = fog_count
+    add_fog(x, y, z)
+    fog_base[i] = z
+    if damage {
+        fog_type[i] = BLOOD
+        if damage < 9 { skip = 16 }
+        else if damage <= 12 { skip = 8 }
+        fog_frame[i] = 2 - divide(skip, 8)
+    } else {
+        fog_type[i] = PUFF
+        if punch { skip = 8 }
+        fog_frame[i] = divide(skip, 4)
+    }
+    fog_skip[i] = skip
+    let next = fog_start[i] + 29
+    if next < fog_due { fog_due = next }
+}
+
+func effect_patch(i) -> word {
+    if fog_type[i] == PUFF { return rotated_patch("PUFFA", fog_frame[i], 48) }
+    if fog_type[i] == BLOOD { return rotated_patch("BLUDA", fog_frame[i], 48) }
+    return rotated_patch("TFOGA", fog_frame[i], 48)
 }
 
 func gate_fog(sx, sy, x, y, direction) {
@@ -38,11 +76,30 @@ func advance_fog(now) {
     fog_due = 0
     var i = 0
     while i < fog_count {
-        let frame = divide((now - fog_start[i]) * 35, 6000)
-        if frame >= 12 {
+        let age = divide((now - fog_start[i]) * 35, 1000)
+        let frame = divide(age, 6)
+        let phase = age + fog_skip[i]
+        if (fog_type[i] == 0 && frame >= 12) || (fog_type[i] == PUFF && phase >= 16) ||
+           (fog_type[i] == BLOOD && phase >= 24) {
             fog_count = fog_count - 1
             fog_x[i] = fog_x[fog_count] fog_y[i] = fog_y[fog_count] fog_z[i] = fog_z[fog_count]
             fog_start[i] = fog_start[fog_count]
+            fog_type[i] = fog_type[fog_count] fog_skip[i] = fog_skip[fog_count]
+            fog_base[i] = fog_base[fog_count]
+        } else if fog_type[i] {
+            if fog_type[i] == PUFF {
+                fog_frame[i] = divide(phase, 4)
+                fog_z[i] = fog_base[i] + age
+            } else {
+                fog_frame[i] = 2 - divide(phase, 8)
+                let ground = floor_z[sector_at(fog_x[i], fog_y[i])]
+                var height = fog_base[i] + 2 * age - age * (age - 1) / 2
+                if age > 3 { height = height - (age - 3) }
+                fog_z[i] = clipped(height, ground, 65536)
+            }
+            let next = fog_start[i] + divide((age + 1) * 1000 + 34, 35)
+            if fog_due == 0 || next < fog_due { fog_due = next }
+            i = i + 1
         } else {
             fog_frame[i] = frame
             if frame >= 2 { fog_frame[i] = frame - 2 }

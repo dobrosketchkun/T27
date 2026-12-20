@@ -275,6 +275,9 @@ can expose the legs of a monster, and shots can reach a higher ledge.
 A pistol, shotgun or chaingun round can open a type 46 door, raise a type
 24 floor or raise and retexture a type 47 platform. A nearer enemy or
 solid wall blocks it. The opening round stops at a closed door.
+Bullets leave rising puffs on solid walls and barrels. Hits on living
+targets use the three blood frames with gravity and damage-dependent
+lifetimes. These short-lived effects share depth sorting with teleport fog.
 
 Player missiles and impacts share 96 slots. Rockets travel 20 units per
 tic. Plasma and BFG shots travel 25. Their initial aim includes vertical

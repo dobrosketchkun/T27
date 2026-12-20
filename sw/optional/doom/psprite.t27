@@ -79,7 +79,9 @@ func melee_attack() {
     var reach = 64
     if equipped == 8 { reach = 65 }
     turn_mouse(delta)
-    let target = trace_shot(aim_axis(heading), aim_axis(modulo(heading - 4, 16)), reach, 0)
+    let fx = aim_axis(heading) let fy = aim_axis(modulo(heading - 4, 16))
+    let target = trace_shot(fx, fy, reach, 0)
+    shot_effect(fx, fy, target, damage, reach == 64)
     turn_mouse(0 - delta)
     if target < 0 {
         if equipped == 8 { sound("DSSAWFUL") }

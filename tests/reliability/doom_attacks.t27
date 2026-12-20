@@ -61,14 +61,16 @@ func main() {
     enemy_turn()
     if health != 100 || aiming[0] == 0 || enemy_pose[0] != 4 || alert_wait[0] != 286 { fail("guard aim") }
     enemy_turn()
-    if health != 91 || enemy_pose[0] != 5 || game_index != 10 { fail("three pellets") }
+    if health != 91 || enemy_pose[0] != 5 || game_index != 22 { fail("three pellets") }
     shooter(3004)
     game_bytes[3] = 4
     monster_attack(0)
     if health != 85 { fail("guard damage") }
-    game_bytes[4] = 250
+    if game_index != 7 || fog_count == 0 || fog_type[fog_count - 1] != BLOOD { fail("guard blood") }
+    game_bytes[8] = 250
     monster_attack(0)
     if health != 85 { fail("spread miss") }
+    if fog_type[fog_count - 1] != PUFF { fail("miss strikes wall") }
     thing_count = 2 thing_kind[1] = 3001 monster_hp[1] = 60
     thing_x[1] = player_x thing_y[1] = player_y + 80 thing_sector[1] = -1
     invalidate_positions()
@@ -126,6 +128,27 @@ func main() {
     i = 0
     while i < 12 && charge_step(0) { i = i + 1 }
     if health != 97 || i == 0 { fail("lost soul") }
+    fog_count = 0 fog_due = 0
+    game_index = 0 clear_patch(game_bytes, 256, 0)
+    impact_sprite(player_x, player_y, 32, 0, 0)
+    impact_sprite(player_x, player_y, 32, 15, 0)
+    impact_sprite(player_x, player_y, 32, 10, 0)
+    impact_sprite(player_x, player_y, 32, 5, 0)
+    impact_sprite(player_x, player_y, 32, 0, 1)
+    if game_index != 20 || named(effect_patch(0), "PUFFA0") == 0 ||
+       named(effect_patch(1), "BLUDC0") == 0 || named(effect_patch(2), "BLUDB0") == 0 ||
+       named(effect_patch(3), "BLUDA0") == 0 || named(effect_patch(4), "PUFFC0") == 0 {
+        fail("impact frames")
+    }
+    let stamp = fog_start[0]
+    var p = 0
+    while p < 5 { fog_start[p] = stamp p = p + 1 }
+    advance_fog(stamp + 115)
+    if fog_z[0] != 36 || fog_frame[0] != 1 || fog_z[1] != 33 { fail("impact motion") }
+    advance_fog(stamp + 229)
+    if fog_count != 3 || fog_frame[1] != 1 { fail("impact lifetime") }
+    advance_fog(stamp + 686)
+    if fog_count || fog_due { fail("impact expiry") }
     close(wad_fd)
     puts("attacks passed\n") exit(0)
 }

@@ -259,7 +259,26 @@ func trace_shot(fx, fy, reach, bullet) -> word {
     return shoot_ray(fx, fy, reach, bullet)
 }
 
+var shot_wall = -1
+
+func sky_hit(edge, z) -> word {
+    let a = edge_side[edge * 2] let b = edge_side[edge * 2 + 1]
+    if a >= side_count || sky[side_sector[a]] == 0 { return 0 }
+    return z > ceiling_z[side_sector[a]] || (b < side_count && sky[side_sector[b]])
+}
+
+func shot_effect(fx, fy, target, damage, punch) {
+    if target < 0 && shot_wall < 0 { return }
+    var d = shot_depth - 10
+    if target < 0 { d = shot_depth - 4 damage = 0 }
+    else if thing_kind[target] == 2035 { damage = 0 }
+    let z = floor_z[sector_at(camera_x, camera_y)] + fall_height + 36 + bullet_pitch * d / 65536
+    if shot_wall >= 0 && sky_hit(shot_wall, z) { return }
+    impact_sprite(camera_x + fx * d / 1024, camera_y + fy * d / 1024, z, damage, punch)
+}
+
 func shoot_ray(fx, fy, reach, bullet) -> word {
+    shot_wall = -1
     let z = floor_z[sector_at(camera_x, camera_y)] + 36
     var target = -1
     shot_depth = reach + 1
@@ -288,7 +307,7 @@ func shoot_ray(fx, fy, reach, bullet) -> word {
             i = i + 1
         }
     }
-    if target < 0 && trigger < 0 { return -1 }
+    if target < 0 && trigger < 0 && game_mode == 0 { return -1 }
     // Resolve cover against the original geometry. The round that
     // opens a closed door must stop there even if it exposes a target.
     var blocked = 0
@@ -299,7 +318,8 @@ func shoot_ray(fx, fy, reach, bullet) -> word {
         let line = shot_edges[i]
         let distance = bullet_distance(line, fx, fy, reach)
         if distance >= 0 && distance <= shot_depth && shoot_opening(line, distance, z) == 0 {
-            if line != trigger && distance <= limit { return -1 }
+            if line != trigger && distance <= limit { trigger = -1 }
+            shot_wall = line shot_depth = distance
             blocked = 1
         }
         i = i + 1
@@ -408,7 +428,9 @@ func player_bullet(spread) {
     }
     let fx = aim_axis(heading) let fy = aim_axis(modulo(heading - 4, 16))
     if delta { turn_mouse(0 - delta) }
-    hit_monster(shoot_ray(fx, fy, 2048, 1), damage)
+    let target = shoot_ray(fx, fy, 2048, 1)
+    shot_effect(fx, fy, target, damage, 0)
+    hit_monster(target, damage)
 }
 
 func single_round() {

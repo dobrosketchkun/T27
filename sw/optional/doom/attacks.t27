@@ -51,16 +51,32 @@ func enemy_pellet(i, angle, pitch) {
         let delta = z + pitch * depth / 65536 - target_floor(id)
         if delta >= 0 && delta <= target_height(thing_kind[id]) { depth_hit = depth victim = id }
     }
-    if victim == -1 { return }
+    var wall = -1
     let dx = fx * depth_hit / 1024 let dy = fy * depth_hit / 1024
     prepare_ray(x, y, x + dx, y + dy)
+    let trace_length = depth_hit
     j = 0
     while j < shot_count {
         let line = shot_edges[j]
         let at = ray_distance(line, x, y, dx, dy)
-        if at >= 0 && stops_bullet(line, z + pitch * depth_hit * at / 67108864) { return }
+        if at >= 0 {
+            let distance = at * trace_length / 1024
+            if distance <= depth_hit && stops_bullet(line, z + pitch * distance / 65536) {
+                wall = line
+                victim = -1
+                depth_hit = distance
+            }
+        }
         j = j + 1
     }
+    if victim == -1 && wall < 0 { return }
+    var offset = depth_hit - 10 var blood = damage
+    if wall >= 0 { offset = depth_hit - 4 blood = 0 }
+    else if victim >= 0 && thing_kind[victim] == 2035 { blood = 0 }
+    let height = z + pitch * offset / 65536
+    if wall >= 0 && sky_hit(wall, height) { return }
+    impact_sprite(x + fx * offset / 1024, y + fy * offset / 1024, height, blood, 0)
+    if wall >= 0 { return }
     if victim == -2 { damage_from(i, damage) }
     else {
         strike_actor(victim, damage, i)
