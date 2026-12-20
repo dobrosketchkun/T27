@@ -8,7 +8,7 @@ func boundary() {
 func main() {
     open_wad() index_maps() load_palette()
     game_mode = 1
-    canvas = alloc(VIEW_W * VIEW_H * 3)
+    allocate_play_canvas()
     panel_pixels = alloc(VIEW_W * VIEW_H * 3)
     prepare_textures()
     win = surface("Frame test", 1000, 625)

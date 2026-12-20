@@ -52,24 +52,26 @@ flat_read:
         addi s3, a5, -64
         br3 s3, flat_preview, flat_live, flat_live
 flat_live:
-        ; zlight: subtract floor(80 / (1 + floor(distance / 16))).
-        ; Bias the balanced divisions to truncate positive values.
+        ; floor(distance / 16), using the balanced division bias.
         br3 s0, flat_nearest, flat_nearest, flat_depth
 flat_nearest:
         li s0, 0
-        j flat_colour
+        j flat_shaded
 flat_depth:
+        addi s3, s0, -1280
+        br3 s3, flat_bucket, flat_far, flat_far
+flat_far:
+        ldw s0, a5, 240
+        j flat_shaded
+flat_bucket:
         add s0, s0, s0
         addi s0, s0, -15
         li t7, 32
         div s0, s0, t7
-        addi s0, s0, 1
-        li t7, 161
-        sub t7, t7, s0
-        add s0, s0, s0
-        div s0, t7, s0
-        sub s0, s3, s0
-        j flat_clamp
+        shfi s0, s0, 1
+        add s0, a5, s0
+        ldw s0, s0, 0
+        j flat_shaded
 flat_preview:
         div s0, s0, t7
         add s0, s0, a5
@@ -85,6 +87,7 @@ flat_dark_max:
         li s0, 31
 flat_colour:
         mul s0, s0, s4
+flat_shaded:
         add s0, s0, s2
         shfi s0, s0, 1
         add s0, s0, t4

@@ -2,6 +2,22 @@
 // renderer's world buffer or the strips saved for sprite animation.
 extern func ui_span
 var panel_pixels = 0
+var separate_panel = 0
+var play_canvas = 0
+
+// The status bar begins at canvas row 368. Its final 32 rows extend
+// past the scene. Menus and messages still need a clean separate panel.
+func allocate_play_canvas() {
+    canvas = alloc(VIEW_W * (VIEW_H + 32) * 3)
+    play_canvas = canvas
+}
+
+func detach_panel() {
+    if separate_panel {
+        panel_pixels = separate_panel
+        separate_panel = 0
+    }
+}
 var skull_x = 0
 var skull_y = 0
 var skull_area[1920]
@@ -188,6 +204,17 @@ func scaled_play() {
 }
 
 func compose_play() {
+    detach_panel()
+    if play_canvas && play_canvas == canvas && menu_page == 0 && view_mode == 3 &&
+       low_detail == 0 && screen_size >= 10 && exit_message == 0 {
+        separate_panel = panel_pixels
+        panel_pixels = canvas
+        if screen_size == 10 {
+            panel_pixels = canvas + 32 * 1920
+            bar_art()
+        }
+        return
+    }
     if view_mode == 3 && (low_detail || screen_size < 10) { scaled_play() }
     else if screen_size == 11 && view_mode != 0 { copy_post(panel_pixels, canvas, 640 * 400) }
     else {
@@ -222,10 +249,14 @@ func fit_panel(w, h) {
 }
 
 func upload_panel(x, y, w, h, source) {
-    if x == 0 && y == 0 && w == VIEW_W && h == VIEW_H {
+    // A subrectangle can be scaled independently only when its edges
+    // align exactly with output pixels. Otherwise keep the global phase.
+    if (x * panel_w) % VIEW_W == 0 && (w * panel_w) % VIEW_W == 0 &&
+       (y * panel_h) % VIEW_H == 0 && (h * panel_h) % VIEW_H == 0 {
         var image[3]
         image[0] = source image[1] = w image[2] = h
-        if draw_scaled_image(origin_x, origin_y, panel_w, panel_h, image) == 0 { return }
+        if draw_scaled_image(origin_x + x * panel_w / VIEW_W, origin_y + y * panel_h / VIEW_H,
+                             w * panel_w / VIEW_W, h * panel_h / VIEW_H, image) == 0 { return }
     }
     if panel_w == VIEW_W && panel_h == VIEW_H {
         if draw_image(origin_x + x, origin_y + y, w, h, source) < 0 { fail("panel upload") }
@@ -262,6 +293,7 @@ func locate_panel() {
     }
     if panel_pixels == 0 { panel_pixels = alloc(640 * 400 * 3) }
     capture_transition()
+    detach_panel()
 }
 
 func show_panel() {

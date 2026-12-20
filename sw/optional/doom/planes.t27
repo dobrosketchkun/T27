@@ -97,6 +97,25 @@ func sky_band(x, top, bottom) {
     sky_span(out, bottom - top, top * (sky_height - 1), sky_height - 1, p, palette)
 }
 
+// start_map has 16 possible values. At 1280 units and beyond the
+// distance correction vanishes, so the last column covers every far ray.
+var plane_light[1296]
+var plane_light_ready = 0
+
+func init_plane_light() {
+    var band_index = 0
+    while band_index < 16 {
+        var d = 0
+        while d <= 80 {
+            let shade = clipped(4 * band_index - divide(80, 1 + d), 0, 31)
+            plane_light[band_index * 81 + d] = shade * 256
+            d = d + 1
+        }
+        band_index = band_index + 1
+    }
+    plane_light_ready = 1
+}
+
 func plane(x, top, bottom, sector, upper, ink) {
     if top >= bottom { return }
     if textured == 0 { band(x, top, bottom, ink) return }
@@ -106,8 +125,11 @@ func plane(x, top, bottom, sector, upper, ink) {
     if upper { height = ceiling_z[sector] }
     let numerator = (eye - height) * 640
     var base_light = (255 - segment_light) / 8
-    // Live spans use the upper range for the original distance table.
-    if game_mode { base_light = 64 + start_map(segment_light, 0) }
+    // Live spans pass a table row, the viewer passes a scalar below 64.
+    if game_mode {
+        if plane_light_ready == 0 { init_plane_light() }
+        base_light = plane_light + (start_map(segment_light, 0) / 4) * 243
+    }
     if game_mode == 0 && powers[GOGGLES] { base_light = -4096 }
     let out = canvas + (top * VIEW_W + x * 2) * 3
     // Sample pixel centres. An odd denominator never vanishes at the horizon.

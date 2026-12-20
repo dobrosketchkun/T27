@@ -144,7 +144,7 @@ func apply_command(forward, side, turn, buttons) -> word {
 // buffers as desktop play, with no waits for input or presentation.
 func run_timedemo() {
     game_mode = 1
-    canvas = alloc(VIEW_W * VIEW_H * 3)
+    allocate_play_canvas()
     panel_pixels = alloc(640 * 400 * 3)
     prepare_textures()
     if external_demo() == 0 || demo_active == 0 { fail("invalid timedemo") }

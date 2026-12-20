@@ -48,7 +48,8 @@ func main() {
     if slot > 0 { exit_message = "L Restore saved game" }
     fit_map()
     reset_camera()
-    canvas = alloc(VIEW_W * VIEW_H * 3)
+    if game_mode { allocate_play_canvas() }
+    else { canvas = alloc(VIEW_W * VIEW_H * 3) }
     var title = "DOOM  /  WAD viewer"
     if game_mode {
         title = "DOOM"
