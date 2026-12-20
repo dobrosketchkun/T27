@@ -562,7 +562,8 @@ the IWAD's water, slime, lava and blood tiles. Sectors can glow, flicker
 or flash. Visible effects schedule a new scene after at least 250 guest
 milliseconds, leaving more time after an expensive frame. Weapon and
 enemy events take priority. The developer renderer uses static surfaces.
-Lighting, sky projection and texture alignment are approximations. Two-sided middle textures such as grates and vines
+The game samples the sky by viewing angle, with texture row 100 at the
+horizon. Lighting and wall texture alignment are approximations. Two-sided middle textures such as grates and vines
 use transparent posts. Each screen column retains up to 16 layers.
 The renderer draws them over the room, then reapplies foreground
 posts where animated sprites or projectiles intersect them.

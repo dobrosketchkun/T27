@@ -13,6 +13,23 @@ func check_colour(row) {
 func main() {
     open_wad() index_maps() load_palette() prepare_textures()
     game_mode = 1 begin_episode()
+    init_sky_angles()
+    var col = 0 var sum = 0
+    while col < 320 {
+        sum = sum + (col + 1) * sky_angles[col]
+        col = col + 1
+    }
+    if sky_angles[0] != 128 || sky_angles[160] || sky_angles[319] != -128 ||
+       sum != -2384445 { fail("sky view angles") }
+    canvas = alloc(VIEW_W * VIEW_H * 3)
+    sky_band(160, 0, 400)
+    if sky_slot < 0 || sky_height != 128 || sky_width != 256 { fail("sky patch") }
+    var row = 0
+    while row < 400 {
+        let texel = @(cache_pixels[sky_slot] + modulo(divide(row, 2), 128) * 3)
+        if @(canvas + (row * VIEW_W + 320) * 3) != palette[texel] { fail("sky rows") }
+        row = row + 1
+    }
     let start = clock_start
     pickup_flash(2001, 1)
     feedback(ticks()) check_colour(10)
@@ -50,7 +67,6 @@ func main() {
     power_pickup(2024)
     feedback(start + 16000)
     if cloak == 0 { fail("partial invisibility") }
-    canvas = alloc(VIEW_W * VIEW_H * 3)
     clear_patch(canvas, VIEW_W * VIEW_H, palette[100])
     var mask[200]
     clear_patch(mask, 200, 1)

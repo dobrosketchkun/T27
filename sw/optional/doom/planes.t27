@@ -39,6 +39,28 @@ func flat_pixels(id) -> word {
     return flat_data[slot]
 }
 
+// R_InitTextureMapping maps columns to view angles, not equally spaced
+// texture coordinates. Keep the last fine sample in each group of eight
+// by mirroring the first midpoint of the next group. The 16.16 focal
+// length is (160 << 32) / finetangent[3072].
+var sky_angles[320]
+var sky_ready = 0
+
+func init_sky_angles() {
+    if movement_ready == 0 { load_movement() }
+    var angle = -129 var x = 320
+    while x {
+        x = x - 1
+        while angle < 129 {
+            let index = modulo(0 - angle - 1, 1024)
+            if (0 - fine_sine[index]) * 10477766 >= (160 - x) * 65536 * fine_sine[index + 256] { break }
+            angle = angle + 1
+        }
+        sky_angles[x] = angle
+    }
+    sky_ready = 1
+}
+
 func sky_band(x, top, bottom) {
     if top >= bottom { return }
     // A wall can evict the sky between columns. Check the definition
@@ -54,9 +76,24 @@ func sky_band(x, top, bottom) {
         }
     }
     if sky_slot < 0 { band(x, top, bottom, 96) return }
+    let out = canvas + (top * VIEW_W + x * 2) * 3
+    if game_mode {
+        if sky_ready == 0 { init_sky_angles() }
+        let angle = modulo(heading * 64 + fine_angle + sky_angles[x], 1024)
+        let column = cache_pixels[sky_slot] + modulo(angle, sky_width) * sky_height * 3
+        // The 100-texel midpoint coincides with row 200 of the doubled
+        // canvas. Split at wraps so no span reads beyond its column.
+        let start_row = top
+        while top < bottom {
+            let row = modulo(top, sky_height * 2)
+            let count = clipped(sky_height * 2 - row, 1, bottom - top)
+            sky_span(out + (top - start_row) * 1920, count, row * 200 - 1, 200, column, palette)
+            top = top + count
+        }
+        return
+    }
     let u = modulo(x * sky_width / 320 - (heading * 64 + fine_angle) * sky_width / 256, sky_width)
     let p = cache_pixels[sky_slot] + u * sky_height * 3
-    let out = canvas + (top * VIEW_W + x * 2) * 3
     sky_span(out, bottom - top, top * (sky_height - 1), sky_height - 1, p, palette)
 }
 
