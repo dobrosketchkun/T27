@@ -175,10 +175,27 @@ func main() {
     n = 0
     while n < 35 { command_tic() n = n + 1 }
     if ammo[0] != 49 || firing || record_attack || record_held { fail("live tap") }
+    key_event(49, 0, 1)
+    key_event(32, 0, 1)
+    if record_weapon || record_use || pending_weapon || equipped != 2 { fail("repeat bypass") }
+    key_event(KEY_CONTROL, 0, 0)
+    key_event(49, 0, 0) key_event(32, 0, 0)
+    mouse_play(40, 10, 13)
+    key_event(119, 0, 0)
+    command_tic()
+    let drift = velocity_y
+    if drift == 0 { fail("movement before release") }
+    key_event(119, 0, 0) key_event(49, 0, 0) key_event(32, 0, 0)
+    mouse_play(60, 20, 13)
+    key_event(KEY_MODIFIERS, 0, -1)
+    mouse_play(60, 20, 0)
+    if record_held || record_attack || record_turn || record_weapon || record_use ||
+       mouse_fire || mouse_side || mouse_run || accumulated_y || tapped[6] ||
+       held_keys[6] || velocity_y != drift { fail("release all") }
     let lamps = lamp_clock
     let rng = game_index
     start_surfaces(clock_start + 9000)
-    if lamp_clock != lamps || game_index != rng || level_tic(frame_time()) != 70 { fail("render ahead") }
+    if lamp_clock != lamps || game_index != rng || level_tic(frame_time()) != 71 { fail("render ahead") }
     close(wad_fd)
     puts("demo passed\n") exit(0)
 }
