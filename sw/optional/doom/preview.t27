@@ -205,14 +205,15 @@ func project_segment(i) {
 
 func draw_preview() {
     let start = ticks()
-    start_surfaces(start)
+    let pose_time = frame_time()
+    start_surfaces(pose_time)
     if textured { prepare_textures() }
     let forward = aim_axis(heading)
     let side = aim_axis(modulo(heading - 4, 16))
     view_forward = forward view_side = side
     eye = floor_z[sector_at(camera_x, camera_y)] + 41
     if game_mode {
-        view_bob(level_tic(start))
+        view_bob(level_tic(pose_time))
         eye = eye + fall_height + head_bob + eye_offset / 65536
         let limit = ceiling_z[sector_at(camera_x, camera_y)] - 4
         if eye > limit { eye = limit }

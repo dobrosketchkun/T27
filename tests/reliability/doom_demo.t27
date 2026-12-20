@@ -175,6 +175,10 @@ func main() {
     n = 0
     while n < 35 { command_tic() n = n + 1 }
     if ammo[0] != 49 || firing || record_attack || record_held { fail("live tap") }
+    let lamps = lamp_clock
+    let rng = game_index
+    start_surfaces(clock_start + 9000)
+    if lamp_clock != lamps || game_index != rng || level_tic(frame_time()) != 70 { fail("render ahead") }
     close(wad_fd)
     puts("demo passed\n") exit(0)
 }

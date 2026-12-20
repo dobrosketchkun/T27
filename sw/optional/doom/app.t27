@@ -87,7 +87,7 @@ func open_menu(page) {
 // time, which stops naturally while the menu owns the event loop.
 func shift_deadlines(elapsed) {
     clock_start = clock_start + elapsed
-    if clocked_play() { demo_due = demo_due + elapsed }
+    if clocked_play() { demo_due = demo_due + elapsed frame_stamp = frame_stamp + elapsed }
     if recoil_due { recoil_due = recoil_due + elapsed }
     if look_due { look_due = look_due + elapsed }
     pause_barrels(elapsed)

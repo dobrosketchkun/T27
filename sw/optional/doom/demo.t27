@@ -106,7 +106,7 @@ func demo_command() -> word {
 // Use the first millisecond of each 35 Hz tic, including when several
 // commands become due during one redraw.
 func start_demo_clock() {
-    demo_due = clock_start demo_phase = 34
+    demo_due = clock_start frame_stamp = clock_start demo_phase = 34
 }
 
 func advance_demo_clock() {

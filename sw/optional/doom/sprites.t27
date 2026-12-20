@@ -188,7 +188,7 @@ func draw_sprites(forward, right) {
 func paint_sprites() {
     animated = 0
     if game_mode {
-        pose_tic = level_tic(ticks())
+        pose_tic = level_tic(frame_time())
         if frozen { pose_tic = 0 }
         next_pose = pose_tic + 10
     }

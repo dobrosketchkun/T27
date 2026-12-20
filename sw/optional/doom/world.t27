@@ -256,7 +256,9 @@ func wall_bias(i) -> word {
 func start_surfaces(stamp) {
     if game_mode { extra_light = gun_light() }
     surface_tic = level_tic(stamp)
-    if game_mode { advance_lamps(surface_tic) }
+    // A redraw must never run lighting thinkers ahead of queued
+    // commands. Flicker and strobes share the gameplay random index.
+    if game_mode && clocked_play() == 0 { advance_lamps(surface_tic) }
     world_frame = world_frame + 1
     surface_visible = 0 surface_due = 0
 }

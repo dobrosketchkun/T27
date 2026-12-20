@@ -1,6 +1,12 @@
 // During playback and recording each ticcmd owns one pass through
 // the world. Keep the deadline separate from real time spent drawing.
 var simulation_stamp = 0
+var frame_stamp = 0
+
+func frame_time() -> word {
+    if clocked_play() && frame_stamp { return frame_stamp }
+    return ticks()
+}
 var bolts_changed = 0
 var actors_changed = 0
 var hands_changed = 0
@@ -89,7 +95,7 @@ func advance_world(stamp, fired) -> word {
 }
 
 func command_tic() -> word {
-    simulation_stamp = demo_due
+    simulation_stamp = demo_due frame_stamp = demo_due
     var result = 0
     if demo_active { result = demo_command() }
     else { result = build_command() }
