@@ -1,5 +1,6 @@
 // Window policy lives in the guest compositor, shared by mouse, keyboard and
 // privileged desktop requests. A minimized window retains its event queue.
+var win_control_key[WIN_WINDOWS]
 var win_minw[WIN_WINDOWS]
 var win_minh[WIN_WINDOWS]
 var win_hidden[WIN_WINDOWS]
@@ -73,6 +74,12 @@ func sys_window_control(slot, id, operation, data) -> word {
         user_write(root, data + 21, win_minw[id]) user_write(root, data + 24, win_minh[id])
         var i = 0
         while i < 4 { user_write(root, data + 27 + i * 3, @(win_normal + id * 12 + i * 3)) i = i + 1 }
+        return 0
+    }
+    // Opt in to standalone Control presses and releases (event C = -1).
+    if operation == 9 {
+        if data != 0 && data != 1 { return -1 }
+        win_control_key[id] = data
         return 0
     }
     if operation == 8 {

@@ -429,7 +429,7 @@ impl App {
             keyboard.set_modifier(screen::CONTROL, modifiers & 4 != 0);
             keyboard.set_modifier(screen::SHIFT, modifiers & 1 != 0);
             keyboard.set_modifier(screen::ALT, modifiers & 2 != 0);
-            if modifiers & 16 != 0 { keyboard.cancel_repeats(); }
+            if modifiers & 16 != 0 { keyboard.push_input(key, -1); }
             else { keyboard.push_input(key, i64::from(modifiers & 8 != 0)); }
         }
     }
@@ -570,7 +570,11 @@ impl ApplicationHandler for App {
                     return;
                 };
                 if event.state == ElementState::Released {
-                    keyboard.cancel_repeats();
+                    if event.logical_key == Key::Named(NamedKey::Control) {
+                        keyboard.push_input(isa::key::CONTROL, -1);
+                    } else {
+                        keyboard.cancel_repeats();
+                    }
                     return;
                 }
                 let action = i64::from(event.repeat);
@@ -599,6 +603,19 @@ impl ApplicationHandler for App {
                             NamedKey::PageDown => Some(isa::key::PAGE_DOWN),
                             NamedKey::Delete => Some(isa::key::DELETE),
                             NamedKey::Insert => Some(isa::key::INSERT),
+                            NamedKey::Control => Some(isa::key::CONTROL),
+                            NamedKey::F1 => Some(isa::key::F1),
+                            NamedKey::F2 => Some(isa::key::F2),
+                            NamedKey::F3 => Some(isa::key::F3),
+                            NamedKey::F4 => Some(isa::key::F4),
+                            NamedKey::F5 => Some(isa::key::F5),
+                            NamedKey::F6 => Some(isa::key::F6),
+                            NamedKey::F7 => Some(isa::key::F7),
+                            NamedKey::F8 => Some(isa::key::F8),
+                            NamedKey::F9 => Some(isa::key::F9),
+                            NamedKey::F10 => Some(isa::key::F10),
+                            NamedKey::F11 => Some(isa::key::F11),
+                            NamedKey::F12 => Some(isa::key::F12),
                             _ => None,
                         };
                         if let Some(code) = code {
@@ -611,7 +628,7 @@ impl ApplicationHandler for App {
 
             WindowEvent::Focused(false) if !self.scripted => {
                 if let Some(keyboard) = self.machine.device_as::<Keyboard>(7) {
-                    keyboard.cancel_repeats();
+                    keyboard.push_input(isa::key::CONTROL, -1);
                     for trit in 0..3 { keyboard.set_modifier(trit, false); }
                 }
             }

@@ -284,6 +284,7 @@ func win_open(owner, title, w, h) -> word {
 
     win_state[id] = WINDOW_LIVE
     win_hidden[id] = 0 win_mode[id] = 0
+    win_control_key[id] = 0
     win_minw[id] = WIN_MIN_WIDTH win_minh[id] = WIN_MIN_HEIGHT
     win_head[id] = 0
     win_count_of[id] = 0

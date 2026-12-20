@@ -744,6 +744,10 @@ name = "INSERT"
 code = -11
 
 [[keys]]
+name = "CONTROL"
+code = -12
+
+[[keys]]
 name = "F1"
 code = -21
 

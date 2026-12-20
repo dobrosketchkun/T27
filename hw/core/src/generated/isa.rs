@@ -515,6 +515,7 @@ pub mod key {
     pub const PAGE_DOWN: i64 = -9;
     pub const DELETE: i64 = -10;
     pub const INSERT: i64 = -11;
+    pub const CONTROL: i64 = -12;
     pub const F1: i64 = -21;
     pub const F2: i64 = -22;
     pub const F3: i64 = -23;
