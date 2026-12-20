@@ -841,22 +841,22 @@ def check_app(raw, exit_checkpoint):
         face = frame.crop((348, 472, 396, 526))
         assert len(face.getcolors(48 * 54)) > 12, "missing face after firing"
 
-    # Reproduce a near-edge shot at the left barrel in the Hangar.
-    # Move left against the starting wall, turn with the mouse, then
-    # click four times (even four minimum pistol rolls kill a barrel).
-    position = load + "\x1b[44;1u" + "\0" * 290 + "\x1b[44;1;-1u"
-    aim = ["0,0,-"] * 1550 + ["-76,0,-"] * 200
-    before = boot("barrel", position, 1950, mouse=";".join(aim))
-    clicks = ["-76,0,l"] + ["-76,0,-"] * 119
-    after = boot("spent", position, 2750, mouse=";".join(aim + clicks * 4))
+    # Slide along the diagonal into the west corner and back against
+    # the wall. Aim at the left barrel, then fire four individual shots.
+    position = (load + "\x1b[44;1u" + "\0" * 520 + "\x1b[44;1;-1u"
+                + "\x1b[115;1u" + "\0" * 270 + "\x1b[115;1;-1u")
+    aim = ["0,0,-"] * 1999 + ["194,0,-"] * 201
+    before = boot("barrel", position, 2420, mouse=";".join(aim))
+    clicks = ["194,0,l"] + ["194,0,-"] * 119
+    after = boot("spent", position, 3120, mouse=";".join(aim + clicks * 4))
     expect(after, "STTNUM4", 16, 171)
     expect(after, "STTNUM6", 30, 171)
-    # The barrel projects to x=298..321 at this angle. Check the
+    # The barrel projects to x=312..337 at this angle. Check the
     # green lid against the exposed stone floor, above the weapon.
     def green_pixels(shot):
         with Image.open(shot) as frame:
             pixels = frame.load()
-            return sum(g > r and g > b for x in range(302, 318) for y in range(185, 207)
+            return sum(g > r and g > b for x in range(316, 332) for y in range(185, 207)
                        for r, g, b in [pixels[52 + x, 132 + y]])
 
     assert green_pixels(before) > 40 and green_pixels(after) < 10, "barrel still visible"

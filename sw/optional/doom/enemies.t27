@@ -258,7 +258,7 @@ func enemy_clear(i, x, y, foot) -> word {
     let base = floor_z[dest]
     if base > foot + 24 || base < foot - 24 || ceiling_z[dest] - base < 56 { return 0 }
     let dx = x - camera_x let dy = y - camera_y
-    if dx * dx + dy * dy < (radius + 16) * (radius + 16) { return 0 }
+    if touches_actor(dx, dy, radius + 16) { return 0 }
     // Sight and pursuit usually cross the same sector. Reuse the ray
     // bounds only if they enclose the whole collision square.
     prepare_ray(x - radius, y - radius, x + radius, y + radius)
@@ -271,15 +271,15 @@ func enemy_clear(i, x, y, foot) -> word {
            (vy[a] >= y - radius || vy[b] >= y - radius) &&
            (vy[a] <= y + radius || vy[b] <= y + radius) &&
            (blocked_edge(line, foot) || modulo(divide(edge_flags[line], 2), 2)) &&
-           near_edge(line, x, y, radius) { return 0 }
+           touches_edge(line, x, y, radius) { return 0 }
         n = n + 1
     }
     var j = 0
     while j < thing_count {
         let ox = thing_x[j] - x let oy = thing_y[j] - y
-        if j != i && monster_hp[j] >= 0 && ox * ox + oy * oy < 160 * 160 {
+        if j != i && monster_hp[j] >= 0 && magnitude(ox) < 256 && magnitude(oy) < 256 {
             let r = solid_radius(thing_kind[j])
-            if r && ox * ox + oy * oy < (radius + r) * (radius + r) { return 0 }
+            if r && touches_actor(ox, oy, radius + r) { return 0 }
         }
         j = j + 1
     }

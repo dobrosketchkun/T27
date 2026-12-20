@@ -1,7 +1,7 @@
 // Exercise the player controller independently of GUI event timing.
 func game_key(key) -> word { return game_input(key, 0, 0) }
 
-// The left barrel in the E1M1 starting room. This ray passes 11 units
+// The left barrel in the E1M1 starting room. This ray passes 14 units
 // from the centre but crosses the barrel's 20-by-20 diagonal.
 func hangar_barrel() {
     var n = 0
@@ -9,10 +9,11 @@ func hangar_barrel() {
     if n == thing_count { fail("missing Hangar barrel") }
     var i = 0
     key_event(44, 0, 0)
-    while i < 56 { held_step(step_due) i = i + 1 }
+    while i < 100 { held_step(step_due) i = i + 1 }
     key_event(44, 0, -1) held_step(step_due)
-    if camera_x != 944 || camera_y != -3616 { fail("Hangar position") }
-    turn_mouse(37)
+    while step_due { held_step(step_due) }
+    if camera_x != 720 || camera_y != -3504 { fail("Hangar position") }
+    turn_mouse(-122)
     if weapon_target() == n { fail("outside barrel") }
     turn_mouse(1)
     canvas = alloc(VIEW_W * VIEW_H * 3)
@@ -48,12 +49,23 @@ func hangar_barrel() {
         advance_barrels(barrel_due)
         i = i + 1
     }
-    if barrel_count || sprite_index(n) || health != 100 { fail("spent barrel") }
+    // Sliding into the west corner collects its health bonus.
+    if barrel_count || sprite_index(n) || health != 101 { fail("spent barrel") }
 }
 
 func main() {
     open_wad() index_maps() load_palette()
     game_mode = 1
+    // The corner of the square reaches a diagonal wall before a circle.
+    edge_a[0] = 0 edge_b[0] = 1
+    vx[0] = 0 vy[0] = 0 vx[1] = 64 vy[1] = 64
+    if touches_edge(0, 16, 45, 16) == 0 || touches_edge(0, 16, 48, 16) ||
+       touches_edge(0, 80, 80, 16) { fail("diagonal player box") }
+    camera_x = 16 camera_y = 52
+    if slide_distance(0, 8, 0) != 512 || tangent_component(8, 0, 64, 64) != 4 ||
+       tangent_component(0, 8, -64, 64) != -4 { fail("diagonal slide") }
+    if pickup_reach(35, 35, 0, -8) == 0 || pickup_reach(36, 0, 0, 0) ||
+       pickup_reach(0, 0, 0, -9) || pickup_reach(0, 0, 0, 57) { fail("pickup bounds") }
     prepare_textures()
     if liquid_count[find_lump("NUKAGE1")] != 3 || liquid_count[find_lump("BLOOD2")] != 3 ||
        liquid_count[find_lump("FWATER3")] != 4 || liquid_count[find_lump("LAVA4")] != 4 {

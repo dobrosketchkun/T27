@@ -190,7 +190,8 @@ func check_objects(x, y, foot, landing) -> word {
             let base = floor_z[thing_sector[i]]
             let dx = x - thing_x[i] let dy = y - thing_y[i]
             let limit = r + PLAYER_RADIUS
-            if base < foot + PLAYER_HEIGHT && base + target_height(thing_kind[i]) > foot && dx * dx + dy * dy < limit * limit {
+            if touches_actor(dx, dy, limit) && (game_mode ||
+               (base < foot + PLAYER_HEIGHT && base + target_height(thing_kind[i]) > foot)) {
                 if landing && monster_hp[i] > 0 && thing_kind[i] != 2035 {
                     if landing == 2 { hit_monster(i, monster_hp[i]) }
                 } else {
@@ -239,6 +240,9 @@ func take_pickup(i) -> word {
 // Test the opening at the item's height, keeping solid lines and
 // closed doors impassable. Never relax the step limit for movement.
 func pickup_reach(dx, dy, foot, dz) -> word {
+    // PIT_CheckThing uses a radius of 20 for pickups. P_TouchSpecialThing
+    // admits items up to the player's height or eight units below.
+    if game_mode { return dz >= -8 && dz <= PLAYER_HEIGHT && touches_actor(dx, dy, 36) }
     let distance = dx * dx + dy * dy
     if dz > MAX_STEP {
         if dz > PLAYER_HEIGHT || distance >= 36 * 36 { return 0 }

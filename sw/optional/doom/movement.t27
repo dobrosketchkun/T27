@@ -34,6 +34,28 @@ func near_edge(i, x, y, radius) -> word {
     return distance > 0 - limit && distance < limit
 }
 
+// P_BoxOnLineSide: test the two box axes and the line normal. The
+// finite segment must enter the box, touching its border is allowed.
+func box_edge(i, x, y, radius) -> word {
+    let a = edge_a[i] let b = edge_b[i]
+    let ax = vx[a] - x let ay = vy[a] - y
+    let bx = vx[b] - x let by = vy[b] - y
+    if (ax >= radius && bx >= radius) || (ax <= 0 - radius && bx <= 0 - radius) ||
+       (ay >= radius && by >= radius) || (ay <= 0 - radius && by <= 0 - radius) { return 0 }
+    let dx = bx - ax let dy = by - ay
+    return magnitude(ax * dy - ay * dx) < radius * (magnitude(dx) + magnitude(dy))
+}
+
+func touches_edge(i, x, y, radius) -> word {
+    if game_mode { return box_edge(i, x, y, radius) }
+    return near_edge(i, x, y, radius)
+}
+
+func touches_actor(dx, dy, limit) -> word {
+    if game_mode { return magnitude(dx) < limit && magnitude(dy) < limit }
+    return dx * dx + dy * dy < limit * limit
+}
+
 var nearby[MAX_EDGES]
 var nearby_count = 0
 
@@ -213,7 +235,7 @@ func try_step(x, y, foot, airborne) -> word {
     var j = 0
     while j < nearby_count {
         let i = nearby[j]
-        if (airborne || blocked_edge(i, foot)) && near_edge(i, x, y, PLAYER_RADIUS) {
+        if (airborne || blocked_edge(i, foot)) && touches_edge(i, x, y, PLAYER_RADIUS) {
             if airborne {
                 if blocked_edge(i, foot) || stops_bullet(i, foot + PLAYER_HEIGHT - 1) { return 0 }
             } else if clearing_drop(i, x, y, foot) == 0 { return 0 }

@@ -15,6 +15,68 @@ func stop_player() {
     turn_held = 0 step_due = 0 tic_phase = 0 fall_height = 0 fall_speed = 0
 }
 
+// P_SlideMove traces the three leading corners of the player's box.
+// ray_distance returns a fraction in 1024ths of this step.
+func slide_corner(edge, x, y, dx, dy, best) -> word {
+    let hit = ray_distance(edge, x, y, dx, dy)
+    if hit >= 0 && hit < best { return hit }
+    return best
+}
+
+func slide_distance(edge, dx, dy) -> word {
+    var rx = PLAYER_RADIUS var ry = PLAYER_RADIUS
+    if dx <= 0 { rx = 0 - rx }
+    if dy <= 0 { ry = 0 - ry }
+    let first = slide_corner(edge, camera_x + rx, camera_y + ry, dx, dy, 1025)
+    let second = slide_corner(edge, camera_x - rx, camera_y + ry, dx, dy, first)
+    return slide_corner(edge, camera_x + rx, camera_y - ry, dx, dy, second)
+}
+
+// Project onto a line without squaring long fixed-point vectors.
+func tangent_component(x, y, dx, dy) -> word {
+    let norm = dx * dx + dy * dy
+    if norm == 0 { return 0 }
+    let dot = x * dx + y * dy
+    let whole = dot / norm
+    return whole * dx + (dot - whole * norm) * dx / norm
+}
+
+func slide_player(dx, dy, base) {
+    var edge = -1 var nearest = 1025 var j = 0
+    while j < nearby_count {
+        let i = nearby[j]
+        if blocked_edge(i, base) || (fall_height && stops_bullet(i, base + PLAYER_HEIGHT - 1)) {
+            let d = slide_distance(i, dx, dy)
+            if d < nearest { nearest = d edge = i }
+        }
+        j = j + 1
+    }
+    let air = fall_height > 0
+    if edge >= 0 {
+        let x = vx[edge_b[edge]] - vx[edge_a[edge]]
+        let y = vy[edge_b[edge]] - vy[edge_a[edge]]
+        let left = 1024 - nearest
+        // Stop 1/32 of the step short of the contact.
+        if nearest > 32 {
+            let approach = nearest - 32
+            try_step(camera_x + dx * approach / 1024, camera_y + dy * approach / 1024, base, air)
+            if teleported || pending_exit { return }
+        }
+        let tx = tangent_component(dx, dy, x, y) * left / 1024
+        let ty = tangent_component(dy, dx, y, x) * left / 1024
+        let mx = tangent_component(velocity_x, velocity_y, x, y)
+        let my = tangent_component(velocity_y, velocity_x, y, x)
+        velocity_x = mx velocity_y = my
+        if mx == 0 { fraction_x = 0 }
+        if my == 0 { fraction_y = 0 }
+        if (tx == 0 && ty == 0) || try_step(camera_x + tx, camera_y + ty, base, air) { return }
+        dx = tx dy = ty
+    }
+    // A thing or a line endpoint can block without a corner crossing.
+    if dy && try_step(camera_x, camera_y + dy, base, air) { return }
+    if dx { try_step(camera_x + dx, camera_y, base, air) }
+}
+
 var fine_sine[1280]
 var movement_ready = 0
 
@@ -49,17 +111,10 @@ func player_command(forward, side, turn) -> word {
         var i = 0
         while i < steps {
             i = i + 1
-            var nx = x + dx * i / steps var ny = y + dy * i / steps
-            if velocity_x == 0 { nx = camera_x }
-            if velocity_y == 0 { ny = camera_y }
-            if try_step(nx, ny, base, fall_height > 0) == 0 {
-                if nx != camera_x && try_step(nx, camera_y, base, fall_height > 0) == 0 {
-                    velocity_x = 0 fraction_x = 0
-                }
-                if teleported == 0 && pending_exit == 0 && ny != camera_y &&
-                   try_step(camera_x, ny, base, fall_height > 0) == 0 {
-                    velocity_y = 0 fraction_y = 0
-                }
+            let sx = dx * i / steps - dx * (i - 1) / steps
+            let sy = dy * i / steps - dy * (i - 1) / steps
+            if try_step(camera_x + sx, camera_y + sy, base, fall_height > 0) == 0 {
+                slide_player(sx, sy, base)
             }
             if teleported || pending_exit {
                 stop_player()

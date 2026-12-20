@@ -83,8 +83,10 @@ strafe. The [command speeds](https://github.com/id-Software/DOOM/blob/master/lin
 and [friction](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/p_mobj.c)
 follow the original single-player calculations. The build generates the
 16.16 sine and cosine samples for all 1,024 player angles. Each forward
-and sideways impulse rounds independently before friction. Collision still uses integer
-map coordinates and sliding along the coordinate axes.
+and sideways impulse rounds independently before friction. Collision checks use square footprints and trace the three leading
+corners to slide along angled walls. The final contact position is still
+rounded to integer map coordinates. Pickups are within 36 units on both
+axes and between 8 units below and 56 units above the player's feet.
 
 The emulator captures relative mouse motion during play while its window
 has focus. At the default Mouse Sensitivity of 5, a full turn takes 2,048
