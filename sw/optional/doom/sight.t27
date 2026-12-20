@@ -117,7 +117,7 @@ func look_through(tic) {
 }
 
 func look_for_player() {
-    let now = ticks()
+    let now = world_time()
     if look_due && now < look_due { return }
     look_through(level_tic(now))
 }

@@ -47,7 +47,7 @@ func return_monster(i) -> word {
     dropped[i] = 0
     thing_x[i] = x thing_y[i] = y thing_angle[i] = spawn_angle[i]
     thing_sector[i] = sector monster_hp[i] = spawn_health(thing_kind[i])
-    reaction_until[i] = level_tic(ticks()) + 18
+    reaction_until[i] = level_tic(world_time()) + 18
     projected[i] = 0
     var j = 0
     while j < alert_count {

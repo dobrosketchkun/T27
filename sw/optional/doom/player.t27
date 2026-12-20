@@ -42,7 +42,7 @@ var dying_due = 0
 var dying_turn = 0
 
 func begin_fall(source) {
-    dying_at = ticks() dying_tic = 0 dying_due = dying_at + 29
+    dying_at = world_time() dying_tic = 0 dying_due = dying_at + 29
     dying_turn = 0
     if source >= 0 {
         let target = point_angle(thing_x[source] - camera_x, thing_y[source] - camera_y)
@@ -351,7 +351,11 @@ func build_command() -> word {
     side = side + accumulated_x * 8 / 10
     accumulated_y = 0 accumulated_x = 0
     clear_patch(tapped, MOVEMENT_KEYS, 0)
-    if recording { return record_command(clipped(forward, -50, 50), clipped(side, -50, 50), turn) || pan }
+    if recording {
+        let result = record_command(clipped(forward, -50, 50), clipped(side, -50, 50), turn)
+        if result { return result }
+        return pan
+    }
     return player_command(clipped(forward, -50, 50), clipped(side, -50, 50), turn) || pan
 }
 

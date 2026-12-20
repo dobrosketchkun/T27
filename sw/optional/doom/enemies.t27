@@ -40,7 +40,7 @@ func distance_squared(i) -> word {
 // else's countdown. Deadlines share the previous decision as their base.
 func actor_delay(slot, delay) {
     if enemy_due {
-        let now = ticks()
+        let now = world_time()
         alert_wait[slot] = delay + clipped(now - enemy_base, 0, 640)
         enemy_due = enemy_base + alert_wait[first_enemy()]
     } else { alert_wait[slot] = delay }
@@ -58,13 +58,13 @@ func alert_monster(i) {
     }
     if reaction_until[i] {
         // A respawn starts with an 18-tic delay.
-        let remaining = clipped(reaction_until[i] - level_tic(ticks()), 0, 18)
+        let remaining = clipped(reaction_until[i] - level_tic(world_time()), 0, 18)
         alert_wait[alert_count] = divide(remaining * 1000 + 34, 35)
         reaction_until[i] = 0
     }
     aiming[alert_count] = 0
     if game_mode && enemy_due {
-        let now = ticks()
+        let now = world_time()
         let delay = alert_wait[alert_count]
         alert_wait[alert_count] = delay + clipped(now - enemy_base, 0, 640)
         if now + delay < enemy_due { enemy_due = now + delay }
@@ -74,7 +74,10 @@ func alert_monster(i) {
 
 func acquire_enemies() {
     if enemies_enabled() == 0 { return }
-    if game_mode { look_for_player() return }
+    if game_mode {
+        if demo_active == 0 && recording == 0 { look_for_player() }
+        return
+    }
     var n = visible_count
     while n > 0 && alert_count < 4 {
         n = n - 1
@@ -153,7 +156,7 @@ func impact_player(source, amount, x, y, push) {
         // Player mass 100. Each point adds 1/8 map unit per tic.
         velocity_x = velocity_x + divide(fine_sine[angle * 8 + 2048] * amount, 8)
         velocity_y = velocity_y + divide(fine_sine[angle * 8] * amount, 8)
-        start_motion(ticks())
+        start_motion(world_time())
     }
     if (god_mode || powers[INVULNERABLE]) && amount < 1000 { return }
     // P_DamageMobj keeps the player alive for the E1M8 exit check.
@@ -259,7 +262,7 @@ func advance_enemies(stamp) -> word {
 // The developer viewer advances one event per picture.
 func enemy_turn() -> word {
     if game_mode {
-        if enemy_due == 0 { schedule_enemies(ticks()) }
+        if enemy_due == 0 { schedule_enemies(world_time()) }
         return advance_enemies(enemy_due)
     }
     hurt = 0

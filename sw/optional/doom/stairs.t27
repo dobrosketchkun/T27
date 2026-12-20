@@ -69,7 +69,7 @@ func start_floor(i, goal, mode) {
     if floor_motion[i] {
         moving_floors[moving_count] = i
         moving_count = moving_count + 1
-        if floor_due == 0 { schedule_floor(ticks()) }
+        if floor_due == 0 { schedule_floor(world_time()) }
     }
 }
 
@@ -128,7 +128,7 @@ func cycle_platforms(tag, stop) {
             if start {
                 moving_floors[moving_count] = i
                 moving_count = moving_count + 1
-                if floor_due == 0 { schedule_floor(ticks()) }
+                if floor_due == 0 { schedule_floor(world_time()) }
             }
         }
         i = i + 1

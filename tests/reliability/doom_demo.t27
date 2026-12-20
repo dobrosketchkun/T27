@@ -99,6 +99,35 @@ func main() {
     while demo_command() >= 0 { }
     if camera_x * 65536 + fraction_x != px || camera_y * 65536 + fraction_y != py ||
        heading * 64 + fine_angle != saved_turn || velocity_y != momentum { fail("record playback") }
+    // Each command advances all thinkers, even when a redraw batches
+    // eight commands or a pause moves the guest clock forwards.
+    clear_patch(rule_flags, 3, 0)
+    warp_game(1, 1, 3)
+    start_recording()
+    game_input(KEY_CONTROL, 0, 0)
+    var n = 0
+    while n < 70 {
+        begin_frame()
+        if n == 22 { shift_deadlines(1300) }
+        if command_tic() < 0 { fail("record world") }
+        n = n + 1
+    }
+    game_input(KEY_CONTROL, 0, -1)
+    let bullets_left = ammo[0]
+    let random_index = game_index
+    let stage = weapon_stage
+    let wait = weapon_due - clock_start
+    if bullets_left >= 49 || demo_due - clock_start != 2000 { fail("record rate") }
+    finish_recording()
+    copy_post(bytes_at, record_data, record_size)
+    if begin_demo(record_size) == 0 { fail("world header") }
+    while n > 0 {
+        if modulo(n, 8) == 0 { begin_frame() }
+        if command_tic() < 0 { fail("replay world") }
+        n = n - 1
+    }
+    if command_tic() >= 0 || ammo[0] != bullets_left || game_index != random_index ||
+       weapon_stage != stage || weapon_due - clock_start != wait { fail("world timing") }
     close(wad_fd)
     puts("demo passed\n") exit(0)
 }

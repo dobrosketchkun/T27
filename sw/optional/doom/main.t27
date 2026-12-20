@@ -153,15 +153,15 @@ func main() {
         if floor_due { delay = clipped(floor_due - ticks(), 1, delay) }
         if step_due { delay = clipped(step_due - ticks(), 1, delay) }
         if game_mode && (screen_size < 11 || view_mode == 0) { delay = clipped(face_due - ticks(), 1, delay) }
-        if demo_active { delay = clipped(demo_due - ticks(), 1, delay) }
+        if demo_active || recording { delay = clipped(demo_due - ticks(), 1, 1000) }
         var waiting = 0
-        if next_lift {
+        if next_lift && demo_active == 0 && recording == 0 {
             delay = clipped(next_lift - lift_clock, 1, delay)
             waiting = ticks()
         }
         var ready = wait_event(event, delay)
         var changed = 0
-        if next_lift { changed = advance_lifts(ticks() - waiting) }
+        if next_lift && demo_active == 0 && recording == 0 { changed = advance_lifts(ticks() - waiting) }
         var fired = 0
         ammo_changed = 0
         var budget = 16
@@ -197,64 +197,32 @@ func main() {
             ready = window_event(event)
         }
         if changed < 0 { break }
-        if demo_active && menu_page == 0 {
+        if menu_page { paint_menu() continue }
+        begin_frame()
+        let clocked = demo_active || recording
+        if clocked {
             let now = ticks()
-            if now - demo_due > 200 { demo_due = now - 200 }
-            while now >= demo_due {
-                let result_demo = demo_command()
-                if result_demo < 0 {
+            var commands = 0
+            while now >= demo_due && commands < 8 {
+                let result_demo = command_tic()
+                commands = commands + 1
+                if demo_active && (result_demo < 0 || health <= 0 || menu_page) {
                     advance_title() changed = 1 break
                 }
-                if result_demo == 2 { fired = 1 break }
                 if result_demo { changed = 1 }
+                if menu_page || health <= 0 || (demo_active == 0 && recording == 0) { break }
             }
-        } else if menu_page == 0 && held_step(ticks()) { changed = 1 }
+        } else {
+            if held_step(ticks()) { changed = 1 }
+            if menu_page == 0 && advance_world(ticks(), fired) { changed = 1 }
+        }
+        if game_mode && health <= 0 && menu_page == 0 { finish_recording() open_menu(DEAD_MENU) }
         if menu_page { paint_menu() continue }
         let stamp = ticks()
-        if message_due && stamp >= message_due {
-            message_due = 0 exit_message = 0 door_key_needed = -1 changed = 1
-        }
-        if game_mode {
-            advance_lamps(level_tic(stamp))
-            if next_button && release_buttons(level_tic(stamp)) { changed = 1 }
-        }
-        if death_due && advance_deaths(stamp) { changed = 1 }
-        if menu_page { paint_menu() continue }
-        if next_return && check_returns(stamp) { changed = 1 }
-        if advance_barrels(stamp) { changed = 1 }
-        if advance_crushers(stamp) { changed = 1 }
-        if power_due && advance_powers(stamp) { changed = 1 }
-        if game_mode { schedule_powers(stamp) }
-        if door_due && advance_doors(stamp, 0) { changed = 1 }
-        if floor_due && advance_floors(stamp) { changed = 1 }
-        var weapon_change = fired
-        let switching = hand_step
-        if fired == 0 && live_view() { weapon_change = advance_weapon(stamp) }
-        if (firing || mouse_fire) && weapon_change && weapon_stage == 0 && hand_step == 0 && health > 0 {
-            refiring = switching == 0
-            if dispatch_key(106) == 2 { fired = 1 }
-            refiring = 0
-        }
-        var bolt_change = 0 var enemy_flight = 0
-        if round_count && stamp >= round_due { advance_rounds(stamp) bolt_change = 1 }
-        if fog_due && stamp >= fog_due { advance_fog(stamp) bolt_change = 1 }
-        if enemies_enabled() && bolt_count && stamp >= bolt_due {
-            advance_bolts()
-            enemy_flight = 1 bolt_change = 1
-        }
-        var enemy_change = 0
-        if enemies_enabled() && look_due && stamp >= look_due { look_for_player() }
-        if enemies_enabled() == 0 { reset_enemies() }
-        else if alert_count && stamp >= enemy_due { enemy_change = advance_enemies(stamp) }
-        if voice_count { update_positions(stamp) }
-        if game_mode && extra_light != gun_light() { changed = 1 }
-        if shot_changed_map { changed = 1 shot_changed_map = 0 }
-        let ground = sector_special[sector_at(camera_x, camera_y)]
-        if update_hazard(ground, stamp) { changed = 1 }
-        if game_mode && menu_page == 0 && feedback(stamp) { changed = 1 }
-        if demo_active && (health <= 0 || menu_page) { advance_title() changed = 1 }
-        else if game_mode && health <= 0 && menu_page == 0 { finish_recording() open_menu(DEAD_MENU) }
-        if menu_page { paint_menu() continue }
+        let bolt_change = bolts_changed
+        let weapon_change = hands_changed
+        let enemy_change = actors_changed
+        if shot_fired { fired = 1 }
         if view_mode == 3 && enemies_enabled() && surface_due && stamp >= surface_due {
             if bolt_change || enemy_change || weapon_change || weapon_stage { surface_due = stamp + FRAME_MS }
             else { changed = 1 }
@@ -284,7 +252,8 @@ func main() {
                 game_hud() present()
             }
         }
-        schedule_hazard(ground, ticks())
+        if clocked { moved_enemy = 0 continue }
+        schedule_hazard(sector_special[sector_at(camera_x, camera_y)], ticks())
         if game_mode == 0 { schedule_powers(ticks()) }
         if (enemy_change && game_mode == 0) || enemy_due == 0 { schedule_enemies(ticks()) }
         if game_mode { moved_enemy = 0 }

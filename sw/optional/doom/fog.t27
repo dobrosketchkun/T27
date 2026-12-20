@@ -15,7 +15,7 @@ var fog_due = 0
 
 func add_fog(x, y, z) {
     if fog_count == MAX_FOG { return }
-    let now = ticks()
+    let now = world_time()
     fog_x[fog_count] = x fog_y[fog_count] = y fog_z[fog_count] = z
     fog_type[fog_count] = 0
     fog_frame[fog_count] = 0 fog_start[fog_count] = now

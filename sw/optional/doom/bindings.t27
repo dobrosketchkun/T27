@@ -104,7 +104,6 @@ func pointer_mode(play) {
     turn_held = 0 turning_units = 0 accumulated_x = 0 accumulated_y = 0
     side_click = 0 run_click = 0 menu_buttons = 0
     record_held = 0
-    if recording && play { start_motion(ticks()) }
     if win >= 0 { window_control(win, 10, 1 + play) }
 }
 

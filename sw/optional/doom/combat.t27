@@ -381,7 +381,7 @@ func strike_actor(target, damage, source) {
         if thing_kind[target] == 3004 { dropped[target] = 2007 }
         if alert_count { update_warning() }
         if thing_kind[target] == 2035 {
-            queue_barrel(target, 1, ticks() + 143)
+            queue_barrel(target, 1, world_time() + 143)
             return
         }
         if game_mode { begin_death(target, remaining) weapon_result = 3 return }

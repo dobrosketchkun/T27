@@ -1,0 +1,83 @@
+// During playback and recording each ticcmd owns one pass through
+// the world. Keep the deadline separate from real time spent drawing.
+var simulation_stamp = 0
+var bolts_changed = 0
+var actors_changed = 0
+var hands_changed = 0
+var shot_fired = 0
+var enemy_flight = 0
+
+func world_time() -> word {
+    if simulation_stamp { return simulation_stamp }
+    return ticks()
+}
+
+func begin_frame() {
+    bolts_changed = 0 actors_changed = 0 hands_changed = 0 shot_fired = 0
+}
+
+func advance_world(stamp, fired) -> word {
+    var changed = 0
+    if message_due && stamp >= message_due {
+        message_due = 0 exit_message = 0 door_key_needed = -1 changed = 1
+    }
+    if game_mode {
+        advance_lamps(level_tic(stamp))
+        if next_button && release_buttons(level_tic(stamp)) { changed = 1 }
+    }
+    if death_due && advance_deaths(stamp) { changed = 1 }
+    if menu_page { return 1 }
+    if next_return && check_returns(stamp) { changed = 1 }
+    if advance_barrels(stamp) { changed = 1 }
+    if advance_crushers(stamp) { changed = 1 }
+    if power_due && advance_powers(stamp) { changed = 1 }
+    if game_mode { schedule_powers(stamp) }
+    if door_due && advance_doors(stamp, 0) { changed = 1 }
+    if floor_due && advance_floors(stamp) { changed = 1 }
+    var weapon_change = fired
+    let switching = hand_step
+    if fired == 0 && live_view() { weapon_change = advance_weapon(stamp) }
+    if (firing || mouse_fire) && weapon_change && weapon_stage == 0 && hand_step == 0 && health > 0 {
+        refiring = switching == 0
+        if dispatch_key(106) == 2 { fired = 1 }
+        refiring = 0
+    }
+    enemy_flight = 0
+    if round_count && stamp >= round_due { advance_rounds(stamp) bolts_changed = 1 }
+    if fog_due && stamp >= fog_due { advance_fog(stamp) bolts_changed = 1 }
+    if enemies_enabled() && bolt_count && stamp >= bolt_due {
+        advance_bolts()
+        enemy_flight = 1 bolts_changed = 1
+    }
+    var enemy_change = 0
+    if enemies_enabled() && (simulation_stamp || look_due) && stamp >= look_due { look_for_player() }
+    if enemies_enabled() == 0 { reset_enemies() }
+    else if alert_count && stamp >= enemy_due { enemy_change = advance_enemies(stamp) }
+    if voice_count { update_positions(stamp) }
+    if game_mode && extra_light != gun_light() { changed = 1 }
+    if shot_changed_map { changed = 1 shot_changed_map = 0 }
+    let ground = sector_special[sector_at(camera_x, camera_y)]
+    if update_hazard(ground, stamp) { changed = 1 }
+    if game_mode && menu_page == 0 && feedback(stamp) { changed = 1 }
+    if enemy_change { actors_changed = 1 }
+    if weapon_change { hands_changed = 1 }
+    if fired { shot_fired = 1 }
+    if simulation_stamp {
+        if enemy_due == 0 { schedule_enemies(stamp) }
+        if bolt_count && (enemy_flight || bolt_due == 0) { bolt_due = stamp + 120 }
+    }
+    return changed
+}
+
+func command_tic() -> word {
+    simulation_stamp = demo_due
+    var result = 0
+    if recording { result = build_command() }
+    else { result = demo_command() }
+    if result >= 0 && menu_page == 0 {
+        let lift = next_lift && advance_lifts(demo_due - simulation_stamp)
+        if advance_world(simulation_stamp, result == 2) || lift { result = 1 }
+    }
+    simulation_stamp = 0
+    return result
+}

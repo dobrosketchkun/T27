@@ -92,14 +92,14 @@ func feedback(now) -> word {
 }
 
 func pickup_flash(item, new_weapon) {
-    let tic = level_tic(ticks())
+    let tic = level_tic(world_time())
     gold_until = clipped(gold_until, tic, tic + 100) + 6
     if new_weapon { grin_until = tic + 70 }
     if item == 2023 { strength_at = tic request_weapon(1) }
 }
 
 func pain_flash(amount, source) {
-    let tic = level_tic(ticks())
+    let tic = level_tic(world_time())
     red_until = clipped(red_until, tic, tic + 100)
     red_until = clipped(red_until + amount, tic, tic + 100)
     pain_until = tic + 35 face_side = 0
@@ -112,7 +112,7 @@ func pain_flash(amount, source) {
 }
 
 func face_art() {
-    let tic = level_tic(ticks())
+    let tic = level_tic(world_time())
     let pain = 48 + divide((100 - clipped(health, 0, 100)) * 5, 101)
     var face[9]
     if health <= 0 { patch("STFDEAD0", 143, 168) return }

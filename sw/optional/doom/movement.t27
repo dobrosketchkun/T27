@@ -384,7 +384,7 @@ func missing_key(required, remote) -> word {
     door_key_needed = required
     if game_mode {
         exit_message = lock_text(required, remote)
-        message_due = ticks() + 4000
+        message_due = world_time() + 4000
         sound("DSOOF")
     }
     return 1

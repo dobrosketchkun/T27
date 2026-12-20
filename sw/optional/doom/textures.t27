@@ -200,7 +200,7 @@ func press_switch(edge) {
             if texture_definition(name) {
                 if game_mode {
                     let k = edge_action[edge]
-                    if repeat_button(k) { start_button(name + 6, old, level_tic(ticks()) + 35) }
+                    if repeat_button(k) { start_button(name + 6, old, level_tic(world_time()) + 35) }
                     if k == 11 || k == 51 { sound("DSSWTCHX") }
                     else { sound("DSSWTCHN") }
                 }

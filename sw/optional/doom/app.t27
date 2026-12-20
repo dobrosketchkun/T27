@@ -87,7 +87,7 @@ func open_menu(page) {
 // time, which stops naturally while the menu owns the event loop.
 func shift_deadlines(elapsed) {
     clock_start = clock_start + elapsed
-    if demo_active { demo_due = demo_due + elapsed }
+    if demo_active || recording { demo_due = demo_due + elapsed }
     if look_due { look_due = look_due + elapsed }
     pause_barrels(elapsed)
     pause_deaths(elapsed)
@@ -126,7 +126,7 @@ func resume_level() {
 func level_results(page) {
     finish_recording()
     if game_mode == 0 { return }
-    finished_time = divide(ticks() - clock_start, 1000)
+    finished_time = divide(world_time() - clock_start, 1000)
     if level_name[3] == 57 { passed_secret = 1 }
     copy_line(finished_map, level_name, 5)
     finished_kills = extra_kills finished_total = 0

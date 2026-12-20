@@ -71,7 +71,7 @@ func begin_demo(size) -> word {
     load_map(i) fit_map() reset_camera()
     enter_play()
     in_level = 0 demo_active = 1 demo_use = 0
-    demo_due = clock_start demo_phase = 0
+    start_demo_clock()
     return 1
 }
 
@@ -99,10 +99,20 @@ func demo_command() -> word {
     let p = demo_data + demo_pos * 3
     if @p == 128 { return -1 }
     demo_pos = demo_pos + 4
+    advance_demo_clock()
+    return apply_demo_command(p)
+}
+
+// Use the first millisecond of each 35 Hz tic, including when several
+// commands become due during one redraw.
+func start_demo_clock() {
+    demo_due = clock_start demo_phase = 34
+}
+
+func advance_demo_clock() {
     demo_phase = demo_phase + 1000
     demo_due = demo_due + divide(demo_phase, 35)
     demo_phase = modulo(demo_phase, 35)
-    return apply_demo_command(p)
 }
 
 func apply_demo_command(p) -> word {

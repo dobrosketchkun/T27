@@ -86,7 +86,7 @@ func begin_death(i, remaining) {
     let first = first_death(kind, extreme)
     let shorten = modulo(play_random(), 4)
     let duration = death_duration(kind, first, extreme) - shorten
-    let now = ticks()
+    let now = world_time()
     queue_death(i, first, now * 35 + duration * 1000)
     if kind == 7 { death_sound(i, kind, 0) }
     if can_respawn() && kind != 3006 {

@@ -48,7 +48,7 @@ func equip_pending() {
         return
     }
     hand_step = 1
-    attack_clock = ticks()
+    attack_clock = world_time()
     weapon_due = attack_clock + 29
 }
 
@@ -196,7 +196,7 @@ func begin_attack() -> word {
         weapon_result = 4
         return 1
     }
-    attack_tics = 0 attack_clock = ticks()
+    attack_tics = 0 attack_clock = world_time()
     inaccurate = refiring
     weapon_result = 1 weapon_stage = 1
     gun_noise()
@@ -233,7 +233,7 @@ func draw_hand() {
     } else if equipped == 8 {
         if s == 1 { weapon_patch(15, "SAWGA0") }
         else if s == 2 { weapon_patch(30, "SAWGB0") }
-        else if modulo(divide(level_tic(ticks()), 4), 2) { weapon_patch(14, "SAWGD0") }
+        else if modulo(divide(level_tic(world_time()), 4), 2) { weapon_patch(14, "SAWGD0") }
         else { weapon_patch(13, "SAWGC0") }
     } else if equipped == 4 {
         if s == 2 { weapon_patch(16, "CHGGB0") }
