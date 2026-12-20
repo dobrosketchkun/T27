@@ -42,7 +42,7 @@ func sky_band(x, top, bottom) {
     if top >= bottom { return }
     // A wall can evict the sky between columns. Check the definition
     // before reusing its slot and dimensions.
-    if sky_slot == -2 || (sky_slot >= 0 && cache_def[sky_slot] != sky_def) {
+    if sky_slot == -2 || (sky_slot >= 0 && (cache_mask[sky_slot] || cache_def[sky_slot] != sky_def)) {
         copy_line(sky_name, "SKY1", 9)
         sky_name[3] = level_name[1]
         sky_slot = texture_slot(sky_name)

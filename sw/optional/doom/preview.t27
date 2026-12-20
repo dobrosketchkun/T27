@@ -94,6 +94,7 @@ func column(x, distance, front, back, shade) {
             wall(x, bottom, lower, 1, distance, shade + dim)
         }
     }
+    if masked_segment >= 0 && top < bottom { record_mask(x, distance, top, bottom) }
     if textured && (top != begin || bottom != end) { record_opening(x, distance, top, bottom) }
     clip_top[x] = top
     clip_bottom[x] = bottom
@@ -133,7 +134,9 @@ func project_segment(i) {
     let dx = near_x[b] - near_x[a]
     let dz = depth[b] - depth[a]
     var length = 1
-    let has_wall = back < 0 || ceiling_z[back] < ceiling_z[front] || floor_z[back] > floor_z[front]
+    masked_segment = -1
+    if textured && back >= 0 && @(seg_side[i] + 60) != 45 { masked_segment = i }
+    let has_wall = masked_segment >= 0 || back < 0 || ceiling_z[back] < ceiling_z[front] || floor_z[back] > floor_z[front]
     if textured && has_wall {
         part_slot[0] = -2 part_slot[1] = -2 part_slot[2] = -2
         active_segment = i
@@ -174,7 +177,8 @@ func draw_preview() {
         i = i + 1
     }
     i = 0
-    while i < 320 { opening_count[i] = 0 clip_top[i] = 0 clip_bottom[i] = VIEW_H i = i + 1 }
+    masks_visible = 0
+    while i < 320 { mask_count[i] = 0 opening_count[i] = 0 clip_top[i] = 0 clip_bottom[i] = VIEW_H i = i + 1 }
     remaining = 320
     var count = 1
     pending[0] = root_node
@@ -207,5 +211,5 @@ func draw_preview() {
             i = i + 1
         }
     }
-    if textured { draw_sprites(forward, side) }
+    if textured { finish_masks() draw_sprites(forward, side) }
 }

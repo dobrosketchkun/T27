@@ -114,6 +114,7 @@ func draw_patch_at(thing, side, z, entry) {
             if thing >= 0 && projected[thing] == 0 { projected[thing] = 1 }
             if cycling { animated = 1 }
             sprite_span(out, high - low, (low - top) * height, height, bottom - top, pixels)
+            if mask_count[x] { draw_masks(x, z, low, high) }
         }
         x = x + 1
     }

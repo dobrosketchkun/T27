@@ -10,6 +10,7 @@ var definitions[1024]
 var patch_names = 0
 var patch_count = 0
 var cache_def[CACHE_SIZE]
+var cache_mask[CACHE_SIZE]
 var cache_pixels[CACHE_SIZE]
 var cache_next = 0
 var shade_table = 0
@@ -161,11 +162,13 @@ func texture_definition(name) -> word {
     return 0
 }
 
-func texture_slot(name) -> word {
+func texture_slot(name) -> word { return composite_slot(name, 0) }
+
+func composite_slot(name, masked) -> word {
     if @name == 45 && @(name + 3) == 0 { return -1 }
     var i = 0
     while i < CACHE_SIZE {
-        if cache_def[i] != 0 && name_equal(cache_def[i], name) { return i }
+        if cache_def[i] != 0 && cache_mask[i] == masked && name_equal(cache_def[i], name) { return i }
         i = i + 1
     }
     let entry = texture_definition(name)
@@ -176,9 +179,10 @@ func texture_slot(name) -> word {
     let slot = cache_next
     cache_next = modulo(cache_next + 1, CACHE_SIZE)
     cache_def[slot] = entry
+    cache_mask[slot] = masked
     if cache_pixels[slot] == 0 { cache_pixels[slot] = alloc(32768 * 3) }
     let pixels = cache_pixels[slot]
-    clear_patch(pixels, width * height, 0)
+    clear_patch(pixels, width * height, 0 - masked)
     i = 0
     while i < count {
         composite(pixels, width, height, entry + 66 + i * 30)
@@ -217,7 +221,7 @@ func wall(x, top, bottom, part, distance, ink) {
     if bottom <= top { return }
     if textured == 0 { band(x, top, bottom, ink) return }
     var slot = part_slot[part]
-    if slot == -2 || (slot >= 0 && cache_def[slot] != part_def[part]) {
+    if slot == -2 || (slot >= 0 && (cache_mask[slot] || cache_def[slot] != part_def[part])) {
         prepare_part(part)
         slot = part_slot[part]
     }

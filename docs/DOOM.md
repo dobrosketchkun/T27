@@ -394,7 +394,10 @@ deals 10 damage per step to occupants below player clearance. Stopped
 crushers retain their direction across saves. F pauses crusher motion
 along with enemies and damaging floors.
 Lighting, sky projection and texture alignment are
-approximations. Masked middle textures are omitted.
+approximations. Two-sided middle textures such as grates and vines
+use transparent posts. Each screen column retains up to 16 layers.
+The renderer draws them over the room, then reapplies foreground
+posts where animated sprites or projectiles intersect them.
 
 The loader targets classic `E#M#` IWADs with a bottom-up BSP, contiguous
 subsectors, 64 by 64 flats, and a 320 by 200 title patch. It supports up to

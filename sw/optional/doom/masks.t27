@@ -1,0 +1,93 @@
+// Two-sided middle textures cover only their opaque posts. Retain
+// portal bounds during the BSP walk and composite back to front after
+// drawing the room. Reapply nearer posts over each changed sprite span.
+var mask_count[320]
+var mask_segment[5120]
+var mask_z[5120]
+var mask_u[5120]
+var mask_low[5120]
+var mask_high[5120]
+var masked_segment = -1
+var masks_visible = 0
+
+func record_mask(x, z, low, high) {
+    let count = mask_count[x]
+    if count == 16 { return }
+    let n = x * 16 + count
+    mask_count[x] = count + 1
+    masks_visible = 1
+    mask_segment[n] = masked_segment
+    mask_z[n] = z
+    mask_u[n] = along
+    mask_low[n] = low
+    mask_high[n] = high
+}
+
+// A slot can be evicted by another wall before an animation update.
+var mask_last = -1
+var mask_slot = -1
+var mask_entry = 0
+var mask_width = 0
+var mask_height = 0
+var mask_anchor = 0
+
+func prepare_mask(i) {
+    mask_last = i
+    mask_slot = composite_slot(seg_side[i] + 60, 1)
+    if mask_slot < 0 { return }
+    mask_entry = cache_def[mask_slot]
+    mask_width = u16(mask_entry + 36)
+    mask_height = u16(mask_entry + 42)
+    let front = seg_front[i] let back = seg_back[i]
+    if modulo(divide(edge_flags[seg_edge[i]], 16), 2) {
+        mask_anchor = floor_z[front]
+        if floor_z[back] > mask_anchor { mask_anchor = floor_z[back] }
+        mask_anchor = mask_anchor + mask_height
+    } else {
+        mask_anchor = ceiling_z[front]
+        if ceiling_z[back] < mask_anchor { mask_anchor = ceiling_z[back] }
+    }
+    mask_anchor = mask_anchor + s16(seg_side[i] + 6)
+}
+
+func mask_span(x, n, low, high) {
+    let i = mask_segment[n]
+    if mask_last != i || (mask_slot >= 0 &&
+       (cache_def[mask_slot] != mask_entry || cache_mask[mask_slot] == 0)) { prepare_mask(i) }
+    if mask_slot < 0 { return }
+    let z = mask_z[n]
+    let top = 200 + (eye - mask_anchor) * 320 / z
+    let size = mask_height * 320 / z
+    if mask_low[n] > low { low = mask_low[n] }
+    if mask_high[n] < high { high = mask_high[n] }
+    if top > low { low = top }
+    if top + size < high { high = top + size }
+    if high <= low { return }
+    var shade = 0
+    if powers[GOGGLES] == 0 { shade = clipped((255 - light[seg_front[i]]) / 8 + z / 84, 0, 31) }
+    let old = sprite_light
+    sprite_light = shade_table + shade * 768
+    let column = cache_pixels[mask_slot] + modulo(mask_u[n], mask_width) * mask_height * 3
+    let out = canvas + (low * VIEW_W + x * 2) * 3
+    sprite_span(out, high - low, (low - top) * mask_height, mask_height, size, column)
+    sprite_light = old
+}
+
+func draw_masks(x, depth_limit, low, high) {
+    let first = x * 16
+    var n = first + mask_count[x]
+    while n > first {
+        n = n - 1
+        if mask_z[n] <= depth_limit { mask_span(x, n, low, high) }
+    }
+}
+
+func finish_masks() {
+    if masks_visible == 0 { return }
+    mask_last = -1
+    var x = 0
+    while x < 320 {
+        if mask_count[x] { draw_masks(x, 1000000, 0, VIEW_H) }
+        x = x + 1
+    }
+}
