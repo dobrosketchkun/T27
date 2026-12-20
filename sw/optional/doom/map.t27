@@ -114,7 +114,7 @@ func follow_exit() {
 func enter_map(which) {
     pending_exit = 0 exit_message = 0 episode_done = 0 hazard_due = 0
     current_map = which
-    full_map = 0
+    full_map = 0 sound_ready = 0
     let base = maps[which]
     copy_line(level_name, lump_name(base), 5)
     let things = records(base + 1, "THINGS", 10, 8192)

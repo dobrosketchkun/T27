@@ -44,7 +44,10 @@ func handle_key(key) -> word {
     }
     if key == 106 && view_mode == 3 && textured {
         if fire_weapon() {
-            if weapon_stage { weapon_sound() }
+            if weapon_stage {
+                weapon_sound()
+                if equipped != 1 { gun_noise() }
+            }
             return 2
         }
         return 0

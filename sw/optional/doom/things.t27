@@ -150,6 +150,7 @@ func collect_things(count) {
             thing_y[slot] = s16(p + 6)
             thing_angle[slot] = s16(p + 12) / 45
             thing_kind[slot] = kind
+            ambush[slot] = modulo(divide(flags, 8), 2)
             if counted_bonus(kind) { bonus_total = bonus_total + 1 }
             dropped[slot] = 0
             monster_hp[slot] = spawn_health(kind)

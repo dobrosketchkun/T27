@@ -171,7 +171,10 @@ a drop to take it. Picking it up leaves the corpse in place.
 
 In textured first-person view, up to four nearby monsters can be alert
 at once. A monster can join this group when it comes into view or takes
-a hit within 768 map units. Once alerted it can attack from behind.
+a hit within 768 map units. In the game gunfire also alerts monsters
+within that range through connected, open passages. Closed doors, sound
+barriers and ambush flags prevent sound alerts. Once alerted a monster
+can attack from behind.
 Switching to another view or pressing F clears the group and cancels
 pending attacks. Returning to live play lets visible monsters alert again.
 
@@ -188,7 +191,10 @@ species. A rocket also splashes nearby targets within 128 units, with
 damage falling off over distance. A wall can shield you from the blast.
 Other ranged attacks deal instant damage.
 
-Ranged monsters attack from where they stand. Demons, spectres and lost souls
+In the game ranged monsters can step closer before firing. After
+losing sight, enemies investigate the last place they saw or heard
+you for up to twelve steps. They can open ordinary unlocked manual
+doors during this search. Demons, spectres and lost souls
 move directly toward you and can strike within 72 units. Back away to
 dodge them. Their movement checks walls, monster barriers, other solid
 objects and elevation changes. They can slide along a
@@ -201,8 +207,10 @@ the health lost. At zero health, R reloads the current map and resets
 your position, health, inventory, enemies, pickups and doors. Esc exits.
 
 This is a simplified encounter model. It uses eye-level sight checks,
-staggered attack timers and simplified projectile collisions. Monsters do
-not open doors, hear distant shots or fight each other.
+staggered attack timers and simplified projectile collisions. Monsters can
+intercept each other's shots but do not retaliate against each other.
+The developer viewer retains the stationary ranged encounters and
+visual alerts used by its deterministic replays.
 
 ## Inventory
 

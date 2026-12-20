@@ -1,0 +1,58 @@
+// Gunfire travels through open portals. Build the sector graph lazily
+// on the first shot and read live heights on every flood.
+var sound_head[MAX_SECTORS]
+var sound_next[MAX_EDGES * 2]
+var sound_seen[MAX_SECTORS]
+var sound_queue[MAX_SECTORS]
+var sound_ready = 0
+var ambush[8192]
+
+func connect_sound(sector, side) {
+    sound_next[side] = sound_head[sector]
+    sound_head[sector] = side + 1
+}
+
+func sound_graph() {
+    clear_patch(sound_head, sector_count, 0)
+    var i = 0
+    while i < edge_count {
+        let a = edge_side[i * 2] let b = edge_side[i * 2 + 1]
+        if a < side_count && b < side_count && side_sector[a] != side_sector[b] &&
+           modulo(divide(edge_flags[i], 64), 2) == 0 {
+            connect_sound(side_sector[a], i * 2 + 1)
+            connect_sound(side_sector[b], i * 2)
+        }
+        i = i + 1
+    }
+    sound_ready = 1
+}
+
+func gun_noise() {
+    if game_mode == 0 || enemies_enabled() == 0 || alert_count >= MAX_ALERT { return }
+    if sound_ready == 0 { sound_graph() }
+    clear_patch(sound_seen, sector_count, 0)
+    let start = sector_at(camera_x, camera_y)
+    sound_queue[0] = start sound_seen[start] = 1
+    var n = 0 var end = 1
+    while n < end {
+        var link = sound_head[sound_queue[n]]
+        while link {
+            let side = link - 1
+            let dest = side_sector[edge_side[side]]
+            if sound_seen[dest] == 0 && closed_portal(divide(side, 2)) == 0 {
+                sound_seen[dest] = 1
+                sound_queue[end] = dest end = end + 1
+            }
+            link = sound_next[side]
+        }
+        n = n + 1
+    }
+    var i = 0
+    while i < thing_count && alert_count < MAX_ALERT {
+        if monster_hp[i] > 0 && thing_kind[i] != 2035 && ambush[i] == 0 && distance_squared(i) <= 768 * 768 {
+            if thing_sector[i] < 0 { thing_sector[i] = sector_at(thing_x[i], thing_y[i]) }
+            if sound_seen[thing_sector[i]] { alert_monster(i) }
+        }
+        i = i + 1
+    }
+}

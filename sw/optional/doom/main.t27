@@ -136,7 +136,6 @@ func main() {
         if floor_due && advance_floors(stamp) { changed = 1 }
         var weapon_change = fired
         if fired == 0 && view_mode == 3 && textured { weapon_change = advance_weapon(stamp) }
-        if shot_changed_map { changed = 1 shot_changed_map = 0 }
         var bolt_change = 0
         if enemies_enabled() && bolt_count && stamp >= bolt_due {
             advance_bolts()
@@ -145,6 +144,7 @@ func main() {
         var enemy_change = 0
         if enemies_enabled() == 0 { reset_enemies() }
         else if alert_count && stamp >= enemy_due { enemy_change = enemy_turn() }
+        if shot_changed_map { changed = 1 shot_changed_map = 0 }
         let ground = sector_special[sector_at(camera_x, camera_y)]
         if update_hazard(ground, stamp) { changed = 1 }
         if game_mode && health <= 0 && menu_page == 0 { open_menu(DEAD_MENU) }

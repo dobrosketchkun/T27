@@ -5,6 +5,9 @@ var alert_id[MAX_ALERT]
 var alert_count = 0
 var alert_wait[MAX_ALERT]
 var aiming[MAX_ALERT]
+var last_x[MAX_ALERT]
+var last_y[MAX_ALERT]
+var search_steps[MAX_ALERT]
 var attacker = -1
 var enemy_due = 0
 var hurt = 0
@@ -33,10 +36,16 @@ func alert_monster(i) {
         if alert_id[j] == i { return }
         j = j + 1
     }
+    remember_target(alert_count)
     alert_id[alert_count] = i
     alert_wait[alert_count] = 1000 + 300 * alert_count
     aiming[alert_count] = 0
     alert_count = alert_count + 1
+}
+
+func remember_target(slot) {
+    last_x[slot] = camera_x last_y[slot] = camera_y
+    search_steps[slot] = 12
 }
 
 func acquire_enemies() {
@@ -54,6 +63,8 @@ func forget_enemy(slot) {
     alert_id[slot] = alert_id[alert_count]
     alert_wait[slot] = alert_wait[alert_count]
     aiming[slot] = aiming[alert_count]
+    last_x[slot] = last_x[alert_count] last_y[slot] = last_y[alert_count]
+    search_steps[slot] = search_steps[alert_count]
 }
 
 func enemy_sight(i) -> word {
@@ -159,15 +170,29 @@ func enemy_turn() -> word {
     }
     let i = alert_id[slot]
     let kind = thing_kind[i]
-    if enemy_sight(i) == 0 {
+    let sight = enemy_sight(i)
+    if sight { remember_target(slot) }
+    if sight == 0 && game_mode && monster_hp[i] > 0 && search_steps[slot] &&
+       distance_squared(i) <= 768 * 768 {
+        aiming[slot] = 0
+        search_steps[slot] = search_steps[slot] - 1
+        moved_enemy = head_toward(i, last_x[slot], last_y[slot])
+        if moved_enemy == 0 { search_steps[slot] = 0 }
+        alert_wait[slot] = 350
+    } else if sight == 0 {
         forget_enemy(slot)
         projected[i] = -1
         acquire_enemies()
     } else if aiming[slot] {
         aiming[slot] = 0
         alert_wait[slot] = 1000
-        if throws_bolt(kind) && distance_squared(i) > 72 * 72 { launch_bolt(i) }
-        else if melee(kind) == 0 || distance_squared(i) <= 72 * 72 { damage_player(attack_damage(kind)) }
+        if game_mode && distance_squared(i) > 256 * 256 {
+            moved_enemy = head_toward(i, camera_x, camera_y)
+        }
+        if moved_enemy != 2 {
+            if throws_bolt(kind) && distance_squared(i) > 72 * 72 { launch_bolt(i) }
+            else if melee(kind) == 0 || distance_squared(i) <= 72 * 72 { damage_player(attack_damage(kind)) }
+        }
     } else {
         thing_angle[i] = bearing(camera_x - thing_x[i], camera_y - thing_y[i])
         if melee(kind) && distance_squared(i) > 72 * 72 {
@@ -267,6 +292,39 @@ func chase_step(i, dx, dy) -> word {
     let slide = enemy_position(i, x + dx, y)
     if slide { return slide }
     return enemy_position(i, x, y + dy)
+}
+
+// Search only toward the last position actually seen or heard. A stuck
+// monster can open an ordinary manual door, never a lock or a switch.
+func head_toward(i, x, y) -> word {
+    let sx = thing_x[i] let sy = thing_y[i]
+    let dx = x - sx let dy = y - sy
+    let length = segment_length(dx, dy)
+    if length < 16 { return 0 }
+    thing_angle[i] = bearing(dx, dy)
+    let moved = chase_step(i, dx * 14 / length, dy * 14 / length)
+    if moved { return moved }
+    let fx = dx * 64 / length let fy = dy * 64 / length
+    prepare_ray(sx, sy, sx + fx, sy + fy)
+    var n = 0 var nearest = 1025 var hit = -1
+    while n < shot_count {
+        let edge = shot_edges[n]
+        let d = ray_distance(edge, sx, sy, fx, fy)
+        if d >= 0 && d < nearest && blocked_edge(edge, floor_z[thing_sector[i]]) {
+            hit = edge nearest = d
+        }
+        n = n + 1
+    }
+    if hit < 0 || edge_action[hit] != 1 || modulo(edge_flags[hit], 4) { return 0 }
+    let side = edge_side[hit * 2 + 1]
+    if side >= side_count { return 0 }
+    let door = side_sector[side]
+    if opening[door] == DOOR_RAISE { return 1 }
+    if trigger_sectors(0, door, OPEN_DOOR, 1) {
+        shot_changed_map = 1
+        return 1
+    }
+    return 0
 }
 
 func pursue(i) -> word {
