@@ -3,22 +3,40 @@ var firing = 0
 var mouse_fire = 0
 
 // Track chords independently of the desktop's single-key repeat delay.
-var held_keys[6]
+const MOVEMENT_KEYS = 10
+var held_keys[MOVEMENT_KEYS]
+
+// Keep the physical slots distinct. Releasing W must not cancel Up.
+func movement_alias(key) -> word {
+    if key == 119 || key == 87 { return KEY_UP }
+    if key == 115 || key == 83 { return KEY_DOWN }
+    if key == 97 || key == 65 { return KEY_LEFT }
+    if key == 100 || key == 68 { return KEY_RIGHT }
+    return key
+}
 var held_mods = 0
 var step_due = 0
 
 func key_event(key, mods, action) -> word {
     held_mods = mods
-    if key == KEY_MODIFIERS { return 0 }
+    if key == KEY_MODIFIERS {
+        if action < 0 {
+            clear_patch(held_keys, MOVEMENT_KEYS, 0)
+            step_due = 0 firing = 0
+        }
+        return 0
+    }
     var slot = -1
     if key <= KEY_UP && key >= KEY_RIGHT { slot = KEY_UP - key }
     if key == 44 || key == 60 { slot = 4 }
     if key == 46 || key == 62 { slot = 5 }
+    let mapped = movement_alias(key)
+    if mapped != key { slot = 6 + KEY_UP - mapped }
     if slot >= 0 {
         if action < 0 {
             held_keys[slot] = 0
             var i = 0
-            while i < 6 {
+            while i < MOVEMENT_KEYS {
                 if held_keys[i] { return 0 }
                 i = i + 1
             }
@@ -27,7 +45,7 @@ func key_event(key, mods, action) -> word {
             return 0
         }
         if action == 1 { return 0 }
-        held_keys[slot] = key
+        held_keys[slot] = mapped
         if step_due == 0 { step_due = ticks() + 110 }
     }
     return game_input(key, mods, action)
@@ -37,8 +55,8 @@ func held_step(stamp) -> word {
     if step_due == 0 || stamp < step_due { return 0 }
     step_due = 0
     var i = 0 var changed = 0
-    while i < 6 && menu_page == 0 {
-        if held_keys[i] {
+    while i < MOVEMENT_KEYS && menu_page == 0 {
+        if held_keys[i] && (i < 6 || held_keys[i - 6] == 0) {
             step_due = stamp + 85
             let key = held_keys[i]
             if view_mode == 3 && key == KEY_UP && held_mods % 3 {
@@ -74,6 +92,7 @@ func move_and_fire(action, mods) -> word {
 }
 
 func game_input(key, mods, repeated) -> word {
+    key = movement_alias(key)
     if key == KEY_CONTROL {
         firing = repeated >= 0 && view_mode == 3
         if firing && repeated == 0 { return dispatch_key(106) }
@@ -119,7 +138,7 @@ var run_click = 0
 var menu_buttons = 0
 
 func pointer_mode(play) {
-    clear_patch(held_keys, 6, 0)
+    clear_patch(held_keys, MOVEMENT_KEYS, 0)
     held_mods = 0 step_due = 0
     mouse_x = 0 mouse_y = 0 mouse_fire = 0 mouse_side = 0 mouse_run = 0
     next_run = 0 accumulated_x = 0 accumulated_y = 0

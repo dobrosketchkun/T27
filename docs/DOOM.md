@@ -49,9 +49,9 @@ The menu uses the IWAD's original lettering, skull cursor and pictures.
 
 | Input | Action |
 | --- | --- |
-| Up / Down | Move forward / backward |
-| Left / Right | Turn |
-| Alt + Left / Right or comma / period | Strafe |
+| Up / Down or W / S | Move forward / backward |
+| Left / Right or A / D | Turn |
+| Alt + Left / Right, Alt + A / D or comma / period | Strafe |
 | Shift | Run while moving |
 | Ctrl or left mouse button | Fire, hold for repeated fire with most weapons |
 | Space | Use a door or switch, restart after death |

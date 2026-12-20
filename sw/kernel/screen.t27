@@ -904,7 +904,7 @@ func drain_keys(windows_only) {
         if action < 0 { input_cancel_repeats() }
         if event == KEY_MODIFIERS {
             if win_focus >= 0 && win_control_key[win_focus] == 2 {
-                win_post(win_focus, EVENT_KEY, event, @KBD_MODIFIERS, 0)
+                win_post(win_focus, EVENT_KEY, event, @KBD_MODIFIERS, action)
             }
             continue
         }

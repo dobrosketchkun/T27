@@ -22,7 +22,8 @@ Use `window_control(id, 9, mode)` to opt in. Mode 1 delivers standalone
 `KEY_CONTROL` presses and releases. Mode 2 also delivers key-up events for
 other keys and `KEY_MODIFIERS` when modifiers change. Field B holds the
 modifier trits. Field C is 0 on press, 1 on repeat and -1 on release.
-Use mode 0 for the default behavior. Clear held state on focus loss.
+Use mode 0 for the default behavior. Clear held state on guest focus loss
+and on a native focus reset (`KEY_MODIFIERS` with field C equal to -1).
 
 `window_control(id, 10, mode)` selects mouse reporting. Mode 1 adds
 client-area hover events. Mode 2 requests relative input for the focused

@@ -42,7 +42,23 @@ func main() {
     if heading != angle { fail("turn") }
     game_key(KEY_UP)
     let moved = camera_y
-    game_key(119) game_key(106) game_key(109)
+    game_key(119) game_key(83)
+    game_key(65)
+    if heading != modulo(angle + 1, 16) { fail("A turns left") }
+    game_key(100)
+    if heading != angle || camera_y != moved { fail("WASD aliases") }
+    key_event(119, 0, 0) key_event(KEY_UP, 0, 0)
+    held_step(step_due)
+    if camera_y != moved + 96 { fail("duplicate held direction") }
+    key_event(87, 0, -1) held_step(step_due) key_event(KEY_UP, 0, -1)
+    if camera_y != moved + 128 || step_due { fail("independent release") }
+    game_input(115, 1, 0) game_input(83, 1, 0)
+    game_input(97, 9, 0) game_input(68, 9, 0)
+    if camera_x != start || heading != angle { fail("alt WASD") }
+    key_event(119, 0, 0) key_event(KEY_MODIFIERS, 0, -1)
+    if step_due || held_keys[6] { fail("focus reset") }
+    game_key(115)
+    game_key(106) game_key(109)
     game_key(93) game_key(91) game_key(48) game_key(102) game_key(120) game_key(116) game_key(112)
     if camera_y != moved || moved == start_y || frozen || view_mode != 3 || textured == 0 ||
        same_line(level_name, "E1M1") == 0 { fail("viewer shortcut") }

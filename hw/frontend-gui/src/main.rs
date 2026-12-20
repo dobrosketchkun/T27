@@ -640,10 +640,8 @@ impl ApplicationHandler for App {
                     for trit in 0..3 { keyboard.set_modifier(trit, false); }
                     // Clear held keys in clients even if the physical key-up
                     // arrives at a different host window.
-                    for code in [isa::key::CONTROL, isa::key::UP, isa::key::DOWN,
-                                 isa::key::LEFT, isa::key::RIGHT, 44, 46] {
-                        keyboard.push_input(code, -1);
-                    }
+                    keyboard.push_input(isa::key::CONTROL, -1);
+                    keyboard.push_input(isa::key::MODIFIERS, -1);
                 }
             }
 
