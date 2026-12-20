@@ -59,10 +59,12 @@ func enemy_sight(i) -> word {
     if thing_sector[i] < 0 { thing_sector[i] = sector_at(thing_x[i], thing_y[i]) }
     let base = floor_z[thing_sector[i]]
     if z < base || z >= base + 56 { return 0 }
-    var line = 0
-    while line < edge_count {
+    prepare_ray(camera_x, camera_y, thing_x[i], thing_y[i])
+    var j = 0
+    while j < shot_count {
+        let line = shot_edges[j]
         if use_distance(line, dx, dy) >= 0 && stops_bullet(line, z) { return 0 }
-        line = line + 1
+        j = j + 1
     }
     return 1
 }

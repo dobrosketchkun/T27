@@ -46,13 +46,15 @@ func advance_bolt() {
     var stop = 1024
     let contact = bolt_contact()
     if contact >= 0 { stop = contact }
-    var line = 0
-    while line < edge_count {
+    prepare_ray(bolt_x, bolt_y, bolt_x + bolt_dx, bolt_y + bolt_dy)
+    var j = 0
+    while j < shot_count {
+        let line = shot_edges[j]
         let d = ray_distance(line, bolt_x, bolt_y, bolt_dx, bolt_dy)
         if d >= 0 && d <= stop && stops_bullet(line, bolt_z) {
             stop = d bolt_impact = 1
         }
-        line = line + 1
+        j = j + 1
     }
     if bolt_impact { stop = clipped(stop - 32, 0, stop) }
     else if contact >= 0 { damage_player(attack_damage(bolt_kind)) bolt_impact = 1 }

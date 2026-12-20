@@ -65,7 +65,7 @@ func collect_edges(out, west, east, south, north) -> word {
     return count
 }
 
-// Reuse line candidates across nearby hitscan rays. Keep only indices
+// Reuse line candidates across shots, sight checks and bolts. Keep only indices
 // so an opening door or moving platform still changes cover immediately.
 var shot_edges[MAX_EDGES]
 var shot_count = 0
@@ -77,14 +77,18 @@ func prepare_shot(fx, fy, depth_at) {
     // Include two units beyond the rounded intersection and endpoint.
     let x = camera_x + fx * (depth_at + 2) / 1024
     let y = camera_y + fy * (depth_at + 2) / 1024
-    if shot_map == edge_count && camera_x > shot_west && camera_x < shot_east &&
-       camera_y > shot_south && camera_y < shot_north &&
+    prepare_ray(camera_x, camera_y, x, y)
+}
+
+func prepare_ray(sx, sy, x, y) {
+    if shot_map == edge_count && sx > shot_west && sx < shot_east &&
+       sy > shot_south && sy < shot_north &&
        x > shot_west && x < shot_east && y > shot_south && y < shot_north { return }
     shot_map = edge_count
-    shot_west = camera_x - 96 shot_east = camera_x + 96
-    shot_south = camera_y - 96 shot_north = camera_y + 96
-    if x < camera_x { shot_west = x - 96 } else { shot_east = x + 96 }
-    if y < camera_y { shot_south = y - 96 } else { shot_north = y + 96 }
+    shot_west = sx - 96 shot_east = sx + 96
+    shot_south = sy - 96 shot_north = sy + 96
+    if x < sx { shot_west = x - 96 } else { shot_east = x + 96 }
+    if y < sy { shot_south = y - 96 } else { shot_north = y + 96 }
     shot_count = collect_edges(shot_edges, shot_west, shot_east, shot_south, shot_north)
 }
 
