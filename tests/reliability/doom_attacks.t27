@@ -161,6 +161,23 @@ func main() {
     if barrel_due != clock_start + 372 || barrel_frame[0] != 3 { fail("barrel explosion clock") }
     while barrel_count { advance_barrels(barrel_due) }
     simulation_stamp = 0
+    shooter(3004)
+    chase_left[0] = 3
+    damage_actor(0, 1)
+    if chase_left[0] != 3 || wants_missile(0, 3004, 550) || enemy_pain[0] == 0 { fail("pain while moving") }
+    chase_left[0] = 0
+    let index = game_index
+    if actor_think(0, 0, 1) != 10 || enemy_pain[0] || game_index != index { fail("retaliation") }
+    shooter(3002)
+    thing_y[0] = player_y + 48
+    enemy_state[0] = 4
+    if actor_think(0, 0, 1) != 8 || enemy_state[0] != 2 { fail("melee restart") }
+    shooter(3003)
+    enemy_state[0] = 3
+    if actor_think(0, 0, 1) != 8 { fail("baron attack recovery") }
+    shooter(7)
+    enemy_state[0] = 4
+    if actor_think(0, 0, 1) != 1 || enemy_state[0] != 2 || game_index != 1 { fail("spider refire") }
     shooter(3006)
     monster_attack(0)
     i = 0
