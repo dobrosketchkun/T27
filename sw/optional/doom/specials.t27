@@ -266,8 +266,8 @@ func return_lifts(stamp) -> word {
 }
 
 
-// Schedule from the last presented frame. Expensive redraws cannot
-// accumulate a burst of overdue damage. Freeze pauses floor damage too.
+// The viewer schedules from the last presented frame. Player hazards
+// follow P_PlayerInSpecialSector and the absolute level tic.
 var hazard_due = 0
 
 func floor_damage(kind) -> word {
@@ -279,18 +279,48 @@ func floor_damage(kind) -> word {
 }
 
 func schedule_hazard(kind, stamp) {
+    if game_mode { return }
     if hazard_due == 0 && enemies_enabled() && floor_damage(kind) {
         hazard_due = stamp + 1000
     }
 }
 
+func sector_hazard(kind, stamp) -> word {
+    let leaky = (kind == 4 || kind == 16) && powers[SUIT]
+    let damage = floor_damage(kind)
+    if fall_height || enemies_enabled() == 0 || (leaky == 0 && damage == 0) {
+        hazard_due = 0
+        return 0
+    }
+    // A suit rolls for leaks on every tic over damaging strobe or
+    // super-slime, including the tics between the damage pulses.
+    if hazard_due == 0 { hazard_due = stamp }
+    var changed = 0
+    while hazard_due <= stamp && health > 0 {
+        let tic = level_tic(hazard_due)
+        let phase = modulo(tic, 32)
+        var amount = damage
+        if leaky && play_random() < 5 { amount = 20 }
+        if phase == 0 && amount {
+            damage_player(amount)
+            changed = 1
+            if kind == 11 && health <= 10 { finish_episode() hazard_due = 0 return 1 }
+        }
+        if leaky { hazard_due = next_world_tic(hazard_due) }
+        else { hazard_due = clock_start + divide((tic + 32 - phase) * 1000 + 34, 35) }
+    }
+    return changed
+}
+
 func update_hazard(kind, stamp) -> word {
+    if game_mode && fall_height { hazard_due = 0 return 0 }
     // An enemy attack in the final room can also end the episode.
     if kind == 11 && health <= 10 && episode_done == 0 && frozen == 0 && view_mode == 3 && textured {
         finish_episode()
         hazard_due = 0
         return 1
     }
+    if game_mode { return sector_hazard(kind, stamp) }
     let damage = floor_damage(kind)
     if damage == 0 || enemies_enabled() == 0 { hazard_due = 0 return 0 }
     if hazard_due == 0 || stamp < hazard_due { return 0 }

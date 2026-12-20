@@ -312,7 +312,10 @@ protection use simplified rules.
 | L | Light amplification | Lights walls, floors and sprites for 120 seconds |
 | B | Berserk | Restores at least 100 health and increases fist damage to 100 for the map |
 
-The final trap bypasses the suit and ends invulnerability. Select
+In the game, hazardous floors deal damage every 32 tics while the
+player is on the ground. Sector types 4 and 16 can leak through a
+radiation suit. The final trap bypasses the suit and leaves at least
+one health point for the exit check. Select
 fists with 1 to use berserk. The chainsaw keeps its regular damage.
 
 ## Level progression
@@ -492,9 +495,11 @@ respectively ends the episode. In E4M6, the last cyberdemon opens
 the tagged doors. In E4M8, the last spider mastermind lowers the exit
 floor. The developer viewer skips the game intermissions.
 
-Crushers move every 100 guest milliseconds. A descending crusher
-deals 10 damage per step to occupants below player clearance. Stopped
-crushers retain their direction across saves. F pauses crusher motion
+In the game, normal crushers move one unit per tic, slowing to one
+eighth of a unit on contact. Fast crushers move two units per tic.
+Occupants take 10 damage every fourth tic while being crushed.
+Stopped crushers retain their direction across saves. In the developer
+viewer crushers move every 100 guest milliseconds. F pauses crusher motion
 along with enemies and damaging floors. The frozen developer routes
 skip walk-over traps that close doors, raise crushing floors or start
 cycling platforms. In live play a stopped platform remembers its direction

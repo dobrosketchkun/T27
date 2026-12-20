@@ -1389,6 +1389,43 @@ func check_powers() {
     if timed_powers() || power_due || berserk { fail("power carry") }
 }
 
+func check_sector_tics() {
+    reset_inventory()
+    game_mode = 1 difficulty = 2 clock_start = 0
+    frozen = 0 textured = 1 view_mode = 3 camera_x = -64 camera_y = 0
+    thing_count = 0 sector_tag[0] = 19 edge_tag[0] = 19 ceiling_z[0] = 56
+    edge_action[0] = 73
+    cross_line(0, 73)
+    advance_crushers(0) advance_crushers(115)
+    if health != 90 || ceiling_z[0] != 55 || opening[0] != SLOW_CRUSH + 3 { fail("slow crush") }
+    cross_line(0, 74)
+    if crusher_count || opening[0] != SLOW_CRUSH + 13 { fail("slow pause") }
+    cross_line(0, 73)
+    advance_crushers(115) advance_crushers(258)
+    if health != 80 || ceiling_z[0] != 54 { fail("slow resume") }
+    cross_line(0, 74) opening[0] = 0
+    cross_line(0, 77)
+    advance_crushers(0) advance_crushers(115)
+    if health != 70 || ceiling_z[0] != 46 { fail("fast crush") }
+    cross_line(0, 74) opening[0] = 0 ceiling_z[0] = 96
+    sector_tag[0] = 0 edge_tag[0] = 0 edge_action[0] = 0
+    health = 100 hazard_due = 0
+    if update_hazard(5, 500) || update_hazard(5, 914) { fail("hazard phase") }
+    if update_hazard(5, 915) == 0 || health != 90 { fail("hazard tic 32") }
+    if update_hazard(7, 2743) == 0 || health != 80 { fail("hazard catchup") }
+    fall_height = 4
+    if update_hazard(16, 3658) || hazard_due { fail("airborne slime") }
+    fall_height = 0 powers[SUIT] = 1
+    if update_hazard(5, 3658) { fail("suit protection") }
+    powers[SUIT] = 0
+    let sector = sector_at(camera_x, camera_y)
+    let old = sector_special[sector]
+    sector_special[sector] = 11
+    damage_player(100)
+    if health != 1 { fail("exit trap kill") }
+    sector_special[sector] = old game_mode = 0 reset_inventory()
+}
+
 func check_hazards() {
     health = 100 armour = 0 frozen = 0 view_mode = 3 textured = 1
     if floor_damage(4) != 20 || floor_damage(16) != 20 ||
@@ -1660,6 +1697,7 @@ func main() {
     check_bolts()
     check_enemies()
     check_crossfire()
+    check_sector_tics()
     check_crushers()
     check_alert_limit()
     check_locks()

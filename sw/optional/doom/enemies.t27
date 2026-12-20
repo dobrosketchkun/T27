@@ -122,6 +122,10 @@ func damage_player(amount) { damage_from(-1, amount) }
 func damage_from(source, amount) {
     if episode_done || powers[INVULNERABLE] || health <= 0 || amount <= 0 { return }
     if game_mode && difficulty == 0 { amount = divide(amount, 2) }
+    // P_DamageMobj keeps the player alive for the E1M8 exit check.
+    if game_mode && amount >= health && sector_special[sector_at(camera_x, camera_y)] == 11 {
+        amount = health - 1
+    }
     var absorb = divide(amount, 3)
     if blue_armour { absorb = divide(amount, 2) }
     if absorb > armour { absorb = armour }
