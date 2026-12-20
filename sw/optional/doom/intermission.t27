@@ -99,7 +99,7 @@ func start_tally() {
         tally_goal[4] = triplet(pars, (finished_map[1] - 49) * 9 + finished_map[3] - 49)
     }
     clear_patch(tally_value, 5, -1)
-    tally_start = ticks() tally_due = tally_start + 29
+    tally_start = elapsed_ms() tally_due = tally_start + 29
     tally_tic = 0 tally_phase = 1 tally_pause = 35
     reset_map_art()
 }
@@ -112,7 +112,7 @@ func tally_key() {
     }
     sound("DSSGCOCK")
     open_menu(ENTERING)
-    tally_start = ticks() tally_due = tally_start + 29
+    tally_start = elapsed_ms() tally_due = tally_start + 29
     tally_tic = 0 entering_due = tally_start + 4000 pointer_on = 1
     reset_map_art()
 }

@@ -222,7 +222,7 @@ func draw_preview() {
         scene_top = 32 scene_limit = VIEW_H - 32
     }
     if game_mode && plane_light_ready == 0 { init_plane_light() }
-    let start = ticks()
+    let start = elapsed_ms()
     let pose_time = frame_time()
     start_surfaces(pose_time)
     if textured { prepare_textures() }
@@ -279,5 +279,5 @@ func draw_preview() {
         }
     }
     if textured { finish_masks() draw_sprites(forward, side) }
-    finish_surfaces(start, ticks())
+    finish_surfaces(start, elapsed_ms())
 }

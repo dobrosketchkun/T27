@@ -43,7 +43,7 @@ var old_zoom = 0
 
 func map_message(line) {
     exit_message = line
-    message_due = ticks() + 1400
+    message_due = elapsed_ms() + 1400
     door_key_needed = -1
 }
 
@@ -83,7 +83,7 @@ func visit_sector(i) {
         found_secret[i] = 1
         exit_message = "Secret found"
         door_key_needed = -1
-        message_due = ticks() + 1800
+        message_due = elapsed_ms() + 1800
     }
 }
 

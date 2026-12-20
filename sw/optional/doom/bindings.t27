@@ -44,7 +44,7 @@ func key_event(key, mods, action) -> word {
         if action == 1 { return 0 }
         held_keys[slot] = mapped
         tapped[slot] = 1
-        start_motion(ticks())
+        start_motion(elapsed_ms())
         return 0
     }
     return game_input(key, mods, action)
@@ -199,7 +199,7 @@ func mouse_menu(x, y, buttons) -> word {
 // events cannot discard distance. Preserve sub-step deltas across frames.
 func mouse_play(x, y, buttons) -> word {
     let left = buttons % 3 let middle = (buttons >> 1) % 3 let right = (buttons >> 2) % 3
-    let stamp = ticks()
+    let stamp = elapsed_ms()
     let shoot = left && mouse_fire == 0
     var changed = 0
     mouse_fire = left mouse_side = middle mouse_run = right

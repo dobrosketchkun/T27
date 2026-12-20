@@ -63,11 +63,11 @@ func melt_step(count) -> word {
 
 func run_melt() {
     melt_pending = 0
-    let start = ticks()
+    let start = elapsed_ms()
     start_melt()
     var elapsed = 0
     while 1 {
-        let now = ticks() - start
+        let now = elapsed_ms() - start
         let tic = divide(now * 35, 1000)
         if tic <= elapsed {
             wait_set(0, 0, divide((elapsed + 1) * 1000 + 34, 35) - now)
@@ -78,7 +78,7 @@ func run_melt() {
         upload_panel(0, 0, VIEW_W, VIEW_H, melt_pixels)
         present()
     }
-    let duration = ticks() - start
+    let duration = elapsed_ms() - start
     if melt_state == 1 { shift_deadlines(duration) }
     else if melt_state == 2 {
         tally_start = tally_start + duration

@@ -55,7 +55,7 @@ func handle_key(key) -> word {
     if key == 105 && view_mode == 3 { show_inventory = 1 - show_inventory return 1 }
     if key == 102 && view_mode == 3 {
         frozen = 1 - frozen
-        clock_start = ticks()
+        clock_start = elapsed_ms()
         return 1
     }
     if key == 120 { view_mode = 3 textured = 1 - textured return 1 }
@@ -75,8 +75,8 @@ func dispatch_key(key) -> word {
     if key >= 65 && key <= 90 { key = key + 32 }
     if game_mode == 0 && (door_count || moving_count) && view_mode == 3 && (key == 103 || key == 119 || key == 115 ||
        key == KEY_UP || key == KEY_DOWN || key == 106) {
-        if door_count && advance_doors(ticks(), 1) { changed = 1 }
-        if moving_count && move_floors(ticks()) { changed = 1 }
+        if door_count && advance_doors(elapsed_ms(), 1) { changed = 1 }
+        if moving_count && move_floors(elapsed_ms()) { changed = 1 }
     }
     let result = handle_key(key)
     if result == 2 && changed { shot_changed_map = 1 }

@@ -5,6 +5,38 @@ func boundary() {
     if fd < 0 || write(fd, "ok", 2) != 2 || close(fd) < 0 || sync() < 0 { fail("benchmark sync") }
 }
 
+// Hold W for exactly one elapsed second. A redraw may straddle the
+// endpoint, so sample the last partial interval at the release time.
+func walk_second(stats, offset, width, height) {
+    warp_game(1, 1, 3)
+    pointer_mode(1)
+    fit_panel(width, height)
+    draw_preview() compose_play() show_panel()
+    boundary()
+    shift_deadlines(elapsed_ms() - clock_start)
+    key_event(119, 0, 0)
+    let stop = clock_start + 1000
+    var frames = 0
+    while 1 {
+        begin_frame()
+        let stamp = elapsed_ms()
+        if stamp >= stop { run_commands(stop) break }
+        run_commands(stamp)
+        if level_tic(demo_due) != level_tic(stamp) { fail("command cadence") }
+        draw_preview() compose_play() show_panel()
+        frames = frames + 1
+    }
+    boundary()
+    key_event(119, 0, -1)
+    if demo_due != stop || camera_y == player_y { fail("one second of movement") }
+    stats[offset] = frames
+    stats[offset + 1] = level_tic(demo_due)
+    stats[offset + 2] = (camera_x - player_x) * 65536 + fraction_x
+    stats[offset + 3] = (camera_y - player_y) * 65536 + fraction_y
+    stats[offset + 4] = velocity_x
+    stats[offset + 5] = velocity_y
+}
+
 func main() {
     open_wad() index_maps() load_palette()
     game_mode = 1
@@ -27,8 +59,8 @@ func main() {
         heading = n draw_preview() compose_play()
         n = n + 1
     }
-    var stats[10]
-    clear_patch(stats, 10, 0)
+    var stats[22]
+    clear_patch(stats, 22, 0)
     var batch = 0
     while batch < 2 {
         if batch == 0 { fit_panel(640, 400) }
@@ -62,7 +94,7 @@ func main() {
         }
         batch = batch + 1
     }
-    // Exercise the maximum input backlog allowed per desktop redraw,
+    // Stress the simulation with eight commands per desktop redraw,
     // including enemy thinkers, a held attack and forward movement.
     interactive = 1 frozen = 0
     warp_game(1, 1, 3)
@@ -93,8 +125,10 @@ func main() {
     }
     boundary()
     if ammo[0] >= 50 || camera_y == player_y { fail("live controls") }
+    walk_second(stats, 10, 640, 400)
+    walk_second(stats, 16, 1000, 625)
     let fd = open("speed", OPEN_WRITE)
-    if fd < 0 || write(fd, stats, 10) != 10 || close(fd) < 0 || sync() < 0 { fail("frame results") }
+    if fd < 0 || write(fd, stats, 22) != 22 || close(fd) < 0 || sync() < 0 { fail("frame results") }
     close(wad_fd)
     exit(0)
 }

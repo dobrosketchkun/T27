@@ -1,11 +1,11 @@
-// During playback and recording each ticcmd owns one pass through
+// During play, playback and recording each ticcmd owns one pass through
 // the world. Keep the deadline separate from real time spent drawing.
 var simulation_stamp = 0
 var frame_stamp = 0
 
 func frame_time() -> word {
     if clocked_play() && frame_stamp { return frame_stamp }
-    return ticks()
+    return elapsed_ms()
 }
 var bolts_changed = 0
 var actors_changed = 0
@@ -15,7 +15,7 @@ var enemy_flight = 0
 
 func world_time() -> word {
     if simulation_stamp { return simulation_stamp }
-    return ticks()
+    return elapsed_ms()
 }
 
 // Deadlines started between whole seconds must keep the level's
@@ -106,4 +106,28 @@ func command_tic() -> word {
     }
     simulation_stamp = 0
     return result
+}
+
+// demo_due timestamps the start of the next tic. Only simulate it once
+// the whole interval has elapsed, as in I_GetTime and TryRunTics.
+func next_command_time() -> word {
+    return demo_due + divide(demo_phase + 1000, 35)
+}
+
+func run_commands(now) -> word {
+    var changed = 0
+    // Yield to the event loop after a second of catch-up. Keep any
+    // remaining debt on the clock, even across very slow redraws.
+    var count = 0
+    while count < 35 && now >= next_command_time() {
+        let result = command_tic()
+        count = count + 1
+        if demo_active && (result < 0 || health <= 0 || menu_page) {
+            advance_title()
+            return 1
+        }
+        if result { changed = 1 }
+        if menu_page || health <= 0 || clocked_play() == 0 { break }
+    }
+    return changed
 }

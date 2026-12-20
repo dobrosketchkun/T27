@@ -86,7 +86,7 @@ func positional_sound(name, id, x, y) {
     sound(name)
     let duration = effect_duration(name)
     if duration == 0 { return }
-    let now = ticks()
+    let now = elapsed_ms()
     var n = 0 var slot = voice_count
     while n < voice_count {
         if voice_id[n] == id { slot = n break }

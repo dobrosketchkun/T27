@@ -12,7 +12,7 @@ var demo_use = 0
 func timed_title(part, duration) {
     open_menu(TITLE_SCREEN)
     title_part = part
-    page_due = ticks() + divide(duration * 1000 + 34, 35)
+    page_due = elapsed_ms() + divide(duration * 1000 + 34, 35)
 }
 
 func start_demo(number) -> word {

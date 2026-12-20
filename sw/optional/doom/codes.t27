@@ -10,7 +10,7 @@ var position_text[64]
 
 func code_message(text) -> word {
     typed_length = 0
-    exit_message = text message_due = ticks() + 4000 door_key_needed = -1
+    exit_message = text message_due = elapsed_ms() + 4000 door_key_needed = -1
     return 1
 }
 
@@ -31,7 +31,7 @@ func toggle_power(key) -> word {
     if key == 97 { full_map = 1 - full_map }
     else if key == 115 {
         if berserk { berserk = 0 strength_at = -1 }
-        else { power_pickup(2023) strength_at = level_tic(ticks()) }
+        else { power_pickup(2023) strength_at = level_tic(elapsed_ms()) }
     } else {
         var slot = -1 var seconds = 60
         if key == 118 { slot = INVULNERABLE seconds = 30 }

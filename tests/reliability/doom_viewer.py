@@ -666,17 +666,20 @@ def check_views(rom, disk):
 
 
 def frame_rates(trace):
-    # This disk has one initialization flush followed by seven journal
+    # This disk has one initialization flush followed by eleven journal
     # commits (two per batch plus the result). Time between the last
     # flush of the opening commit and the first flush of the closing one.
     # Decline to guess if the filesystem or trace format changes.
     events = [(int(a), int(b)) for a, b in re.findall(
         rb"^flush start_us=(\d+) end_us=(\d+) ", trace, re.MULTILINE)]
-    if len(events) != 1 + 7 * 4:
+    if len(events) != 1 + 11 * 4:
         return None
     spans = [events[i + 1][0] - events[i][1] for i in (4, 12, 20)]
     if min(spans) <= 0:
         return None
+    walks = [events[i + 1][0] - events[i][1] for i in (28, 36)]
+    assert min(walks) >= 999_000, ("walk ended early in host time", walks)
+    print("Host ms including last redraw:", *(round(span / 1000, 1) for span in walks))
     return tuple(round(16_000_000 / span, 2) for span in spans)
 
 
@@ -689,14 +692,19 @@ def benchmark_frames(rom, disk):
     bench.write_bytes(mkimage.install(disk.read_bytes(), "bench", program, True))
     run = subprocess.run([str(do.FAST_GUI), "--rom", str(rom), "--disk", str(bench),
                           "--disk-out", str(out), "--steps", "100000", "--time", "now",
-                          "--frames", "3900", "--input-trace",
+                          "--frames", "5900", "--input-trace",
                           "--screenshot", str(do.BUILD / "frame.ppm")],
                          input=b" bench\n", capture_output=True, timeout=180, check=True)
     (do.BUILD / "frame.log").write_bytes(run.stderr)
     tree = mkimage.read_tree(out.read_bytes())
     assert "speed" in tree, "frame benchmark failed, see frame.ppm"
     data = tree["speed"][1]
-    assert len(data) == 10 * 6
+    assert len(data) == 22 * 6
+    walks = [tuple(mkimage._word_at(data, i + j) for j in range(6)) for i in (10, 16)]
+    for size, (frames, tics, dx, dy, _, _) in zip(("640x400", "1000x625"), walks):
+        print(size, "one second holding W:", frames, "redraws,", tics, "tics, delta", dx / 65536, dy / 65536)
+        assert frames > 0 and tics == 35 and dy != 0
+    assert walks[0][1:] == walks[1][1:], ("movement varies with window size", walks)
     print("Average guest ms per turn frame: render, compose, upload and present")
     for i, size in enumerate(("640x400", "1000x625")):
         print(size, *(round(mkimage._word_at(data, 3 * i + j) / 16, 2) for j in range(3)))
@@ -843,7 +851,8 @@ def check_app(raw, exit_checkpoint):
         print("ok", shot.stem, name, flush=True)
 
     expect(boot("title", "", 580), "TITLEPIC", 0, 0)
-    demo = boot("demo", "\0" * 1000 + "\x1b", 1900)
+    # Interrupt the first demo before its death/credits transition.
+    demo = boot("demo", "\0" * 500 + "\x1b", 1900)
     # Interrupting playback can freeze a damage or pickup flash. Require
     # a single matching IWAD palette across both the menu and status bar.
     demo_palettes = [list(struct.iter_unpack("BBB", raw[p:p + 768]))

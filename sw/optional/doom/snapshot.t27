@@ -111,7 +111,7 @@ func snapshot_level() {
     // Only the third character of each upper, lower or middle texture
     // can change when a switch is pressed.
     var i = 0
-    let tic = level_tic(ticks())
+    let tic = level_tic(elapsed_ms())
     while i < side_count {
         let p = side_data + i * 90 + 18
         switch_digit(p, tic)
@@ -142,7 +142,7 @@ func snapshot_level() {
     // Negative health already means dead in older readers. Reserve -1
     // for a spent barrel and store a pending frame and its remaining ms.
     if restoring == 0 && barrel_count {
-        let now = ticks()
+        let now = elapsed_ms()
         var j = 0
         while j < barrel_count {
             let id = barrel_ids[j]
@@ -152,7 +152,7 @@ func snapshot_level() {
         }
     }
     if restoring == 0 && death_count {
-        let stamp35 = ticks() * 35
+        let stamp35 = elapsed_ms() * 35
         var k = 0
         while k < death_count {
             let actor = death_id[k]
@@ -165,7 +165,7 @@ func snapshot_level() {
     snapshot_words(dropped, thing_count)
     if restoring {
         clear_barrels() clear_deaths()
-        let stamp = ticks()
+        let stamp = elapsed_ms()
         // Older checkpoints stored intact barrels as scenery with zero HP.
         // Damaged and exploded barrels already have nonzero health values.
         i = 0
@@ -235,7 +235,7 @@ func snapshot_bolts() {
         if restoring && bolt_kind[i] { bolt_count = bolt_count + 1 }
         i = i + 1
     }
-    if restoring && bolt_count { bolt_due = ticks() + 120 }
+    if restoring && bolt_count { bolt_due = elapsed_ms() + 120 }
 }
 
 func snapshot_bolt(slot) {
@@ -270,7 +270,7 @@ func snapshot_returns() {
     }
     game_index = snapshot_value(game_index)
     extra_kills = snapshot_value(extra_kills)
-    saved_elapsed = snapshot_value(ticks() - clock_start)
+    saved_elapsed = snapshot_value(elapsed_ms() - clock_start)
     snapshot_words(return_tic, thing_count)
     var i = 0
     if restoring {
@@ -304,7 +304,7 @@ func snapshot_flight() {
     if restoring && saved_flight == 0 { return }
     round_count = snapshot_value(round_count)
     round_phase = snapshot_value(round_phase)
-    let delay = snapshot_value(clipped(round_due - ticks(), 0, 29))
+    let delay = snapshot_value(clipped(round_due - elapsed_ms(), 0, 29))
     velocity_x = snapshot_value(velocity_x)
     velocity_y = snapshot_value(velocity_y)
     fraction_x = snapshot_value(fraction_x)
@@ -328,8 +328,8 @@ func snapshot_flight() {
     }
     saved_flight = 10 + round_count * 8
     if restoring {
-        if round_count { round_due = ticks() + delay }
-        if velocity_x || velocity_y || fall_height { start_motion(ticks()) }
+        if round_count { round_due = elapsed_ms() + delay }
+        if velocity_x || velocity_y || fall_height { start_motion(elapsed_ms()) }
     }
 }
 
@@ -349,7 +349,7 @@ func snapshot_hand() {
         else { hand_step = stage + 15 }
     }
     attack_tics = snapshot_value(attack_tics)
-    let remaining = snapshot_value(clipped(weapon_due - ticks(), 0, 572))
+    let remaining = snapshot_value(clipped(weapon_due - elapsed_ms(), 0, 572))
     pending_weapon = snapshot_value(pending_weapon)
     inaccurate = snapshot_value(inaccurate)
     plasma_flash = snapshot_value(plasma_flash)
@@ -357,10 +357,10 @@ func snapshot_hand() {
     if saved_eye {
         eye_offset = snapshot_value(eye_offset)
         eye_speed = snapshot_value(eye_speed)
-        if restoring && eye_speed { start_motion(ticks()) }
+        if restoring && eye_speed { start_motion(elapsed_ms()) }
     }
     if restoring && (weapon_stage || hand_step) {
-        weapon_due = ticks() + remaining
+        weapon_due = elapsed_ms() + remaining
         var count = attack_tics
         if hand_step > 0 { count = hand_step }
         if hand_step < 0 { count = 16 + hand_step }
@@ -377,7 +377,7 @@ func snapshot_actors() {
     var elapsed = 0
     if restoring == 0 && alert_count && enemy_due {
         let first = alert_wait[first_enemy()]
-        elapsed = clipped(first - (enemy_due - ticks()), 0, first)
+        elapsed = clipped(first - (enemy_due - elapsed_ms()), 0, first)
     }
     var limit = alert_count
     if restoring { limit = divide(saved_actors - 1, saved_stride) }
@@ -410,7 +410,7 @@ func snapshot_actors() {
         } else {
             recoil_x[i] = snapshot_value(recoil_x[i])
             recoil_y[i] = snapshot_value(recoil_y[i])
-            if restoring && (recoil_x[i] || recoil_y[i]) { recoil_due = ticks() + 29 }
+            if restoring && (recoil_x[i] || recoil_y[i]) { recoil_due = elapsed_ms() + 29 }
         }
         if restoring && saved_stride < 18 { flight_height[i] = 0 }
         else { flight_height[i] = snapshot_value(flight_height[i]) }
@@ -420,7 +420,7 @@ func snapshot_actors() {
     if restoring == 0 { saved_stride = ACTOR_WORDS saved_actors = count * ACTOR_WORDS + 1 }
     if restoring {
         alert_count = active
-        update_warning() schedule_enemies(ticks())
+        update_warning() schedule_enemies(elapsed_ms())
     }
 }
 
@@ -428,7 +428,7 @@ func save_checkpoint() {
     if game_mode == 0 && weapon_stage { exit_message = "Finish firing before saving" return }
     reserve_slot()
     if game_mode {
-        saved_seconds = clipped(divide(ticks() - clock_start, 1000), 0, 3600)
+        saved_seconds = clipped(divide(elapsed_ms() - clock_start, 1000), 0, 3600)
         saved_secret = passed_secret
     }
     saved_angle = fine_angle
@@ -493,7 +493,7 @@ func load_checkpoint() {
         }
         i = i + 1
     }
-    clock_start = ticks()
+    clock_start = elapsed_ms()
     if game_mode { look_tic = divide(saved_elapsed * 35, 1000) }
     if moving_count { schedule_floor(clock_start) }
     if door_count { schedule_door(clock_start) }

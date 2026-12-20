@@ -62,24 +62,24 @@ var skull = 0
 var skull_due = 0
 
 func open_menu(page) {
-    if menu_page == DEAD_MENU && page != DEAD_MENU { paused_at = ticks() }
+    if menu_page == DEAD_MENU && page != DEAD_MENU { paused_at = elapsed_ms() }
     if page == DEAD_MENU && menu_page && dying_due {
-        let elapsed = ticks() - paused_at
+        let elapsed = elapsed_ms() - paused_at
         dying_at = dying_at + elapsed dying_due = dying_due + elapsed
         clock_start = clock_start + elapsed
     }
-    if menu_page == 0 { paused_at = ticks() pointer_mode(0) }
+    if menu_page == 0 { paused_at = elapsed_ms() pointer_mode(0) }
     firing = 0
     last_row[menu_page] = menu_row
     menu_page = page menu_row = last_row[page]
     if page == TITLE_SCREEN {
         reset_feedback()
         in_level = 0 finale_active = 0 title_ready = 0
-        title_part = 0 demo_active = 0 page_due = ticks() + 4858
+        title_part = 0 demo_active = 0 page_due = elapsed_ms() + 4858
     }
     if page == SKILL_MENU { menu_row = chosen_difficulty }
     editing = 0 controls_note = 0
-    skull_due = ticks() + 230
+    skull_due = elapsed_ms() + 230
 }
 
 // Deadlines are absolute guest times. Lift travel uses its own elapsed
@@ -106,9 +106,9 @@ func shift_deadlines(elapsed) {
 }
 
 func resume_game() {
-    shift_deadlines(ticks() - paused_at)
+    shift_deadlines(elapsed_ms() - paused_at)
     menu_page = 0
-    if velocity_x || velocity_y || fall_height || eye_speed { start_motion(ticks()) }
+    if velocity_x || velocity_y || fall_height || eye_speed { start_motion(elapsed_ms()) }
 }
 
 func enter_play() {
@@ -119,7 +119,7 @@ func enter_play() {
 func resume_level() {
     demo_active = 0 finale_active = 0 in_level = 1 menu_page = 0 title_ready = 0
     frozen = 0 textured = 1 view_mode = 3
-    forced_notice = 0 message_due = 0 clock_start = ticks()
+    forced_notice = 0 message_due = 0 clock_start = elapsed_ms()
     if interactive { start_demo_clock() demo_use = 0 }
     if exit_message { message_due = clock_start + 2000 }
 }
@@ -186,7 +186,7 @@ func choose_slot(loading) {
 func option_notice(text) {
     if in_level == 0 { return }
     exit_message = text
-    message_due = ticks() + 4000
+    message_due = elapsed_ms() + 4000
     if menu_page { message_due = paused_at + 4000 }
     door_key_needed = -1
 }
@@ -256,7 +256,7 @@ func slot_action(loading) {
         clock_start = clock_start - saved_elapsed
     } else {
         resume_game() save_checkpoint()
-        door_key_needed = -1 message_due = ticks() + 2000
+        door_key_needed = -1 message_due = elapsed_ms() + 2000
     }
     if loading == 0 && quick_slot == -2 { quick_slot = slot_number }
     last_row[LOAD_MENU] = slot_number last_row[SAVE_MENU] = slot_number

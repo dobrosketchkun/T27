@@ -22,7 +22,7 @@ func begin_finale() {
         }
         close(fd)
     }
-    finale_start = ticks()
+    finale_start = elapsed_ms()
     finale_frame = -1 finale_stage = 0 finale_active = 1
     title_ready = 0 in_level = 0
     advance_finale(finale_start)

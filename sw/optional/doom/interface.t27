@@ -113,7 +113,7 @@ func digits(prefix, number, right, y) {
 var face_due = 0
 
 func bar_art() {
-    face_due = ticks() + 500
+    face_due = elapsed_ms() + 500
     patch("STBAR", 0, 168)
     patch("STARMS", 104, 168)
     var slot = 0
@@ -339,7 +339,7 @@ func blink_skull() {
     }
     upload_panel(skull_x * 2, skull_y * 2, 40, 40, skull_transfer)
     present()
-    skull_due = ticks() + 229
+    skull_due = elapsed_ms() + 229
 }
 
 func slider(x, y, count, value) {
@@ -547,7 +547,7 @@ func paint_menu() {
 func pickup_message(item) {
     door_key_needed = -1
     exit_message = pickup_text(item)
-    message_due = ticks() + 4000
+    message_due = elapsed_ms() + 4000
 }
 
 // P_TouchSpecialThing selects a separate HUD message for each sprite.
