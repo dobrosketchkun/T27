@@ -9,6 +9,11 @@ func main() {
         close(wad_fd)
         exit(0)
     }
+    if same_line(name, "timedemo") {
+        run_timedemo()
+        close(wad_fd)
+        exit(0)
+    }
     var which = 0
     game_mode = name[0] == 0 || same_line(name, "play")
     if game_mode == 0 {

@@ -59,6 +59,13 @@ These options apply to the launch session. Title demos use their own flags.
 Leave the title idle to watch the WAD's single-player 1.9 demos and
 credit pages. Use `-playdemo path/to/run.lmp` to play a standalone single-player
 DOOM 1.9 recording up to 128 KiB. The app returns to the title afterward.
+You can also select a built-in recording by name, for example `-playdemo DEMO2`.
+
+Use `-timedemo DEMO1` or `-timedemo path/to/run.lmp` for a headless benchmark.
+The guest draws one frame per command without audio, a window or real-time
+pacing. The launcher reports elapsed wall time including guest boot and
+level load. Check the command count and stop reason before comparing speeds.
+An early death or a level exit can end a run before the demo marker.
 
 Use `-record run.lmp` to start a fresh single-player recording, optionally
 with `-warp`, `-skill` and monster switches. The destination must be new.

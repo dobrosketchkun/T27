@@ -10,6 +10,7 @@ import re
 import struct
 import subprocess
 import sys
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -68,6 +69,21 @@ def validate_game(wad, start=None):
             raise ValueError(f"the IWAD has missing or incomplete {name.decode()} data")
     if struct.unpack_from("<HH", wad, entries[b"TITLEPIC"][0]) != (320, 200):
         raise ValueError("the IWAD needs a 320 by 200 title picture")
+    return entries
+
+
+def read_demo(path, wad):
+    if re.fullmatch(r"DEMO[1-4]", str(path), re.I) and not path.is_file():
+        name = str(path).upper().encode()
+        entries = validate_game(wad)
+        if name not in entries:
+            raise ValueError(f"{path} is absent from this IWAD")
+        pos, size = entries[name]
+        data = wad[pos:pos + size]
+    else:
+        with path.open("rb") as stream:
+            data = stream.read(131073)
+    return data, demo_start(data)
 
 
 def pack(data):
@@ -200,12 +216,12 @@ def build(wad, *, desktop=False, audio=False, filename="doom.timg", incremental=
     apps["doom.sin"] = movement_table()
     apps.update(episode_text(ROOT / "_local/linuxdoom-1.10/d_englsh.h"))
     apps.update(random_table(ROOT / "_local/linuxdoom-1.10/m_random.c"))
+    if demo is not None:
+        apps["doom.lmp"] = ("file", mkimage._words([len(demo), *demo]), False)
     if desktop:
         if record:
             apps["doom.rec"] = text_entry("1")
-        if demo is not None:
-            apps["doom.lmp"] = ("file", mkimage._words([len(demo), *demo]), False)
-        elif start:
+        if start and demo is None:
             apps["doom.start"] = ("file", mkimage._words(start), False)
         apps["doom.desktop"] = text_entry("DOOM\nPlay the four classic episodes\n")
         access = "network" if audio else "offline"
@@ -274,6 +290,8 @@ def main():
     start_mode.add_argument("-warp", nargs=2, type=int, metavar=("EPISODE", "MAP"))
     start_mode.add_argument("-episode", type=int, choices=range(1, 5))
     start_mode.add_argument("-playdemo", type=Path, metavar="FILE", help="play a single-player 1.9 .lmp")
+    start_mode.add_argument("-timedemo", type=Path, metavar="DEMO",
+                            help="benchmark a .lmp or DEMO1 through DEMO4 without opening the desktop")
     start_mode.add_argument("-loadgame", type=int, choices=range(6), help="load a slot numbered 0 through 5")
     parser.add_argument("-skill", type=int, choices=range(1, 6), help="start at skill 1 through 5")
     parser.add_argument("-record", type=Path, metavar="FILE", help="record one level to a new 1.9 .lmp file")
@@ -289,13 +307,16 @@ def main():
     if args.map is not None and not re.fullmatch(r"E[1-9]M[1-9]", args.map):
         parser.error("expected a map name such as E1M1")
     start = None
+    playback = args.playdemo or args.timedemo
+    if args.timedemo and (args.sound or args.music):
+        parser.error("-timedemo runs without audio")
     if args.record:
-        if args.playdemo or args.loadgame is not None or args.check or args.map:
+        if playback or args.loadgame is not None or args.check or args.map:
             parser.error("-record requires a fresh single-player level")
         if args.record.exists() or not args.record.parent.is_dir():
             parser.error("-record requires a new file in an existing directory")
-    if args.playdemo and (args.skill or args.fast or args.respawn or args.nomonsters or args.map or args.check):
-        parser.error("-playdemo uses the skill, level and monster settings recorded in the demo")
+    if playback and (args.skill or args.fast or args.respawn or args.nomonsters or args.map or args.check):
+        parser.error("demo playback uses the skill, level and monster settings recorded in the demo")
     if args.loadgame is not None:
         if args.skill:
             parser.error("-loadgame restores the saved skill")
@@ -318,16 +339,14 @@ def main():
         parser.error("IWAD exceeds the optional disk budget")
     try:
         wad = args.wad.read_bytes()
-        desktop = not args.check and args.map is None
+        desktop = not args.check and not args.timedemo and args.map is None
         demo = None
-        if args.playdemo:
-            with args.playdemo.open("rb") as stream:
-                demo = stream.read(131073)
-            start = demo_start(demo)
-        if desktop:
+        if playback:
+            demo, start = read_demo(playback, wad)
+        if desktop or args.timedemo:
             validate_game(wad, start)
         previous = None
-        if not args.check and not args.build_only:
+        if not args.check and not args.build_only and not args.timedemo:
             previous = play_disk(wad)
             previous.parent.mkdir(parents=True, exist_ok=True)
         rom, disk = build(wad, desktop=desktop, audio=args.sound or args.music,
@@ -339,6 +358,19 @@ def main():
         return 0
     do.cargo_build_fast()
     flags = ["--rom", str(rom), "--disk", str(disk)]
+    if args.timedemo:
+        before = time.perf_counter()
+        run = subprocess.run([str(do.FAST_CLI), *flags, "--max-steps", "1000000000000"],
+                             input=b" doom timedemo\n exit\n", stdout=subprocess.PIPE)
+        elapsed = time.perf_counter() - before
+        sys.stdout.buffer.write(run.stdout)
+        match = re.search(rb"timedemo (\d+) frames,", run.stdout)
+        if run.returncode or not match or b"died:" in run.stdout or b"bye" not in run.stdout.splitlines():
+            return run.returncode or 1
+        frames = int(match[1])
+        print(f"{frames}/{(len(demo) - 14) // 4} commands in {elapsed:.3f}s "
+              f"({frames / elapsed:.2f} fps including guest boot and level load)")
+        return 0
     if args.check:
         run = subprocess.run([str(do.FAST_CLI), *flags, "--max-steps", "1000000000", "--stats"],
                              input=b" doom check\n exit\n", stdout=subprocess.PIPE)

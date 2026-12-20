@@ -54,6 +54,8 @@ def check_errors(rom, disk, raw):
     doom.validate_game(raw)
     demo = bytes([109, 2, 1, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 25, 0, 0, 0, 128])
     assert doom.demo_start(demo) == [1, 1, 3, 0]
+    first, start = doom.read_demo(Path("demo1"), raw)
+    assert start == [1, 5, 4, 0] and len(first) == 14 + 4 * 1710
     for broken in (demo[:-1], demo + b"abcd", demo[:10] + bytes([1]) + demo[11:],
                    demo[:13] + bytes([128]) + demo[14:], demo * 8000):
         try:

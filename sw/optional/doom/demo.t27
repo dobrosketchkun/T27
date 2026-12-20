@@ -139,3 +139,29 @@ func apply_command(forward, side, turn, buttons) -> word {
     if result { return result }
     return moved
 }
+
+// G_TimeDemo uses singletics. Draw each command once into the same
+// buffers as desktop play, with no waits for input or presentation.
+func run_timedemo() {
+    game_mode = 1
+    canvas = alloc(VIEW_W * VIEW_H * 3)
+    panel_pixels = alloc(640 * 400 * 3)
+    prepare_textures()
+    if external_demo() == 0 || demo_active == 0 { fail("invalid timedemo") }
+    var frames = 0
+    while demo_pos + 4 < demo_size && menu_page == 0 && health > 0 {
+        begin_frame()
+        let result = command_tic()
+        if result < 0 && menu_page == 0 { fail("early demo marker") }
+        draw_preview()
+        compose_play()
+        frames = frames + 1
+    }
+    puts("timedemo ") putnum(frames) puts(" frames, ")
+    if demo_pos + 4 >= demo_size { puts("end marker") }
+    else if health <= 0 { puts("player died") }
+    else { puts("level ended") }
+    puts(", health ") putnum(health) puts(", position ")
+    putnum(camera_x) puts(" ") putnum(camera_y)
+    puts(", random index ") putnum(game_index) puts("\n")
+}
