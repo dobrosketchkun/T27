@@ -57,9 +57,10 @@ func main() {
     canvas = alloc(VIEW_W * VIEW_H * 3)
     let tile = alloc(4096 * 3)
     clear_patch(tile, 4096, 42)
+    init_plane_light()
     var d = 1
     while d < 2100 {
-        flat_span(canvas, 1, 1, tile, d, 84)
+        flat_span(canvas, 1, 1, tile, d, plane_light + 5 * 81 * 3)
         let grade = clipped(20 - divide(80, 1 + divide(d, 16)), 0, 31)
         if @canvas != @(shade_table + grade * 768 + 126) { fail("plane light") }
         d = d + 1

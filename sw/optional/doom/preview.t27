@@ -174,7 +174,13 @@ func project_segment(i) {
     while x < end && clip_top[x] >= clip_bottom[x] { x = x + 1 }
     if x >= end { return }
     segment_light = scene_light(front)
-    if game_mode && has_wall { segment_bias = wall_bias(i) }
+    if game_mode {
+        segment_plane_light = plane_light + (start_map(segment_light, 0) / 4) * 243
+        if has_wall {
+            segment_bias = wall_bias(i)
+            segment_wall_light = start_map(segment_light, segment_bias)
+        }
+    }
     var offset = seg_offset[i]
     if game_mode {
         seen_edge[seg_edge[i]] = 1
@@ -203,7 +209,19 @@ func project_segment(i) {
     }
 }
 
+// Keep portal traversal and automap discovery independent of HUD size.
+// Only omit raster work in the rows cropped from the final panel.
+var scene_top = 0
+var scene_limit = 400
+var segment_plane_light = 0
+var segment_wall_light = 0
+
 func draw_preview() {
+    scene_top = 0 scene_limit = VIEW_H
+    if play_canvas && game_mode && screen_size < 11 {
+        scene_top = 32 scene_limit = VIEW_H - 32
+    }
+    if game_mode && plane_light_ready == 0 { init_plane_light() }
     let start = ticks()
     let pose_time = frame_time()
     start_surfaces(pose_time)

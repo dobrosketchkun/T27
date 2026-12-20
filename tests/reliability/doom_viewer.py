@@ -680,10 +680,12 @@ def benchmark_frames(rom, disk):
     tree = mkimage.read_tree(out.read_bytes())
     assert "speed" in tree, "frame benchmark failed, see frame.ppm"
     data = tree["speed"][1]
-    assert len(data) == 6 * 6
+    assert len(data) == 10 * 6
     print("Average guest ms per turn frame: render, compose, upload and present")
     for i, size in enumerate(("640x400", "1000x625")):
         print(size, *(round(mkimage._word_at(data, 3 * i + j) / 16, 2) for j in range(3)))
+    print("1000x625 live with eight tics per frame: simulation, render, compose, upload and present")
+    print(*(round(mkimage._word_at(data, i) / 16, 2) for i in range(6, 10)))
 
 
 def benchmark_views(rom, disk):

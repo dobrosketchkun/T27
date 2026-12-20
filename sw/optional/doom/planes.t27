@@ -117,6 +117,9 @@ func init_plane_light() {
 }
 
 func plane(x, top, bottom, sector, upper, ink) {
+    // Preserve the two-row flat sample phase at an odd portal edge.
+    if top < scene_top { top = scene_top - modulo(top, 2) }
+    if bottom > scene_limit { bottom = scene_limit }
     if top >= bottom { return }
     if textured == 0 { band(x, top, bottom, ink) return }
     if upper && sky[sector] { sky_band(x, top, bottom) return }
@@ -126,10 +129,7 @@ func plane(x, top, bottom, sector, upper, ink) {
     let numerator = (eye - height) * 640
     var base_light = (255 - segment_light) / 8
     // Live spans pass a table row, the viewer passes a scalar below 64.
-    if game_mode {
-        if plane_light_ready == 0 { init_plane_light() }
-        base_light = plane_light + (start_map(segment_light, 0) / 4) * 243
-    }
+    if game_mode { base_light = segment_plane_light }
     if game_mode == 0 && powers[GOGGLES] { base_light = -4096 }
     let out = canvas + (top * VIEW_W + x * 2) * 3
     // Sample pixel centres. An odd denominator never vanishes at the horizon.

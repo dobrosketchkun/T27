@@ -278,6 +278,8 @@ func prepare_part(part) {
 }
 
 func wall(x, top, bottom, part, distance, ink) {
+    if top < scene_top { top = scene_top }
+    if bottom > scene_limit { bottom = scene_limit }
     if bottom <= top { return }
     if textured == 0 { band(x, top, bottom, ink) return }
     var slot = part_slot[part]
@@ -289,7 +291,11 @@ func wall(x, top, bottom, part, distance, ink) {
     let height = part_height[part]
     let tex = cache_pixels[slot] + modulo(along, part_width[part]) * height * 3
     let anchor = part_anchor[part]
-    let shade = scale_shade(segment_light, segment_bias, distance)
+    var shade = 0
+    if game_mode {
+        let scale = clipped(divide(2560, distance), 0, 47)
+        shade = clipped(segment_wall_light - divide(scale, 2), 0, 31)
+    } else { shade = scale_shade(segment_light, segment_bias, distance) }
     wall_light = shade_table + shade * 768
     var v = (anchor - eye + vertical_offset) * 320 + (top - 200) * distance
     var out = canvas + (top * VIEW_W + x * 2) * 3
