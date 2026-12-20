@@ -426,20 +426,25 @@ func entering_art() {
         }
         i = i + 1
     }
+    if pointer_on == 0 { return }
     let target = base + level_name[3] - 49
     let x = triplet(xs, target) let y = triplet(ys, target)
     let pointer = art("WIURH0")
-    if pointer && x >= @(pointer + 6) { stamp_art(pointer, x, y) }
+    if pointer && x >= @(pointer + 6) && x - @(pointer + 6) + @pointer < 320 { stamp_art(pointer, x, y) }
     else { patch("WIURH1", x, y) }
 }
 
 func show_seconds(value, right) {
-    if value > 3599 { patch("WISUCKS", right - 61, 168) return }
+    if value < 0 { return }
+    if value > 3599 { patch("WISUCKS", right - 72, 168) return }
     let seconds = modulo(value, 60)
     digits("WINUM0", seconds, right, 168)
     if seconds < 10 { digits("WINUM0", 0, right - 11, 168) }
     patch("WICOLON", right - 27, 168)
-    if value >= 60 { digits("WINUM0", divide(value, 60), right - 27, 168) }
+    if value >= 60 {
+        digits("WINUM0", divide(value, 60), right - 27, 168)
+        if value < 600 { digits("WINUM0", 0, right - 38, 168) }
+    }
 }
 
 func results_art() {
@@ -448,26 +453,24 @@ func results_art() {
     name[5] = finished_map[1] - 1
     if finished_map[1] == 52 { patch("INTERPIC", 0, 0) }
     else { patch(name, 0, 0) }
+    draw_map_art()
     if menu_page == ENTERING { entering_art() return }
-    patch("WITIME", 16, 168) show_seconds(finished_time, 144)
+    patch("WITIME", 16, 168) show_seconds(tally_value[3], 144)
     if finished_map[1] <= 51 {
-        let pars = "030075120090165180180030165090090090120090360240030170090045090150090090165030135"
-        let n = (finished_map[1] - 49) * 9 + finished_map[3] - 49
-        patch("WIPAR", 176, 168) show_seconds(triplet(pars, n), 304)
+        patch("WIPAR", 176, 168) show_seconds(tally_value[4], 304)
     }
     copy_line(name, "WILV00", 9)
     name[4] = finished_map[1] - 1 name[5] = finished_map[3] - 1
     centered_art(name, 2) centered_art("WIF", 17)
-    patch("WIOSTK", 50, 50) result_percent(finished_kills, finished_total, 50)
-    patch("WIOSTI", 50, 66) result_percent(finished_bonus, finished_items, 66)
-    patch("WISCRT2", 50, 82) result_percent(finished_secrets, finished_areas, 82)
+    patch("WIOSTK", 50, 50) result_percent(tally_value[0], 50)
+    patch("WIOSTI", 50, 68) result_percent(tally_value[1], 68)
+    patch("WISCRT2", 50, 86) result_percent(tally_value[2], 86)
 }
 
-func result_percent(score, total, y) {
-    var percent = 0
-    if total { percent = divide(score * 100, total) }
-    digits("WINUM0", percent, 254, y)
-    patch("WIPCNT", 254, y)
+func result_percent(percent, y) {
+    if percent < 0 { return }
+    digits("WINUM0", percent, 270, y)
+    patch("WIPCNT", 270, y)
 }
 
 func paint_menu() {

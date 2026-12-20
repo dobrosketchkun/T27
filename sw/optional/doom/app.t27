@@ -125,6 +125,7 @@ func level_results(page) {
     }
     open_menu(page)
     if page == END_MENU { begin_finale() }
+    if page == LEVEL_MENU { start_tally() }
 }
 
 func main_menu() {
@@ -260,9 +261,7 @@ func menu_key(key) -> word {
     }
     if menu_page == LEVEL_MENU || menu_page == ENTERING {
         if key != 32 && key != KEY_CONTROL && key != 13 && key != 10 { return 0 }
-        if menu_page == LEVEL_MENU {
-            open_menu(ENTERING) entering_due = ticks() + 4000
-        } else { enter_play() }
+        tally_key()
         return 1
     }
     if key == KEY_ESCAPE { close_menu() sound("DSSWTCHX") return 1 }

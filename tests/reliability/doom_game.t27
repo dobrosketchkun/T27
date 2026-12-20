@@ -215,6 +215,12 @@ func main() {
     if finished_secrets != 1 || full_map || found_secret[0] { fail("level discovery") }
     if menu_page != LEVEL_MENU || same_line(finished_map, "E1M1") == 0 ||
        same_line(level_name, "E1M2") == 0 { fail("intermission") }
+    advance_tally(tally_start + 1000)
+    if tally_phase != 2 || tally_value[0] != -1 { fail("tally wait") }
+    advance_tally(tally_start + 1029)
+    if tally_value[0] != 0 || tally_value[1] != -1 { fail("kill tally") }
+    menu_key(13)
+    if menu_page != LEVEL_MENU || tally_phase != 10 || tally_value[4] != 30 { fail("tally skip") }
     menu_key(13)
     if menu_page != ENTERING { fail("entering") }
     menu_key(32)

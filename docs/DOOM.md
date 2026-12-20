@@ -94,8 +94,9 @@ pan with the arrows.
 F1 opens help, F2 saves, F3 loads and F4 opens sound volume. F5 toggles
 detail. F6 and F9 quicksave and quickload using the last selected slot.
 F7 ends the game, F8 toggles messages, F10 quits and F11 cycles brightness.
-Answer confirmation prompts with Y or N. Use Space or Ctrl to advance
-the results and next-map screens.
+Answer confirmation prompts with Y or N. Use Space or Ctrl to finish
+the running tally, then press again to show the next map. After four
+seconds or another press, the level begins.
 
 Episode endings use the [original finale sequence](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/f_finale.c).
 To include the English story screens, put id's

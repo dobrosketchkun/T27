@@ -856,15 +856,15 @@ def check_app(raw, exit_checkpoint):
     route = " "
     result = boot("results", load + route, 2000)
     expect(result, "WIOSTK", 50, 50)
-    expect(result, "WIOSTI", 50, 66)
-    expect(result, "WISCRT2", 50, 82)
+    expect(result, "WIOSTI", 50, 68)
+    expect(result, "WISCRT2", 50, 86)
     expect(result, "WITIME", 16, 168)
     expect(result, "WIPAR", 176, 168)
     # Quit, relaunch from the desktop, load the same slot and continue.
     mouse = ["0,0,-"] * 1800 + ["76,23,l"] * 6 + ["76,23,-"] * 6
     quit_game = load + "\x1bq\ny"
     relaunch = quit_game.ljust(1650, "\0") + "doom\n" + "\0" * 700
-    advance = relaunch + load + route + "\0" * 450 + "  " + "\0" * 300 + "\t"
+    advance = relaunch + load + route + "\0" * 450 + "   " + "\0" * 300 + "\t"
     next_map = boot("next", advance, 5700, mouse=";".join(mouse))
     expect(next_map, "STTPRCNT", 90, 171)
     # The automap prints the destination's actual name in the WAD font.
@@ -1095,6 +1095,7 @@ def main():
         run_fixture(rom, disk, "nightmare")
         run_fixture(rom, disk, "arsenal")
         run_fixture(rom, disk, "demo")
+        run_fixture(rom, disk, "tally")
         check_app(raw, walk_to_exit(rom, disk))
     if args.live or args.finale_screen or selected or args.screens or args.pistol or args.enemies or args.weapons or args.teleport:
         _, count, offset = struct.unpack_from("<4sII", raw)

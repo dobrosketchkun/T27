@@ -1,0 +1,33 @@
+func main() {
+    open_wad() index_maps() load_palette() prepare_textures()
+    game_mode = 1
+    panel_pixels = alloc(VIEW_W * VIEW_H * 3)
+    copy_line(finished_map, "E1M1", 5) copy_line(level_name, "E1M2", 5)
+    finished_kills = 5 finished_total = 10
+    finished_bonus = 3 finished_items = 4
+    finished_secrets = 1 finished_areas = 1
+    finished_time = 143
+    while finished_map[1] <= 52 {
+        open_menu(LEVEL_MENU) start_tally()
+        advance_tally(tally_start + 1029)
+        if tally_value[0] != 1 || tally_value[1] != -1 { fail("first increment") }
+        results_art()
+        advance_tally(tally_start + 20000)
+        if tally_phase != 10 || tally_value[0] != 50 || tally_value[1] != 75 ||
+           tally_value[2] != 100 || tally_value[3] != 143 { fail("complete stats") }
+        results_art()
+        if finished_map[1] == 50 { level_name[3] = 57 }
+        tally_key()
+        advance_tally(tally_start + 500)
+        if pointer_on || menu_page != ENTERING { fail("blink off") }
+        advance_tally(tally_start + 1000)
+        if pointer_on == 0 { fail("blink on") }
+        if finished_map[1] == 50 && (map_frame[7] != 2 || map_frame[8] != 0) { fail("fortress") }
+        results_art()
+        level_name[3] = 50
+        finished_map[1] = finished_map[1] + 1
+        level_name[1] = finished_map[1]
+    }
+    close(wad_fd)
+    puts("tally passed\n") exit(0)
+}

@@ -71,6 +71,9 @@ func main() {
             var pause = 1000
             if menu_page == TITLE_SCREEN { pause = clipped(page_due - ticks(), 1, pause) }
             if menu_page == END_MENU && finale_due { pause = clipped(finale_due - ticks(), 1, pause) }
+            if (menu_page == LEVEL_MENU || menu_page == ENTERING) && tally_due {
+                pause = clipped(tally_due - ticks(), 1, pause)
+            }
             if menu_page == ENTERING { pause = clipped(entering_due - ticks(), 1, pause) }
             if has_skull() { pause = clipped(skull_due - ticks(), 1, pause) }
             if wait_event(event, pause) > 0 {
@@ -103,6 +106,9 @@ func main() {
             }
             if menu_page == ENTERING && ticks() >= entering_due {
                 enter_play() pointer_mode(1) paint_view() acquire_enemies() schedule_enemies(ticks())
+            }
+            if (menu_page == LEVEL_MENU || menu_page == ENTERING) && tally_due && ticks() >= tally_due {
+                if advance_tally(ticks()) { paint_menu() }
             }
             if menu_page == END_MENU && finale_due && ticks() >= finale_due {
                 if advance_finale(ticks()) { paint_menu() }
