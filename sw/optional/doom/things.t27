@@ -135,6 +135,7 @@ func collect_things(count) {
     index_sprites()
     invalidate_positions()
     thing_count = 0 marker_start = 8192
+    next_return = 0 loose_count = 0 extra_kills = 0
     var p = bytes_at
     while p < bytes_at + count * 30 {
         let kind = u16(p + 18)
@@ -149,6 +150,8 @@ func collect_things(count) {
             thing_x[slot] = s16(p)
             thing_y[slot] = s16(p + 6)
             thing_angle[slot] = s16(p + 12) / 45
+            spawn_x[slot] = thing_x[slot] spawn_y[slot] = thing_y[slot]
+            spawn_angle[slot] = thing_angle[slot] return_tic[slot] = 0 reaction_until[slot] = 0
             thing_kind[slot] = kind
             ambush[slot] = modulo(divide(flags, 8), 2)
             if counted_bonus(kind) { bonus_total = bonus_total + 1 }

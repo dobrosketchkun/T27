@@ -1074,6 +1074,7 @@ def main():
     if args.app:
         run_fixture(rom, disk, "game")
         run_fixture(rom, disk, "ending")
+        run_fixture(rom, disk, "nightmare")
         check_app(raw)
     if args.live or args.finale_screen or selected or args.screens or args.pistol or args.enemies or args.weapons or args.teleport:
         _, count, offset = struct.unpack_from("<4sII", raw)

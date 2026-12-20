@@ -74,6 +74,7 @@ func resume_game() {
     let elapsed = ticks() - paused_at
     clock_start = clock_start + elapsed
     pause_barrels(elapsed)
+    pause_fog(elapsed)
     if weapon_due { weapon_due = weapon_due + elapsed }
     if bolt_due { bolt_due = bolt_due + elapsed }
     if enemy_due { enemy_due = enemy_due + elapsed }
@@ -98,7 +99,7 @@ func level_results(page) {
     finished_time = divide(ticks() - clock_start, 1000)
     if level_name[3] == 57 { passed_secret = 1 }
     copy_line(finished_map, level_name, 5)
-    finished_kills = 0 finished_total = 0
+    finished_kills = extra_kills finished_total = 0
     finished_bonus = bonus_total finished_items = bonus_total
     finished_secrets = 0 finished_areas = 0
     var i = 0
@@ -110,7 +111,7 @@ func level_results(page) {
     i = 0
     while i < thing_count {
         if counted_bonus(thing_kind[i]) { finished_bonus = finished_bonus - 1 }
-        if monster_hp[i] && thing_kind[i] != 2035 {
+        if monster_hp[i] && thing_kind[i] != 2035 && thing_kind[i] != 3006 {
             finished_total = finished_total + 1
             if monster_hp[i] < 0 { finished_kills = finished_kills + 1 }
         }
@@ -184,7 +185,7 @@ func slot_action(loading) {
         if persistent && open_slot() != 1 { controls_note = "BAD SAVEGAME" return }
         if saved_map < 0 { return }
         load_checkpoint() enter_play()
-        clock_start = clock_start - saved_seconds * 1000
+        clock_start = clock_start - saved_elapsed
     } else {
         resume_game() save_checkpoint()
         door_key_needed = -1 message_due = ticks() + 2000
@@ -328,6 +329,7 @@ func menu_key(key) -> word {
 var chosen_skill = 2
 
 func begin_episode() {
+    game_index = 0
     passed_secret = 0
     difficulty = chosen_difficulty
     skill_mask = chosen_skill

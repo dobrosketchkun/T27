@@ -39,6 +39,12 @@ func alert_monster(i) {
     remember_target(alert_count)
     alert_id[alert_count] = i
     alert_wait[alert_count] = 1000 + 300 * alert_count
+    if reaction_until[i] {
+        // Nightmare halves scheduled waits. Honor all 18 tics before attacking.
+        let remaining = clipped(reaction_until[i] - level_tic(ticks()), 0, 18)
+        alert_wait[alert_count] = divide(remaining * 2000 + 34, 35)
+        reaction_until[i] = 0
+    }
     aiming[alert_count] = 0
     alert_count = alert_count + 1
 }
@@ -265,6 +271,8 @@ func enemy_position(i, x, y) -> word {
            ray_distance(j, sx, sy, x - sx, y - sy) > 0 {
             let marker = teleport_marker(j, sx, sy)
             if marker >= 0 && enemy_clear(i, thing_x[marker], thing_y[marker], floor_z[thing_sector[marker]]) {
+                gate_fog(sx, sy, thing_x[marker], thing_y[marker], modulo(thing_angle[marker] * 2, 16))
+                if game_mode { sound("DSTELEPT") }
                 thing_x[i] = thing_x[marker] thing_y[i] = thing_y[marker]
                 thing_sector[i] = thing_sector[marker] thing_angle[i] = thing_angle[marker]
                 if action == 39 || action == 125 { edge_action[j] = 0 }

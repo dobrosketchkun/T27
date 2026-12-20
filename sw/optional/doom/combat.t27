@@ -345,6 +345,7 @@ func damage_actor(target, damage) {
             queue_barrel(target, 1, ticks() + 143)
             return
         }
+        wait_for_corpse(target)
         fall_ids[fall_count] = target
         fall_count = fall_count + 1
         weapon_result = 3
@@ -354,14 +355,32 @@ func damage_actor(target, damage) {
 }
 
 // P_GunShot uses two random bytes for the angular spread. A difference
-// of 16 is one step in our 1024-direction view. The guest supplies bytes,
-// so damage has the original distribution without demo RNG compatibility.
+// of 16 is one step in our 1024-direction view.
+var game_bytes[256]
+var game_index = 0
+var have_bytes = -1
+
+func play_random() -> word {
+    if have_bytes < 0 {
+        have_bytes = 0
+        let fd = open("/apps/doom.rnd", OPEN_READ)
+        if fd >= 0 {
+            if read_slot(fd, game_bytes, 256) == 0 { have_bytes = 1 }
+            close(fd)
+        }
+    }
+    if have_bytes == 0 { return modulo(random_word(), 256) }
+    game_index = modulo(game_index + 1, 256)
+    return game_bytes[game_index]
+}
+
 var refiring = 0
 func player_bullet(spread) {
-    let damage = 5 * (1 + modulo(modulo(random_word(), 256), 3))
+    let damage = 5 * (1 + modulo(play_random(), 3))
     var delta = 0
     if spread {
-        delta = (modulo(random_word(), 256) - modulo(random_word(), 256)) / 16
+        let first = play_random()
+        delta = (first - play_random()) / 16
         turn_mouse(delta)
     }
     let fx = aim_axis(heading) let fy = aim_axis(modulo(heading - 4, 16))

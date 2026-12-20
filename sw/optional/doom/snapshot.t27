@@ -110,7 +110,7 @@ func snapshot_level() {
 
 const FIXED_WORDS = 45
 const EXTRA_BOLTS = MAX_BOLTS * 8 - 8
-const SLOT_LIMIT = FIXED_WORDS + EXTRA_BOLTS + 1 + MAX_EDGES * 2 + MAX_SIDES * 3 + 8192 * 6 + MAX_SECTORS * 27
+const SLOT_LIMIT = FIXED_WORDS + EXTRA_BOLTS + 1 + MAX_EDGES * 2 + MAX_SIDES * 3 + 8192 * 9 + MAX_SECTORS * 27 + 3
 
 func exploration_words() -> word { return 1 + edge_count + sector_count * 2 }
 
@@ -148,6 +148,54 @@ func snapshot_bolt(slot) {
     bolt_impact[slot] = snapshot_value(bolt_impact[slot])
 }
 
+// Version six stores level-relative deadlines, never the host clock.
+// Each original object costs one word, each detached pickup costs three.
+var save_extras = 0
+var saved_elapsed = 0
+
+func snapshot_returns() {
+    if restoring && save_extras == 0 {
+        game_index = 0 saved_elapsed = saved_seconds * 1000
+        if game_mode && difficulty == 4 {
+            var old = 0
+            while old < thing_count {
+                if monster_hp[old] < 0 && thing_kind[old] != 3006 && thing_kind[old] != 2035 {
+                    plan_return(old, saved_seconds * 35 + 420)
+                }
+                old = old + 1
+            }
+        }
+        return
+    }
+    game_index = snapshot_value(game_index)
+    extra_kills = snapshot_value(extra_kills)
+    saved_elapsed = snapshot_value(ticks() - clock_start)
+    snapshot_words(return_tic, thing_count)
+    var i = 0
+    if restoring {
+        while i < thing_count {
+            if return_tic[i] && monster_hp[i] < 0 && difficulty == 4 { plan_return(i, return_tic[i]) }
+            else { return_tic[i] = 0 }
+            i = i + 1
+        }
+        i = 3 + thing_count
+        while i < save_extras {
+            leave_drop(@saved_cursor, @(saved_cursor + 3), @(saved_cursor + 6))
+            saved_cursor = saved_cursor + 9 i = i + 3
+        }
+    } else {
+        save_extras = 3 + thing_count
+        i = thing_count
+        while i < thing_count + loose_count {
+            if thing_kind[i] {
+                snapshot_value(thing_kind[i]) snapshot_value(thing_x[i]) snapshot_value(thing_y[i])
+                save_extras = save_extras + 3
+            }
+            i = i + 1
+        }
+    }
+}
+
 func save_checkpoint() {
     if weapon_stage { exit_message = "Finish firing before saving" return }
     reserve_slot()
@@ -162,6 +210,8 @@ func save_checkpoint() {
     snapshot_level()
     snapshot_bolts()
     snapshot_exploration()
+    save_extras = 0
+    if game_mode { snapshot_returns() }
     exit_message = "Checkpoint saved    L Restore"
     if game_mode { exit_message = "Checkpoint saved" }
     if persistent && store_slot() == 0 {
@@ -182,6 +232,7 @@ func load_checkpoint() {
     snapshot_level()
     snapshot_bolts()
     snapshot_exploration()
+    if game_mode { snapshot_returns() }
     restoring = 0
     // Rebuild both work lists and let the next paint reacquire enemies.
     // The relative lift clock preserves time remaining at the bottom.

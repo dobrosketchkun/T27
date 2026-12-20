@@ -115,6 +115,17 @@ def episode_text(header):
     return stories
 
 
+def random_table(source):
+    """Extract the 256 gameplay bytes when the local reference is present."""
+    if source.is_file():
+        match = re.search(r'\brndtable\s*\[256\]\s*=\s*\{([\d,\s]+)\}', source.read_text())
+        if match:
+            values = [int(n) for n in re.findall(r'\d+', match[1])]
+            if len(values) == 256 and max(values) < 256:
+                return {"doom.rnd": ("file", mkimage._words(values), False)}
+    return {}
+
+
 def build(wad, *, desktop=False, audio=False, filename="doom.timg", incremental=False, previous=None):
     do.BUILD.mkdir(parents=True, exist_ok=True)
     rom = do.build_rom()
@@ -134,6 +145,7 @@ def build(wad, *, desktop=False, audio=False, filename="doom.timg", incremental=
     apps["doom"] = ("file", mkimage._sectored(game), True)
     apps["doom.wad"] = ("file", pack(wad), False)
     apps.update(episode_text(ROOT / "_local/linuxdoom-1.10/d_englsh.h"))
+    apps.update(random_table(ROOT / "_local/linuxdoom-1.10/m_random.c"))
     if desktop:
         apps["doom.desktop"] = text_entry("DOOM\nPlay the four classic episodes\n")
         access = "network" if audio else "offline"

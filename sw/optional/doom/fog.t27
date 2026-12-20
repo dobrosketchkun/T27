@@ -1,0 +1,54 @@
+// Transient MT_TFOG effects share the projectile depth sort.
+const MAX_FOG = 16
+var fog_x[MAX_FOG]
+var fog_y[MAX_FOG]
+var fog_z[MAX_FOG]
+var fog_start[MAX_FOG]
+var fog_frame[MAX_FOG]
+var fog_count = 0
+var fog_due = 0
+
+func add_fog(x, y, z) {
+    if fog_count == MAX_FOG { return }
+    let now = ticks()
+    fog_x[fog_count] = x fog_y[fog_count] = y fog_z[fog_count] = z
+    fog_frame[fog_count] = 0 fog_start[fog_count] = now
+    fog_count = fog_count + 1
+    if fog_due == 0 { fog_due = now + 172 }
+}
+
+func gate_fog(sx, sy, x, y, direction) {
+    if game_mode == 0 { return }
+    add_fog(sx, sy, floor_z[sector_at(sx, sy)])
+    let base = floor_z[sector_at(x, y)]
+    if direction >= 0 {
+        x = x + cosine[direction] * 20 / 1024
+        y = y + cosine[modulo(direction - 4, 16)] * 20 / 1024
+    }
+    add_fog(x, y, base)
+}
+
+func pause_fog(elapsed) {
+    var i = 0
+    while i < fog_count { fog_start[i] = fog_start[i] + elapsed i = i + 1 }
+    if fog_due { fog_due = fog_due + elapsed }
+}
+
+func advance_fog(now) {
+    fog_due = 0
+    var i = 0
+    while i < fog_count {
+        let frame = divide((now - fog_start[i]) * 35, 6000)
+        if frame >= 12 {
+            fog_count = fog_count - 1
+            fog_x[i] = fog_x[fog_count] fog_y[i] = fog_y[fog_count] fog_z[i] = fog_z[fog_count]
+            fog_start[i] = fog_start[fog_count]
+        } else {
+            fog_frame[i] = frame
+            if frame >= 2 { fog_frame[i] = frame - 2 }
+            let due = fog_start[i] + divide((frame + 1) * 6000 + 34, 35)
+            if fog_due == 0 || due < fog_due { fog_due = due }
+            i = i + 1
+        }
+    }
+}

@@ -82,7 +82,8 @@ func draw_patch_at(thing, side, z, entry) {
     // The projectile is composited at its actual depth and absolute
     // height. It has no map record and uses the brightest palette row.
     var anchor = missile_z
-    if thing <= -2 { anchor = bolt_z[-2 - thing] }
+    if thing <= -2 - MAX_BOLTS { anchor = fog_z[-2 - MAX_BOLTS - thing] }
+    else if thing <= -2 { anchor = bolt_z[-2 - thing] }
     var shade = 0 var cycling = 0
     if thing >= 0 {
         if thing_sector[thing] < 0 { thing_sector[thing] = sector_at(thing_x[thing], thing_y[thing]) }
@@ -144,7 +145,7 @@ func in_view(side, z, kind) -> word {
 func draw_sprites(forward, right) {
     var count = 0
     var i = 0
-    while i < thing_count {
+    while i < thing_count + loose_count {
         let x = thing_x[i] - camera_x let y = thing_y[i] - camera_y
         let z = (x * forward + y * right) / 1024
         if thing_kind[i] && z >= 8 {
@@ -182,12 +183,16 @@ func paint_sprites() {
     }
     // Sort the small hostile projectile list nearest first, then merge
     // from the far end with the scenery and the player's projectile.
-    var order[MAX_BOLTS] var depths[MAX_BOLTS] var sides[MAX_BOLTS]
+    var order[MAX_BOLTS + MAX_FOG] var depths[MAX_BOLTS + MAX_FOG] var sides[MAX_BOLTS + MAX_FOG]
     var count = 0
     var slot = 0
-    while bolt_count && slot < MAX_BOLTS {
-        if bolt_kind[slot] {
-            let bx = bolt_x[slot] - camera_x let by = bolt_y[slot] - camera_y
+    if bolt_count == 0 { slot = MAX_BOLTS }
+    while slot < MAX_BOLTS + fog_count {
+        if slot >= MAX_BOLTS || bolt_kind[slot] {
+            var bx = 0 var by = 0
+            if slot >= MAX_BOLTS {
+                bx = fog_x[slot - MAX_BOLTS] - camera_x by = fog_y[slot - MAX_BOLTS] - camera_y
+            } else { bx = bolt_x[slot] - camera_x by = bolt_y[slot] - camera_y }
             let bfx = aim_axis(heading) let bfy = aim_axis(modulo(heading - 4, 16))
             let z = (bx * bfx + by * bfy) / 1024
             if z >= 8 {
@@ -212,7 +217,9 @@ func paint_sprites() {
         } else if depth > shot_z {
             count = count - 1
             slot = order[count]
-            draw_patch_at(-2 - slot, sides[count], depth, bolt_patch(slot))
+            if slot >= MAX_BOLTS {
+                draw_patch_at(-2 - slot, sides[count], depth, rotated_patch("TFOGA", fog_frame[slot - MAX_BOLTS], 48))
+            } else { draw_patch_at(-2 - slot, sides[count], depth, bolt_patch(slot)) }
         } else {
             draw_patch_at(-1, shot_side, shot_z, projectile_patch())
             shot_z = 0

@@ -34,7 +34,7 @@ func slot_key(key) -> word {
     return 1
 }
 
-const SLOT_VERSION = 5
+const SLOT_VERSION = 6
 const SLOT_HEADER = 6
 
 func slot_sum(which, count) -> word {
@@ -124,10 +124,11 @@ func decode_slot(fd) -> word {
     let sectors = lump_size(base + 8) / 26
     let things = records(base + 1, "THINGS", 10, 8192)
     index_sprites()
-    var objects = 0 var t = 0
+    var objects = 0 var markers = 0 var t = 0
     while t < things {
         let p = bytes_at + t * 30
         let kind = u16(p + 18) let flags = u16(p + 24)
+        if kind == 14 { markers = markers + 1 }
         if kind != 14 && kind <= 3006 && frame_name[kind] &&
            modulo(divide(flags, mask), 2) && modulo(divide(flags, 16), 2) == 0 {
             objects = objects + 1
@@ -138,7 +139,28 @@ func decode_slot(fd) -> word {
     if header[1] >= 3 { extra_words = EXTRA_BOLTS }
     var world = 0
     if header[1] >= 4 { world = 1 + lines + sectors * 2 }
-    if count != FIXED_WORDS + world + extra_words + lines + sides * 3 + objects * 6 + sectors * 25 { return 0 }
+    let base_count = FIXED_WORDS + world + extra_words + lines + sides * 3 + objects * 6 + sectors * 25
+    if header[1] == 6 {
+        let item_words = count - base_count - 3 - objects
+        if item_words < 0 || item_words % 3 || item_words > (8192 - markers - objects) * 3 { return 0 }
+        let data = saved_data + base_count * 3
+        if @data < 0 || @data > 255 || @(data + 3) < 0 || @(data + 6) < 0 { return 0 }
+        // Reject overdue or non-aligned timers before scheduling catch-up.
+        let tic = divide(@(data + 6) * 35, 1000)
+        var actor = 0
+        while actor < objects {
+            let due = @(data + (3 + actor) * 3)
+            if due && (due < 32 || modulo(due, 32) || due < tic - 1024 || due > tic + 640) { return 0 }
+            actor = actor + 1
+        }
+        var offset = 0
+        while offset < item_words {
+            let item = data + (3 + objects + offset) * 3
+            if @item != 2001 && @item != 2007 { return 0 }
+            if @(item + 3) < -32768 || @(item + 3) > 32767 || @(item + 6) < -32768 || @(item + 6) > 32767 { return 0 }
+            offset = offset + 3
+        }
+    } else if count != base_count { return 0 }
     let angle = @(saved_data + 6) let weapon = @(saved_data + 21)
     if angle < 0 || angle >= 16 || weapon < 1 || weapon > 8 { return 0 }
     let kinds = saved_data + (35 + lines + sides * 3 + objects * 3) * 3
@@ -148,7 +170,7 @@ func decode_slot(fd) -> word {
         if k < 0 || k > 3006 { return 0 }
         i = i + 1
     }
-    let end = saved_data + (count - world) * 3
+    let end = saved_data + (base_count - world) * 3
     var bolt = end - (8 + extra_words) * 3
     while bolt < end {
         if @bolt && (throws_bolt(@bolt) == 0 || (@(bolt + 12) == 0 && @(bolt + 15) == 0)) { return 0 }
@@ -160,6 +182,7 @@ func decode_slot(fd) -> word {
         while i < EXTRA_BOLTS { @(end + i * 3) = 0 i = i + 1 }
     }
     saved_seconds = divide(progress, 2) saved_secret = modulo(progress, 2)
+    save_extras = count - base_count
     saved_angle = fraction
     difficulty = mode
     if world == 0 {
@@ -205,7 +228,7 @@ func scan_slots() {
         if fd >= 0 {
             if read_slot(fd, header, SLOT_HEADER) == 0 && header[0] == 270027 && header[2] == wad_size {
                 var which = header[3]
-                if header[1] == 5 && read_slot(fd, label, 24) == 0 {
+                if header[1] >= 5 && header[1] <= SLOT_VERSION && read_slot(fd, label, 24) == 0 {
                     @(label + 69) = 0
                 } else if header[1] > 0 && header[1] < 5 {
                     if header[1] >= 2 { which = divide(which, 8) }

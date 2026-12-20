@@ -1,0 +1,90 @@
+// Immutable THINGS positions survive pursuit, teleportation and save/load.
+var spawn_x[8192]
+var spawn_y[8192]
+var spawn_angle[8192]
+var return_tic[8192]
+var reaction_until[8192]
+var next_return = 0
+var loose_count = 0
+var extra_kills = 0
+
+func level_tic(now) -> word { return divide((now - clock_start) * 35, 1000) }
+
+// Sum the normal death states before the infinite corpse state in info.c.
+func death_tics(kind) -> word {
+    if kind == 9 || kind == 3004 { return 20 }
+    if kind == 3005 { return 40 }
+    if kind == 3003 { return 48 }
+    if kind == 16 { return 110 }
+    if kind == 7 { return 130 }
+    return 28
+}
+
+func plan_return(i, earliest) {
+    let due = divide(earliest + 31, 32) * 32
+    return_tic[i] = due
+    if next_return == 0 || due < next_return { next_return = due }
+}
+
+func wait_for_corpse(i) {
+    let kind = thing_kind[i]
+    if game_mode && difficulty == 4 && kind != 3006 && kind != 2035 {
+        plan_return(i, level_tic(ticks()) + death_tics(kind) - modulo(play_random(), 4) + 420)
+    }
+}
+
+// Leave the dead guard's clip or shotgun at the death site. Loose drops
+// occupy unused slots between the map records and the teleport destinations.
+func leave_drop(item, x, y) -> word {
+    var n = thing_count
+    while n < thing_count + loose_count && thing_kind[n] { n = n + 1 }
+    if n >= marker_start { return 0 }
+    if n == thing_count + loose_count { loose_count = loose_count + 1 }
+    thing_x[n] = x thing_y[n] = y thing_sector[n] = sector_at(x, y)
+    thing_kind[n] = item dropped[n] = 0 monster_hp[n] = 0
+    return 1
+}
+
+func return_monster(i) -> word {
+    let x = spawn_x[i] let y = spawn_y[i]
+    let sector = sector_at(x, y)
+    if enemy_clear(i, x, y, floor_z[sector]) == 0 { return 0 }
+    if dropped[i] && leave_drop(dropped[i], thing_x[i], thing_y[i]) == 0 { return 0 }
+    gate_fog(thing_x[i], thing_y[i], x, y, -1)
+    dropped[i] = 0
+    thing_x[i] = x thing_y[i] = y thing_angle[i] = spawn_angle[i]
+    thing_sector[i] = sector monster_hp[i] = spawn_health(thing_kind[i])
+    reaction_until[i] = level_tic(ticks()) + 18
+    projected[i] = 0
+    var j = 0
+    while j < alert_count {
+        if alert_id[j] == i { forget_enemy(j) }
+        else { j = j + 1 }
+    }
+    invalidate_positions()
+    sound("DSTELEPT")
+    extra_kills = extra_kills + 1
+    return 1
+}
+
+func check_returns(now) -> word {
+    let tic = level_tic(now)
+    if next_return == 0 || tic < next_return { return 0 }
+    var changed = 0
+    while next_return && next_return <= tic {
+        let check = next_return
+        next_return = 0
+        var i = 0
+        while i < thing_count {
+            if return_tic[i] {
+                if return_tic[i] == check {
+                    if play_random() <= 4 && return_monster(i) {
+                        return_tic[i] = 0 changed = 1
+                    } else { plan_return(i, check + 32) }
+                } else { plan_return(i, return_tic[i]) }
+            }
+            i = i + 1
+        }
+    }
+    return changed
+}

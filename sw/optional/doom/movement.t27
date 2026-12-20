@@ -187,6 +187,7 @@ func teleport_player(edge) -> word {
     heading = modulo(thing_angle[i] * 2, 16)
     collect_nearby(foot)
     if game_mode { visit_sector(sector_at(camera_x, camera_y)) }
+    gate_fog(old_x, old_y, x, y, heading)
     sound("DSTELEPT")
     teleported = 1
     return 1

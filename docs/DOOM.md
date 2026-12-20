@@ -98,7 +98,10 @@ guide the T27 player. The renderer, movement, monster behavior and timing
 still differ. Finale transitions lack the original screen melt. Mouse aim has 1,024 directions. The five
 skill choices use the three IWAD placement masks. The easiest skill
 reduces damage, the two extreme skills give extra ammo and Nightmare
-shortens enemy delays. Nightmare monster respawning is still missing.
+shortens enemy delays. On Nightmare, dead monsters that count toward kills
+can return at their original positions. After the death animation and 12
+seconds, each gets a 5 in 256 chance every 32 ticks. Occupied spots block
+the return. A guard's dropped weapon or clip stays where it fell.
 
 ## Developer viewer
 
@@ -141,8 +144,8 @@ Enter. In the viewer use K to save
 and L to restore, including after death or changing maps. A save keeps
 the player, inventory, remaining power-up seconds, actors, pickups,
 switches, moving sectors, map exploration, secrets and enemy projectiles
-in flight. Player saves use version 5, including the name, difficulty,
-fine aim and level time. The viewer writes version 4. Both read older files,
+in flight. Player saves use version 6, including the name, difficulty,
+fine aim, level time, gameplay random index, respawn timers and loose drops. The viewer writes version 4. Both read older files,
 with fresh exploration for versions 1 through 3. Enemy alerts restart
 when you return.
 
@@ -184,8 +187,11 @@ damage while leaving movement, pickups and weapon controls available.
 
 The player uses the [original bullet damage and spread rules](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/p_pspr.c).
 A single pistol tap fires straight. Holding fire adds spread. Each bullet
-or shotgun pellet rolls 5, 10 or 15 damage. T27 supplies the random bytes,
-so the sequence differs from a DOS demo. The developer viewer keeps fixed
+or shotgun pellet rolls 5, 10 or 15 damage. When the local
+`_local/linuxdoom-1.10/m_random.c` reference is present, the build includes
+id's byte table for gunfire and monster returns. Otherwise T27 supplies
+the random bytes. The engine still consumes them in a different order
+from a DOS demo. The developer viewer keeps fixed
 10-damage bullets and a repeatable shotgun pattern for route tests.
 
 The guest checks the [diagonal across the target's box](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/p_maputl.c)
