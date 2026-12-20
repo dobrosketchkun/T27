@@ -309,6 +309,18 @@ func missing_key(required) -> word {
 }
 
 // Manual doors share the tagged door motion and stay open until reload.
+// A recessed control can sit behind an opening above eye height.
+// Reject one-sided lines and closed portals even when both sides
+// have space individually but their vertical spans do not overlap.
+func closed_portal(i) -> word {
+    let a = edge_side[i * 2] let b = edge_side[i * 2 + 1]
+    if a >= side_count || b >= side_count { return 1 }
+    let front = side_sector[a] let back = side_sector[b]
+    var low = floor_z[front]
+    if floor_z[back] > low { low = floor_z[back] }
+    return ceiling_z[front] <= low || ceiling_z[back] <= low
+}
+
 func use_door() -> word {
     door_key_needed = -1
     let fx = cosine[heading]
@@ -327,7 +339,7 @@ func use_door() -> word {
         let special = edge_action[i]
         if distance >= 0 && distance < nearest &&
            (switch_action(special) || (special && blocked_edge(i, foot)) ||
-            stops_bullet(i, foot + 41)) {
+            closed_portal(i)) {
             nearest = distance hit = i
         }
         j = j + 1

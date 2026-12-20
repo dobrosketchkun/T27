@@ -1060,6 +1060,11 @@ func main() {
     floor_z[1] = 32 ceiling_z[1] = 72
     if use_door() == 0 || pending_exit != 1 || walk(32) { fail("recessed switch") }
     pending_exit = 0
+    floor_z[1] = 64 ceiling_z[1] = 128
+    if use_door() == 0 || pending_exit != 1 || walk(32) { fail("high recess") }
+    pending_exit = 0
+    floor_z[1] = ceiling_z[0]
+    if use_door() || pending_exit { fail("disjoint portal") }
     side_count = 3 side_sector[2] = 2 sector_count = 3
     vx[2] = 16 vx[3] = 16 edge_side[3] = 2 edge_action[1] = 0
     floor_z[1] = 16 ceiling_z[1] = 128 floor_z[2] = 48 ceiling_z[2] = 128
