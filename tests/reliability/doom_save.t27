@@ -30,6 +30,19 @@ func main() {
             while barrel < thing_count && thing_kind[barrel] != 2035 { barrel = barrel + 1 }
             if barrel == thing_count { fail("barrel missing") }
             hit_monster(barrel, 20)
+            reset_enemies()
+            var who = 0
+            while who < thing_count && alert_count < 2 {
+                if monster_hp[who] > 0 && thing_kind[who] != 2035 { alert_monster(who) }
+                who = who + 1
+            }
+            if alert_count != 2 { fail("missing opponents") }
+            let first = alert_id[0]
+            rival[first] = alert_id[1] + 1 threshold[first] = 64
+            alert_wait[0] = 78 alert_wait[1] = 310
+            enemy_state[first] = 2 enemy_pose[first] = 4 aiming[0] = 1
+            after_shot[first] = 1 chase_dir[first] = 6 chase_left[first] = 5
+            chase_fx[first] = -8831 chase_fy[first] = 172
             var n = 0
             while n < 6 {
                 slot_number = n
@@ -38,6 +51,8 @@ func main() {
                 powers[SUIT] = 1453
                 if n == 0 { powers[SUIT] = 41 }
                 health = 90 + n fine_angle = n - 3
+                if n == 2 { weapon_stage = 1 attack_clock = ticks() hand_state() }
+                if n == 3 { advance_weapon(weapon_due) game_index = 187 }
                 save_checkpoint()
                 if same_line(exit_message, "Checkpoint saved") == 0 { fail("slot write") }
                 if barrel_count { advance_barrels(barrel_due) }
@@ -56,6 +71,15 @@ func main() {
                 let before_step = floor_z[3]
                 advance_floors(floor_due)
                 if floor_z[3] != before_step + 1 || floor_motion[2] != FAST_WAIT + 10 { fail("mover phase") }
+                if j < 2 && alert_count { fail("older saves have no active actors") }
+                if j >= 2 {
+                    let actor = alert_id[0]
+                    if alert_count != 2 || alerted[actor] == 0 || rival[actor] != alert_id[1] + 1 ||
+                       threshold[actor] != 64 || enemy_state[actor] != 2 || enemy_pose[actor] != 4 ||
+                       attacker != actor || alert_wait[0] != 78 || alert_wait[1] != 310 ||
+                       chase_dir[actor] != 6 || chase_left[actor] != 5 || chase_fx[actor] != -8831 ||
+                       chase_fy[actor] != 172 || after_shot[actor] != 1 { fail("saved opponent") }
+                }
                 if j == 0 && powers[SUIT] != 1435 { fail("old power seconds") }
                 if j && powers[SUIT] != 1453 { fail("saved power tics") }
                 if death_count != 1 || death_frame[death_id[0]] != 12 || monster_hp[death_id[0]] != -2 {
@@ -65,6 +89,11 @@ func main() {
                 if game_index != 187 || loose_count != 1 || thing_kind[thing_count] != 2007 { fail("slot extras") }
                 if health != 90 + j || fine_angle != j - 3 || saved_seconds < 47 ||
                    passed_secret == 0 || current_map != 0 { fail("slot payload") }
+                if j == 2 || j == 3 {
+                    if weapon_stage != j - 1 || ammo[0] != 52 - j { fail("saved pistol pose") }
+                    while weapon_stage { advance_weapon(weapon_due) }
+                    if ammo[0] != 49 { fail("pending shot repeated or lost") }
+                }
                 if j < 5 {
                     if barrel_count != 1 || barrel_frame[barrel_ids[0]] != j + 1 { fail("saved explosion phase") }
                 } else if barrel_count || barrel_due { fail("spent barrel restored") }

@@ -51,12 +51,35 @@ def main():
     boot("slots", "--disk-out", str(previous))
     doom.build(wad, incremental=True, previous=previous)
     disk.write_bytes(mkimage.install(disk.read_bytes(), "slot", program, True))
-    # The v7 layout and checksum are unchanged. Its first slot stores
-    # 41 seconds, while v8 stores 1453 tics in all remaining slots.
-    data = mkimage.read_tree(disk.read_bytes())[mkimage.ADDED][1]["doom.sav"][1]
-    assert data[6:12] == mkimage._words([8])
-    legacy = data[:6] + mkimage._words([7]) + data[12:]
-    disk.write_bytes(mkimage.install(disk.read_bytes(), "doom.sav", legacy, False))
+    # Strip the actor trailer to reconstruct older files and recompute
+    # the balanced checksum. Slot one holds seconds, slot two holds tics.
+    entries = mkimage.read_tree(disk.read_bytes())[mkimage.ADDED][1]
+
+    def rewrite(name, version, change):
+        data = entries[name][1]
+        words = [mkimage._word_at(data, i) for i in range(len(data) // 6)]
+        assert words[1] == 9 and words[-1] == 2
+        words[1] = version
+        change(words)
+        words[4] = len(words) - 30
+        value = words[3] + 1
+        for word in words[30:]:
+            value = (value * 31 + word) % 2147483647
+            if value > 1073741823:
+                value -= 2147483647
+        words[5] = value
+        disk.write_bytes(mkimage.install(disk.read_bytes(), name, mkimage._words(words), False))
+
+    def bad_target(words):
+        words[-28] = 8193
+
+    def old_layout(words):
+        del words[-38:]
+
+    rewrite("doom.sav", 9, bad_target)
+    boot("bad")
+    rewrite("doom.sav", 7, old_layout)
+    rewrite("doom2.sav", 8, old_layout)
     boot("restore")
 
 

@@ -155,11 +155,6 @@ func ask_game(action) {
 }
 
 func choose_slot(loading) {
-    if loading == 0 && weapon_stage {
-        if menu_page { controls_note = "FINISH FIRING BEFORE SAVING" }
-        else { map_message("FINISH FIRING BEFORE SAVING") }
-        return
-    }
     if loading == 0 && (in_level == 0 || health <= 0) {
         controls_note = "YOU CAN'T SAVE IF YOU AREN'T PLAYING!"
         return

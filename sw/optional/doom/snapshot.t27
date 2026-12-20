@@ -141,7 +141,9 @@ func snapshot_level() {
 
 const FIXED_WORDS = 45
 const EXTRA_BOLTS = MAX_BOLTS * 8 - 8
-const SLOT_LIMIT = FIXED_WORDS + EXTRA_BOLTS + 1 + MAX_EDGES * 2 + MAX_SIDES * 3 + 8192 * 9 + MAX_SECTORS * 27 + 3 + 10 + MAX_ROUNDS * 8
+const HAND_WORDS = 7
+const ACTOR_WORDS = 15
+const SLOT_LIMIT = 1 + HAND_WORDS + MAX_ALERT * ACTOR_WORDS + FIXED_WORDS + EXTRA_BOLTS + 1 + MAX_EDGES * 2 + MAX_SIDES * 3 + 8192 * 9 + MAX_SECTORS * 27 + 3 + 10 + MAX_ROUNDS * 8
 
 func exploration_words() -> word { return 1 + edge_count + sector_count * 2 }
 
@@ -263,8 +265,70 @@ func snapshot_flight() {
     }
 }
 
+// Keep the current pose without invoking its entry action again. Rebuild
+// the clock from the remaining delay and cumulative attack tics.
+func snapshot_hand() {
+    if restoring && saved_actors == 0 { return }
+    weapon_stage = snapshot_value(weapon_stage)
+    attack_tics = snapshot_value(attack_tics)
+    let remaining = snapshot_value(clipped(weapon_due - ticks(), 0, 572))
+    pending_weapon = snapshot_value(pending_weapon)
+    inaccurate = snapshot_value(inaccurate)
+    plasma_flash = snapshot_value(plasma_flash)
+    burst_flash = snapshot_value(burst_flash)
+    if restoring && weapon_stage {
+        weapon_due = ticks() + remaining
+        attack_clock = weapon_due - divide(attack_tics * 1000 + 34, 35)
+    }
+}
+
+// Version 9 appends active monsters in decision order, followed by their
+// count. Slots are transient; indices in the map's THINGS list are stable.
+var saved_actors = 0
+
+func snapshot_actors() {
+    if restoring && saved_actors == 0 { return }
+    var elapsed = 0
+    if restoring == 0 && alert_count && enemy_due {
+        let first = alert_wait[first_enemy()]
+        elapsed = clipped(first - (enemy_due - ticks()), 0, first)
+    }
+    var limit = alert_count
+    if restoring { limit = divide(saved_actors - 1, ACTOR_WORDS) }
+    var slot = 0 var count = 0
+    while slot < limit {
+        var i = alert_id[slot]
+        if restoring == 0 && monster_hp[i] <= 0 { slot = slot + 1 continue }
+        i = snapshot_value(i)
+        let wait = snapshot_value(alert_wait[slot] - elapsed)
+        if restoring {
+            alert_id[slot] = i alerted[i] = 1 alert_wait[slot] = wait
+        }
+        aiming[slot] = snapshot_value(aiming[slot])
+        rival[i] = snapshot_value(rival[i])
+        threshold[i] = snapshot_value(threshold[i])
+        enemy_state[i] = snapshot_value(enemy_state[i])
+        enemy_pose[i] = snapshot_value(enemy_pose[i])
+        reaction[i] = snapshot_value(reaction[i])
+        enemy_pain[i] = snapshot_value(enemy_pain[i])
+        charge_angle[i] = snapshot_value(charge_angle[i])
+        chase_dir[i] = snapshot_value(chase_dir[i])
+        chase_left[i] = snapshot_value(chase_left[i])
+        chase_fx[i] = snapshot_value(chase_fx[i])
+        chase_fy[i] = snapshot_value(chase_fy[i])
+        after_shot[i] = snapshot_value(after_shot[i])
+        count = count + 1 slot = slot + 1
+    }
+    let active = snapshot_value(count)
+    saved_actors = count * ACTOR_WORDS + 1
+    if restoring {
+        alert_count = active
+        update_warning() schedule_enemies(ticks())
+    }
+}
+
 func save_checkpoint() {
-    if weapon_stage { exit_message = "Finish firing before saving" return }
+    if game_mode == 0 && weapon_stage { exit_message = "Finish firing before saving" return }
     reserve_slot()
     if game_mode {
         saved_seconds = clipped(divide(ticks() - clock_start, 1000), 0, 3600)
@@ -278,8 +342,8 @@ func save_checkpoint() {
     snapshot_bolts()
     snapshot_exploration()
     saved_power_tics = game_mode
-    save_extras = 0 saved_flight = 0
-    if game_mode { snapshot_flight() snapshot_returns() }
+    save_extras = 0 saved_flight = 0 saved_actors = 0
+    if game_mode { snapshot_flight() snapshot_returns() snapshot_hand() snapshot_actors() }
     exit_message = "Checkpoint saved    L Restore"
     if game_mode { exit_message = "Checkpoint saved" }
     if persistent && store_slot() == 0 {
@@ -300,9 +364,9 @@ func load_checkpoint() {
     snapshot_level()
     snapshot_bolts()
     snapshot_exploration()
-    if game_mode { snapshot_flight() snapshot_returns() }
+    if game_mode { snapshot_flight() snapshot_returns() snapshot_hand() snapshot_actors() }
     restoring = 0
-    // Rebuild both work lists and let the next paint reacquire enemies.
+    // Rebuild the floor and door work lists.
     // The relative lift clock preserves time remaining at the bottom.
     var i = 0
     while i < sector_count {

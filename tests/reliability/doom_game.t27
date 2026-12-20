@@ -217,6 +217,10 @@ func main() {
     while weapon_stage { advance_weapon(weapon_due) }
     if game_key(KEY_CONTROL) != 2 || firing == 0 { fail("ctrl fire") }
     game_input(KEY_CONTROL, 0, -1)
+    game_key(KEY_F2)
+    if menu_page != SAVE_MENU { fail("mid-shot save menu") }
+    menu_key(KEY_ESCAPE)
+    if menu_page { menu_key(KEY_ESCAPE) }
     while weapon_stage { advance_weapon(weapon_due) }
     mouse_play(2048, 0, 0)
     if fine_angle || heading != angle { fail("default mouse revolution") }

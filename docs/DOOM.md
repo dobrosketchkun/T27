@@ -195,8 +195,11 @@ Enter. In the viewer use K to save
 and L to restore, including after death or changing maps. A save keeps
 the player, inventory, remaining power-up time, actors, pickups,
 switches, moving sectors, map exploration, secrets and enemy projectiles
-in flight. Player saves use version 8 with power-up times in game tics.
-Older saves convert remaining seconds to tics on load. Player saves include the name, difficulty,
+in flight. Version 9 also stores active monsters in decision order, with
+their targets, remaining delays, movement and attack states. Saving
+mid-shot preserves the weapon pose, queued switch and firing deadline. Version 8
+introduced power-up times in game tics. Earlier saves convert remaining
+seconds to tics on load. Player saves include the name, difficulty,
 fine aim, level time, gameplay random index, respawn timers, loose drops, movement and active missiles. The viewer writes version 4. Both read older files,
 with fresh exploration for versions 1 through 3. Enemy alerts restart
 when you return.
@@ -312,8 +315,7 @@ remaining directions before reversing. Diagonal steps carry fractional
 distance between decisions. Collision tests use integer map coordinates. Monsters can intercept
 one another's shots and retaliate with melee, hitscan or missile attacks.
 The damage source takes priority for 100 chase decisions. A dead target
-releases that priority. Loading a save reacquires targets, so a fight in
-progress can change after a reload.
+releases that priority. Saves from before version 9 reacquire targets on load.
 
 ## Inventory
 
