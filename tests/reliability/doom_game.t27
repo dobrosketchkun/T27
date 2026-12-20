@@ -1,6 +1,33 @@
 // Exercise the player controller independently of GUI event timing.
 func game_key(key) -> word { return game_input(key, 0, 0) }
 
+// The left barrel in the E1M1 starting room. This ray passes 11 units
+// from the centre but crosses the barrel's 20-by-20 diagonal.
+func hangar_barrel() {
+    var n = 0
+    while n < thing_count && (thing_kind[n] != 2035 || thing_x[n] != 864 || thing_y[n] != -3328) { n = n + 1 }
+    if n == thing_count { fail("missing Hangar barrel") }
+    var i = 0
+    while i < 6 { game_key(44) i = i + 1 }
+    if camera_x != 944 || camera_y != -3616 { fail("Hangar position") }
+    turn_mouse(37)
+    if weapon_target() == n { fail("outside barrel") }
+    turn_mouse(1)
+    canvas = alloc(VIEW_W * VIEW_H * 3)
+    draw_preview()
+    if projected[n] == 0 || weapon_target() != n || bullet_pitch >= 0 { fail("oblique barrel aim") }
+    var shots = 0
+    while monster_hp[n] > 0 && shots < 4 {
+        let before = monster_hp[n]
+        if game_key(KEY_CONTROL) != 2 { fail("barrel pistol") }
+        game_input(KEY_CONTROL, 0, -1)
+        if monster_hp[n] >= before { fail("barrel missed") }
+        while weapon_stage { advance_weapon(weapon_due) }
+        shots = shots + 1
+    }
+    if monster_hp[n] >= 0 || weapon_target() == n { fail("barrel survived") }
+}
+
 func main() {
     open_wad() index_maps() load_palette()
     game_mode = 1
@@ -25,6 +52,8 @@ func main() {
     if menu_page || skill_mask != 2 || enemies_enabled() == 0 || same_line(level_name, "E1M1") == 0 {
         fail("new game")
     }
+    hangar_barrel()
+    begin_episode()
     seen_edge[0] = 0 edge_flags[0] = 0
     if map_colour(0) != -1 || give_item(2026) == 0 || map_colour(0) != 0 { fail("map reveal") }
     edge_flags[0] = 128

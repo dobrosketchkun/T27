@@ -90,6 +90,10 @@ func prepare_actors(sx, sy, fx, fy, reach) {
     actor_south = sy - 272 actor_north = sy + 272
     if fx < 0 { actor_west = actor_west + fx } else { actor_east = actor_east + fx }
     if fy < 0 { actor_south = actor_south + fy } else { actor_north = actor_north + fy }
+    if x < actor_west { actor_west = x }
+    if x > actor_east { actor_east = x }
+    if y < actor_south { actor_south = y }
+    if y > actor_north { actor_north = y }
     // Include the mastermind radius (128) plus rounding of the direction,
     // projected distance and side. Only positions are cached, never HP.
     actor_count = things_in_box(actor_list, actor_west - 144, actor_east + 144,
@@ -136,17 +140,143 @@ func gun_switch(edge) -> word {
 }
 
 var shot_changed_map = 0
+// The original path traversal intersects the diagonal across the actor's
+// square, not a circle around its centre (p_maputl.c). The diagonal is
+// perpendicular to the ray's quadrant, so its normal is (+/-1,+/-1).
+func intercept_depth(i, fx, fy) -> word {
+    var x = thing_x[i] - camera_x var y = thing_y[i] - camera_y
+    if fx < 0 { fx = 0 - fx x = 0 - x }
+    if fy < 0 { fy = 0 - fy y = 0 - y }
+    let span = fx + fy
+    if span == 0 || x + y <= 0 { return -1 }
+    let cross = fy * x - fx * y
+    let limit = solid_radius(thing_kind[i]) * span
+    if cross < 0 - limit || cross > limit { return -1 }
+    return (x + y) * 1024 / span
+}
+
+func target_height(kind) -> word {
+    if kind == 2035 { return 42 }
+    if kind == 3003 { return 64 }
+    if kind == 16 { return 110 }
+    if kind == 7 { return 100 }
+    return 56
+}
+
+var slope_low = 0
+var slope_high = 0
+
+// Intersect the visible slope interval with a two-sided line's opening.
+// Slopes use 16 fractional bits, as in PTR_AimTraverse in p_map.c.
+func shoot_opening(line, distance, z) -> word {
+    let a = edge_side[line * 2] let b = edge_side[line * 2 + 1]
+    if a >= side_count || b >= side_count { return 0 }
+    let front = side_sector[a] let back = side_sector[b]
+    var low = floor_z[front] var high = ceiling_z[front]
+    if floor_z[back] > low { low = floor_z[back] }
+    if ceiling_z[back] < high { high = ceiling_z[back] }
+    if high <= low { return 0 }
+    if distance == 0 { return z >= low && z <= high }
+    if floor_z[front] != floor_z[back] {
+        let bottom = (low - z) * 65536 / distance
+        if bottom > slope_low { slope_low = bottom }
+    }
+    if ceiling_z[front] != ceiling_z[back] {
+        let top = (high - z) * 65536 / distance
+        if top < slope_high { slope_high = top }
+    }
+    return slope_low <= slope_high
+}
+
+// ray_distance returns a fraction of the supplied segment in 1024ths.
+// Double its length only for the far half of a 2048-unit bullet trace.
+func bullet_distance(edge, fx, fy, reach) -> word {
+    let d = use_distance(edge, fx, fy)
+    if d >= 0 || reach <= 1024 { return d }
+    return use_distance(edge, fx * 2, fy * 2) * 2
+}
+
+func target_floor(i) -> word {
+    if thing_sector[i] < 0 { thing_sector[i] = sector_at(thing_x[i], thing_y[i]) }
+    return floor_z[thing_sector[i]]
+}
+
+var bullet_pitch = 0
+
+func aim_shot(fx, fy, z, reach) -> word {
+    prepare_actors(camera_x, camera_y, fx, fy, reach)
+    var nearest = reach + 1
+    var j = 0
+    while j < actor_count {
+        let i = actor_list[j]
+        j = j + 1
+        if monster_hp[i] <= 0 { continue }
+        let d = intercept_depth(i, fx, fy)
+        if d <= 0 || d >= nearest { continue }
+        let foot = target_floor(i) - z
+        slope_low = foot * 65536 / d
+        slope_high = (foot + target_height(thing_kind[i])) * 65536 / d
+        if slope_low < -40960 { slope_low = -40960 }
+        if slope_high > 40960 { slope_high = 40960 }
+        if slope_low > slope_high { continue }
+        prepare_shot(fx, fy, d)
+        var k = 0
+        while k < shot_count {
+            let edge = shot_edges[k]
+            let distance = use_distance(edge, fx, fy)
+            if distance >= 0 && distance <= d && shoot_opening(edge, distance, z) == 0 { break }
+            k = k + 1
+        }
+        if k == shot_count {
+            bullet_pitch = (slope_low + slope_high) / 2
+            nearest = d
+        }
+    }
+    return nearest <= reach
+}
+
+// P_BulletSlope probes the centre and then +/- 1/64 turn. Only the
+// vertical slope is borrowed. The bullet still travels along its own ray.
+func aim_weapon(fx, fy, reach, bullet) {
+    bullet_pitch = 0
+    let z = floor_z[sector_at(camera_x, camera_y)] + 36
+    if aim_shot(fx, fy, z, reach) || bullet == 0 { return }
+    if aim_shot((fx * 1019 - fy * 100) / 1024, (fy * 1019 + fx * 100) / 1024, z, reach) { return }
+    aim_shot((fx * 1019 + fy * 100) / 1024, (fy * 1019 - fx * 100) / 1024, z, reach)
+}
+
 func trace_shot(fx, fy, reach, bullet) -> word {
-    let z = floor_z[sector_at(camera_x, camera_y)] + 41
-    let target = trace_actor(camera_x, camera_y, fx, fy, z, reach)
+    aim_weapon(fx, fy, reach, bullet)
+    if bullet { reach = 2048 }
+    return shoot_ray(fx, fy, reach, bullet)
+}
+
+func shoot_ray(fx, fy, reach, bullet) -> word {
+    let z = floor_z[sector_at(camera_x, camera_y)] + 36
+    var target = -1
+    shot_depth = reach + 1
+    prepare_actors(camera_x, camera_y, fx, fy, reach)
+    var j = 0
+    while j < actor_count {
+        let id = actor_list[j]
+        j = j + 1
+        if monster_hp[id] <= 0 { continue }
+        let d = intercept_depth(id, fx, fy)
+        if d <= 0 || d >= shot_depth { continue }
+        let foot = target_floor(id) - z
+        if bullet_pitch >= foot * 65536 / d &&
+           bullet_pitch <= (foot + target_height(thing_kind[id])) * 65536 / d {
+            target = id shot_depth = d
+        }
+    }
     var trigger = -1
     var limit = shot_depth
     var i = 0
     if bullet {
         while i < gun_count {
             let edge = gun_lines[i]
-            let d = use_distance(edge, fx, fy)
-            if edge_action[edge] && d >= 0 && d < limit { trigger = edge limit = d }
+            let range = bullet_distance(edge, fx, fy, reach)
+            if edge_action[edge] && range >= 0 && range < limit { trigger = edge limit = range }
             i = i + 1
         }
     }
@@ -155,11 +285,12 @@ func trace_shot(fx, fy, reach, bullet) -> word {
     // opens a closed door must stop there even if it exposes a target.
     var blocked = 0
     i = 0
+    slope_low = bullet_pitch slope_high = bullet_pitch
     prepare_shot(fx, fy, shot_depth)
     while i < shot_count {
         let line = shot_edges[i]
-        let distance = use_distance(line, fx, fy)
-        if distance >= 0 && distance <= shot_depth && stops_bullet(line, z) {
+        let distance = bullet_distance(line, fx, fy, reach)
+        if distance >= 0 && distance <= shot_depth && shoot_opening(line, distance, z) == 0 {
             if line != trigger && distance <= limit { return -1 }
             blocked = 1
         }
@@ -224,12 +355,13 @@ func shotgun_blast() {
     var hits[7]
     let fx = aim_axis(heading) let fy = aim_axis(modulo(heading - 4, 16))
     var i = 0
+    aim_weapon(fx, fy, 1024, 1)
     while i < 7 {
         let spread = (i - 3) * 44
         let scale = segment_length(1024, spread)
         let dx = (fx * 1024 - fy * spread) / scale
         let dy = (fy * 1024 + fx * spread) / scale
-        hits[i] = trace_shot(dx, dy, 1024, 1)
+        hits[i] = shoot_ray(dx, dy, 2048, 1)
         i = i + 1
     }
     i = 0
