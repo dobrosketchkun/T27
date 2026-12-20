@@ -727,6 +727,13 @@ func check_stairs() {
     cross_line(0, 91)
     advance_floors(floor_due)
     if edge_action[0] != 91 || floor_z[1] != 72 || floor_due { fail("repeat raise") }
+    ceiling_z[2] = 8 edge_action[0] = 5
+    cross_line(0, 5)
+    if edge_action[0] || floor_z[1] != 32 || floor_goal[1] != 8 { fail("lower ceiling target") }
+    advance_floors(floor_due)
+    edge_action[0] = 101 ceiling_z[2] = 72
+    if use_switch(0, 101) == 0 || edge_action[0] || floor_goal[1] != 72 { fail("ceiling switch") }
+    while floor_due { advance_floors(floor_due) }
     light[0] = 160 light[1] = 160 edge_action[0] = 35
     cross_line(0, 35)
     if light[0] != 160 || light[1] != 35 || edge_action[0] { fail("tagged lights") }

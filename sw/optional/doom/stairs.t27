@@ -120,20 +120,30 @@ func copy_floor(dest, source) {
     flat_id[dest * 2] = -1
 }
 
+// Ceiling targets can start below the tagged floor, as in E4M7's west
+// passage. Keep the ordinary raise and lift guards for all other cases.
+func move_tagged_floor(i, target, sample) -> word {
+    if sample == OPEN_DOOR && target < floor_z[i] {
+        if floor_motion[i] || lift_due[i] { return 0 }
+        start_floor(i, target, DESCEND)
+        return 1
+    }
+    return raise_floor(i, target)
+}
+
 // Sample all neighbours before scheduling any movement. Types 20 and 22
-// copy the front floor texture. Types 5 and 91 stop at the lowest adjacent
-// ceiling without the four-unit offset used by doors.
+// copy the front floor texture. Ceiling targets use no door offset.
 func raise_tagged(edge, action) -> word {
     let tag = edge_tag[edge]
     let front = edge_side[edge * 2]
     if tag == 0 || front >= side_count { return 0 }
     var sample = NEXT_FLOOR
-    if action == 5 || action == 91 { sample = OPEN_DOOR }
+    if action == 5 || action == 91 || action == 101 { sample = OPEN_DOOR }
     let initial = sample_neighbours(sample)
     var i = 0
     var changed = 0
     while i < sector_count {
-        if sector_tag[i] == tag && target_z[i] != initial && raise_floor(i, target_z[i]) {
+        if sector_tag[i] == tag && target_z[i] != initial && move_tagged_floor(i, target_z[i], sample) {
             if action == 20 || action == 22 { copy_floor(i, side_sector[front]) }
             changed = 1
         }
