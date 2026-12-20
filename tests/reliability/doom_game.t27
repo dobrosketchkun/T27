@@ -70,6 +70,13 @@ func main() {
     if game_key(KEY_CONTROL) != 2 || firing == 0 { fail("ctrl fire") }
     game_input(KEY_CONTROL, 0, -1)
     while weapon_stage { advance_weapon(weapon_due) }
+    mouse_play(5, 0, 0)
+    if fine_angle != -8 || heading != angle || aim_axis(heading) <= 0 { fail("fine turn") }
+    save_checkpoint()
+    mouse_play(0, 0, 0)
+    load_checkpoint()
+    if fine_angle != -8 { fail("fine angle restore") }
+    turn_mouse(8)
     if firing || mouse_play(40, 0, 1) != 2 || mouse_fire == 0 || heading == angle { fail("mouse turn and fire") }
     mouse_play(0, 0, 0)
     if heading != angle || mouse_fire { fail("mouse release") }

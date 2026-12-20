@@ -111,7 +111,7 @@ func animate_scene() {
     }
     restore_scene()
     reset_dirty()
-    if moved_enemy { draw_sprites(cosine[heading], cosine[modulo(heading - 4, 16)]) }
+    if moved_enemy { draw_sprites(aim_axis(heading), aim_axis(modulo(heading - 4, 16))) }
     else { paint_sprites() }
     x = dirty_left
     var end = dirty_right

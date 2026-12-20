@@ -175,7 +175,7 @@ func trace_shot(fx, fy, reach, bullet) -> word {
 }
 
 func weapon_target() -> word {
-    return trace_shot(cosine[heading], cosine[modulo(heading - 4, 16)], 1024, 1)
+    return trace_shot(aim_axis(heading), aim_axis(modulo(heading - 4, 16)), 1024, 1)
 }
 
 // A boss action belongs to a particular map and monster species. Count
@@ -222,7 +222,7 @@ func shotgun_blast() {
     // Trace the whole fan before applying damage. A lethal first pellet
     // must not let the rest pass through to a second monster.
     var hits[7]
-    let fx = cosine[heading] let fy = cosine[modulo(heading - 4, 16)]
+    let fx = aim_axis(heading) let fy = aim_axis(modulo(heading - 4, 16))
     var i = 0
     while i < 7 {
         let spread = (i - 3) * 44
@@ -243,7 +243,7 @@ func fire_weapon() -> word {
     if equipped == 1 || equipped == 8 {
         weapon_stage = 1
         weapon_result = 1
-        let target = trace_shot(cosine[heading], cosine[modulo(heading - 4, 16)], 72, 0)
+        let target = trace_shot(aim_axis(heading), aim_axis(modulo(heading - 4, 16)), 72, 0)
         var power = 10
         if equipped == 8 { power = 30 }
         else if berserk { power = 100 }

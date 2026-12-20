@@ -54,7 +54,7 @@ func sky_band(x, top, bottom) {
         }
     }
     if sky_slot < 0 { band(x, top, bottom, 96) return }
-    let u = modulo(x * sky_width / 320 - heading * sky_width / 4, sky_width)
+    let u = modulo(x * sky_width / 320 - (heading * 64 + fine_angle) * sky_width / 256, sky_width)
     let p = cache_pixels[sky_slot] + u * sky_height * 3
     let out = canvas + (top * VIEW_W + x * 2) * 3
     sky_span(out, bottom - top, top * (sky_height - 1), sky_height - 1, p, palette)

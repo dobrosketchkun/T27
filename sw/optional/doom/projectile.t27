@@ -22,8 +22,8 @@ var flight_heading = 0
 
 func prepare_flight() {
     if flight_map == edge_count && flight_x == missile_x &&
-       flight_y == missile_y && flight_heading == missile_heading { return }
-    flight_x = missile_x flight_y = missile_y flight_heading = missile_heading
+       flight_y == missile_y && flight_heading == missile_heading * 64 + fine_angle { return }
+    flight_x = missile_x flight_y = missile_y flight_heading = missile_heading * 64 + fine_angle
     flight_map = edge_count
     var west = flight_x - 8 var east = flight_x + 8
     var south = flight_y - 8 var north = flight_y + 8
@@ -43,7 +43,7 @@ func launch_projectile() -> word {
     missile_x = camera_x missile_y = camera_y
     missile_z = floor_z[sector_at(camera_x, camera_y)] + 41
     missile_heading = heading
-    missile_fx = cosine[heading] missile_fy = cosine[modulo(heading - 4, 16)]
+    missile_fx = aim_axis(heading) missile_fy = aim_axis(modulo(heading - 4, 16))
     missile_left = 1024
     prepare_flight()
     weapon_stage = 1 weapon_result = 0

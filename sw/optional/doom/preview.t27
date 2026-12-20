@@ -4,6 +4,25 @@ var camera_x = 0
 var camera_y = 0
 var eye = 0
 var heading = 0
+// Keep the nearest sprite heading and a signed fraction of its sector.
+// Rotate the unit vector by up to pi/16. The cubic sine correction and
+// quadratic cosine correction stay within one fixed-point unit.
+var fine_angle = 0
+
+func turn_mouse(delta) {
+    let angle = modulo(heading * 64 + fine_angle + delta + 32, 1024)
+    heading = divide(angle, 64)
+    fine_angle = modulo(angle, 64) - 32
+}
+
+func aim_axis(direction) -> word {
+    let axis = cosine[direction]
+    if fine_angle == 0 { return axis }
+    let arc = fine_angle * 6283 / 1000
+    let sine = arc - arc * arc * arc / 6291456
+    let scale = 1024 - arc * arc / 2048
+    return (axis * scale - cosine[modulo(direction - 4, 16)] * sine) / 1024
+}
 var cosine[16]
 var near_x[MAX_EDGES]
 var depth[MAX_EDGES]
@@ -17,6 +36,7 @@ var view_side = 0
 func reset_camera() {
     camera_x = player_x
     camera_y = player_y
+    fine_angle = 0
     heading = modulo(player_angle * 16 / 360, 16)
     cosine[0] = 1024 cosine[1] = 946 cosine[2] = 724 cosine[3] = 392
     cosine[4] = 0 cosine[5] = -392 cosine[6] = -724 cosine[7] = -946
@@ -180,8 +200,8 @@ func draw_preview() {
     let start = ticks()
     start_surfaces(start)
     if textured { prepare_textures() }
-    let forward = cosine[heading]
-    let side = cosine[modulo(heading - 4, 16)]
+    let forward = aim_axis(heading)
+    let side = aim_axis(modulo(heading - 4, 16))
     view_forward = forward view_side = side
     eye = floor_z[sector_at(camera_x, camera_y)] + 41
     var i = 0

@@ -91,7 +91,7 @@ func draw_map() {
     let x = VIEW_W / 2 + (camera_x - centre_x) * factor / 65536
     let y = VIEW_H / 2 - (camera_y - centre_y) * factor / 65536
     let marker = colour(68, 255, 211)
-    let dx = cosine[heading] let dy = 0 - cosine[modulo(heading - 4, 16)]
+    let dx = aim_axis(heading) let dy = 0 - aim_axis(modulo(heading - 4, 16))
     let tip_x = x + dx / 110 let tip_y = y + dy / 110
     stroke(tip_x, tip_y, x - dx / 192 + dy / 208, y - dy / 192 - dx / 208, marker)
     stroke(tip_x, tip_y, x - dx / 192 - dy / 208, y - dy / 192 + dx / 208, marker)

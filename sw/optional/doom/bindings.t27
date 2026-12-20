@@ -131,6 +131,14 @@ func mouse_play(x, y, buttons) -> word {
     accumulated_y = accumulated_y + (y - mouse_y) * (sensitivity + 5)
     mouse_x = x mouse_y = y
     if view_mode != 3 { accumulated_x = 0 accumulated_y = 0 return 0 }
+    if middle == 0 && accumulated_x {
+        let delta = accumulated_x * 64 / 400
+        if delta {
+            turn_mouse(0 - delta)
+            accumulated_x = accumulated_x - delta * 400 / 64
+            changed = 1
+        }
+    }
     var steps = 0
     while steps < 8 && menu_page == 0 {
         var key = 0

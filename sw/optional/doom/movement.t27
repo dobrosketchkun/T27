@@ -183,6 +183,7 @@ func teleport_player(edge) -> word {
     check_objects(x, y, foot, 2)
     fall_count = previous
     nearby_edges()
+    fine_angle = 0
     heading = modulo(thing_angle[i] * 2, 16)
     collect_nearby(foot)
     if game_mode { visit_sector(sector_at(camera_x, camera_y)) }
@@ -248,7 +249,7 @@ func blast_push(dx, dy, damage) {
 
 func run_forward() -> word {
     let x = camera_x let y = camera_y
-    momentum(cosine[heading], cosine[modulo(heading - 4, 16)], 1024, 24, 8, 0)
+    momentum(aim_axis(heading), aim_axis(modulo(heading - 4, 16)), 1024, 24, 8, 0)
     return teleported || camera_x != x || camera_y != y
 }
 
@@ -287,8 +288,8 @@ func walk_direction(step, direction) -> word {
     let old_x = camera_x let old_y = camera_y
     nearby_edges()
     nearby_things()
-    let dx = step * cosine[direction] / 4096
-    let dy = step * cosine[modulo(direction - 4, 16)] / 4096
+    let dx = step * aim_axis(direction) / 4096
+    let dy = step * aim_axis(modulo(direction - 4, 16)) / 4096
     var i = 0
     while i < 4 && teleported == 0 && pending_exit == 0 {
         if try_position(camera_x + dx, camera_y + dy) == 0 {
@@ -353,8 +354,8 @@ func closed_portal(i) -> word {
 
 func use_door() -> word {
     door_key_needed = -1
-    let fx = cosine[heading]
-    let fy = cosine[modulo(heading - 4, 16)]
+    let fx = aim_axis(heading)
+    let fy = aim_axis(modulo(heading - 4, 16))
     let foot = floor_z[sector_at(camera_x, camera_y)]
     var nearest = 65
     var hit = -1

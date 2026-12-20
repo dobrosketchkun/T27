@@ -175,7 +175,7 @@ func paint_sprites() {
     var shot_z = 0 var shot_side = 0
     if heavy_weapon() && weapon_stage >= 2 {
         let x = missile_x - camera_x let y = missile_y - camera_y
-        let fx = cosine[heading] let fy = cosine[modulo(heading - 4, 16)]
+        let fx = aim_axis(heading) let fy = aim_axis(modulo(heading - 4, 16))
         shot_z = (x * fx + y * fy) / 1024
         shot_side = (x * fy - y * fx) / 1024
     }
@@ -187,7 +187,7 @@ func paint_sprites() {
     while bolt_count && slot < MAX_BOLTS {
         if bolt_kind[slot] {
             let bx = bolt_x[slot] - camera_x let by = bolt_y[slot] - camera_y
-            let bfx = cosine[heading] let bfy = cosine[modulo(heading - 4, 16)]
+            let bfx = aim_axis(heading) let bfy = aim_axis(modulo(heading - 4, 16))
             let z = (bx * bfx + by * bfy) / 1024
             if z >= 8 {
                 var j = count
