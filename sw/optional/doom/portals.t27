@@ -12,6 +12,9 @@ const DOOR_UP = 1
 const DOOR_RAISE = 5
 const DOOR_DOWN = 6
 const DOOR_WAIT = 100
+const CLOSE_ONLY = -5
+const CLOSE_RETURN = -6
+const CLOSED_WAIT = -100
 
 func timed_action(k) -> word {
     return k == 1 || k == 4 || (k >= 26 && k <= 29) || k == 63 || k == 90 ||
@@ -20,7 +23,9 @@ func timed_action(k) -> word {
 
 func door_travel(mode) -> word {
     return mode == DOOR_UP || mode == DOOR_RAISE || mode == DOOR_DOWN ||
-           (mode > DOOR_WAIT && mode <= DOOR_WAIT + 40)
+           (mode > DOOR_WAIT && mode <= DOOR_WAIT + 40) ||
+           mode == CLOSE_ONLY || mode == CLOSE_RETURN ||
+           (mode < CLOSED_WAIT && mode >= CLOSED_WAIT - 300)
 }
 
 func raise_door(i, goal, gap, timed) -> word {
@@ -46,6 +51,27 @@ func raise_door(i, goal, gap, timed) -> word {
     door_count = door_count + 1
     if door_due == 0 { door_due = ticks() + 100 }
     return 1
+}
+
+func close_tagged(tag, reopen) -> word {
+    if tag == 0 { return 0 }
+    var i = 0 var changed = 0
+    while i < sector_count {
+        if sector_tag[i] == tag && opening[i] == 0 && ceiling_z[i] > floor_z[i] {
+            door_goal[i] = ceiling_z[i]
+            opening[i] = CLOSE_ONLY
+            if reopen { opening[i] = CLOSE_RETURN }
+            doors[door_count] = i
+            door_count = door_count + 1
+            changed = 1
+        }
+        i = i + 1
+    }
+    if changed {
+        if door_due == 0 { door_due = ticks() + 100 }
+        sound("DSDORCLS")
+    }
+    return changed
 }
 
 func occupied_door(i) -> word {
@@ -90,17 +116,29 @@ func advance_doors(stamp, active) -> word {
                     sound("DSDORCLS")
                 }
             }
-        } else if mode == DOOR_DOWN {
+        } else if mode < CLOSED_WAIT {
+            if active == 0 {
+                opening[i] = mode + 1
+                if opening[i] == CLOSED_WAIT {
+                    opening[i] = DOOR_UP
+                    sound("DSDOROPN")
+                }
+            }
+        } else if mode == DOOR_DOWN || mode == CLOSE_ONLY || mode == CLOSE_RETURN {
             if active == 0 {
                 if occupied_door(i) {
-                    opening[i] = DOOR_RAISE
-                    sound("DSDOROPN")
+                    if mode != CLOSE_ONLY {
+                        opening[i] = DOOR_RAISE
+                        if mode == CLOSE_RETURN { opening[i] = DOOR_UP }
+                        sound("DSDOROPN")
+                    }
                 } else {
                     ceiling_z[i] = ceiling_z[i] - step
                     changed = 1
                     if ceiling_z[i] <= floor_z[i] {
                         ceiling_z[i] = floor_z[i]
                         opening[i] = 0
+                        if mode == CLOSE_RETURN { opening[i] = CLOSED_WAIT - 300 }
                     }
                 }
             }

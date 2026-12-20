@@ -268,6 +268,8 @@ T27 resolves surface transfers when the motion starts.
 | Action | Switch types | Walk-over types |
 | --- | --- | --- |
 | Open tagged doors | 29, 61, 63, 103, 111, 112, 114, 115 | 2, 4, 86, 90, 105, 106, 108, 109 |
+| Close tagged doors | 42 | 3, 75 |
+| Close and reopen after 30 seconds | | 16, 76 |
 | Lower floors to lowest neighbour | 23, 60 | 38, 82 |
 | Lower floors to highest neighbour | 45, 102 | 19, 83 |
 | Leave an eight-unit lip | 70, 71 | 36, 98 |
@@ -277,6 +279,8 @@ T27 resolves surface transfers when the motion starts.
 | Move floor to lowest adjacent ceiling | 101 | 5, 91 |
 | Raise to next higher floor | 18 | |
 | Raise and copy the switch-side floor texture | 20 | 22 |
+| Start / stop cycling platforms | | 87 / 89 |
+| Raise a crushing floor | 65 | 56 |
 | Start normal or fast crushers | | 25, 73 / 6, 77 |
 | Stop crushers, retaining direction | | 57, 74 |
 | Lower ceiling once to eight units above floor | | 44, 72 |
@@ -408,7 +412,11 @@ floor. The developer viewer skips the game intermissions.
 Crushers move every 100 guest milliseconds. A descending crusher
 deals 10 damage per step to occupants below player clearance. Stopped
 crushers retain their direction across saves. F pauses crusher motion
-along with enemies and damaging floors.
+along with enemies and damaging floors. The frozen developer routes
+skip walk-over traps that close doors, raise crushing floors or start
+cycling platforms. In live play a stopped platform remembers its direction
+and any remaining wait. Rising crushing floors stop eight units below
+the target ceiling.
 Lighting, sky projection and texture alignment are
 approximations. Two-sided middle textures such as grates and vines
 use transparent posts. Each screen column retains up to 16 layers.

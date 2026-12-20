@@ -155,7 +155,7 @@ func load_checkpoint() {
     // The relative lift clock preserves time remaining at the bottom.
     var i = 0
     while i < sector_count {
-        if floor_motion[i] {
+        if floor_motion[i] > 0 {
             moving_floors[moving_count] = i
             moving_count = moving_count + 1
         }

@@ -4,6 +4,9 @@ const RAISE = 1
 const DESCEND = 2
 const LIFT_DOWN = 3
 const LIFT_UP = 4
+const FLOOR_CRUSH = 5
+const CYCLE_UP = 100
+const CYCLE_DOWN = 200
 var floor_goal[MAX_SECTORS]
 var floor_motion[MAX_SECTORS]
 var moving_floors[MAX_SECTORS]
@@ -39,7 +42,7 @@ func step_floor(i, step) {
 func start_floor(i, goal, mode) {
     floor_goal[i] = goal
     floor_motion[i] = mode
-    if mode != RAISE { step_floor(i, 40) }
+    if mode != RAISE && mode != FLOOR_CRUSH { step_floor(i, 40) }
     if floor_motion[i] {
         moving_floors[moving_count] = i
         moving_count = moving_count + 1
@@ -54,18 +57,98 @@ func raise_floor(i, height) -> word {
     return 1
 }
 
+// Reuse floor_goal for the lower endpoint and lift_home for the upper.
+// The mode holds remaining wait steps. Negating it suspends the platform
+// without losing its endpoints, direction or wait in the checkpoint.
+func cycle_platforms(tag, stop) {
+    if tag == 0 { return }
+    var n = 0
+    if stop {
+        while n < moving_count {
+            let sector = moving_floors[n]
+            if sector_tag[sector] == tag && floor_motion[sector] >= CYCLE_UP {
+                floor_motion[sector] = 0 - floor_motion[sector]
+                moving_count = moving_count - 1
+                moving_floors[n] = moving_floors[moving_count]
+            } else { n = n + 1 }
+        }
+        if moving_count == 0 { floor_due = 0 }
+        return
+    }
+
+    sample_neighbours(LOWER_LOW)
+    var i = 0
+    while i < sector_count {
+        if sector_tag[i] == tag && floor_motion[i] == 0 && lift_due[i] == 0 {
+            floor_goal[i] = floor_z[i]
+            if target_z[i] < floor_z[i] { floor_goal[i] = target_z[i] }
+        }
+        i = i + 1
+    }
+    sample_neighbours(LOWER_HIGH)
+    i = 0
+    while i < sector_count {
+        if sector_tag[i] == tag && lift_due[i] == 0 {
+            var start = 0
+            if floor_motion[i] <= 0 - CYCLE_UP {
+                floor_motion[i] = 0 - floor_motion[i]
+                start = 1
+            } else if floor_motion[i] == 0 {
+                lift_home[i] = floor_z[i]
+                if target_z[i] > lift_home[i] { lift_home[i] = target_z[i] }
+                if lift_home[i] > floor_goal[i] {
+                    floor_motion[i] = CYCLE_DOWN
+                    if floor_z[i] == floor_goal[i] { floor_motion[i] = CYCLE_UP }
+                    start = 1
+                }
+            }
+            if start {
+                moving_floors[moving_count] = i
+                moving_count = moving_count + 1
+                if floor_due == 0 { floor_due = ticks() + 100 }
+            }
+        }
+        i = i + 1
+    }
+}
+
+func cycle_step(i) {
+    let mode = floor_motion[i]
+    if mode == CYCLE_UP {
+        var z = floor_z[i] + 8
+        if z >= lift_home[i] { z = lift_home[i] floor_motion[i] = CYCLE_DOWN + 30 }
+        if ceiling_z[i] - z < PLAYER_HEIGHT && occupied_door(i) { floor_motion[i] = CYCLE_DOWN }
+        else { floor_z[i] = z }
+    } else if mode == CYCLE_DOWN {
+        floor_z[i] = floor_z[i] - 8
+        if floor_z[i] <= floor_goal[i] {
+            floor_z[i] = floor_goal[i]
+            floor_motion[i] = CYCLE_UP + 30
+        }
+    } else { floor_motion[i] = mode - 1 }
+}
+
 func advance_floors(stamp) -> word {
     if moving_count == 0 || stamp < floor_due { return 0 }
     return move_floors(stamp)
 }
 
 func move_floors(stamp) -> word {
-    var n = 0
+    var n = 0 var changed = 0
     while n < moving_count {
         let i = moving_floors[n]
+        let before = floor_z[i]
         var step = 40
         if floor_motion[i] == RAISE { step = 16 }
-        step_floor(i, step)
+        let crushing = floor_motion[i] == FLOOR_CRUSH
+        if crushing { step = 4 }
+        if floor_motion[i] >= CYCLE_UP {
+            if frozen == 0 { cycle_step(i) }
+        } else if crushing == 0 || frozen == 0 {
+            step_floor(i, step)
+            if crushing && ceiling_z[i] - floor_z[i] < PLAYER_HEIGHT { crush_occupants(i) }
+        }
+        if floor_z[i] != before { changed = 1 }
         if floor_motion[i] { n = n + 1 }
         else {
             moving_count = moving_count - 1
@@ -74,7 +157,7 @@ func move_floors(stamp) -> word {
     }
     floor_due = 0
     if moving_count { floor_due = stamp + 100 }
-    return 1
+    return changed
 }
 
 // Stairs follow front-to-back boundaries with matching floor textures.
@@ -138,16 +221,19 @@ func raise_tagged(edge, action) -> word {
     let front = edge_side[edge * 2]
     if tag == 0 || front >= side_count { return 0 }
     var sample = NEXT_FLOOR
-    if action == 5 || action == 24 || action == 91 || action == 101 { sample = OPEN_DOOR }
+    let crush = action == 56 || action == 65
+    if crush || action == 5 || action == 24 || action == 91 || action == 101 { sample = OPEN_DOOR }
     let initial = sample_neighbours(sample)
     var i = 0
     var changed = 0
     while i < sector_count {
         if sector_tag[i] == tag && target_z[i] != initial {
-            if action == 24 {
-                let goal = clipped(target_z[i], floor_z[i], ceiling_z[i])
+            if action == 24 || crush {
+                var goal = clipped(target_z[i], floor_z[i], ceiling_z[i])
+                var mode = RAISE
+                if crush { goal = goal - 8 mode = FLOOR_CRUSH }
                 if goal > floor_z[i] && floor_motion[i] == 0 && lift_due[i] == 0 {
-                    start_floor(i, goal, RAISE)
+                    start_floor(i, goal, mode)
                     changed = 1
                 }
             } else if move_tagged_floor(i, target_z[i], sample) {
