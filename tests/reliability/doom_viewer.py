@@ -540,6 +540,19 @@ FLESH = {
         "2aw2a2w2aw2a9w4d18w4aw8ag15w15s8ag4a7w4d2w .24w6a14w2a3w4dw2d2w2d9w2w4a4w4a2w "
         ".7w2a4w2a3jw4dw "
     ),
+    # Lower the red skull, return via the western pad and open the blue gate.
+    "E4M3": (
+        "2a4w2aw2d6w2d30w2a7w2a17w2a5w2a4w2d2w2d7w .5w2j6w4a3w4d13w4d5w2w4a3w4a2w4a .4w"
+        "40j10w8a8w2d13w2d10w2aw2d .5w5w2aw2a8w2a4w2a4w2dw2w[3]2s4d6wj2aj2d5wa .d6w6j6w"
+        "2a3w4d3w4d2w2d5w2dw2a17w2a2w4a4w2aw2d5w2d33w2dw2d .2a6w2a8w2d2w2dw2aw2aw2a4w2a"
+        "w4d3w4d8w2d2w2d8w2awj2d4w .j4wj2w2a3w2a12w2aw2dw2d7w2d9w2aw"
+    ),
+    # Lower the red skull gates, ride the central lift twice and clear the exit bars.
+    "E4M4": (
+        "4w .9w[3]2w j4w.w .5w2d11w2dw4dw2aw2a3w2aw2a10w2a15w2a3w.4a2w 4w.7w2d12w2d9w2a"
+        "2w.6a9w2a3w2a3w2a5w2dw4a .11w2dw2d8w2d2w2a 6a8w2d12w.4w4a8w4a4w .4dj6w2d14w2dw"
+        "4a 6a8w2d12w.15w"
+    ),
 }
 
 
