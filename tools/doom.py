@@ -38,12 +38,22 @@ def validate_game(wad):
 
 
 def pack(data):
-    """Length in octets followed by unsigned little-endian groups of five."""
-    out = bytearray(mkimage._words([len(data)]))
-    for pos in range(0, len(data), 50000):
-        end = min(pos + 50000, len(data))
-        out.extend(mkimage._words([int.from_bytes(data[i:i + 5], "little")
-                                   for i in range(pos, end, 5)]))
+    """Encode groups of five octets directly as three balanced trytes."""
+    length = len(data)
+    out = bytearray(6 + (length + 4) // 5 * 6)
+    out[:6] = mkimage._words([length])
+    radix = 3 ** mkimage.isa.TRITS_PER_TRYTE
+    half = radix // 2
+    # Adding half a radix before each division yields balanced remainders.
+    write = struct.Struct("<hhh").pack_into
+    pos = 6
+    if length % 5:
+        data = data + bytes(5 - length % 5)
+    for low, high in struct.iter_unpack("<IB", data):
+        rest, a = divmod(low + (high << 32) + half, radix)
+        c, b = divmod(rest + half, radix)
+        write(out, pos, a - half, b - half, c)
+        pos += 6
     return bytes(out)
 
 

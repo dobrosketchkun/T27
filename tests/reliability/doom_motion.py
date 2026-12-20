@@ -28,6 +28,16 @@ def main():
     do.cargo_build_fast()
     do.tas_module()
     import mkimage
+    import doom
+
+    radix = 3 ** mkimage.isa.TRITS_PER_TRYTE
+    values = [0, 1, radix // 2, radix // 2 + 1, radix - 1, radix, radix**2 // 2,
+              radix**2 // 2 + 1, 2**32 - 1, 2**32, 2**40 - 1]
+    sample = b"".join(v.to_bytes(5, "little") for v in values)
+    for size in range(len(sample) + 1):
+        raw = sample[:size]
+        expected = [size] + [int.from_bytes(raw[i:i + 5], "little") for i in range(0, size, 5)]
+        assert doom.pack(raw) == mkimage._words(expected)
     program = compile_fixture(Path(__file__).with_suffix(".t27"))
     image = do._guest_disk(["sh"], [])
     disk = do.BUILD / "motion.timg"
