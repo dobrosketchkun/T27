@@ -431,7 +431,12 @@ scene and inventory with a fresh start.
 ```powershell
 & $python tests/reliability/doom_viewer.py --enemies
 & $python tests/reliability/doom_viewer.py --encounter
+& $python tests/reliability/doom_viewer.py --live
 ```
+
+The desktop `--live` check finishes E1M1 twice with enemies and hazards
+active. Waiting under fire inside the first door must cost health while
+still allowing the player to reach E1M2 with the starting ammo.
 
 The headless `--encounter` test keeps enemies active and advances
 their turns explicitly. It checks that the closed door hides the player,

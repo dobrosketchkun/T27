@@ -32,6 +32,7 @@ venv/
 Thumbs.db
 desktop.ini
 .DS_Store
+_local/
 
 # ─── Tooling local state ────────────────────────────────────────────────
 .claude/settings.local.json

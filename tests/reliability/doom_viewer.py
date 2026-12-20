@@ -695,8 +695,8 @@ def check_nuclear_plant(rom, disk, palette):
     assert arrival == screenshot(rom, disk, palette, "E1M3", label="refinery"), "wrong E1M3 spawn"
 
 
-def progression_keys():
-    """Walk the original E1M1, passing the imp with enemies frozen."""
+def progression_keys(exposure=0):
+    """Walk E1M1, optionally waiting inside the first door under fire."""
 
     # Approach the first door, cross the zigzag bridge, skirt the barrel
     # and imp, then turn west in the exit room and use the switch.
@@ -704,7 +704,28 @@ def progression_keys():
              + "w" * 17 + "ddddwwwwaaaa" + "w" * 17 + "ddwwwwwaa" + "w" * 9
              + "dddd" + "w" * 38 + " wwwwwwwaaaawwwdddd" + "w" * 10
              + "ddddwwaaaawww wwwwwddddww ")
+    if exposure:
+        stop = route.index(" ") + 18
+        return replay(route[:stop]) + "\0" * exposure + replay(route[stop:])
     return replay(route)
+
+
+def check_live(rom, disk, palette):
+    """Play the entire first map on the desktop with AI and floor damage enabled."""
+    from tfont.reader import read
+
+    def finish(label, exposure):
+        screenshot(rom, disk, palette, "E1M1", progression_keys(exposure), label,
+                   frames=3000, destination="E1M2", freeze=False)
+        status, = read(do.BUILD / f"{label}.ppm", ROOT / "sw/font/screen.tfont",
+                       at=(60, 520), size=(51, 1))
+        assert status.startswith("HP") and "B050" in status, status
+        return int(status[2:5])
+
+    quick = finish("live", 0)
+    exposed = finish("live-hit", 550)
+    assert 0 < exposed < quick <= 101, (quick, exposed)
+    print(f"ok E1M1 live, arrival HP {quick} and {exposed} after exposure", flush=True)
 
 
 def check_progression(rom, disk, palette):
@@ -833,6 +854,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("wad", type=Path, nargs="?", default=ROOT / "_local/DOOM.WAD")
     parser.add_argument("--screens", action="store_true")
+    parser.add_argument("--live", action="store_true", help="finish E1M1 with enemies and hazards active")
     parser.add_argument("--pistol", action="store_true", help="test the classic E2M5 doorway encounter")
     parser.add_argument("--encounter", action="store_true", help="test E2M5 return fire and E4M8 projectile dodging on the headless guest")
     parser.add_argument("--enemies", action="store_true", help="test E2M5 damage, death and restart")
@@ -897,7 +919,7 @@ def main():
     selected = [check for flag, (_, check) in routes.items() if args.episode or getattr(args, flag)]
     if args.campaign:
         selected.append(check_campaign)
-    if args.finale_screen or selected or args.screens or args.pistol or args.enemies or args.weapons or args.teleport:
+    if args.live or args.finale_screen or selected or args.screens or args.pistol or args.enemies or args.weapons or args.teleport:
         _, count, offset = struct.unpack_from("<4sII", raw)
         lumps = {n.rstrip(b"\0"): p for p, _, n in struct.iter_unpack(
             "<II8s", raw[offset:offset + count * 16])}
@@ -911,6 +933,8 @@ def main():
             check(rom, disk, palette)
         if args.weapons:
             check_weapons(rom, disk, palette, raw)
+        if args.live:
+            check_live(rom, disk, palette)
         if args.enemies:
             check_enemies(rom, disk, palette)
         if args.pistol:
