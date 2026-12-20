@@ -1,0 +1,57 @@
+// Exercise each player start under all three placement masks. These
+// are live encounters, separate from the deterministic route replays.
+func encounter_start(which, skill) {
+    chosen_map = which chosen_skill = skill
+    begin_episode()
+    if enemies_enabled() == 0 || skill_mask != skill || current_map != which { fail("live start") }
+    draw_preview() acquire_enemies()
+    if game_input(106, 0, 0) != 2 { fail("pistol start") }
+    while weapon_stage { advance_weapon(weapon_due) }
+    game_input(119, 0, 0)
+    game_input(101, 0, 0)
+    game_input(32, 0, 0)
+    if menu_page || health <= 0 { fail("opening move") }
+    save_checkpoint()
+    let x = camera_x let y = camera_y let angle = heading
+    draw_preview() acquire_enemies()
+    var turns = 0
+    while turns < 6 && health > 0 && menu_page == 0 {
+        if alert_count { enemy_turn() schedule_enemies(ticks()) }
+        if bolt_count { advance_bolts() }
+        let ground = sector_special[sector_at(camera_x, camera_y)]
+        schedule_hazard(ground, ticks())
+        if hazard_due { update_hazard(ground, hazard_due) }
+        turns = turns + 1
+    }
+    load_checkpoint()
+    if health <= 0 || camera_x != x || camera_y != y || heading != angle ||
+       current_map != which || skill_mask != skill || enemies_enabled() == 0 {
+        fail("restore start")
+    }
+    draw_preview()
+}
+
+func main() {
+    open_wad() index_maps() load_palette()
+    game_mode = 1 default_keys()
+    canvas = alloc(VIEW_W * VIEW_H * 3)
+    var name[5]
+    arg(1, name, 5)
+    var which = 0 var count = 0
+    while which < map_count {
+        if @(lump_name(maps[which]) + 3) == name[1] {
+            var skill = 1
+            while skill <= 4 {
+                encounter_start(which, skill)
+                puts(level_name) space() putnum(skill) newline()
+                count = count + 1
+                skill = skill * 2
+            }
+        }
+        which = which + 1
+    }
+    if count != 27 { fail("episode starts") }
+    close(wad_fd)
+    puts("starts passed\n")
+    exit(0)
+}

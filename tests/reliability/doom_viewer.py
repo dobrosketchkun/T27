@@ -924,6 +924,7 @@ def main():
     parser.add_argument("--weapons", action="store_true", help="test drops and weapon selection on E2M5")
     parser.add_argument("--teleport", action="store_true", help="compare E2M1 teleport with its destination")
     parser.add_argument("--render-check", action="store_true", help="compare 144 classic IWAD view checksums")
+    parser.add_argument("--starts", action="store_true", help="exercise 36 live starts on all three skills")
     parser.add_argument("--render-bench", action="store_true", help="measure 36 Episode 1 first-person views")
     parser.add_argument("--flesh", action="store_true", help="play all nine episode four maps on the headless guest")
     parser.add_argument("--inferno", action="store_true", help="play all nine episode three maps on the headless guest")
@@ -961,6 +962,9 @@ def main():
     assert doom.check_ok(output) and rows == [" ".join(map(str, row)) for row in expected], output
     print("ok", len(rows), "maps and starting sectors", flush=True)
     check_errors(rom, disk, raw)
+    if args.starts:
+        for episode in range(1, 5):
+            run_fixture(rom, disk, "starts", argument=f"E{episode}")
     if args.render_check:
         check_views(rom, disk)
     if args.render_bench:

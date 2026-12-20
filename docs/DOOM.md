@@ -397,7 +397,7 @@ object to the camera determines its sprite rotation. Monsters and some
 items and decorations cycle through idle frames. The flat view hides
 sprites but keeps the same movement and pickup rules.
 
-This is a playable combat preview. Movement is discrete. A 16-unit radius,
+Movement is discrete. A 16-unit radius,
 56-unit height and 24-unit step limit approximate a player. Monsters,
 barrels and selected decorations block movement using approximate radii
 and a common 56-unit height. Pickups normally require a clear path and at most
@@ -413,7 +413,7 @@ Door ceilings rise 24 units per timed step or 56 per input step.
 Walk-triggered doors start with player clearance so the crossing
 that triggers them can finish.
 The pillar and ring action still changes both heights immediately.
-Doors stay open until reload. Permanent changes show a pressed
+Permanent changes show a pressed
 switch when a matching SW2 texture exists.
 
 In E2M8 and E3M8, defeating the last cyberdemon or spider mastermind
@@ -540,7 +540,19 @@ scene and inventory with a fresh start.
 & $python tests/reliability/doom_viewer.py --encounter
 & $python tests/reliability/doom_viewer.py --live
 & $python tests/reliability/doom_viewer.py --app
+& $python tests/reliability/doom_viewer.py --starts
 ```
+
+The `--app` check drives the real T27 desktop. It rebinds a key,
+starts on medium, saves, rebuilds the disk and checks the binding.
+It also quits from the pause menu, searches for DOOM in Applications,
+continues the save and verifies the results screen and E1M2 HUD.
+
+The `--starts` check exercises the opening of all 36 levels on each
+difficulty in the player controller. It renders each start, fires the
+pistol, moves, turns, uses, saves, advances live enemy turns and
+projectiles, then restores and redraws. The longer navigation tests
+below cover the exits separately.
 
 The desktop `--live` check finishes E1M1 twice with enemies and hazards
 active. Waiting under fire inside the first door must cost health while
